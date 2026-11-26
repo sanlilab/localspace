@@ -1,27 +1,20 @@
-import { UsersIcon } from "lucide-react"
+import { BoxIcon, FileCogIcon, InfoIcon, ServerIcon } from "lucide-react"
 import { Controller, type Control } from "react-hook-form"
 
 import type * as c from "@/api/contract"
 import { BranchPicker } from "@/components/branch-picker"
-import { ServiceLogo, frameworkLabel } from "@/components/framework-logo"
+import { FrameworkLogo, ServiceLogo, frameworkLabel } from "@/components/framework-logo"
 import { RepoAvatar } from "@/components/repo-avatar"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Switch } from "@/components/ui/switch"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { byTemplate, type Form } from "@/pages/new-workspace/form"
-import { shareNotice, type Sharable } from "@/pages/new-workspace/sharing"
-
-/** UnitLabel leads with the service or resource name; what it comes from is the line below. */
-function UnitLabel({ htmlFor, name, detail }: { htmlFor: string; name: string; detail: string }) {
-  return (
-    <FieldContent className="w-48 flex-none">
-      <FieldLabel htmlFor={htmlFor}>{name}</FieldLabel>
-      <FieldDescription className="text-xs">{detail}</FieldDescription>
-    </FieldContent>
-  )
-}
+import { shareNotice, shareSummary, type Sharable } from "@/pages/new-workspace/sharing"
 
 interface WorkspaceStepProps {
   control: Control<Form>
@@ -32,7 +25,7 @@ interface WorkspaceStepProps {
 /** WorkspaceStep holds lo new's arguments: the template, the name and the branch word. */
 export function WorkspaceStep({ control, templates, loading }: WorkspaceStepProps) {
   return (
-    <FieldGroup>
+    <FieldGroup className="max-w-xl">
       <Controller
         control={control}
         name="template"
@@ -96,55 +89,73 @@ interface ServicesStepProps {
 }
 
 /**
- * ServicesStep picks the code each service runs, a branch of its repo or a checkout on disk. When another workspace
- * already runs a shareable service on the branch picked, a notice below it asks whether to share that one.
+ * ServicesStep picks the code each service runs, a branch of its repo or a checkout on disk, as a table like the
+ * workspace's services. When another workspace already runs a shareable service on the branch picked, its row offers
+ * to share it.
  */
 export function ServicesStep({ template, branches, sharable, control }: ServicesStepProps) {
   return (
-    <FieldGroup>
-      {template.services.map((s) => {
-        const repo = branches.find((b) => b.repo === s.repo)
-        const offer = sharable.find((o) => o.service.name === s.name)
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Service</TableHead>
+          <TableHead>Source</TableHead>
+          <TableHead>Branch</TableHead>
+          <TableHead>Sharing</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {template.services.map((s) => {
+          const repo = branches.find((b) => b.repo === s.repo)
 
-        return (
-          <Field key={s.name} orientation="horizontal" className="items-start">
-            <ServiceCell htmlFor={`pick-${s.name}`} service={s} />
-            <div className="flex w-52 flex-none items-center gap-2">
-              <RepoAvatar remote={repo?.remote} name={s.repo} />
-              <span className="truncate text-sm">{s.repo}</span>
-            </div>
-            <FieldContent>
-              <Controller
-                control={control}
-                name={`picks.${s.repo}`}
-                render={({ field }) => (
-                  <BranchPicker
-                    id={`pick-${s.name}`}
-                    value={field.value ?? ""}
-                    onChange={field.onChange}
-                    branches={repo?.branches ?? []}
-                    fallback={repo === undefined || repo.default === "" ? template.defaultRef : repo.default}
-                  />
-                )}
-              />
-              {repo?.problem && <FieldError>{repo.problem}</FieldError>}
-              {offer && <ShareNotice offer={offer} control={control} />}
-            </FieldContent>
-          </Field>
-        )
-      })}
-    </FieldGroup>
+          return (
+            <TableRow key={s.name} className="hover:bg-transparent">
+              <TableCell>
+                <ServiceCell htmlFor={`pick-${s.name}`} service={s} />
+              </TableCell>
+              <TableCell>
+                <div className="flex items-center gap-2">
+                  <RepoAvatar remote={repo?.remote} name={s.repo} />
+                  <span className="text-sm">{s.repo}</span>
+                </div>
+              </TableCell>
+              <TableCell className="w-80">
+                <Controller
+                  control={control}
+                  name={`picks.${s.repo}`}
+                  render={({ field }) => (
+                    <BranchPicker
+                      id={`pick-${s.name}`}
+                      value={field.value ?? ""}
+                      onChange={field.onChange}
+                      branches={repo?.branches ?? []}
+                      fallback={repo === undefined || repo.default === "" ? template.defaultRef : repo.default}
+                    />
+                  )}
+                />
+                {repo?.problem && <FieldError>{repo.problem}</FieldError>}
+              </TableCell>
+              <TableCell className="w-80">
+                <ShareCell service={s} offer={sharable.find((o) => o.service.name === s.name)} control={control} />
+              </TableCell>
+            </TableRow>
+          )
+        })}
+      </TableBody>
+    </Table>
   )
 }
 
 /** ServiceCell is a service as the services table shows it: its logo, its name, and what it runs as. */
 function ServiceCell({ htmlFor, service: s }: { htmlFor: string; service: c.TemplateService }) {
   return (
-    <div className="flex w-56 flex-none items-center gap-2.5">
+    <div className="flex items-center gap-2.5">
       <ServiceLogo framework={s.framework} run={s.run} />
       <div className="min-w-0">
-        <FieldLabel htmlFor={htmlFor}>{s.name}</FieldLabel>
-        <div className="truncate text-xs text-muted-foreground">
+        <label htmlFor={htmlFor} className="font-medium">
+          {s.name}
+        </label>
+        <div className="text-xs text-muted-foreground">
           {frameworkLabel(s.framework, s.run)}
           {s.port === undefined ? "" : ` · :${String(s.port)}`}
         </div>
@@ -153,29 +164,42 @@ function ServiceCell({ htmlFor, service: s }: { htmlFor: string; service: c.Temp
   )
 }
 
-/** ShareNotice says who runs a shareable service on the picked branch and asks whether to share it. */
-function ShareNotice({ offer, control }: { offer: Sharable; control: Control<Form> }) {
-  const s = offer.service
+interface ShareCellProps {
+  service: c.TemplateService
+  offer: Sharable | undefined
+  control: Control<Form>
+}
+
+/** ShareCell offers to share a service another workspace runs on the picked branch; the rest get their own copy. */
+function ShareCell({ service: s, offer, control }: ShareCellProps) {
+  if (offer === undefined) {
+    return <span className="text-sm text-muted-foreground">Own copy</span>
+  }
 
   return (
     <Controller
       control={control}
       name={`shared.${s.name}`}
       render={({ field }) => (
-        <div className="flex items-start gap-3 rounded-lg border border-emerald-600/30 bg-emerald-50 p-3 dark:bg-emerald-950/30">
-          <UsersIcon className="mt-0.5 size-4 flex-none text-emerald-600" />
-          <div className="flex flex-col gap-2 text-sm">
-            <p>{shareNotice(offer)}</p>
-            <Field orientation="horizontal">
-              <Checkbox
-                id={`shared-${s.name}`}
-                checked={field.value ?? s.shared}
-                onCheckedChange={(v) => {
-                  field.onChange(v === true)
-                }}
-              />
-              <FieldLabel htmlFor={`shared-${s.name}`}>Share {s.name}</FieldLabel>
-            </Field>
+        <div className="flex items-center gap-2.5">
+          <Switch
+            id={`shared-${s.name}`}
+            checked={field.value ?? s.shared}
+            onCheckedChange={(v) => {
+              field.onChange(v)
+            }}
+          />
+          <div className="min-w-0">
+            <label htmlFor={`shared-${s.name}`} className="flex items-center gap-1 text-sm font-medium">
+              Share
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <InfoIcon className="size-3.5 text-muted-foreground" />
+                </TooltipTrigger>
+                <TooltipContent className="max-w-xs">{shareNotice(offer)}</TooltipContent>
+              </Tooltip>
+            </label>
+            <div className="text-xs text-muted-foreground">{shareSummary(offer)}</div>
           </div>
         </div>
       )}
@@ -183,46 +207,74 @@ function ShareNotice({ offer, control }: { offer: Sharable; control: Control<For
   )
 }
 
-/** ResourcesStep decides where each resource keeps its data. */
+/** ResourcesStep decides where each resource keeps its data, as a table like the workspace's resources. */
 export function ResourcesStep({ template, control }: { template: c.TemplateSummary; control: Control<Form> }) {
   if (template.resources.length === 0) {
     return <p className="text-sm text-muted-foreground">{template.name} has no resources.</p>
   }
 
   return (
-    <FieldGroup>
-      {template.resources.map((r) => (
-        <Controller
-          key={r.name}
-          control={control}
-          name={`isolation.${r.name}`}
-          render={({ field }) => (
-            <Field orientation="horizontal">
-              <UnitLabel htmlFor={`isolation-${r.name}`} name={r.name} detail={r.kind} />
-              <Select value={field.value ?? byTemplate} onValueChange={field.onChange}>
-                <SelectTrigger id={`isolation-${r.name}`} className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem value={byTemplate}>As the template says</SelectItem>
-                    <SelectItem value="instance">Own instance</SelectItem>
-                    <SelectItem value="database">Database on a shared server</SelectItem>
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </Field>
-          )}
-        />
-      ))}
-    </FieldGroup>
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Resource</TableHead>
+          <TableHead>Isolation</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {template.resources.map((r) => (
+          <TableRow key={r.name} className="hover:bg-transparent">
+            <TableCell>
+              <div className="flex items-center gap-2.5">
+                <FrameworkLogo framework={r.kind} />
+                <div>
+                  <label htmlFor={`isolation-${r.name}`} className="font-medium">
+                    {r.name}
+                  </label>
+                  <div className="text-xs text-muted-foreground">{frameworkLabel(r.kind)}</div>
+                </div>
+              </div>
+            </TableCell>
+            <TableCell className="w-80">
+              <Controller
+                control={control}
+                name={`isolation.${r.name}`}
+                render={({ field }) => (
+                  <Select value={field.value ?? byTemplate} onValueChange={field.onChange}>
+                    <SelectTrigger id={`isolation-${r.name}`} className="w-72">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        <SelectItem value={byTemplate}>
+                          <FileCogIcon />
+                          As the template says
+                        </SelectItem>
+                        <SelectItem value="instance">
+                          <BoxIcon />
+                          Own instance
+                        </SelectItem>
+                        <SelectItem value="database">
+                          <ServerIcon />
+                          Database on a shared server
+                        </SelectItem>
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   )
 }
 
 /** StartStep holds the env overrides and whether to start the workspace right away. */
 export function StartStep({ control }: { control: Control<Form> }) {
   return (
-    <FieldGroup>
+    <FieldGroup className="max-w-2xl">
       <Controller
         control={control}
         name="env"

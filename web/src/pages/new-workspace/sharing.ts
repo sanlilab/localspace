@@ -43,6 +43,21 @@ export function sharable(
   return out
 }
 
+/** shareSummary is who runs a sharable service on its branch, short enough for a table cell. */
+export function shareSummary(s: Sharable) {
+  if (s.instance) {
+    const users = s.instance.users.join(", ")
+
+    return users ? `joins the copy ${users} shares` : "joins the shared copy"
+  }
+
+  if (s.owners.length > 0) {
+    return `${s.owners.join(", ")} ${s.owners.length === 1 ? "runs" : "run"} it on ${s.ref}`
+  }
+
+  return "the template shares it"
+}
+
 /**
  * shareNotice says, in a few sentences, where a sharable service runs on its branch now and what sharing it does: join
  * the running shared instance, or start one that the next workspaces on the branch can join.

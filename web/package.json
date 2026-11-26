@@ -33,6 +33,7 @@
     "react-hook-form": "^7.92.0",
     "shadcn": "^4.23.1",
     "simple-icons": "^16.38.1",
+    "skullet": "0.0.3",
     "sonner": "^2.0.8",
     "strip-ansi": "^7.2.0",
     "tailwindcss": "^4",
