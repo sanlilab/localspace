@@ -211,7 +211,8 @@ func (e Engine) Start(ctx context.Context, u contract.Unit) (contract.Handle, er
 		return nil, err
 	}
 
-	args := append([]string{"create"}, runFlags(u, name)...)
+	// A TTY makes the unit's tools write colors, as under docker compose up; its logs keep them.
+	args := append([]string{"create", "--tty"}, runFlags(u, name)...)
 	args = append(append(args, image), command(u)...)
 
 	id, err := e.run(ctx, u.Endpoint, u.Env, nil, args...)

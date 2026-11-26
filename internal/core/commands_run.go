@@ -11,6 +11,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/samber/do/v2"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
@@ -130,10 +131,18 @@ func logsCommand(i do.Injector) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			// Units write colors; a file, a pipe or NO_COLOR gets the plain text.
+			out, isFile := cmd.OutOrStdout().(*os.File)
+			colors := isFile && term.IsTerminal(int(out.Fd())) && os.Getenv("NO_COLOR") == ""
 
 			return c.Logs(cmd.Context(), args[0], args[1:], follow, func(line contract.LogLine) error {
 				return kernel.Emit(cmd, line, func(w io.Writer) error {
-					_, writeErr := fmt.Fprintf(w, "%s | %s\n", line.Unit, line.Line)
+					text := line.Line
+					if !colors {
+						text = ansi.Strip(text)
+					}
+
+					_, writeErr := fmt.Fprintf(w, "%s | %s\n", line.Unit, text)
 
 					return writeErr
 				})

@@ -1,67 +1,9 @@
-import { SearchIcon } from "lucide-react"
-import { useRef, useState, type ReactNode } from "react"
+import { ChevronDownIcon, ChevronUpIcon, SearchIcon } from "lucide-react"
+import { useState, type ReactNode } from "react"
 
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
+import { terminalBackground, useLogTerminal, type Filter, type Found, type Line } from "@/components/log-terminal"
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { cn } from "@/lib/utils"
-
-/** Level is how serious a log line reads. */
-export type Level = "error" | "warn" | "info"
-
-/** A line of a log, with an ID that stays its own while older lines drop off. */
-export interface Line {
-  id: number
-  unit: string
-  text: string
-  level: Level
-}
-
-// Words that mark a line, in plain text or structured logs ("level":"error", level=warn, [ERROR], E1126, panic:).
-const errorWords = /\b(?:error|err|fatal|panic|exception|critical|crit|emerg|alert)\b|^E\d{4}\b/iu
-const warnWords = /\b(?:warn|warning|deprecated)\b|^W\d{4}\b/iu
-
-/** levelOf reads a line's level from the words in it; most lines are info. */
-export function levelOf(text: string): Level {
-  if (errorWords.test(text)) {
-    return "error"
-  }
-
-  return warnWords.test(text) ? "warn" : "info"
-}
-
-type Filter = "all" | "error" | "warn"
-
-const levelTone: Record<Level, string> = {
-  error: "text-red-600 dark:text-red-400",
-  warn: "text-amber-600 dark:text-amber-400",
-  info: "",
-}
-
-/** highlight marks every case-insensitive match of query in text. */
-function highlight(text: string, query: string): ReactNode {
-  if (query === "") {
-    return text
-  }
-
-  const parts: ReactNode[] = []
-  const lower = text.toLowerCase()
-  const needle = query.toLowerCase()
-  let from = 0
-
-  for (let at = lower.indexOf(needle); at !== -1; at = lower.indexOf(needle, from)) {
-    parts.push(
-      text.slice(from, at),
-      <mark key={at} className="rounded-sm bg-yellow-200 text-foreground dark:bg-yellow-500/40">
-        {text.slice(at, at + query.length)}
-      </mark>
-    )
-    from = at + query.length
-  }
-
-  parts.push(text.slice(from))
-
-  return parts
-}
 
 interface LogViewProps {
   lines: Line[]
@@ -72,18 +14,13 @@ interface LogViewProps {
   extra?: ReactNode
 }
 
-/** LogView shows log lines with a level filter (all, errors, warnings) and a search that highlights its matches. */
+/**
+ * LogView shows log lines in a terminal (xterm.js), colors and all, with a level filter (all, errors, warnings) and a
+ * search that marks its matches and steps through them.
+ */
 export function LogView({ lines, showUnit, empty = "No lines yet.", extra }: LogViewProps) {
   const [filter, setFilter] = useState<Filter>("all")
-  const [query, setQuery] = useState("")
-  // Stuck follows the newest line until the reader scrolls up, and again once they scroll back down.
-  const stuck = useRef(true)
-  const follow = (el: HTMLDivElement | null) => {
-    const box = el?.parentElement
-    if (box && stuck.current) {
-      box.scrollTop = box.scrollHeight
-    }
-  }
+  const { box, found, find } = useLogTerminal(lines, filter, showUnit)
 
   const counts = { error: 0, warn: 0 }
   for (const l of lines) {
@@ -91,13 +28,6 @@ export function LogView({ lines, showUnit, empty = "No lines yet.", extra }: Log
       counts[l.level]++
     }
   }
-
-  const needle = query.toLowerCase()
-  const visible = lines.filter(
-    (l) =>
-      (filter === "all" || l.level === filter) &&
-      (needle === "" || l.text.toLowerCase().includes(needle) || (showUnit && l.unit.includes(needle)))
-  )
 
   return (
     <div className="flex flex-col gap-3">
@@ -123,40 +53,66 @@ export function LogView({ lines, showUnit, empty = "No lines yet.", extra }: Log
             Warnings {counts.warn}
           </ToggleGroupItem>
         </ToggleGroup>
-        <InputGroup className="ml-auto w-72">
-          <InputGroupAddon>
-            <SearchIcon />
-          </InputGroupAddon>
-          <InputGroupInput
-            placeholder="Search the log"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value)
-            }}
-          />
-        </InputGroup>
+        <SearchBox found={found} find={find} />
       </div>
       <div
-        className="h-[32rem] overflow-auto rounded-lg border bg-muted/30 p-3 font-mono text-xs leading-relaxed"
-        onScroll={(e) => {
-          const box = e.currentTarget
-          stuck.current = box.scrollHeight - box.scrollTop - box.clientHeight < 40
-        }}
+        className="relative h-[32rem] overflow-hidden rounded-lg border p-2"
+        style={{ background: terminalBackground }}
       >
-        {visible.length === 0 && (
-          <p className="text-muted-foreground">{lines.length === 0 ? empty : "No line matches."}</p>
-        )}
-        {visible.map((l, i) => (
-          <div
-            key={l.id}
-            ref={i === visible.length - 1 ? follow : undefined}
-            className={cn("break-all whitespace-pre-wrap", levelTone[l.level])}
-          >
-            {showUnit && <span className="text-muted-foreground">{l.unit} | </span>}
-            {highlight(l.text, query)}
-          </div>
-        ))}
+        <div ref={box} className="size-full" />
+        {lines.length === 0 && <p className="absolute top-3 left-3 font-mono text-xs text-zinc-400">{empty}</p>}
       </div>
     </div>
+  )
+}
+
+/** SearchBox searches the terminal: Enter steps to the next match, Shift+Enter to the one before. */
+function SearchBox({ found, find }: { found: Found | null; find: (query: string, next: boolean) => void }) {
+  const [query, setQuery] = useState("")
+
+  return (
+    <InputGroup className="ml-auto w-80">
+      <InputGroupAddon>
+        <SearchIcon />
+      </InputGroupAddon>
+      <InputGroupInput
+        placeholder="Search the log"
+        value={query}
+        onChange={(e) => {
+          setQuery(e.target.value)
+          find(e.target.value, true)
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            find(query, !e.shiftKey)
+          }
+        }}
+      />
+      <InputGroupAddon align="inline-end">
+        {found !== null && query !== "" && (
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {found.count === 0 ? "none" : `${String(found.index + 1)}/${String(found.count)}`}
+          </span>
+        )}
+        <InputGroupButton
+          size="icon-xs"
+          aria-label="Previous match"
+          onClick={() => {
+            find(query, false)
+          }}
+        >
+          <ChevronUpIcon />
+        </InputGroupButton>
+        <InputGroupButton
+          size="icon-xs"
+          aria-label="Next match"
+          onClick={() => {
+            find(query, true)
+          }}
+        >
+          <ChevronDownIcon />
+        </InputGroupButton>
+      </InputGroupAddon>
+    </InputGroup>
   )
 }

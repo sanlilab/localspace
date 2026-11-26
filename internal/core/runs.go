@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/sanlilab/localspace/internal/contract"
@@ -111,7 +112,8 @@ func (c *Core) LogRun(ctx context.Context, name, unit, id string, emit func(cont
 			return fmt.Errorf("read run %s: %w", id, ctx.Err())
 		}
 
-		if err = emit(contract.LogLine{Unit: u.Name, Line: scanner.Text()}); err != nil {
+		// Runs of a container with a TTY end lines with \r\n, as live lines do (see lineWriter).
+		if err = emit(contract.LogLine{Unit: u.Name, Line: strings.TrimSuffix(scanner.Text(), "\r")}); err != nil {
 			return err
 		}
 	}

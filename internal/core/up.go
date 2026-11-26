@@ -1,6 +1,7 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -551,7 +552,7 @@ func (c *Core) unitOf(ru *run, name string, vars []contract.EnvVar) contract.Uni
 
 	u := contract.Unit{
 		Owner: l.row.ID, Name: name, Endpoint: unit.Endpoint, Dir: filepath.Join(ru.paths[repo], s.Dir),
-		Command: s.Command, Env: env.Map(vars), Port: s.Port, HostPort: int(unit.HostPort.Int64),
+		Command: s.Command, Env: withColor(env.Map(vars)), Port: s.Port, HostPort: int(unit.HostPort.Int64),
 		LogFile: c.logFile(l.row.Slug, name),
 	}
 
@@ -576,6 +577,23 @@ func (c *Core) unitOf(ru *run, name string, vars []contract.EnvVar) contract.Uni
 	}
 
 	return u
+}
+
+// withColor asks a service's tools for colors, as a terminal would get them, so its logs keep them for the dashboard.
+// The service's own env wins, and NO_COLOR, in it or in lo's environment, turns colors off.
+func withColor(vars map[string]string) map[string]string {
+	if _, off := vars["NO_COLOR"]; off || os.Getenv("NO_COLOR") != "" {
+		return vars
+	}
+
+	// FORCE_COLOR: Node (chalk, npm), Python's rich; CLICOLOR_FORCE: Go and BSD tools; PY_COLORS: pytest, tox.
+	for _, k := range []string{"FORCE_COLOR", "CLICOLOR_FORCE", "PY_COLORS"} {
+		if _, set := vars[k]; !set {
+			vars[k] = "1"
+		}
+	}
+
+	return vars
 }
 
 func (c *Core) logFile(slug, name string) string {
@@ -1090,7 +1108,9 @@ func (w *lineWriter) Write(p []byte) (int, error) {
 			return len(p), nil
 		}
 
-		if err := w.emit(contract.LogLine{Unit: w.unit, Line: string(w.buf[:i])}); err != nil {
+		// A container with a TTY ends lines with \r\n; a \r inside a line (a progress bar) stays for the viewer.
+		line := bytes.TrimSuffix(w.buf[:i], []byte{'\r'})
+		if err := w.emit(contract.LogLine{Unit: w.unit, Line: string(line)}); err != nil {
 			return 0, err
 		}
 
