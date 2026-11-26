@@ -9,7 +9,7 @@ import {
   SquareIcon,
   VariableIcon,
 } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { useState } from "react"
 
 import { api, keys } from "@/api/client"
 import type * as c from "@/api/contract"
@@ -45,6 +45,7 @@ import { useUsage } from "@/api/usage"
 import { ServiceLogo, frameworkLabel } from "@/components/framework-logo"
 import { RepoAvatar } from "@/components/repo-avatar"
 import { CPUCell, MemoryCell } from "@/components/usage-cards"
+import { RowAction, tone } from "@/components/row-action"
 
 export function ServicesTab({ workspace }: { workspace: c.Workspace }) {
   const name = workspace.name
@@ -175,48 +176,48 @@ export function ServicesTab({ workspace }: { workspace: c.Workspace }) {
                 <div className="flex justify-end gap-1">
                   {s.status === "running" ? (
                     <>
-                      <Action
+                      <RowAction
                         label={`Restart ${s.name}`}
-                        tone="text-amber-600"
+                        tone={tone.restart}
                         disabled={busy || Boolean(s.shared)}
                         onClick={() => {
                           restart.mutate(s.name)
                         }}
                       >
                         <RotateCwIcon />
-                      </Action>
-                      <Action
+                      </RowAction>
+                      <RowAction
                         label={`Stop ${s.name}`}
-                        tone="text-red-600"
+                        tone={tone.stop}
                         disabled={busy}
                         onClick={() => {
                           down.mutate(s.name)
                         }}
                       >
                         <SquareIcon />
-                      </Action>
+                      </RowAction>
                     </>
                   ) : (
-                    <Action
+                    <RowAction
                       label={`Start ${s.name}`}
-                      tone="text-emerald-600"
+                      tone={tone.start}
                       disabled={busy}
                       onClick={() => {
                         up.mutate(s.name)
                       }}
                     >
                       <PlayIcon />
-                    </Action>
+                    </RowAction>
                   )}
-                  <Action
+                  <RowAction
                     label={`Logs of ${s.name}`}
-                    tone="text-sky-600"
+                    tone={tone.logs}
                     onClick={() => {
                       open(s.name, "logs")
                     }}
                   >
                     <ScrollTextIcon />
-                  </Action>
+                  </RowAction>
                   <EnvDialog workspace={name} service={s.name} />
                 </div>
               </TableCell>
@@ -225,33 +226,6 @@ export function ServicesTab({ workspace }: { workspace: c.Workspace }) {
         })}
       </TableBody>
     </Table>
-  )
-}
-
-/** Action is a row's icon button with its name as a tooltip; tone colors it by what it does. */
-function Action(props: {
-  label: string
-  tone: string
-  disabled?: boolean
-  onClick: () => void
-  children: ReactNode
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={props.label}
-          className={cn(props.tone, "hover:bg-muted")}
-          disabled={props.disabled}
-          onClick={props.onClick}
-        >
-          {props.children}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{props.label}</TooltipContent>
-    </Tooltip>
   )
 }
 
@@ -286,7 +260,7 @@ export function EnvDialog({
               variant="ghost"
               size="icon-sm"
               aria-label={`Env of ${service}`}
-              className="text-violet-600 hover:bg-muted"
+              className={cn(tone.env, "hover:bg-muted")}
             >
               <VariableIcon />
             </Button>
