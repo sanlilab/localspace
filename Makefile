@@ -3,7 +3,7 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: help build test lint fmt check tidy
+.PHONY: help build test test-integration lint fmt check tidy generate
 
 ## help: list the targets
 help:
@@ -17,6 +17,10 @@ build:
 ## test: run the tests with the race detector
 test:
 	go test -race ./...
+
+## test-integration: run every test, including those that need Docker (start OrbStack or Docker first)
+test-integration:
+	go test -race -tags integration -count=1 ./...
 
 ## lint: run every linter in .golangci.yml
 lint:
@@ -35,3 +39,7 @@ check:
 ## tidy: tidy go.mod and go.sum
 tidy:
 	go mod tidy
+
+## generate: regenerate the typed state queries (sqlc 1.31: go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1)
+generate:
+	sqlc generate

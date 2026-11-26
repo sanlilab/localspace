@@ -15,6 +15,7 @@ import (
 
 	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/internal/core/state"
 	"github.com/sanlilab/localspace/internal/core/template"
 	"github.com/sanlilab/localspace/internal/kernel"
 )
@@ -30,13 +31,23 @@ func (Module) Name() string { return ServiceName }
 
 // Register provides the core and adds its commands.
 func (Module) Register(r *kernel.Registrar) error {
-	do.ProvideNamed(r.Injector(), ServiceName, func(do.Injector) (contract.Core, error) {
+	do.ProvideNamed(r.Injector(), ServiceName, func(i do.Injector) (contract.Core, error) {
 		settings, err := config.Load()
 		if err != nil {
 			return nil, err
 		}
 
-		return New(settings.Templates), nil
+		home, err := config.EnsureHome()
+		if err != nil {
+			return nil, err
+		}
+
+		store, err := state.Open(context.Background(), filepath.Join(home, "localspace.db"))
+		if err != nil {
+			return nil, err
+		}
+
+		return New(settings, home, store, i), nil
 	})
 
 	r.Command(templateCommand(r.Injector()))
@@ -46,12 +57,25 @@ func (Module) Register(r *kernel.Registrar) error {
 
 // Core implements [contract.Core].
 type Core struct {
-	templateDirs []string
+	settings config.Settings
+	home     string
+	store    *state.Store
+	i        do.Injector
 }
 
-// New returns a core that finds templates in templateDirs.
-func New(templateDirs []string) *Core {
-	return &Core{templateDirs: templateDirs}
+// New returns a core for the machine settings, keeping its files in home and its state in store; it reaches
+// engines, resources, secret stores and the proxy through the injector i.
+func New(settings config.Settings, home string, store *state.Store, i do.Injector) *Core {
+	return &Core{settings: settings, home: home, store: store, i: i}
+}
+
+// Shutdown closes the state; the kernel's injector calls it after every command.
+func (c *Core) Shutdown(ctx context.Context) error {
+	if c.store == nil {
+		return nil
+	}
+
+	return c.store.Shutdown(ctx)
 }
 
 // ValidateTemplate implements [contract.Core].
@@ -73,7 +97,7 @@ func (c *Core) findTemplate(name string) (string, error) {
 
 	var found []string
 
-	for _, dir := range c.templateDirs {
+	for _, dir := range c.settings.Templates {
 		candidate := filepath.Join(dir, name)
 
 		_, err := os.Stat(filepath.Join(candidate, template.FileName))
@@ -88,7 +112,12 @@ func (c *Core) findTemplate(name string) (string, error) {
 
 	switch len(found) {
 	case 0:
-		return "", contract.Errorf(contract.NotFound, "no template %q in %s", name, strings.Join(c.templateDirs, ", "))
+		return "", contract.Errorf(
+			contract.NotFound,
+			"no template %q in %s",
+			name,
+			strings.Join(c.settings.Templates, ", "),
+		)
 	case 1:
 		return found[0], nil
 	default:

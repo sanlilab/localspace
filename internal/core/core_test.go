@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core"
 )
@@ -30,7 +31,8 @@ func TestTemplateInTwoDirectoriesIsRefused(t *testing.T) {
 		}
 	}
 
-	_, err := core.New([]string{team, local}).ValidateTemplate(t.Context(), "shopping")
+	_, err := core.New(config.Settings{Templates: []string{team, local}}, "", nil, nil).
+		ValidateTemplate(t.Context(), "shopping")
 
 	var e *contract.Error
 	if !errors.As(err, &e) || e.Code != contract.Conflict ||

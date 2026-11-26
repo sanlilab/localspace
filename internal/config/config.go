@@ -38,6 +38,8 @@ type ResourceDefaults struct {
 	Server    string `yaml:"server"`
 }
 
+const homeMode = 0o700
+
 // Dir is the configuration directory: $XDG_CONFIG_HOME/localspace, or ~/.config/localspace.
 func Dir() (string, error) {
 	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
@@ -50,6 +52,34 @@ func Dir() (string, error) {
 	}
 
 	return filepath.Join(home, ".config", "localspace"), nil
+}
+
+// Home is where localspace keeps what it creates and manages: $LOCALSPACE_HOME, or ~/.localspace.
+func Home() (string, error) {
+	if home := os.Getenv("LOCALSPACE_HOME"); home != "" {
+		return home, nil
+	}
+
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("find the home directory: %w", err)
+	}
+
+	return filepath.Join(home, ".localspace"), nil
+}
+
+// EnsureHome creates [Home], readable by the user only, and returns it.
+func EnsureHome() (string, error) {
+	home, err := Home()
+	if err != nil {
+		return "", err
+	}
+
+	if err = os.MkdirAll(home, homeMode); err != nil {
+		return "", fmt.Errorf("create %s: %w", home, err)
+	}
+
+	return home, nil
 }
 
 // Load reads config.yaml from Dir. A missing file means the defaults; template directories default to
