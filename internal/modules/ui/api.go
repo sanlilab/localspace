@@ -2,7 +2,7 @@ package ui
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -59,12 +59,16 @@ func respond(w http.ResponseWriter, v any, err error) {
 
 // decode reads a JSON body into v; an empty body leaves v as it is.
 func decode(r *http.Request, v any) error {
-	err := json.NewDecoder(r.Body).Decode(v)
-	if err == nil || errors.Is(err, io.EOF) {
-		return nil
+	b, err := io.ReadAll(r.Body)
+	if err == nil && len(b) > 0 {
+		err = json.Unmarshal(b, v)
 	}
 
-	return contract.Errorf(contract.Invalid, "request body: %w", err)
+	if err != nil {
+		return contract.Errorf(contract.Invalid, "request body: %w", err)
+	}
+
+	return nil
 }
 
 // detached keeps a state change running when the browser goes away, so closing a tab never stops an up halfway.
@@ -232,7 +236,7 @@ func startSSE(w http.ResponseWriter) *sse {
 	return s
 }
 
-// send writes one event; id is omitted when empty.
+// send writes one event; id and event are omitted when empty, and an event without a name reaches onmessage.
 func (s *sse) send(id, event string, v any) error {
 	data, err := json.Marshal(v)
 	if err != nil {
@@ -245,7 +249,13 @@ func (s *sse) send(id, event string, v any) error {
 		}
 	}
 
-	if _, err = fmt.Fprintf(s.w, "event: %s\ndata: %s\n\n", event, data); err != nil {
+	if event != "" {
+		if _, err = fmt.Fprintf(s.w, "event: %s\n", event); err != nil {
+			return fmt.Errorf("write event: %w", err)
+		}
+	}
+
+	if _, err = fmt.Fprintf(s.w, "data: %s\n\n", data); err != nil {
 		return fmt.Errorf("write event: %w", err)
 	}
 
@@ -291,8 +301,9 @@ func asContractError(err error) *contract.Error {
 	return &contract.Error{Message: err.Error()}
 }
 
-// events streams every recorded event as it is written, by any lo process: the event's seq is its SSE id, so a
-// reconnecting browser sends Last-Event-ID and misses nothing. A new stream starts with the newest events.
+// events streams every recorded event as it is written, by any lo process, as unnamed messages whose data carries
+// the type: the event's seq is its SSE id, so a reconnecting browser sends Last-Event-ID and misses nothing. A new
+// stream starts with the newest events.
 func (a *api) events(w http.ResponseWriter, r *http.Request) {
 	after := int64(-1)
 
@@ -323,7 +334,7 @@ func (a *api) events(w http.ResponseWriter, r *http.Request) {
 		}
 
 		for _, e := range events {
-			if err = s.send(strconv.FormatInt(e.Seq, 10), e.Type, e); err != nil {
+			if err = s.send(strconv.FormatInt(e.Seq, 10), "", e); err != nil {
 				return
 			}
 

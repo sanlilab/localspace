@@ -4,7 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -199,6 +199,9 @@ func serve(cmd *cobra.Command, i do.Injector, flagPort int) error {
 	srv := &http.Server{
 		Handler:           NewHandler(Options{Core: core, Port: port, Token: token, Dist: web.Dist()}),
 		ReadHeaderTimeout: headerTimeout,
+		// Requests end with the command, so open event and log streams do not hold up the shutdown; state changes
+		// run detached from their request and finish.
+		BaseContext: func(net.Listener) context.Context { return cmd.Context() },
 	}
 
 	go reconcile(cmd.Context(), core)
@@ -213,6 +216,9 @@ func serve(cmd *cobra.Command, i do.Injector, flagPort int) error {
 		return fmt.Errorf("serve the dashboard: %w", err)
 	case <-cmd.Context().Done():
 	}
+
+	// lo ui must not find a server that is going away.
+	_ = os.Remove(files.info)
 
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(cmd.Context()), shutdownWait)
 	defer cancel()

@@ -46,7 +46,7 @@ type ServiceState struct {
 	Run       RunKind `json:"run"`
 	Engine    string  `json:"engine"`
 	Status    string  `json:"status"`
-	HostPort  int     `json:"hostPort,omitempty"`
+	HostPort  int     `json:"hostPort,omitzero"`
 	PublicURL string  `json:"publicUrl,omitempty"`
 	// Shared is "<service>@<ref>" when a shared instance serves it.
 	Shared string `json:"shared,omitempty"`
@@ -58,7 +58,7 @@ type ResourceState struct {
 	Kind      string    `json:"kind"`
 	Isolation Isolation `json:"isolation"`
 	Status    string    `json:"status"`
-	HostPort  int       `json:"hostPort,omitempty"`
+	HostPort  int       `json:"hostPort,omitzero"`
 	Shared    string    `json:"shared,omitempty"`
 }
 
@@ -78,7 +78,7 @@ type SharedInstance struct {
 	Status   string `json:"status"`
 	// Users are the workspaces that use it.
 	Users     []string `json:"users"`
-	HostPort  int      `json:"hostPort,omitempty"`
+	HostPort  int      `json:"hostPort,omitzero"`
 	PublicURL string   `json:"publicUrl,omitempty"`
 }
 

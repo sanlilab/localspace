@@ -5,7 +5,7 @@ package ui
 
 import (
 	"crypto/subtle"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io/fs"
 	"net/http"
@@ -97,7 +97,7 @@ type sessionRequest struct {
 // session turns the token lo ui put in the page's URL into a cookie scripts cannot read.
 func session(w http.ResponseWriter, r *http.Request, token string) {
 	var req sessionRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil ||
+	if err := json.UnmarshalRead(r.Body, &req); err != nil ||
 		subtle.ConstantTimeCompare([]byte(req.Token), []byte(token)) != 1 {
 		writeError(w, contract.Errorf(contract.Invalid, "wrong token; open the dashboard with lo ui"),
 			http.StatusUnauthorized)
@@ -146,9 +146,10 @@ func frontend(dist fs.FS) http.Handler {
 	})
 }
 
+// writeJSON writes v with encoding/json/v2, so empty slices and maps are [] and {}, never null.
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(v)
+	_ = json.MarshalWrite(w, v)
 }
 
 type errorBody struct {
@@ -182,5 +183,5 @@ func writeError(w http.ResponseWriter, err error, status int) {
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(errorBody{Error: e})
+	_ = json.MarshalWrite(w, errorBody{Error: e})
 }

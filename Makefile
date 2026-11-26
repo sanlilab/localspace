@@ -1,18 +1,31 @@
-# Development tasks. Needs Go 1.27 and golangci-lint 2.15 (brew install golangci-lint).
+# Development tasks. Needs Go 1.27, golangci-lint 2.15 (brew install golangci-lint), Node 24 and pnpm 12.
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: help build test test-integration lint fmt check tidy generate proto hooks
+.PHONY: help build web types test test-integration lint fmt check tidy generate proto hooks
 
 ## help: list the targets
 help:
 	@grep -E '^## ' $(MAKEFILE_LIST) | sed 's/^## //'
 
-## build: build bin/localspace and its bin/lo link
-build:
+## build: build bin/localspace and its bin/lo link, with the dashboard
+build: web
 	go build -ldflags "$(LDFLAGS)" -o bin/localspace ./cmd/localspace
 	ln -sf localspace bin/lo
+
+web/node_modules: web/package.json web/pnpm-lock.yaml
+	cd web && pnpm install --frozen-lockfile
+	touch web/node_modules
+
+## web: build the dashboard into web/dist, which the binary embeds (.gitkeep keeps the directory in git)
+web: web/node_modules
+	cd web && pnpm build
+	touch web/dist/.gitkeep
+
+## types: regenerate the dashboard's TypeScript types of internal/contract (tygo)
+types:
+	go tool tygo generate
 
 ## test: run the tests with the race detector (both modules: the main one and sdk/)
 test:
@@ -23,22 +36,25 @@ test:
 test-integration:
 	go test -race -tags integration -count=1 ./...
 
-## lint: run every linter in .golangci.yml
-lint:
+## lint: run every linter in .golangci.yml, and ESLint for web/
+lint: web/node_modules
 	golangci-lint run ./...
 	cd sdk && golangci-lint run ./...
+	cd web && pnpm lint
 
-## fmt: format the code (gofumpt, goimports, golines)
-fmt:
+## fmt: format the code (gofumpt, goimports, golines; prettier for web/)
+fmt: web/node_modules
 	golangci-lint fmt ./...
 	cd sdk && golangci-lint fmt ./...
+	cd web && pnpm format
 
-## check: what CI runs: fails on unformatted code, lint findings or failing tests
-check:
+## check: what CI runs: fails on unformatted code, lint findings, type errors or failing tests
+check: web/node_modules
 	golangci-lint fmt --diff ./...
 	cd sdk && golangci-lint fmt --diff ./...
 	golangci-lint run ./...
 	cd sdk && golangci-lint run ./...
+	cd web && pnpm format:check && pnpm lint && pnpm typecheck
 	go test -race ./...
 	cd sdk && go test -race ./...
 

@@ -1,0 +1,118 @@
+// The dashboard's API: thin calls to `lo ui serve`, which answers with the JSON the CLI prints with --json.
+import type * as c from "./contract"
+
+/** ApiError is a refused request: the server's error code and message, as the CLI shows them. */
+export class ApiError extends Error {
+  readonly status: number
+  readonly code: string
+
+  constructor(status: number, code: string, message: string) {
+    super(message)
+    this.name = "ApiError"
+    this.status = status
+    this.code = code
+  }
+
+  /** conflict is a refusal that force overrides, such as unsaved work. */
+  get conflict(): boolean {
+    return this.status === 409
+  }
+}
+
+async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown
+): Promise<T> {
+  const res = await fetch(path, {
+    method,
+    headers:
+      body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+
+  if (!res.ok) {
+    const parsed = (await res.json().catch(() => null)) as {
+      error?: c.Error
+    } | null
+    throw new ApiError(
+      res.status,
+      parsed?.error?.code ?? "",
+      parsed?.error?.message ?? res.statusText
+    )
+  }
+
+  return (await res.json()) as T
+}
+
+const enc = encodeURIComponent
+const ws = (name: string) => `/api/workspaces/${enc(name)}`
+
+export const api = {
+  session: (token: string) =>
+    request<{ ok: boolean }>("POST", "/api/session", { token }),
+
+  workspaces: () => request<c.Workspace[]>("GET", "/api/workspaces"),
+  workspace: (name: string) => request<c.Workspace>("GET", ws(name)),
+  create: (r: c.NewRequest) =>
+    request<c.Workspace>("POST", "/api/workspaces", r),
+  remove: (name: string, force: boolean) =>
+    request<c.Removal>("DELETE", `${ws(name)}?force=${String(force)}`),
+  up: (name: string, services: string[] = []) =>
+    request<c.UpResult>("POST", `${ws(name)}/up`, { services }),
+  down: (name: string, services: string[] = []) =>
+    request<c.Workspace>("POST", `${ws(name)}/down`, { services }),
+  set: (name: string, picks: Record<string, string>, force: boolean) =>
+    request<c.SetResult>("POST", `${ws(name)}/set`, { picks, force }),
+  checkout: (name: string) =>
+    request<c.CheckoutResult>("POST", `${ws(name)}/checkout`),
+  reset: (name: string, resource: string) =>
+    request<c.ResourceState>(
+      "POST",
+      `${ws(name)}/resources/${enc(resource)}/reset`
+    ),
+  env: (name: string, service: string, reveal: boolean) =>
+    request<c.EnvVar[]>(
+      "GET",
+      `${ws(name)}/services/${enc(service)}/env?reveal=${String(reveal)}`
+    ),
+  logsURL: (name: string, units: string[], follow: boolean) => {
+    const q = new URLSearchParams(units.map((u) => ["unit", u]))
+    q.set("follow", String(follow))
+
+    return `${ws(name)}/logs?${q.toString()}`
+  },
+
+  shared: () => request<c.SharedInstance[]>("GET", "/api/shared"),
+  removeShared: (name: string, force: boolean) =>
+    request<c.Removal>(
+      "DELETE",
+      `/api/shared/${enc(name)}?force=${String(force)}`
+    ),
+
+  templates: () => request<c.TemplateSummary[]>("GET", "/api/templates"),
+  validate: (template: string) =>
+    request<c.TemplateReport>(
+      "GET",
+      `/api/templates/${enc(template)}/validate`
+    ),
+
+  secrets: () => request<string[]>("GET", "/api/secrets"),
+  setSecret: (path: string, value: string) =>
+    request<{ path: string }>(
+      "PUT",
+      `/api/secrets/${path.split("/").map(enc).join("/")}`,
+      { value }
+    ),
+}
+
+/** keys are the query keys; an event invalidates every key under workspaces and shared. */
+export const keys = {
+  workspaces: ["workspaces"] as const,
+  workspace: (name: string) => ["workspaces", name] as const,
+  env: (name: string, service: string, reveal: boolean) =>
+    ["workspaces", name, "env", service, reveal] as const,
+  shared: ["shared"] as const,
+  templates: ["templates"] as const,
+  secrets: ["secrets"] as const,
+}

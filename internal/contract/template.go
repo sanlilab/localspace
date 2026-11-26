@@ -24,7 +24,7 @@ func (r TemplateReport) Failure() error {
 // Problem is one mistake in a template, at the line and column of the value it is about.
 type Problem struct {
 	Line    int    `json:"line"`
-	Column  int    `json:"column,omitempty"`
+	Column  int    `json:"column,omitzero"`
 	Path    string `json:"path,omitempty"` // such as "services.booking.env.DATABASE_URL"
 	Message string `json:"message"`
 }
@@ -46,7 +46,7 @@ type TemplateService struct {
 	Name   string  `json:"name"`
 	Repo   string  `json:"repo"`
 	Run    RunKind `json:"run"`
-	Port   int     `json:"port,omitempty"`
+	Port   int     `json:"port,omitzero"`
 	Expose bool    `json:"expose"`
 	Shared bool    `json:"shared"`
 }

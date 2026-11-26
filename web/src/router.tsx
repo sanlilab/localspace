@@ -1,0 +1,59 @@
+import {
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from "@tanstack/react-router"
+import { z } from "zod"
+
+import { Layout } from "@/components/layout"
+import { NewWorkspacePage } from "@/pages/new-workspace"
+import { SecretsPage } from "@/pages/secrets"
+import { TemplatesPage } from "@/pages/templates"
+import { WorkspacePage } from "@/pages/workspace"
+import { WorkspacesPage } from "@/pages/workspaces"
+
+const root = createRootRoute({ component: Layout })
+
+const routes = [
+  createRoute({
+    getParentRoute: () => root,
+    path: "/",
+    component: WorkspacesPage,
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: "/workspaces/$name",
+    component: WorkspacePage,
+    validateSearch: z.object({
+      tab: z.string().optional(),
+      unit: z.string().optional(),
+    }),
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: "/new",
+    component: NewWorkspacePage,
+    validateSearch: z.object({ template: z.string().optional() }),
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: "/templates",
+    component: TemplatesPage,
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: "/secrets",
+    component: SecretsPage,
+  }),
+]
+
+export const router = createRouter({
+  routeTree: root.addChildren(routes),
+  defaultPreload: "intent",
+})
+
+declare module "@tanstack/react-router" {
+  interface Register {
+    router: typeof router
+  }
+}
