@@ -23,9 +23,8 @@ import {
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useAct } from "@/lib/act"
-import { cn } from "@/lib/utils"
 import { useUsage } from "@/api/usage"
-import { ServiceLogo, frameworkLabel } from "@/components/framework-logo"
+import { UnitAvatar, frameworkLabel } from "@/components/framework-logo"
 import { UsageOverview } from "@/components/usage-cards"
 import { UsageCell } from "@/components/usage-cell"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -141,31 +140,16 @@ export function WorkspaceTable({ workspaces }: { workspaces: c.Workspace[] }) {
   )
 }
 
-const dot: Record<string, string> = {
-  running: "bg-emerald-500",
-  starting: "bg-amber-500",
-  failed: "bg-destructive",
-  exited: "bg-destructive",
-}
-
 /** ServiceLogos shows each service's framework with a dot for its status, and how many run. */
 function ServiceLogos({ services }: { services: c.ServiceState[] }) {
   const running = services.filter((s) => s.status === "running").length
 
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex items-center gap-1">
       {services.map((s) => (
         <Tooltip key={s.name}>
           <TooltipTrigger asChild>
-            <span className="relative">
-              <ServiceLogo framework={s.framework} run={s.run} />
-              <span
-                className={cn(
-                  "absolute -right-0.5 -bottom-0.5 size-2 rounded-full ring-2 ring-background",
-                  dot[s.status] ?? "bg-muted-foreground"
-                )}
-              />
-            </span>
+            <UnitAvatar framework={s.framework} run={s.run} status={s.status} />
           </TooltipTrigger>
           <TooltipContent>
             {s.name} · {frameworkLabel(s.framework, s.run)} · {s.status}

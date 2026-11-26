@@ -27,7 +27,7 @@ import {
 import { useTheme } from "next-themes"
 
 import { api, keys } from "@/api/client"
-import { FrameworkLogo, ServiceLogo } from "@/components/framework-logo"
+import { UnitAvatar } from "@/components/framework-logo"
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
@@ -36,7 +36,6 @@ import { cn } from "@/lib/utils"
 import {
   layout,
   linkColors,
-  live,
   proxyWidth,
   routePath,
   unitHeight,
@@ -236,19 +235,7 @@ function UnitCard({ data }: NodeProps<Node<UnitData>>) {
       style={{ width: unitWidth, height: unitHeight }}
     >
       <Handle type="target" position={Position.Top} className="opacity-0" />
-      <span className="relative">
-        {node.kind === "service" ? (
-          <ServiceLogo framework={node.framework} run={node.run} />
-        ) : (
-          <FrameworkLogo framework={node.framework} />
-        )}
-        <span
-          className={cn(
-            "absolute -right-0.5 -bottom-0.5 size-2 rounded-full ring-2 ring-card",
-            live(node.status) ? "bg-emerald-500" : node.status === "failed" ? "bg-red-500" : "bg-zinc-400"
-          )}
-        />
-      </span>
+      <UnitAvatar framework={node.framework} run={node.run} status={node.status} />
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-medium">{node.name}</div>
         <div className="truncate font-mono text-[11px] text-muted-foreground">{node.address ?? node.status}</div>

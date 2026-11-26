@@ -1,4 +1,5 @@
 import { BoxIcon, HardDriveIcon, TerminalIcon } from "lucide-react"
+import type { ComponentProps } from "react"
 import {
   siAstro,
   siBun,
@@ -104,6 +105,40 @@ export function ServiceLogo({ framework, run, className }: LogoProps) {
         <span className="absolute -top-1.5 -right-1.5 grid size-3.5 place-items-center rounded-full bg-background shadow-xs ring-1 ring-border">
           <FrameworkLogo framework={inner} className="size-2.5" />
         </span>
+      )}
+    </span>
+  )
+}
+
+const dots: Record<string, string> = {
+  running: "bg-emerald-500",
+  ready: "bg-emerald-500",
+  starting: "bg-amber-500",
+  failed: "bg-red-500",
+  exited: "bg-red-500",
+}
+
+/**
+ * UnitAvatar is a service's or resource's logo in a fixed square, so a row of them lines up like profile pictures
+ * side by side whatever each logo's shape; with a status, a dot sits on the square's corner.
+ */
+export function UnitAvatar({
+  framework,
+  run,
+  status,
+  className,
+  ...props
+}: LogoProps & { status?: string } & Omit<ComponentProps<"span">, "className">) {
+  return (
+    <span className={cn("relative inline-grid size-7 shrink-0 place-items-center", className)} {...props}>
+      <ServiceLogo framework={framework} run={run} />
+      {status !== undefined && (
+        <span
+          className={cn(
+            "absolute right-0 bottom-0 size-2 rounded-full ring-2 ring-card",
+            dots[status] ?? "bg-zinc-400"
+          )}
+        />
       )}
     </span>
   )
