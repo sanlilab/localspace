@@ -31,6 +31,7 @@ services:
   customer:
     repo: customer-service
     port: 8080
+    shareable: true
     ready: /health
     env: {DATABASE_URL: "${customer-db.url}"}
   web:
