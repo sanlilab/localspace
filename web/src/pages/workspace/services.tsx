@@ -26,7 +26,7 @@ import { cn } from "@/lib/utils"
 import { useUsage } from "@/api/usage"
 import { ServiceLogo, frameworkLabel } from "@/components/framework-logo"
 import { RepoAvatar } from "@/components/repo-avatar"
-import { CPUCell, MemoryCell } from "@/components/usage-cards"
+import { UsageCell } from "@/components/usage-cell"
 import { RowAction, tone } from "@/components/row-action"
 import { OpenIn } from "@/components/open-in"
 
@@ -39,7 +39,6 @@ export function ServicesTab({ workspace }: { workspace: c.Workspace }) {
   // A shared service's usage is its shared instance's, which the instance list names.
   const ownerOf = (s: c.ServiceState) =>
     s.shared ? (shared.data?.find((i) => `${i.service}@${i.ref}` === s.shared)?.id ?? "") : workspace.id
-  const hostMemory = usage.latest?.host.memoryTotal ?? 0
   const open = (svc: string, tab?: string) => {
     void navigate({
       to: "/workspaces/$name/units/$unit",
@@ -80,13 +79,10 @@ export function ServicesTab({ workspace }: { workspace: c.Workspace }) {
               <StatusBadge status={s.status} />
             </TableCell>
             <TableCell>
-              <CPUCell series={usage.unit(ownerOf(s), s.name, "cpu")} />
+              <UsageCell series={usage.unit(ownerOf(s), s.name, "cpu")} />
             </TableCell>
             <TableCell>
-              <MemoryCell
-                series={usage.unit(ownerOf(s), s.name, "memory")}
-                max={usage.limit(ownerOf(s), s.name) ?? hostMemory}
-              />
+              <UsageCell series={usage.unit(ownerOf(s), s.name, "memory")} />
             </TableCell>
             <TableCell onClick={stopRowClick}>
               {s.publicUrl && (

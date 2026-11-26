@@ -30,34 +30,52 @@ export function UsageStream({ children }: { children: ReactNode }) {
   return <UsageContext value={samples}>{children}</UsageContext>
 }
 
-/** Series is one value over the kept samples, oldest first, and its latest value. */
+/** UsageMetric is what a series measures: CPU in percent of one core, or memory in bytes. */
+export type UsageMetric = "cpu" | "memory"
+
+/** Series is one metric of some units over the kept samples, oldest first, its latest value, and its total. */
 export interface Series {
+  metric: UsageMetric
   values: number[]
   latest: number
-}
-
-function series(values: number[]): Series {
-  return { values, latest: values.at(-1) ?? 0 }
+  /** total is the most the units may use: every core of the host, or their memory limit, else the host's memory. */
+  total: number
 }
 
 /** useUsage gives the samples and helpers that sum units over them. */
 export function useUsage() {
   const samples = use(UsageContext)
   const latest = samples.at(-1)
+  const hostTotal = (metric: UsageMetric) =>
+    metric === "cpu" ? (latest?.host.cpus ?? 0) * 100 : (latest?.host.memoryTotal ?? 0)
 
-  const sum = (pick: (u: c.UnitUsage) => boolean, of: "cpu" | "memory"): Series =>
-    series(samples.map((s) => s.units.filter(pick).reduce((total, u) => total + u[of], 0)))
+  const sum = (pick: (u: c.UnitUsage) => boolean, metric: UsageMetric, total: number): Series => {
+    const values = samples.map((s) => s.units.filter(pick).reduce((acc, u) => acc + u[metric], 0))
+
+    return { metric, values, latest: values.at(-1) ?? 0, total }
+  }
+  const limit = (owner: string, name: string) =>
+    latest?.units.find((u) => u.owner === owner && u.unit === name)?.memoryLimit
 
   return {
     latest,
     /** owners sums every unit of the given owners: workspaces or shared instances. */
-    owners: (ids: string[], of: "cpu" | "memory") => sum((u) => ids.includes(u.owner), of),
+    owners: (ids: string[], metric: UsageMetric) => sum((u) => ids.includes(u.owner), metric, hostTotal(metric)),
     /** unit is one unit of one owner. */
-    unit: (owner: string, name: string, of: "cpu" | "memory") => sum((u) => u.owner === owner && u.unit === name, of),
+    unit: (owner: string, name: string, metric: UsageMetric) =>
+      sum(
+        (u) => u.owner === owner && u.unit === name,
+        metric,
+        (metric === "memory" ? limit(owner, name) : undefined) ?? hostTotal(metric)
+      ),
     /** limit is the most one unit may use, as its engine reports it. */
-    limit: (owner: string, name: string) =>
-      latest?.units.find((u) => u.owner === owner && u.unit === name)?.memoryLimit,
+    limit,
   }
+}
+
+/** formatUsage writes a value of a metric: a CPU share or a size. */
+export function formatUsage(metric: UsageMetric, value: number) {
+  return metric === "cpu" ? formatCPU(value) : formatBytes(value)
 }
 
 /** formatBytes writes a size the way people read it: B, KB, MB, then GB. */

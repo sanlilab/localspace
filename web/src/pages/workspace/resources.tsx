@@ -11,7 +11,7 @@ import { FrameworkLogo, frameworkLabel } from "@/components/framework-logo"
 import { RowAction, tone } from "@/components/row-action"
 import { StatusBadge } from "@/components/status-badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { CPUCell, MemoryCell } from "@/components/usage-cards"
+import { UsageCell } from "@/components/usage-cell"
 import { stopRowClick } from "@/lib/rows"
 
 /** isolationLabel says where a resource's data lives. */
@@ -31,7 +31,6 @@ export function ResourcesTab({ workspace }: { workspace: c.Workspace }) {
 
   const ownerOf = (r: c.ResourceState) =>
     r.shared ? (shared.data?.find((i) => `${i.service}@${i.ref}` === r.shared)?.id ?? "") : workspace.id
-  const hostMemory = usage.latest?.host.memoryTotal ?? 0
   const open = (unit: string, tab?: string) => {
     void navigate({
       to: "/workspaces/$name/units/$unit",
@@ -70,13 +69,10 @@ export function ResourcesTab({ workspace }: { workspace: c.Workspace }) {
                 <StatusBadge status={r.status} />
               </TableCell>
               <TableCell>
-                <CPUCell series={usage.unit(ownerOf(r), r.name, "cpu")} />
+                <UsageCell series={usage.unit(ownerOf(r), r.name, "cpu")} />
               </TableCell>
               <TableCell>
-                <MemoryCell
-                  series={usage.unit(ownerOf(r), r.name, "memory")}
-                  max={usage.limit(ownerOf(r), r.name) ?? hostMemory}
-                />
+                <UsageCell series={usage.unit(ownerOf(r), r.name, "memory")} />
               </TableCell>
               <TableCell onClick={stopRowClick}>
                 <ResourceActions

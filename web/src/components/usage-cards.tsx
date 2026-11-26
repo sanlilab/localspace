@@ -1,43 +1,14 @@
-import { ActivityIcon, ContainerIcon, CpuIcon, MemoryStickIcon, type LucideIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import { Skeleton } from "skullet/react"
 
 import type * as c from "@/api/contract"
 import { sampleHost } from "@/api/samples"
-import { formatBytes, formatCPU, useUsage, type Series } from "@/api/usage"
+import { formatBytes, formatCPU, useUsage } from "@/api/usage"
+import { metrics, type Metric } from "@/components/metrics"
 import { Sparkline, UsageBar } from "@/components/sparkline"
 import { Card, CardContent } from "@/components/ui/card"
+import { chartTop } from "@/components/usage-cell"
 import { cn } from "@/lib/utils"
-
-/** Metrics give each measure its icon and color, the same on every card, chart and bar. */
-const metrics: Record<Metric, { icon: LucideIcon; text: string; chip: string; bar: string }> = {
-  cpu: {
-    icon: CpuIcon,
-    text: "text-sky-500",
-    chip: "bg-sky-500/10 text-sky-600 dark:text-sky-400",
-    bar: "bg-sky-500",
-  },
-  memory: {
-    icon: MemoryStickIcon,
-    text: "text-violet-500",
-    chip: "bg-violet-500/10 text-violet-600 dark:text-violet-400",
-    bar: "bg-violet-500",
-  },
-  vm: {
-    icon: ContainerIcon,
-    text: "text-blue-500",
-    chip: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
-    bar: "bg-blue-500",
-  },
-  running: {
-    icon: ActivityIcon,
-    text: "text-emerald-500",
-    chip: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-    bar: "bg-emerald-500",
-  },
-}
-
-export type Metric = "cpu" | "memory" | "vm" | "running"
 
 interface StatProps {
   label: string
@@ -71,34 +42,6 @@ export function Stat({ label, metric, value, detail, chart, valueClass }: StatPr
         </div>
       </CardContent>
     </Card>
-  )
-}
-
-/** CPUCell and MemoryCell are the usage columns of a table row, in the metrics' colors. */
-export function CPUCell({ series }: { series: Series }) {
-  return (
-    <div className="flex items-center gap-2">
-      <Sparkline values={series.values} floor={cpuFloor} className={metrics.cpu.text} />
-      <span className="w-12 text-xs text-muted-foreground tabular-nums">{formatCPU(series.latest)}</span>
-    </div>
-  )
-}
-
-/** CPU charts top out at no less than 1% of a core, so an idle service draws a flat line, not its noise. */
-const cpuFloor = 1
-
-/**
- * MemoryCell charts memory over the last samples like CPU, its top a quarter above the peak so a steady service draws
- * a level line below the top; the share of the host's memory is in the tooltip.
- */
-export function MemoryCell({ series, max }: { series: Series; max: number }) {
-  const share = max > 0 ? `${((series.latest / max) * 100).toFixed(1)}% of ${formatBytes(max)}` : undefined
-
-  return (
-    <div className="flex items-center gap-2" title={share}>
-      <Sparkline values={series.values} floor={Math.max(...series.values, 1) * 1.25} className={metrics.memory.text} />
-      <span className="w-14 text-xs text-muted-foreground tabular-nums">{formatBytes(series.latest)}</span>
-    </div>
   )
 }
 
@@ -141,14 +84,14 @@ export function UsageOverview({ workspaces, shared }: { workspaces: c.Workspace[
           metric="cpu"
           value={formatCPU(cpu.latest)}
           detail={`of ${String(host.cpus)} cores · machine ${formatCPU(host.cpu)}`}
-          chart={<Sparkline values={cpu.values} floor={cpuFloor} width={90} height={32} />}
+          chart={<Sparkline values={cpu.values} floor={chartTop(cpu)} width={90} height={32} />}
         />
         <Stat
           label="Memory, every workspace"
           metric="memory"
           value={formatBytes(memory.latest)}
           detail={`machine ${formatBytes(host.memory)} of ${formatBytes(host.memoryTotal)}`}
-          chart={<Sparkline values={memory.values} width={90} height={32} />}
+          chart={<Sparkline values={memory.values} floor={chartTop(memory)} width={90} height={32} />}
         />
         {vm ? (
           <Stat
@@ -190,7 +133,7 @@ export function WorkspaceUsage({ workspace: w }: { workspace: c.Workspace }) {
         metric="cpu"
         value={formatCPU(cpu.latest)}
         detail={shared > 0 ? "own units; shared instances not included" : "own units"}
-        chart={<Sparkline values={cpu.values} floor={cpuFloor} width={110} height={32} />}
+        chart={<Sparkline values={cpu.values} floor={chartTop(cpu)} width={110} height={32} />}
       />
       <Stat
         label="Memory"
@@ -201,7 +144,7 @@ export function WorkspaceUsage({ workspace: w }: { workspace: c.Workspace }) {
             ? `machine ${formatBytes(usage.latest.host.memory)} of ${formatBytes(usage.latest.host.memoryTotal)}`
             : "measuring"
         }
-        chart={<Sparkline values={memory.values} width={110} height={32} />}
+        chart={<Sparkline values={memory.values} floor={chartTop(memory)} width={110} height={32} />}
       />
       <Stat
         label="Running"

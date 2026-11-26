@@ -26,7 +26,8 @@ import { useAct } from "@/lib/act"
 import { cn } from "@/lib/utils"
 import { useUsage } from "@/api/usage"
 import { ServiceLogo, frameworkLabel } from "@/components/framework-logo"
-import { CPUCell, MemoryCell, UsageOverview } from "@/components/usage-cards"
+import { UsageOverview } from "@/components/usage-cards"
+import { UsageCell } from "@/components/usage-cell"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
 export function WorkspacesPage() {
@@ -85,7 +86,6 @@ function refs(w: c.Workspace) {
 export function WorkspaceTable({ workspaces }: { workspaces: c.Workspace[] }) {
   const usage = useUsage()
   const navigate = useNavigate()
-  const memoryMax = usage.latest?.host.memoryTotal ?? 0
 
   return (
     <Table>
@@ -126,10 +126,10 @@ export function WorkspaceTable({ workspaces }: { workspaces: c.Workspace[] }) {
               <StatusBadge status={w.status} />
             </TableCell>
             <TableCell>
-              <CPUCell series={usage.owners([w.id], "cpu")} />
+              <UsageCell series={usage.owners([w.id], "cpu")} />
             </TableCell>
             <TableCell>
-              <MemoryCell series={usage.owners([w.id], "memory")} max={memoryMax} />
+              <UsageCell series={usage.owners([w.id], "memory")} />
             </TableCell>
             <TableCell onClick={stopRowClick}>
               <WorkspaceMenu workspace={w} />
@@ -259,7 +259,6 @@ export function RemoveWorkspace({ name, onRemoved, ...control }: RemoveProps) {
 
 function SharedCard({ instances }: { instances: c.SharedInstance[] }) {
   const usage = useUsage()
-  const memoryMax = usage.latest?.host.memoryTotal ?? 0
 
   return (
     <Card>
@@ -288,10 +287,10 @@ function SharedCard({ instances }: { instances: c.SharedInstance[] }) {
                 <TableRow key={s.id}>
                   <TableCell className="font-medium">{name}</TableCell>
                   <TableCell>
-                    <CPUCell series={usage.owners([s.id], "cpu")} />
+                    <UsageCell series={usage.owners([s.id], "cpu")} />
                   </TableCell>
                   <TableCell>
-                    <MemoryCell series={usage.owners([s.id], "memory")} max={memoryMax} />
+                    <UsageCell series={usage.owners([s.id], "memory")} />
                   </TableCell>
                   <TableCell>
                     <StatusBadge status={s.status} />

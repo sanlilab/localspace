@@ -18,6 +18,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/u
 import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Stat } from "@/components/usage-cards"
+import { chartTop } from "@/components/usage-cell"
 import { TabCard } from "@/components/tab-card"
 import { useAct } from "@/lib/act"
 import { formatSince } from "@/lib/time"
@@ -329,14 +330,14 @@ function UnitUsage({ owner, unit }: { owner: string; unit: Unit }) {
         metric="cpu"
         value={formatCPU(cpu.latest)}
         detail={`average ${formatCPU(mean(cpu.values))} · peak ${formatCPU(peak(cpu.values))} · 100% is one core`}
-        chart={<Sparkline values={cpu.values} floor={1} width={220} height={48} />}
+        chart={<Sparkline values={cpu.values} floor={chartTop(cpu)} width={220} height={48} />}
       />
       <Stat
         label="Memory"
         metric="memory"
         value={formatBytes(memory.latest)}
         detail={`peak ${formatBytes(peak(memory.values))}${limit === undefined ? "" : ` · limit ${formatBytes(limit)}`}`}
-        chart={<Sparkline values={memory.values} width={220} height={48} />}
+        chart={<Sparkline values={memory.values} floor={chartTop(memory)} width={220} height={48} />}
       />
     </div>
   )
