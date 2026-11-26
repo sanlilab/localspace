@@ -13,6 +13,7 @@ import (
 	"github.com/sanlilab/localspace/internal/kernel"
 	"github.com/sanlilab/localspace/internal/modules/engine/docker"
 	"github.com/sanlilab/localspace/internal/modules/engine/native"
+	"github.com/sanlilab/localspace/internal/modules/proxy/caddy"
 	"github.com/sanlilab/localspace/internal/modules/resource/postgres"
 	"github.com/sanlilab/localspace/internal/modules/resource/redis"
 	"github.com/sanlilab/localspace/internal/modules/resource/volume"
@@ -40,6 +41,7 @@ func run(ctx context.Context) int {
 		postgres.Module{},
 		redis.Module{},
 		volume.Module{},
+		caddy.Module{},
 	)
 	if err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "lo: %v\n", err)

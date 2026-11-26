@@ -19,7 +19,7 @@ import (
 // Settings are ~/.config/localspace/config.yaml.
 type Settings struct {
 	Engines   Engines                     `yaml:"engines"`
-	Proxy     string                      `yaml:"proxy"`
+	Proxy     ProxySettings               `yaml:"proxy"`
 	Secrets   string                      `yaml:"secrets"`
 	Ports     string                      `yaml:"ports"`
 	Templates []string                    `yaml:"templates"`
@@ -37,6 +37,20 @@ type ResourceDefaults struct {
 	Isolation string `yaml:"isolation"`
 	Server    string `yaml:"server"`
 }
+
+// ProxySettings choose the proxy that serves public URLs and the ports it listens on.
+type ProxySettings struct {
+	Provider  string `yaml:"provider"`
+	HTTPPort  int    `yaml:"http_port"`
+	HTTPSPort int    `yaml:"https_port"`
+}
+
+// Proxy defaults.
+const (
+	DefaultProxy     = "caddy"
+	DefaultHTTPPort  = 7080
+	DefaultHTTPSPort = 7443
+)
 
 const homeMode = 0o700
 
@@ -107,6 +121,18 @@ func Load() (Settings, error) {
 		if decErr := dec.Decode(&s); decErr != nil && !errors.Is(decErr, io.EOF) {
 			return Settings{}, contract.Errorf(contract.Invalid, "%s: %w", file, decErr)
 		}
+	}
+
+	if s.Proxy.Provider == "" {
+		s.Proxy.Provider = DefaultProxy
+	}
+
+	if s.Proxy.HTTPPort == 0 {
+		s.Proxy.HTTPPort = DefaultHTTPPort
+	}
+
+	if s.Proxy.HTTPSPort == 0 {
+		s.Proxy.HTTPSPort = DefaultHTTPSPort
 	}
 
 	if len(s.Templates) == 0 {

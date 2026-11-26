@@ -596,6 +596,7 @@ func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, 
 	}
 
 	unitByName := map[string]db.Unit{}
+	urls := c.publicURLs(row)
 
 	for _, u := range units {
 		unitByName[u.Name] = u
@@ -605,7 +606,7 @@ func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, 
 
 		ws.Services = append(ws.Services, contract.ServiceState{
 			Name: u.Name, Repo: repoOf[u.Name], Run: contract.RunKind(u.Run), Engine: u.Engine, Status: u.Status,
-			HostPort: int(u.HostPort.Int64),
+			HostPort: int(u.HostPort.Int64), PublicURL: urls[u.Name],
 		})
 	}
 
@@ -665,11 +666,11 @@ func (c *Core) Remove(ctx context.Context, name string, force bool) (contract.Re
 		return removal, err
 	}
 
-	err = c.store.Tx(ctx, func(q *db.Queries) error {
-		return forget(ctx, q, row)
-	})
+	if err = c.store.Tx(ctx, func(q *db.Queries) error { return forget(ctx, q, row) }); err != nil {
+		return removal, err
+	}
 
-	return removal, err
+	return removal, c.applyRoutes(ctx)
 }
 
 // forget deletes every row of a workspace; its events stay as the audit log.

@@ -102,6 +102,10 @@ func (c *Core) Up(ctx context.Context, r contract.UpRequest) (contract.UpResult,
 		c.startService(ctx, ru, name)
 	}
 
+	if err = c.applyRoutes(ctx); err != nil {
+		c.fail(ctx, ru, "proxy", false, err)
+	}
+
 	ws, err := c.settle(ctx, l)
 
 	return contract.UpResult{Workspace: ws, Failed: append([]string{}, ru.failed...)}, err
@@ -722,7 +726,12 @@ func (c *Core) Down(ctx context.Context, name string, services []string) (contra
 		return contract.Workspace{}, err
 	}
 
-	return c.Get(ctx, name)
+	ws, err := c.Get(ctx, name)
+	if err != nil {
+		return ws, err
+	}
+
+	return ws, c.applyRoutes(ctx)
 }
 
 // downStatus sets a workspace down when none of its units runs any more, partial otherwise.

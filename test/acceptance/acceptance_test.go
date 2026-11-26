@@ -174,7 +174,7 @@ func (s *suite) twoWorkspaces(t *testing.T) {
 			seen[svc.HostPort] = name + "/" + svc.Name
 		}
 
-		if got := call(t, "GET", ws.port("frontend"), "/health"); got != "ok" {
+		if got := viaProxy(t, "frontend."+name+".localhost", "/health"); got != "ok" {
 			t.Fatalf("%s frontend: %q", name, got)
 		}
 	}

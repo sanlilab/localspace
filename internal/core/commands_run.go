@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
+	"runtime"
 	"strings"
 
 	"github.com/samber/do/v2"
@@ -224,4 +226,77 @@ func execCommand(i do.Injector) *cobra.Command {
 			return nil
 		},
 	}
+}
+
+// opened is what `lo open` reports.
+type opened struct {
+	URL string `json:"url"`
+}
+
+func openCommand(i do.Injector) *cobra.Command {
+	return &cobra.Command{
+		Use:   "open <workspace> [service]",
+		Short: "Open a service's public URL in the browser",
+		Args:  cobra.RangeArgs(1, 2), //nolint:mnd // workspace and an optional service
+		RunE: kernel.Handle(
+			func(cmd *cobra.Command, args []string) (opened, error) {
+				c, err := invoke(i)
+				if err != nil {
+					return opened{}, err
+				}
+
+				svc := ""
+				if len(args) > 1 {
+					svc = args[1]
+				}
+
+				url, err := c.OpenURL(cmd.Context(), args[0], svc)
+				if err != nil {
+					return opened{}, err
+				}
+
+				browser := "xdg-open"
+				if runtime.GOOS == "darwin" {
+					browser = "open"
+				}
+
+				if err = exec.CommandContext(cmd.Context(), browser, url).Run(); err != nil {
+					return opened{URL: url}, contract.Errorf(contract.Unavailable, "%s %s: %w", browser, url, err)
+				}
+
+				return opened{URL: url}, nil
+			},
+			func(w io.Writer, o opened) error {
+				_, err := fmt.Fprintln(w, o.URL)
+
+				return err
+			},
+		),
+	}
+}
+
+func proxyCommand(i do.Injector) *cobra.Command {
+	parent := &cobra.Command{Use: "proxy", Short: "Work with the proxy that serves public URLs"}
+	parent.AddCommand(&cobra.Command{
+		Use:   "trust",
+		Short: "Export the proxy's local CA and print the command that makes this machine trust it",
+		Args:  cobra.NoArgs,
+		RunE: kernel.Handle(
+			func(cmd *cobra.Command, _ []string) (contract.CATrust, error) {
+				c, err := invoke(i)
+				if err != nil {
+					return contract.CATrust{}, err
+				}
+
+				return c.TrustCA(cmd.Context())
+			},
+			func(w io.Writer, t contract.CATrust) error {
+				_, err := fmt.Fprintf(w, "CA certificate: %s\nTrust it with:\n  %s\n", t.Path, t.Command)
+
+				return err
+			},
+		),
+	})
+
+	return parent
 }

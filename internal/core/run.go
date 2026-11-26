@@ -26,14 +26,18 @@ type loaded struct {
 	overrides map[string]map[string]string
 }
 
-// load reads a workspace and its template, refusing a template that no longer validates.
-func (c *Core) load(ctx context.Context, row db.Workspace) (*loaded, error) {
-	mode := template.TemplateMode
+// modeOf is how a workspace's template file is read.
+func modeOf(row db.Workspace) template.Mode {
 	if row.Mode == contract.ModeWorktree {
-		mode = template.WorktreeMode
+		return template.WorktreeMode
 	}
 
-	t, err := loadTemplate(row.TemplateDir, row.TemplateFile, mode)
+	return template.TemplateMode
+}
+
+// load reads a workspace and its template, refusing a template that no longer validates.
+func (c *Core) load(ctx context.Context, row db.Workspace) (*loaded, error) {
+	t, err := loadTemplate(row.TemplateDir, row.TemplateFile, modeOf(row))
 	if err != nil {
 		return nil, err
 	}
@@ -187,13 +191,18 @@ func (c *Core) buildEnv(
 		Workspace: env.Workspace{Name: l.row.Name, Slug: l.row.Slug}, Targets: targets,
 		Secret:    func(path string) (string, error) { return c.resolveSecret(ctx, path) },
 		Overrides: l.overrides[svc], Flags: flags,
-		PublicURL: func(name string) string { return c.publicURL(l, name) },
+		PublicURL: func(name string) string { return c.publicURL(l, name) }, PublicPort: c.publicPort(l.t),
 	})
 }
 
-// publicURL is the address the browser uses for service name of l.
+// publicURL is the address the browser uses for service name of l: its host on the proxy.
 func (c *Core) publicURL(l *loaded, name string) string {
-	return fmt.Sprintf("http://127.0.0.1:%d", l.units[name].HostPort.Int64)
+	p, err := c.proxy()
+	if err != nil {
+		return ""
+	}
+
+	return p.URL(host(name, l.row.Slug), l.t.HTTPS)
 }
 
 // resolveSecret reads a secret from the store the machine settings name.

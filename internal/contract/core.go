@@ -40,6 +40,10 @@ type Core interface {
 	DBReset(ctx context.Context, name, resource string) (ResourceState, error)
 	// Exec runs argv in a service's directory with its env, or inside its container, and returns its exit code.
 	Exec(ctx context.Context, name, service string, argv []string, stdio Stdio) (int, error)
+	// OpenURL is the public URL of a workspace's service; an empty service means its only exposed one.
+	OpenURL(ctx context.Context, name, service string) (string, error)
+	// TrustCA exports the proxy's local CA and the command that trusts it.
+	TrustCA(ctx context.Context) (CATrust, error)
 }
 
 // NewRequest is `lo new`.
