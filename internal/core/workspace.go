@@ -713,6 +713,10 @@ func (c *Core) Remove(ctx context.Context, name string, force bool) (contract.Re
 
 	removal := contract.Removal{Workspace: name, RemovedWorktrees: []string{}, DroppedResources: []string{}}
 
+	if err = c.dropCheckouts(ctx, row.ID); err != nil {
+		return removal, err
+	}
+
 	if removal.DroppedResources, err = c.removeUnits(ctx, row); err != nil {
 		return removal, err
 	}

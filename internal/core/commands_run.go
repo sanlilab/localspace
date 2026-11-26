@@ -395,3 +395,28 @@ func setCommand(i do.Injector) *cobra.Command {
 
 	return cmd
 }
+
+func checkoutCommand(i do.Injector) *cobra.Command {
+	return &cobra.Command{
+		Use:   "checkout <workspace>",
+		Short: "Forward the template's own ports (3000, 5432, ...) to this workspace",
+		Args:  cobra.ExactArgs(1),
+		RunE: kernel.Handle(
+			func(cmd *cobra.Command, args []string) (contract.CheckoutResult, error) {
+				c, err := invoke(i)
+				if err != nil {
+					return contract.CheckoutResult{}, err
+				}
+
+				return c.Checkout(cmd.Context(), args[0])
+			},
+			func(w io.Writer, r contract.CheckoutResult) error {
+				for _, p := range r.Ports {
+					_, _ = fmt.Fprintf(w, "127.0.0.1:%d → %s/%s\n", p.Port, r.Workspace, p.Unit)
+				}
+
+				return nil
+			},
+		),
+	}
+}

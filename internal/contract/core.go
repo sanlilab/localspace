@@ -52,6 +52,20 @@ type Core interface {
 	// Set changes the sources of repos of a workspace, keeping its data, and restarts or rebuilds the services that
 	// were running from them as each one's on_switch and rebuild_on say.
 	Set(ctx context.Context, r SetRequest) (SetResult, error)
+	// Checkout forwards the template's own ports to a workspace, taking them from the workspace that had them.
+	Checkout(ctx context.Context, name string) (CheckoutResult, error)
+}
+
+// CheckoutResult is the canonical ports that now reach a workspace.
+type CheckoutResult struct {
+	Workspace string         `json:"workspace"`
+	Ports     []CheckoutPort `json:"ports"`
+}
+
+// CheckoutPort is one canonical port and the unit it reaches.
+type CheckoutPort struct {
+	Port int    `json:"port"`
+	Unit string `json:"unit"`
 }
 
 // SetRequest is `lo set`.

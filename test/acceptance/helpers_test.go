@@ -277,3 +277,40 @@ func docker(t *testing.T, args ...string) string {
 
 	return strings.TrimSpace(string(out))
 }
+
+// callEventually GETs path on 127.0.0.1:port until it answers 2xx, for a forwarder that has just started.
+func callEventually(t *testing.T, port int, path string) string {
+	t.Helper()
+
+	client := http.Client{Timeout: 3 * time.Second}
+	url := fmt.Sprintf("http://127.0.0.1:%d%s", port, path)
+
+	var last string
+
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(300 * time.Millisecond) {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		resp, err := client.Do(req)
+		if err != nil {
+			last = err.Error()
+
+			continue
+		}
+
+		body, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+
+		if resp.StatusCode < 300 {
+			return string(body)
+		}
+
+		last = resp.Status
+	}
+
+	t.Fatalf("GET %s: %s", url, last)
+
+	return ""
+}
