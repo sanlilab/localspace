@@ -333,6 +333,10 @@ func (c *Core) upOneShared(ctx context.Context, inst db.SharedInstance, consumer
 		return err
 	}
 
+	if err = c.backfillFrameworks(ctx, l); err != nil {
+		return err
+	}
+
 	if err = c.allocatePorts(ctx, l); err != nil {
 		return err
 	}

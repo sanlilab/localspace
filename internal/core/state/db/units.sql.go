@@ -44,7 +44,7 @@ func (q *Queries) DeleteUnits(ctx context.Context, owner string) error {
 
 const getUnit = `-- name: GetUnit :one
 SELECT owner, name, kind, run, engine, endpoint, host_port, loopback, handle, status, shared_id, command, setup,
-  framework
+  framework, started_at
 FROM units WHERE owner = ? AND name = ?
 `
 
@@ -71,6 +71,7 @@ func (q *Queries) GetUnit(ctx context.Context, arg GetUnitParams) (Unit, error) 
 		&i.Command,
 		&i.Setup,
 		&i.Framework,
+		&i.StartedAt,
 	)
 	return i, err
 }
@@ -224,7 +225,7 @@ func (q *Queries) ListResourcesOnServer(ctx context.Context, arg ListResourcesOn
 
 const listRunningUnits = `-- name: ListRunningUnits :many
 SELECT owner, name, kind, run, engine, endpoint, host_port, loopback, handle, status, shared_id, command, setup,
-  framework
+  framework, started_at
 FROM units WHERE status = 'running' AND handle IS NOT NULL ORDER BY owner, name
 `
 
@@ -252,6 +253,7 @@ func (q *Queries) ListRunningUnits(ctx context.Context) ([]Unit, error) {
 			&i.Command,
 			&i.Setup,
 			&i.Framework,
+			&i.StartedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -268,7 +270,7 @@ func (q *Queries) ListRunningUnits(ctx context.Context) ([]Unit, error) {
 
 const listUnits = `-- name: ListUnits :many
 SELECT owner, name, kind, run, engine, endpoint, host_port, loopback, handle, status, shared_id, command, setup,
-  framework
+  framework, started_at
 FROM units WHERE owner = ? ORDER BY kind DESC, name
 `
 
@@ -296,6 +298,7 @@ func (q *Queries) ListUnits(ctx context.Context, owner string) ([]Unit, error) {
 			&i.Command,
 			&i.Setup,
 			&i.Framework,
+			&i.StartedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -343,6 +346,21 @@ type SetResourceStatusParams struct {
 
 func (q *Queries) SetResourceStatus(ctx context.Context, arg SetResourceStatusParams) error {
 	_, err := q.db.ExecContext(ctx, setResourceStatus, arg.Status, arg.Owner, arg.Name)
+	return err
+}
+
+const setUnitFramework = `-- name: SetUnitFramework :exec
+UPDATE units SET framework = ? WHERE owner = ? AND name = ?
+`
+
+type SetUnitFrameworkParams struct {
+	Framework string
+	Owner     string
+	Name      string
+}
+
+func (q *Queries) SetUnitFramework(ctx context.Context, arg SetUnitFrameworkParams) error {
+	_, err := q.db.ExecContext(ctx, setUnitFramework, arg.Framework, arg.Owner, arg.Name)
 	return err
 }
 
@@ -428,6 +446,21 @@ func (q *Queries) SetUnitStarted(ctx context.Context, arg SetUnitStartedParams) 
 		arg.Owner,
 		arg.Name,
 	)
+	return err
+}
+
+const setUnitStartedAt = `-- name: SetUnitStartedAt :exec
+UPDATE units SET started_at = ? WHERE owner = ? AND name = ?
+`
+
+type SetUnitStartedAtParams struct {
+	StartedAt string
+	Owner     string
+	Name      string
+}
+
+func (q *Queries) SetUnitStartedAt(ctx context.Context, arg SetUnitStartedAtParams) error {
+	_, err := q.db.ExecContext(ctx, setUnitStartedAt, arg.StartedAt, arg.Owner, arg.Name)
 	return err
 }
 

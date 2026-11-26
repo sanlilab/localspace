@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
@@ -162,4 +163,41 @@ func effective(l *loaded) template.Template {
 	}
 
 	return t
+}
+
+// backfillFrameworks names the framework of services whose unit records none, such as those of a workspace
+// created before discovery saw Dockerfiles, without changing how they run.
+func (c *Core) backfillFrameworks(ctx context.Context, l *loaded) error {
+	files := stateFiles(ctx, l.base, l.sources)
+	changed := false
+
+	for name, u := range l.units {
+		if u.Kind != kindService || u.Framework != "" {
+			continue
+		}
+
+		fsys := files(name)
+		if fsys == nil {
+			continue
+		}
+
+		found := discover.Detect(fsys)
+		if found.Framework == "" {
+			continue
+		}
+
+		if err := c.store.Q().SetUnitFramework(ctx, db.SetUnitFrameworkParams{
+			Framework: found.Framework, Owner: l.row.ID, Name: name,
+		}); err != nil {
+			return fmt.Errorf("record the framework of %s: %w", name, err)
+		}
+
+		changed = true
+	}
+
+	if !changed {
+		return nil
+	}
+
+	return c.refresh(ctx, l)
 }

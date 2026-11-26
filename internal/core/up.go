@@ -151,6 +151,10 @@ func (c *Core) prepareUp(ctx context.Context, l *loaded) error {
 		return err
 	}
 
+	if err := c.backfillFrameworks(ctx, l); err != nil {
+		return err
+	}
+
 	if err := c.setStatus(ctx, l.row.ID, contract.StatusStarting); err != nil {
 		return err
 	}

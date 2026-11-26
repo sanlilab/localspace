@@ -52,6 +52,18 @@ func TestDetectFindsHowToRunAService(t *testing.T) {
 			files: fstest.MapFS{"README.md": {}},
 			want:  discover.Result{},
 		},
+		{
+			name: "a prebuilt image is known by the image its Dockerfile builds from",
+			files: fstest.MapFS{"Dockerfile": {Data: []byte(
+				"FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build\nRUN go build -o /svc .\n" +
+					"FROM alpine:3\nCOPY --from=build /svc /svc\n")}},
+			want: discover.Result{Framework: "go", Dockerfile: true},
+		},
+		{
+			name:  "a Dockerfile of nothing known is still a container",
+			files: fstest.MapFS{"Dockerfile": {Data: []byte("FROM alpine:3\nCOPY svc /svc\n")}},
+			want:  discover.Result{Framework: "docker", Dockerfile: true},
+		},
 	}
 
 	for _, c := range cases {

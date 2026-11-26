@@ -91,6 +91,7 @@ type Unit struct {
 	Command   string
 	Setup     string
 	Framework string
+	StartedAt string
 }
 
 type Workspace struct {

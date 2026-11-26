@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
-import { Link } from "@tanstack/react-router"
+import { Link, useNavigate } from "@tanstack/react-router"
+import { stopRowClick } from "@/lib/rows"
 import {
   BoxesIcon,
   EllipsisIcon,
@@ -123,6 +124,7 @@ function refs(w: c.Workspace) {
 
 function WorkspaceTable({ workspaces }: { workspaces: c.Workspace[] }) {
   const usage = useUsage()
+  const navigate = useNavigate()
   const memoryMax = usage.latest?.host.memoryTotal ?? 0
 
   return (
@@ -139,7 +141,16 @@ function WorkspaceTable({ workspaces }: { workspaces: c.Workspace[] }) {
       </TableHeader>
       <TableBody>
         {workspaces.map((w) => (
-          <TableRow key={w.id}>
+          <TableRow
+            key={w.id}
+            className="cursor-pointer"
+            onClick={() => {
+              void navigate({
+                to: "/workspaces/$name",
+                params: { name: w.name },
+              })
+            }}
+          >
             <TableCell>
               <Link
                 to="/workspaces/$name"
@@ -167,7 +178,7 @@ function WorkspaceTable({ workspaces }: { workspaces: c.Workspace[] }) {
                 max={memoryMax}
               />
             </TableCell>
-            <TableCell>
+            <TableCell onClick={stopRowClick}>
               <WorkspaceMenu workspace={w} />
             </TableCell>
           </TableRow>

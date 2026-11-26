@@ -1,7 +1,8 @@
 // Package discover finds what a service's directory is built with and how to run it without a Dockerfile: the
 // framework from package.json, go.mod, pyproject.toml or a Gemfile, the package manager from the lockfile, the
-// command that starts it and the setup that installs its dependencies. A template's own run, command and setup
-// always win over what is found here.
+// command that starts it and the setup that installs its dependencies. When none of those says, the images a
+// Dockerfile builds from name the language. A template's own run, command and setup always win over what is found
+// here.
 package discover
 
 import (
@@ -30,6 +31,14 @@ const (
 	Flask     = "flask"
 	Python    = "python"
 	Rails     = "rails"
+	Ruby      = "ruby"
+	Java      = "java"
+	Rust      = "rust"
+	PHP       = "php"
+	Deno      = "deno"
+	Bun       = "bun"
+	// Docker is a container whose language nothing tells.
+	Docker = "docker"
 )
 
 // Result is what Detect found; empty fields are unknown.
@@ -56,7 +65,54 @@ func Detect(fsys fs.FS) Result {
 		ruby(fsys, &r)
 	}
 
+	if r.Framework == "" && r.Dockerfile {
+		r.Framework = fromImages(read(fsys, "Dockerfile"))
+	}
+
 	return r
+}
+
+// fromImages names the language of the first base image a Dockerfile's stages build from that is known, such as
+// golang in a build stage whose result runs on alpine; Docker when none is.
+func fromImages(dockerfile string) string {
+	for line := range strings.Lines(dockerfile) {
+		fields := strings.Fields(line)
+		if len(fields) < 2 || !strings.EqualFold(fields[0], "FROM") {
+			continue
+		}
+
+		image := fields[1]
+		if strings.HasPrefix(image, "--") && len(fields) > 2 {
+			image = fields[2]
+		}
+
+		image, _, _ = strings.Cut(image, "@")
+		image = path.Base(image)
+		image, _, _ = strings.Cut(image, ":")
+
+		switch image {
+		case "node":
+			return Node
+		case "golang":
+			return Go
+		case "python":
+			return Python
+		case "ruby":
+			return Ruby
+		case "openjdk", "eclipse-temurin", "amazoncorretto", "maven", "gradle":
+			return Java
+		case "rust":
+			return Rust
+		case "php":
+			return PHP
+		case "deno":
+			return Deno
+		case "bun":
+			return Bun
+		}
+	}
+
+	return Docker
 }
 
 func exists(fsys fs.FS, name string) bool {
@@ -276,6 +332,7 @@ func python(fsys fs.FS, r *Result) {
 }
 
 func ruby(fsys fs.FS, r *Result) {
+	r.Framework = Ruby
 	if strings.Contains(read(fsys, "Gemfile"), "rails") {
 		r.Framework, r.Command, r.Setup = Rails, "bin/rails server -p $PORT", "bundle install"
 	}

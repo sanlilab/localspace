@@ -4,21 +4,27 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: ListUnits :many
 SELECT owner, name, kind, run, engine, endpoint, host_port, loopback, handle, status, shared_id, command, setup,
-  framework
+  framework, started_at
 FROM units WHERE owner = ? ORDER BY kind DESC, name;
 
 -- name: GetUnit :one
 SELECT owner, name, kind, run, engine, endpoint, host_port, loopback, handle, status, shared_id, command, setup,
-  framework
+  framework, started_at
 FROM units WHERE owner = ? AND name = ?;
 
 -- name: SetUnitRun :exec
 UPDATE units SET run = ?, engine = ?, endpoint = ?, command = ?, setup = ?, framework = ?
 WHERE owner = ? AND name = ?;
 
+-- name: SetUnitStartedAt :exec
+UPDATE units SET started_at = ? WHERE owner = ? AND name = ?;
+
+-- name: SetUnitFramework :exec
+UPDATE units SET framework = ? WHERE owner = ? AND name = ?;
+
 -- name: ListRunningUnits :many
 SELECT owner, name, kind, run, engine, endpoint, host_port, loopback, handle, status, shared_id, command, setup,
-  framework
+  framework, started_at
 FROM units WHERE status = 'running' AND handle IS NOT NULL ORDER BY owner, name;
 
 -- name: SetUnitStatus :exec
