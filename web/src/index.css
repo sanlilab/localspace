@@ -140,3 +140,22 @@
     cursor: pointer;
   }
 }
+
+/*
+ * A table that a card's content holds runs to the card's edges, its outer cells keeping the card's padding: directly,
+ * or through a wrapper such as a skeleton when the content says so with card-flush. Unlayered, so it wins over the
+ * padding utilities of card content and cells.
+ */
+[data-slot="card-content"]:is(:has(> [data-slot="table-container"]), .card-flush) {
+  padding-inline: 0;
+}
+[data-slot="card-content"]:is(:has(> [data-slot="table-container"]), .card-flush)
+  [data-slot="table-container"]
+  :is(th, td):first-child {
+  padding-left: var(--card-spacing);
+}
+[data-slot="card-content"]:is(:has(> [data-slot="table-container"]), .card-flush)
+  [data-slot="table-container"]
+  :is(th, td):last-child {
+  padding-right: var(--card-spacing);
+}

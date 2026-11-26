@@ -4,6 +4,7 @@ import { z } from "zod"
 import { Layout } from "@/components/layout"
 import { NewWorkspacePage } from "@/pages/new-workspace"
 import { SecretsPage } from "@/pages/secrets"
+import { TemplatePage } from "@/pages/template"
 import { TemplatesPage } from "@/pages/templates"
 import { WorkspacePage } from "@/pages/workspace"
 import { UnitPage } from "@/pages/unit"
@@ -42,6 +43,11 @@ const routes = [
     getParentRoute: () => root,
     path: "/templates",
     component: TemplatesPage,
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: "/templates/$name",
+    component: TemplatePage,
   }),
   createRoute({
     getParentRoute: () => root,

@@ -47,7 +47,7 @@ export function WorkspacesPage() {
             the last 2 minutes.
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="card-flush">
           <Skeleton data={workspaces.data} sample={sampleWorkspaces} label="Loading workspaces">
             {(list) => (list.length === 0 ? <NoWorkspaces /> : <WorkspaceTable workspaces={list} />)}
           </Skeleton>

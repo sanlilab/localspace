@@ -55,7 +55,7 @@ export function SecretsPage() {
             What templates reference as <code>{"${secret:path}"}</code>, in the store config.yaml names.
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="card-flush">
           <Skeleton data={secrets.data} sample={sampleSecrets} label="Loading secrets">
             {(paths) =>
               paths.length === 0 ? (

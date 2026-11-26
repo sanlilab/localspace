@@ -116,7 +116,11 @@ export function UnitPage() {
             <TabsTrigger value="logs">Logs</TabsTrigger>
             <TabsTrigger value="history">Earlier runs</TabsTrigger>
             {unit.kind === "service" && <TabsTrigger value="commits">Commits</TabsTrigger>}
-            {unit.kind === "service" && <TabsTrigger value="terminal">Terminal</TabsTrigger>}
+            {unit.kind === "service" && (
+              <TabsTrigger value="terminal">
+                {unit.state.run === "container" ? "Container terminal" : "Terminal"}
+              </TabsTrigger>
+            )}
           </TabsList>
           <TabsContent value="logs">
             <TabCard>
@@ -138,7 +142,7 @@ export function UnitPage() {
           {unit.kind === "service" && (
             <TabsContent value="terminal">
               <TabCard>
-                <ShellView workspace={name} service={unitName} />
+                <ShellView workspace={name} service={unitName} container={unit.state.run === "container"} />
               </TabCard>
             </TabsContent>
           )}

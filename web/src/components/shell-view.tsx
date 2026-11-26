@@ -13,11 +13,18 @@ function shellURL(workspace: string, service: string) {
   return `${scheme}//${location.host}${path}`
 }
 
+interface ShellViewProps {
+  workspace: string
+  service: string
+  /** container is a service that runs in a container, whose shell runs inside it. */
+  container: boolean
+}
+
 /**
  * ShellView is a terminal attached to a shell in a service: inside its container, or in its directory with its env
  * for a process, as `lo exec <workspace> <service> -- sh` gives. The shell lives while the view is open.
  */
-export function ShellView({ workspace, service }: { workspace: string; service: string }) {
+export function ShellView({ workspace, service, container }: ShellViewProps) {
   const [session, setSession] = useState(0)
   const [ended, setEnded] = useState(false)
 
@@ -25,7 +32,10 @@ export function ShellView({ workspace, service }: { workspace: string; service: 
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-3">
         <p className="text-sm text-muted-foreground">
-          A shell in {service}; closing the tab ends it. From a terminal:{" "}
+          {container
+            ? `A shell inside ${service}'s container`
+            : `A shell on this machine in ${service}'s directory, with its env`}
+          ; closing the tab ends it. From a terminal:{" "}
           <code>
             lo exec {workspace} {service} -- sh
           </code>
