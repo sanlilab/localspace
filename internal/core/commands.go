@@ -17,11 +17,46 @@ const tabPadding = 2
 
 // commands are the core's commands, each calling the core it invokes from i.
 func commands(i do.Injector) []*cobra.Command {
-	return []*cobra.Command{templateCommand(i), newCommand(i), lsCommand(i), rmCommand(i)}
+	return []*cobra.Command{
+		templateCommand(i), newCommand(i), lsCommand(i), rmCommand(i), envCommand(i),
+	}
 }
 
 func invoke(i do.Injector) (contract.Core, error) {
 	return do.InvokeNamed[contract.Core](i, ServiceName)
+}
+
+func envCommand(i do.Injector) *cobra.Command {
+	var reveal bool
+
+	cmd := &cobra.Command{
+		Use:   "env <workspace> <service>",
+		Short: "Print a service's resolved env, secrets masked",
+		Args:  cobra.ExactArgs(2), //nolint:mnd // workspace and service
+		RunE: kernel.Handle(
+			func(cmd *cobra.Command, args []string) ([]contract.EnvVar, error) {
+				c, err := invoke(i)
+				if err != nil {
+					return nil, err
+				}
+
+				return c.Env(cmd.Context(), args[0], args[1], reveal)
+			},
+			func(w io.Writer, vars []contract.EnvVar) error {
+				for _, v := range vars {
+					if _, err := fmt.Fprintf(w, "%s=%s\n", v.Name, v.Value); err != nil {
+						return err
+					}
+				}
+
+				return nil
+			},
+		),
+	}
+
+	cmd.Flags().BoolVar(&reveal, "reveal", false, "print secret values")
+
+	return cmd
 }
 
 func templateCommand(i do.Injector) *cobra.Command {

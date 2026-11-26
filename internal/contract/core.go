@@ -17,6 +17,8 @@ type Core interface {
 	// Remove stops a workspace, drops its resources, removes its owned worktrees and forgets it. Without force it
 	// refuses, removing nothing, while an owned worktree holds unsaved work.
 	Remove(ctx context.Context, name string, force bool) (Removal, error)
+	// Env is a service's resolved env, secret values masked unless reveal is set.
+	Env(ctx context.Context, name, service string, reveal bool) ([]EnvVar, error)
 }
 
 // NewRequest is `lo new`.
