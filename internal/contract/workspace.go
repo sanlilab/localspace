@@ -63,6 +63,10 @@ type ResourceState struct {
 	Name      string    `json:"name"`
 	Kind      string    `json:"kind"`
 	Isolation Isolation `json:"isolation"`
+	// Version is the server's major version, such as 16; 0 when the template names none.
+	Version int `json:"version,omitzero"`
+	// Server is the user's server a database-isolation resource lives on; empty for a server localspace runs.
+	Server    string    `json:"server,omitempty"`
 	Status    string    `json:"status"`
 	HostPort  int       `json:"hostPort,omitzero"`
 	Shared    string    `json:"shared,omitempty"`

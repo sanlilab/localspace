@@ -1,10 +1,25 @@
 package contract
 
-// Graph is what runs on this machine as a picture: a group per workspace and per shared instance holding its
-// services and resources, and a link for every reference from a service to what it uses.
+// Graph is what runs on this machine as a picture: the proxy requests enter by, a group per workspace and per shared
+// instance holding its services and resources, and a link for every reference from a service to what it uses and from
+// the proxy to every service it routes to.
 type Graph struct {
+	Proxy  GraphProxy   `json:"proxy"`
 	Groups []GraphGroup `json:"groups"`
 	Links  []GraphLink  `json:"links"`
+}
+
+// GraphProxyID is the proxy's ID in links.
+const GraphProxyID = "proxy"
+
+// GraphProxy is the proxy every public URL goes through.
+type GraphProxy struct {
+	// Name is the proxy's provider, such as caddy.
+	Name string `json:"name"`
+	// Address is where it listens, such as *.localhost:7080.
+	Address string `json:"address"`
+	// Status is running while it routes to a running service, else stopped.
+	Status string `json:"status"`
 }
 
 // Kinds of graph groups.
@@ -21,6 +36,8 @@ type GraphGroup struct {
 	Kind   string      `json:"kind"`
 	Status string      `json:"status"`
 	Nodes  []GraphNode `json:"nodes"`
+	// Users are the workspaces a shared instance serves; empty for a workspace.
+	Users []string `json:"users,omitempty"`
 }
 
 // GraphNode is one service or resource, with where it answers.
@@ -34,6 +51,19 @@ type GraphNode struct {
 	Status    string  `json:"status"`
 	// Address is its public URL's host, else 127.0.0.1:<port>; empty when it has neither.
 	Address string `json:"address,omitempty"`
+	// Public is a service with a public URL, which the proxy routes to.
+	Public bool `json:"public,omitempty"`
+	// Server is the server a resource lives on.
+	Server *GraphServer `json:"server,omitempty"`
+}
+
+// GraphServer is the server one or more resources live on.
+type GraphServer struct {
+	// ID is the same for resources on one server: "server:<address>" for the user's server, "localspace:<kind>-<version>"
+	// for the one localspace runs for database isolation; empty for a resource's own instance.
+	ID string `json:"id,omitempty"`
+	// Name says what it is, such as "postgres 16 · own instance".
+	Name string `json:"name"`
 }
 
 // GraphLink is a service referencing a service or resource, by node IDs.

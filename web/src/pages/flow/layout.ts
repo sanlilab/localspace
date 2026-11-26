@@ -1,15 +1,35 @@
-import type { Edge, Node, XYPosition } from "@xyflow/react"
+import { MarkerType, type Edge, type Node, type XYPosition } from "@xyflow/react"
 import ELK, { type ElkExtendedEdge, type ElkNode } from "elkjs/lib/elk.bundled.js"
 
 import type * as c from "@/api/contract"
 
-/** The size of a unit's card; the layout leaves room for it. */
+/** The size of a card; the layout leaves room for it. */
 export const unitWidth = 220
 export const unitHeight = 56
+/** The proxy's card is wider: its address names both ports. */
+export const proxyWidth = 300
+
+/** The proxy's ID in the graph's links, as the server sends it. */
+export const proxyID = "proxy"
 
 /** GroupData is what a workspace's or shared instance's box shows. */
 export interface GroupData extends Record<string, unknown> {
   group: c.GraphGroup
+}
+
+/** Lane is one half of a box: its services, or the resources they keep data in. */
+export type Lane = "services" | "resources"
+
+/** LaneData is what a lane's frame shows. */
+export interface LaneData extends Record<string, unknown> {
+  lane: Lane
+}
+
+/** ServerData is what the frame around the resources of one server shows. */
+export interface ServerData extends Record<string, unknown> {
+  server: c.GraphServer
+  /** shared is a server several resources use, a database each; otherwise the frame holds one resource's own. */
+  shared: boolean
 }
 
 /** UnitData is what a service's or resource's card shows, and where it belongs. */
@@ -18,31 +38,54 @@ export interface UnitData extends Record<string, unknown> {
   group: c.GraphGroup
 }
 
-/** LinkData is the route ELK drew for a link, in the flow's coordinates. */
+/** ProxyData is what the proxy's card shows. */
+export interface ProxyData extends Record<string, unknown> {
+  proxy: c.GraphProxy
+}
+
+/** Tone is what a link reaches: a public service from the proxy, another service, a resource, or a shared instance. */
+export type LinkTone = "entry" | "call" | "data" | "shared"
+
+/** linkColors are the links' tones, the same colors as the cards and frames they point into. */
+export const linkColors: Record<LinkTone, string> = {
+  entry: "#f59e0b",
+  call: "#0ea5e9",
+  data: "#8b5cf6",
+  shared: "#10b981",
+}
+
+/** LinkData is the route ELK drew for a link, in the flow's coordinates, and how to draw it. */
 export interface LinkData extends Record<string, unknown> {
   points: XYPosition[]
+  tone: LinkTone
+  /** flowing is a link between two units that answer; a dot runs along it. */
+  flowing: boolean
 }
+
+/** Spec is a node before ELK places it: everything React Flow needs but where it goes. */
+type Spec = Omit<Node, "id" | "position" | "parentId">
 
 const elk = new ELK()
 
-/**
- * Rows of a box, top to bottom: what has a public URL (where a request comes in), the other services, then the
- * resources they keep data in.
- */
-function row(n: c.GraphNode) {
-  if (n.kind === "resource") {
-    return 2
-  }
-
-  return n.address && !n.address.startsWith("127.0.0.1") ? 0 : 1
-}
+const card = (n: c.GraphNode) => ({ width: unitWidth, height: unitHeight, ...partition(n.public === true ? 0 : 1) })
+const frame = (top: number, pad: number) => ({
+  "elk.padding": `[top=${String(top)},left=${String(pad)},bottom=${String(pad)},right=${String(pad)}]`,
+})
+const partition = (row: number) => ({ layoutOptions: { "elk.partitioning.partition": String(row) } })
 
 /**
- * layout places every group as a box around its units, top to bottom in the order requests travel: public services,
- * then the services they call, then resources. ELK also routes the links, around the cards, so the page draws its
- * routes rather than guessing new ones.
+ * layout draws the proxy above every group, and each group as a box holding a services lane above a resources lane,
+ * its resources framed by the server they live on: top to bottom in the order requests travel. ELK also routes the
+ * links around the cards, so the page draws its routes rather than guessing new ones.
  */
 export async function layout(graph: c.Graph): Promise<{ nodes: Node[]; edges: Edge[] }> {
+  const specs = new Map<string, Spec>()
+  const exposed = graph.links.some((l) => l.from === proxyID)
+
+  if (exposed) {
+    specs.set(proxyID, { type: "proxy", data: { proxy: graph.proxy } satisfies ProxyData })
+  }
+
   const root: ElkNode = {
     id: "root",
     layoutOptions: {
@@ -51,87 +94,137 @@ export async function layout(graph: c.Graph): Promise<{ nodes: Node[]; edges: Ed
       "elk.hierarchyHandling": "INCLUDE_CHILDREN",
       "elk.edgeRouting": "ORTHOGONAL",
       "elk.json.edgeCoords": "ROOT",
-      "elk.partitioning.activate": "true",
-      "elk.layered.spacing.nodeNodeBetweenLayers": "56",
-      "elk.spacing.nodeNode": "40",
+      "elk.layered.spacing.nodeNodeBetweenLayers": "48",
+      "elk.spacing.nodeNode": "32",
       "elk.spacing.edgeNode": "20",
-      "elk.spacing.edgeEdge": "12",
+      "elk.spacing.edgeEdge": "14",
       "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF",
       "elk.layered.crossingMinimization.strategy": "LAYER_SWEEP",
     },
-    children: graph.groups.map((g) => ({
-      id: g.id,
-      layoutOptions: { "elk.padding": "[top=56,left=24,bottom=24,right=24]", "elk.partitioning.activate": "true" },
-      children: g.nodes.map((n) => ({
-        id: n.id,
-        width: unitWidth,
-        height: unitHeight,
-        layoutOptions: { "elk.partitioning.partition": String(row(n)) },
-      })),
-    })),
+    children: [
+      ...(exposed ? [{ id: proxyID, width: proxyWidth, height: unitHeight }] : []),
+      ...graph.groups.map((g) => groupOf(g, specs)),
+    ],
     edges: graph.links.map((l, i) => ({ id: `link-${String(i)}`, sources: [l.from], targets: [l.to] })),
   }
 
   const placed = await elk.layout(root)
+  const nodes: Node[] = []
+  place(placed, undefined, specs, nodes)
 
-  return { nodes: nodesOf(graph, placed), edges: edgesOf(graph, placed.edges ?? []) }
+  return { nodes, edges: edgesOf(graph, placed.edges ?? []) }
 }
 
-function nodesOf(graph: c.Graph, placed: ElkNode): Node[] {
-  const nodes: Node[] = []
+/** groupOf is a group's box: its services lane, then its resources lane of server frames. */
+function groupOf(g: c.GraphGroup, specs: Map<string, Spec>): ElkNode {
+  specs.set(g.id, { type: "box", data: { group: g } satisfies GroupData })
 
-  for (const box of placed.children ?? []) {
-    const group = graph.groups.find((g) => g.id === box.id)
-    if (!group) {
+  const services = g.nodes.filter((n) => n.kind !== "resource")
+  const resources = g.nodes.filter((n) => n.kind === "resource")
+  const lanes: ElkNode[] = []
+  const unit = (n: c.GraphNode) => {
+    specs.set(n.id, { type: "unit", data: { node: n, group: g } satisfies UnitData })
+
+    return { id: n.id, ...card(n) }
+  }
+
+  if (services.length > 0) {
+    const id = `${g.id}#services`
+    specs.set(id, { type: "lane", data: { lane: "services" } satisfies LaneData })
+    lanes.push({
+      id,
+      layoutOptions: { ...frame(40, 16), "elk.partitioning.activate": "true" },
+      children: services.map((n) => unit(n)),
+    })
+  }
+
+  if (resources.length > 0) {
+    const id = `${g.id}#resources`
+    specs.set(id, { type: "lane", data: { lane: "resources" } satisfies LaneData })
+    lanes.push({ id, layoutOptions: frame(40, 12), children: serversOf(id, resources, specs, unit) })
+  }
+
+  // A shared instance's box has a second header line, the workspaces it serves.
+  return { id: g.id, layoutOptions: frame(g.kind === "shared" ? 68 : 56, 20), children: lanes }
+}
+
+/** serversOf frames resources by the server they live on: one frame per shared server, one per own instance. */
+function serversOf(
+  lane: string,
+  resources: c.GraphNode[],
+  specs: Map<string, Spec>,
+  unit: (n: c.GraphNode) => ElkNode
+): ElkNode[] {
+  const servers = new Map<string, c.GraphNode[]>()
+  for (const n of resources) {
+    // An own instance has no server ID; its resource is alone on it.
+    const key = n.server?.id ?? n.id
+    servers.set(key, [...(servers.get(key) ?? []), n])
+  }
+
+  return [...servers].map(([key, members]) => {
+    const id = `${lane}#${key}`
+    const server = members[0].server ?? { name: members[0].framework ?? "server" }
+    specs.set(id, { type: "server", data: { server, shared: Boolean(server.id) } satisfies ServerData })
+
+    return { id, layoutOptions: frame(34, 10), children: members.map((n) => unit(n)) }
+  })
+}
+
+/** place turns ELK's tree into React Flow nodes, each child after its parent, positioned within it. */
+function place(n: ElkNode, parentId: string | undefined, specs: Map<string, Spec>, out: Node[]) {
+  for (const child of n.children ?? []) {
+    const spec = specs.get(child.id)
+    if (!spec) {
       continue
     }
 
-    nodes.push({
-      id: group.id,
-      type: "box",
-      position: { x: box.x ?? 0, y: box.y ?? 0 },
-      style: { width: box.width, height: box.height },
-      data: { group } satisfies GroupData,
-      selectable: false,
+    const framed = (child.children?.length ?? 0) > 0
+    out.push({
+      ...spec,
+      id: child.id,
+      parentId,
+      extent: parentId ? "parent" : undefined,
+      position: { x: child.x ?? 0, y: child.y ?? 0 },
+      style: framed ? { width: child.width, height: child.height } : undefined,
       draggable: false,
+      selectable: false,
     })
-
-    for (const unit of box.children ?? []) {
-      const node = group.nodes.find((n) => n.id === unit.id)
-      if (node) {
-        nodes.push({
-          id: node.id,
-          type: "unit",
-          parentId: group.id,
-          extent: "parent",
-          position: { x: unit.x ?? 0, y: unit.y ?? 0 },
-          data: { node, group } satisfies UnitData,
-          draggable: false,
-          selectable: false,
-        })
-      }
-    }
+    place(child, child.id, specs, out)
   }
-
-  return nodes
 }
 
 function edgesOf(graph: c.Graph, routed: ElkExtendedEdge[]): Edge[] {
-  const running = new Set(graph.groups.flatMap((g) => g.nodes.filter((n) => live(n.status)).map((n) => n.id)))
+  const nodes = new Map(graph.groups.flatMap((g) => g.nodes.map((n) => [n.id, { node: n, group: g }] as const)))
+  const answers = (id: string) =>
+    id === proxyID ? graph.proxy.status === "running" : live(nodes.get(id)?.node.status ?? "")
 
   return graph.links.map((l, i) => {
     const section = routed.find((e) => e.id === `link-${String(i)}`)?.sections?.[0]
     const points = section ? [section.startPoint, ...(section.bendPoints ?? []), section.endPoint] : []
+    const tone = toneOf(l, nodes.get(l.from)?.group, nodes.get(l.to))
 
     return {
       id: `link-${String(i)}`,
       source: l.from,
       target: l.to,
       type: "routed",
-      animated: running.has(l.from) && running.has(l.to),
-      data: { points } satisfies LinkData,
+      markerEnd: { type: MarkerType.ArrowClosed, color: linkColors[tone], width: 16, height: 16 },
+      data: { points, tone, flowing: answers(l.from) && answers(l.to) } satisfies LinkData,
     }
   })
+}
+
+function toneOf(l: c.GraphLink, from: c.GraphGroup | undefined, to?: { node: c.GraphNode; group: c.GraphGroup }) {
+  if (l.from === proxyID) {
+    return "entry"
+  }
+
+  if (to?.group.kind === "shared" && from?.id !== to.group.id) {
+    return "shared"
+  }
+
+  return to?.node.kind === "resource" ? "data" : "call"
 }
 
 /** live is a unit that answers: a running service or a ready resource. */

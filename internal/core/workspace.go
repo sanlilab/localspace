@@ -664,6 +664,7 @@ func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, 
 	for _, r := range resources {
 		rs := contract.ResourceState{
 			Name: r.Name, Kind: r.Kind, Isolation: contract.Isolation(r.Isolation), Status: r.Status,
+			Version: int(r.Version), Server: r.Server,
 		}
 		if u, ok := unitByName[r.Name]; ok {
 			rs.HostPort, rs.StartedAt = int(u.HostPort.Int64), startedAt(u)

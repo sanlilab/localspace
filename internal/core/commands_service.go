@@ -185,6 +185,12 @@ func writeGraph(w io.Writer, g contract.Graph) error {
 		uses[l.From] = append(uses[l.From], l.To)
 	}
 
+	p := g.Proxy
+	if _, err := fmt.Fprintf(w, "proxy %s %s (%s) -> %s\n", p.Name, p.Address, p.Status,
+		strings.Join(uses[contract.GraphProxyID], ", ")); err != nil {
+		return err
+	}
+
 	for _, group := range g.Groups {
 		if _, err := fmt.Fprintf(w, "%s %s (%s)\n", group.Kind, group.Name, group.Status); err != nil {
 			return err
@@ -192,6 +198,9 @@ func writeGraph(w io.Writer, g contract.Graph) error {
 
 		for _, n := range group.Nodes {
 			line := fmt.Sprintf("  %s %s", n.Name, n.Address)
+			if n.Server != nil {
+				line += " on " + n.Server.Name
+			}
 			if to := uses[n.ID]; len(to) > 0 {
 				line += " -> " + strings.Join(to, ", ")
 			}

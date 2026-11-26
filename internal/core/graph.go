@@ -30,7 +30,7 @@ func (c *Core) Graph(ctx context.Context) (contract.Graph, error) {
 		id := sharedGroup(inst.Service + "@" + inst.Ref)
 		g.groups[id] = &contract.GraphGroup{
 			ID: id, Name: inst.Service + "@" + inst.Ref, Kind: contract.GroupShared, Status: inst.Status,
-			Nodes: []contract.GraphNode{},
+			Nodes: []contract.GraphNode{}, Users: inst.Users,
 		}
 	}
 
@@ -66,7 +66,30 @@ func (c *Core) Graph(ctx context.Context) (contract.Graph, error) {
 		}
 	}
 
-	return g.graph(), nil
+	out := g.graph()
+	out.Proxy = c.graphProxy(out)
+
+	return out, nil
+}
+
+// graphProxy is the proxy as the graph shows it: running while any public service runs, since that is when localspace
+// gives it routes.
+func (c *Core) graphProxy(g contract.Graph) contract.GraphProxy {
+	p := contract.GraphProxy{
+		Name:    cmp.Or(c.settings.Proxy.Provider, "caddy"),
+		Address: fmt.Sprintf("*.localhost:%d · :%d https", c.settings.Proxy.HTTPPort, c.settings.Proxy.HTTPSPort),
+		Status:  contract.UnitStopped,
+	}
+
+	for _, group := range g.Groups {
+		if slices.ContainsFunc(group.Nodes, func(n contract.GraphNode) bool {
+			return n.Public && n.Status == contract.UnitRunning
+		}) {
+			p.Status = contract.UnitRunning
+		}
+	}
+
+	return p
 }
 
 func sharedGroup(instance string) string { return "shared:" + instance }
@@ -93,21 +116,50 @@ func (g *graphBuilder) workspace(ws contract.Workspace) {
 	for _, s := range ws.Services {
 		node := contract.GraphNode{
 			Name: s.Name, Kind: kindService, Framework: s.Framework, Run: s.Run, Status: s.Status,
-			Address: address(s.PublicURL, s.HostPort),
+			Address: address(s.PublicURL, s.HostPort), Public: s.PublicURL != "",
 		}
-		g.place(ws, group, s.Shared, node)
+		if id := g.place(ws, group, s.Shared, node); node.Public {
+			g.link(contract.GraphProxyID, id)
+		}
 	}
 
 	for _, r := range ws.Resources {
 		node := contract.GraphNode{
 			Name: r.Name, Kind: kindResource, Framework: r.Kind, Status: r.Status, Address: address("", r.HostPort),
+			Server: serverOf(r),
 		}
+		if node.Address == "" && r.Server != "" {
+			node.Address = r.Server
+		}
+
 		g.place(ws, group, r.Shared, node)
 	}
 }
 
+// serverOf is the server a resource lives on: its own instance, the user's server, or the one localspace runs for
+// database isolation, one per kind and major version.
+func serverOf(r contract.ResourceState) *contract.GraphServer {
+	kind := r.Kind
+	if r.Version > 0 {
+		kind += " " + strconv.Itoa(r.Version)
+	}
+
+	switch {
+	case r.Isolation != contract.Database:
+		return &contract.GraphServer{Name: kind + " · own instance"}
+	case r.Server != "":
+		return &contract.GraphServer{ID: "server:" + r.Server, Name: kind + " · " + r.Server}
+	default:
+		return &contract.GraphServer{
+			ID: "localspace:" + r.Kind + "-" + strconv.Itoa(r.Version), Name: kind + " · localspace server",
+		}
+	}
+}
+
 // place puts a node in its workspace's group, or in its shared instance's group once.
-func (g *graphBuilder) place(ws contract.Workspace, own *contract.GraphGroup, shared string, node contract.GraphNode) {
+func (g *graphBuilder) place(
+	ws contract.Workspace, own *contract.GraphGroup, shared string, node contract.GraphNode,
+) string {
 	group := own
 	if shared != "" {
 		if sg, ok := g.groups[sharedGroup(shared)]; ok {
@@ -121,6 +173,8 @@ func (g *graphBuilder) place(ws contract.Workspace, own *contract.GraphGroup, sh
 	if !slices.ContainsFunc(group.Nodes, func(n contract.GraphNode) bool { return n.ID == node.ID }) {
 		group.Nodes = append(group.Nodes, node)
 	}
+
+	return node.ID
 }
 
 func (g *graphBuilder) nodeOf(ws contract.Workspace, name string) string {

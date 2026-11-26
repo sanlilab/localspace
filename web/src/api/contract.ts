@@ -278,12 +278,35 @@ export interface Error {
 // source: graph.go
 
 /**
- * Graph is what runs on this machine as a picture: a group per workspace and per shared instance holding its
- * services and resources, and a link for every reference from a service to what it uses.
+ * Graph is what runs on this machine as a picture: the proxy requests enter by, a group per workspace and per shared
+ * instance holding its services and resources, and a link for every reference from a service to what it uses and from
+ * the proxy to every service it routes to.
  */
 export interface Graph {
+  proxy: GraphProxy;
   groups: GraphGroup[];
   links: GraphLink[];
+}
+/**
+ * GraphProxyID is the proxy's ID in links.
+ */
+export const GraphProxyID = "proxy";
+/**
+ * GraphProxy is the proxy every public URL goes through.
+ */
+export interface GraphProxy {
+  /**
+   * Name is the proxy's provider, such as caddy.
+   */
+  name: string;
+  /**
+   * Address is where it listens, such as *.localhost:7080.
+   */
+  address: string;
+  /**
+   * Status is running while it routes to a running service, else stopped.
+   */
+  status: string;
 }
 /**
  * Kinds of graph groups.
@@ -305,6 +328,10 @@ export interface GraphGroup {
   kind: string;
   status: string;
   nodes: GraphNode[];
+  /**
+   * Users are the workspaces a shared instance serves; empty for a workspace.
+   */
+  users?: string[];
 }
 /**
  * GraphNode is one service or resource, with where it answers.
@@ -323,6 +350,28 @@ export interface GraphNode {
    * Address is its public URL's host, else 127.0.0.1:<port>; empty when it has neither.
    */
   address?: string;
+  /**
+   * Public is a service with a public URL, which the proxy routes to.
+   */
+  public?: boolean;
+  /**
+   * Server is the server a resource lives on.
+   */
+  server?: GraphServer;
+}
+/**
+ * GraphServer is the server one or more resources live on.
+ */
+export interface GraphServer {
+  /**
+   * ID is the same for resources on one server: "server:<address>" for the user's server, "localspace:<kind>-<version>"
+   * for the one localspace runs for database isolation; empty for a resource's own instance.
+   */
+  id?: string;
+  /**
+   * Name says what it is, such as "postgres 16 · own instance".
+   */
+  name: string;
 }
 /**
  * GraphLink is a service referencing a service or resource, by node IDs.
@@ -817,6 +866,14 @@ export interface ResourceState {
   name: string;
   kind: string;
   isolation: Isolation;
+  /**
+   * Version is the server's major version, such as 16; 0 when the template names none.
+   */
+  version?: number /* int */;
+  /**
+   * Server is the user's server a database-isolation resource lives on; empty for a server localspace runs.
+   */
+  server?: string;
   status: string;
   hostPort?: number /* int */;
   shared?: string;

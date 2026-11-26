@@ -513,7 +513,7 @@ func (c *Core) sharedStates(
 		for _, r := range res {
 			resources = append(resources, contract.ResourceState{
 				Name: r.Name, Kind: r.Kind, Isolation: contract.Isolation(r.Isolation), Status: r.Status,
-				HostPort: hostPorts[r.Name], Shared: name,
+				Version: int(r.Version), Server: r.Server, HostPort: hostPorts[r.Name], Shared: name,
 			})
 		}
 	}
