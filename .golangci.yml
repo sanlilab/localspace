@@ -15,6 +15,9 @@
 
 version: "2"
 
+run:
+  build-tags: [ integration ] # localspace: lint the tests that need Docker too
+
 issues:
   # Maximum count of issues with the same text.
   # Set to 0 to disable.
@@ -244,6 +247,7 @@ linters:
         "modules never import each other":
           files:
             - "**/internal/modules/**"
+            - "!$test" # localspace: a module's tests import the module itself
           deny:
             - pkg: github.com/sanlilab/localspace/internal/core
               desc: invoke the core by name (do.InvokeNamed on the kernel's injector) instead of importing it

@@ -1,0 +1,541 @@
+// Package docker is the built-in engine for run: container services. It drives the user's own docker CLI, so the
+// Docker context they chose (OrbStack, Docker Desktop, colima) and Podman-compatible CLIs work as they do for them.
+// Every container, network and volume it creates carries localspace.owner and localspace.unit labels, checked
+// before anything is stopped or removed.
+package docker
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"os"
+	"os/exec"
+	"slices"
+	"strings"
+
+	"github.com/samber/do/v2"
+	"golang.org/x/term"
+
+	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/internal/kernel"
+)
+
+// ServiceName is the name the engine is provided under.
+const ServiceName = "engine.docker"
+
+const (
+	labelOwner = "localspace.owner"
+	labelUnit  = "localspace.unit"
+	hostAlias  = "host.docker.internal"
+	keyID      = "id"
+	stopWait   = "10"
+)
+
+// Module plugs the engine into the kernel.
+type Module struct{}
+
+// Name implements [kernel.Module].
+func (Module) Name() string { return ServiceName }
+
+// Register provides the engine and its doctor check.
+func (Module) Register(r *kernel.Registrar) error {
+	do.ProvideNamedValue[contract.Engine](r.Injector(), ServiceName, Engine{})
+
+	r.Check("daemon", func(ctx context.Context, _ do.Injector) error {
+		_, err := Engine{}.run(ctx, "", nil, nil, "version", "--format", "{{.Server.Version}}")
+
+		return err
+	})
+
+	return nil
+}
+
+// Engine implements [contract.Engine] with the docker CLI.
+type Engine struct{}
+
+// Name is the container's, image's and network's name for a unit: ls-<owner>-<name>.
+func Name(owner, name string) string {
+	return "ls-" + owner + "-" + name
+}
+
+// Runs implements [contract.Engine].
+func (Engine) Runs() []contract.RunKind { return []contract.RunKind{contract.RunContainer} }
+
+// Endpoint implements [contract.Engine]: the current Docker context.
+func (e Engine) Endpoint(ctx context.Context) (string, error) {
+	return e.run(ctx, "", nil, nil, "context", "show")
+}
+
+// HostAlias implements [contract.Engine].
+func (Engine) HostAlias() string { return hostAlias }
+
+// run runs docker against endpoint and returns its trimmed standard output. env is passed in the CLI's own
+// environment, so that -e KEY arguments carry values without putting them on the command line.
+func (Engine) run(
+	ctx context.Context,
+	endpoint string,
+	env map[string]string,
+	stdin io.Reader,
+	args ...string,
+) (string, error) {
+	cmd := dockerCmd(ctx, endpoint, args...)
+	cmd.Env = os.Environ()
+
+	for _, k := range slices.Sorted(maps.Keys(env)) {
+		cmd.Env = append(cmd.Env, k+"="+env[k])
+	}
+
+	var stdout, stderr bytes.Buffer
+
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, &stdout, &stderr
+
+	if err := cmd.Run(); err != nil {
+		return stdout.String(), cliError(args, stderr.String(), err)
+	}
+
+	return strings.TrimSpace(stdout.String()), nil
+}
+
+// dockerCmd is docker with args, against endpoint when it is set.
+func dockerCmd(ctx context.Context, endpoint string, args ...string) *exec.Cmd {
+	if endpoint != "" {
+		args = append([]string{"--context", endpoint}, args...)
+	}
+
+	return exec.CommandContext(ctx, "docker", args...)
+}
+
+func cliError(args []string, stderr string, err error) error {
+	msg := strings.TrimSpace(stderr)
+	if msg == "" {
+		msg = err.Error()
+	}
+
+	if errors.Is(err, exec.ErrNotFound) || strings.Contains(msg, "Cannot connect to the Docker daemon") ||
+		strings.Contains(msg, "error during connect") {
+		return contract.Errorf(contract.Unavailable, "docker is not available: %s", msg)
+	}
+
+	return fmt.Errorf("docker %s: %s", args[0], lastLines(msg))
+}
+
+// lastLines keeps the end of a long build log.
+func lastLines(s string) string {
+	const keep = 20
+
+	lines := strings.Split(s, "\n")
+	if len(lines) > keep {
+		lines = lines[len(lines)-keep:]
+	}
+
+	return strings.Join(lines, "\n")
+}
+
+type container struct {
+	ID    string `json:"Id"`
+	State struct {
+		Running bool `json:"Running"`
+	} `json:"State"`
+	Config struct {
+		Labels map[string]string `json:"Labels"`
+	} `json:"Config"`
+}
+
+// inspect returns the container called ref (a name or an ID), or nil when there is none.
+func (e Engine) inspect(ctx context.Context, endpoint, ref string) (*container, error) {
+	out, err := e.run(ctx, endpoint, nil, nil, "container", "inspect", "--format", "{{json .}}", ref)
+	if err != nil {
+		if strings.Contains(err.Error(), "No such") {
+			return nil, nil //nolint:nilnil // no container is an answer, not a failure
+		}
+
+		return nil, err
+	}
+
+	var c container
+	if err = json.Unmarshal([]byte(out), &c); err != nil {
+		return nil, fmt.Errorf("read docker inspect of %s: %w", ref, err)
+	}
+
+	return &c, nil
+}
+
+// verify returns the live container of h when it is still the one localspace started for u: nil when it is gone,
+// a Conflict when it is someone else's.
+func (e Engine) verify(ctx context.Context, u contract.Unit, h contract.Handle) (*container, error) {
+	if h[keyID] == "" {
+		return nil, nil //nolint:nilnil // never started
+	}
+
+	c, err := e.inspect(ctx, u.Endpoint, h[keyID])
+	if err != nil || c == nil {
+		return nil, err
+	}
+
+	if !owns(c, u) {
+		return nil, notOurs(u, c)
+	}
+
+	return c, nil
+}
+
+func owns(c *container, u contract.Unit) bool {
+	return c.Config.Labels[labelOwner] == u.Owner && c.Config.Labels[labelUnit] == u.Name
+}
+
+func notOurs(u contract.Unit, c *container) error {
+	return contract.Errorf(contract.Conflict,
+		"%s is not the unit localspace started (container %.12s lacks labels %s=%s, %s=%s); left untouched",
+		Name(u.Owner, u.Name), c.ID, labelOwner, u.Owner, labelUnit, u.Name)
+}
+
+// Start implements [contract.Engine].
+func (e Engine) Start(ctx context.Context, u contract.Unit) (contract.Handle, error) {
+	name := Name(u.Owner, u.Name)
+
+	image, err := e.image(ctx, u)
+	if err != nil {
+		return nil, err
+	}
+
+	if err = e.prepare(ctx, u); err != nil {
+		return nil, err
+	}
+
+	if err = e.replace(ctx, u, name); err != nil {
+		return nil, err
+	}
+
+	args := append([]string{"create"}, runFlags(u, name)...)
+	args = append(append(args, image), command(u)...)
+
+	id, err := e.run(ctx, u.Endpoint, u.Env, nil, args...)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, n := range u.Networks {
+		if _, err = e.run(ctx, u.Endpoint, nil, nil, "network", "connect", n, id); err != nil {
+			return nil, err
+		}
+	}
+
+	if _, err = e.run(ctx, u.Endpoint, nil, nil, "start", id); err != nil {
+		return nil, err
+	}
+
+	return contract.Handle{keyID: id}, nil
+}
+
+// prepare creates u's network and volumes.
+func (e Engine) prepare(ctx context.Context, u contract.Unit) error {
+	if !u.HostNetwork {
+		if err := e.ensureNetwork(ctx, u.Endpoint, u.Owner, network(u)); err != nil {
+			return err
+		}
+	}
+
+	for _, m := range u.Mounts {
+		if m.Bind {
+			continue
+		}
+
+		if _, err := e.EnsureVolume(ctx, u.Endpoint, u.Owner, m.Source); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// replace removes the stopped container a previous start of u left under name, refusing one localspace did not
+// create.
+func (e Engine) replace(ctx context.Context, u contract.Unit, name string) error {
+	existing, err := e.inspect(ctx, u.Endpoint, name)
+	if err != nil || existing == nil {
+		return err
+	}
+
+	if !owns(existing, u) {
+		return notOurs(u, existing)
+	}
+
+	_, err = e.run(ctx, u.Endpoint, nil, nil, "rm", "-f", existing.ID)
+
+	return err
+}
+
+// image returns u's image, building u.Dir's Dockerfile when u names none.
+func (e Engine) image(ctx context.Context, u contract.Unit) (string, error) {
+	if u.Image != "" {
+		return u.Image, nil
+	}
+
+	image := Name(u.Owner, u.Name) + ":latest"
+
+	args := []string{"build", "-t", image, u.Dir}
+	if u.NoCache {
+		args = []string{"build", "--pull", "--no-cache", "-t", image, u.Dir}
+	}
+
+	if _, err := e.run(ctx, u.Endpoint, nil, nil, args...); err != nil {
+		return "", fmt.Errorf("build %s: %w", u.Name, err)
+	}
+
+	return image, nil
+}
+
+func network(u contract.Unit) string {
+	if u.Network != "" {
+		return u.Network
+	}
+
+	return "ls-" + u.Owner
+}
+
+func (e Engine) ensureNetwork(ctx context.Context, endpoint, owner, name string) error {
+	if _, err := e.run(ctx, endpoint, nil, nil, "network", "inspect", name); err == nil {
+		return nil
+	}
+
+	_, err := e.run(ctx, endpoint, nil, nil, "network", "create", "--label", labelOwner+"="+owner, name)
+
+	return err
+}
+
+// runFlags are the flags docker create and docker run share for u.
+func runFlags(u contract.Unit, name string) []string {
+	args := []string{
+		"--name", name, "--label", labelOwner + "=" + u.Owner, "--label", labelUnit + "=" + u.Name,
+		"--add-host", hostAlias + ":host-gateway",
+	}
+
+	if u.HostNetwork {
+		args = append(args, "--network", "host")
+	} else {
+		args = append(args, "--network", network(u), "--network-alias", u.Name)
+
+		if u.HostPort > 0 && u.Port > 0 {
+			args = append(args, "-p", fmt.Sprintf("127.0.0.1:%d:%d", u.HostPort, u.Port))
+		}
+
+		for _, p := range u.Publish {
+			args = append(args, "-p", fmt.Sprintf("127.0.0.1:%d:%d", p, p))
+		}
+	}
+
+	for _, k := range slices.Sorted(maps.Keys(u.Env)) {
+		args = append(args, "-e", k)
+	}
+
+	for _, m := range u.Mounts {
+		v := m.Source + ":" + m.Target
+		if m.ReadOnly {
+			v += ":ro"
+		}
+
+		args = append(args, "-v", v)
+	}
+
+	if u.Command != "" {
+		args = append(args, "--entrypoint", "/bin/sh")
+	}
+
+	return args
+}
+
+func command(u contract.Unit) []string {
+	if u.Command != "" {
+		return []string{"-c", u.Command}
+	}
+
+	return u.Args
+}
+
+// Status implements [contract.Engine].
+func (e Engine) Status(ctx context.Context, u contract.Unit, h contract.Handle) (string, error) {
+	c, err := e.verify(ctx, u, h)
+
+	switch {
+	case err != nil:
+		return "", err
+	case c == nil:
+		return contract.UnitMissing, nil
+	case c.State.Running:
+		return contract.UnitRunning, nil
+	default:
+		return contract.UnitExited, nil
+	}
+}
+
+// Stop implements [contract.Engine].
+func (e Engine) Stop(ctx context.Context, u contract.Unit, h contract.Handle) error {
+	c, err := e.verify(ctx, u, h)
+	if err != nil || c == nil || !c.State.Running {
+		return err
+	}
+
+	_, err = e.run(ctx, u.Endpoint, nil, nil, "stop", "-t", stopWait, c.ID)
+
+	return err
+}
+
+// Remove implements [contract.Engine].
+func (e Engine) Remove(ctx context.Context, u contract.Unit, h contract.Handle) error {
+	c, err := e.verify(ctx, u, h)
+	if err != nil || c == nil {
+		return err
+	}
+
+	_, err = e.run(ctx, u.Endpoint, nil, nil, "rm", "-f", c.ID)
+
+	return err
+}
+
+// Logs implements [contract.Engine].
+func (e Engine) Logs(ctx context.Context, u contract.Unit, h contract.Handle, follow bool, w io.Writer) error {
+	c, err := e.verify(ctx, u, h)
+	if err != nil {
+		return err
+	}
+
+	if c == nil {
+		return contract.Errorf(contract.NotFound, "%s has no container", u.Name)
+	}
+
+	args := []string{"logs", c.ID}
+	if follow {
+		args = []string{"logs", "--follow", c.ID}
+	}
+
+	cmd := dockerCmd(ctx, u.Endpoint, args...)
+	cmd.Stdout, cmd.Stderr = w, w
+
+	if err = cmd.Run(); err != nil && ctx.Err() == nil {
+		return fmt.Errorf("docker logs %s: %w", u.Name, err)
+	}
+
+	return nil
+}
+
+// Exec implements [contract.Engine].
+func (e Engine) Exec(
+	ctx context.Context,
+	u contract.Unit,
+	h contract.Handle,
+	argv []string,
+	stdio contract.Stdio,
+) (int, error) {
+	c, err := e.verify(ctx, u, h)
+	if err != nil {
+		return 0, err
+	}
+
+	if c == nil || !c.State.Running {
+		return 0, contract.Errorf(contract.Conflict, "%s is not running; run lo up first", u.Name)
+	}
+
+	args := []string{"exec", "-i"}
+	if f, ok := stdio.In.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
+		args = append(args, "-t")
+	}
+
+	cmd := dockerCmd(ctx, u.Endpoint, append(append(args, c.ID), argv...)...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdio.In, stdio.Out, stdio.Err
+
+	err = cmd.Run()
+	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
+		return exitErr.ExitCode(), nil
+	}
+
+	if err != nil {
+		return 0, fmt.Errorf("docker exec %s: %w", u.Name, err)
+	}
+
+	return 0, nil
+}
+
+// RunOnce implements [contract.Engine].
+func (e Engine) RunOnce(ctx context.Context, u contract.Unit, argv []string, stdin io.Reader) (string, error) {
+	image, err := e.image(ctx, u)
+	if err != nil {
+		return "", err
+	}
+
+	if !u.HostNetwork {
+		if err = e.ensureNetwork(ctx, u.Endpoint, u.Owner, network(u)); err != nil {
+			return "", err
+		}
+	}
+
+	args := []string{"run", "--rm", "-i", "--add-host", hostAlias + ":host-gateway"}
+	if u.HostNetwork {
+		args = append(args, "--network", "host")
+	} else {
+		args = append(args, "--network", network(u))
+	}
+
+	for _, k := range slices.Sorted(maps.Keys(u.Env)) {
+		args = append(args, "-e", k)
+	}
+
+	for _, m := range u.Mounts {
+		v := m.Source + ":" + m.Target
+		if m.ReadOnly {
+			v += ":ro"
+		}
+
+		args = append(args, "-v", v)
+	}
+
+	args = append(append(args, "--entrypoint", ""), image)
+	args = append(args, argv...)
+
+	return e.run(ctx, u.Endpoint, u.Env, stdin, args...)
+}
+
+// EnsureVolume implements [contract.Engine].
+func (e Engine) EnsureVolume(ctx context.Context, endpoint, owner, name string) (bool, error) {
+	out, err := e.run(ctx, endpoint, nil, nil, "volume", "inspect", "--format", "{{json .Labels}}", name)
+	if err == nil {
+		var labels map[string]string
+		_ = json.Unmarshal([]byte(out), &labels)
+
+		if labels[labelOwner] != owner {
+			return false, contract.Errorf(contract.Conflict,
+				"volume %s exists without label %s=%s; localspace did not create it", name, labelOwner, owner)
+		}
+
+		return false, nil
+	}
+
+	if _, err = e.run(ctx, endpoint, nil, nil, "volume", "create", "--label", labelOwner+"="+owner, name); err != nil {
+		return false, err
+	}
+
+	return true, nil
+}
+
+// RemoveOwner implements [contract.Engine].
+func (e Engine) RemoveOwner(ctx context.Context, endpoint, owner string) error {
+	filter := "label=" + labelOwner + "=" + owner
+
+	for _, kind := range []string{"network", "volume"} {
+		out, err := e.run(ctx, endpoint, nil, nil, kind, "ls", "-q", "--filter", filter)
+		if err != nil {
+			return err
+		}
+
+		for name := range strings.FieldsSeq(out) {
+			if _, err = e.run(ctx, endpoint, nil, nil, kind, "rm", name); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
+}

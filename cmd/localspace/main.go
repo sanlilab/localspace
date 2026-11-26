@@ -11,6 +11,8 @@ import (
 
 	"github.com/sanlilab/localspace/internal/core"
 	"github.com/sanlilab/localspace/internal/kernel"
+	"github.com/sanlilab/localspace/internal/modules/engine/docker"
+	"github.com/sanlilab/localspace/internal/modules/engine/native"
 	secretfile "github.com/sanlilab/localspace/internal/modules/secret/file"
 )
 
@@ -30,6 +32,8 @@ func run(ctx context.Context) int {
 		kernel.Options{Version: version, Stdout: os.Stdout, Stderr: os.Stderr},
 		core.Module{},
 		secretfile.Module{},
+		docker.Module{},
+		native.Module{},
 	)
 	if err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "lo: %v\n", err)

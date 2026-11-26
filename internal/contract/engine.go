@@ -85,7 +85,8 @@ type Engine interface {
 	Endpoint(ctx context.Context) (string, error)
 	// HostAlias is how a container reaches the host ("host.docker.internal"); "" for an engine without containers.
 	HostAlias() string
-	// Start starts u and returns its handle. It is idempotent: a running unit with a valid handle is kept.
+	// Start starts u and returns its handle. The core calls it only when the unit's recorded handle does not run;
+	// an engine replaces a stopped entry of its own with the same name, never one it did not start.
 	Start(ctx context.Context, u Unit) (Handle, error)
 	// Status is UnitRunning, UnitExited or UnitMissing.
 	Status(ctx context.Context, u Unit, h Handle) (string, error)
