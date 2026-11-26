@@ -44,7 +44,7 @@ func Resolve(
 	sources := make([]contract.Source, 0, len(services))
 
 	for _, repo := range slices.Sorted(maps.Keys(services)) {
-		s, resolveErr := r.resolve(ctx, repo, expandHome(t.Repos[repo]), explicit[repo])
+		s, resolveErr := r.resolve(ctx, repo, ExpandHome(t.Repos[repo]), explicit[repo])
 		if resolveErr != nil {
 			return nil, resolveErr
 		}
@@ -100,7 +100,7 @@ type resolver struct {
 
 func (r resolver) resolve(ctx context.Context, repo, dir, explicit string) (contract.Source, error) {
 	if isPath(explicit) {
-		return checkoutAt(ctx, repo, expandHome(explicit))
+		return checkoutAt(ctx, repo, ExpandHome(explicit))
 	}
 
 	g := repoGit{dir: dir}
@@ -301,7 +301,8 @@ func isPath(ref string) bool {
 		strings.HasPrefix(ref, "./") || strings.HasPrefix(ref, "../")
 }
 
-func expandHome(path string) string {
+// ExpandHome turns a leading ~/ into the user's home directory.
+func ExpandHome(path string) string {
 	rest, ok := strings.CutPrefix(path, "~/")
 	if !ok {
 		return path

@@ -1,0 +1,115 @@
+package core_test
+
+import (
+	"context"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/samber/do/v2"
+
+	"github.com/sanlilab/localspace/internal/config"
+	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/internal/core"
+	"github.com/sanlilab/localspace/internal/core/state"
+)
+
+// git runs git in dir, isolated from the user's own git configuration.
+func git(t *testing.T, dir string, args ...string) {
+	t.Helper()
+
+	cmd := exec.CommandContext(t.Context(), "git",
+		append([]string{"-C", dir, "-c", "user.name=test", "-c", "user.email=test@example.com"}, args...)...)
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+	}
+}
+
+// newRepo creates root/name, a clone of the bare remote root/name.git, with one commit on develop pushed to it.
+func newRepo(t *testing.T, root, name string) string {
+	t.Helper()
+
+	origin := filepath.Join(root, name+".git")
+	clone := filepath.Join(root, name)
+
+	git(t, root, "init", "--bare", "--initial-branch=develop", origin)
+	git(t, root, "clone", "--quiet", origin, clone)
+	git(t, clone, "commit", "--quiet", "--allow-empty", "--message", "init")
+	git(t, clone, "push", "--quiet", "origin", "develop")
+
+	return clone
+}
+
+// newCore returns a core whose home and state live in a temporary directory, with a template called name holding
+// yaml in its template directory, and the services i provides.
+func newCore(t *testing.T, i do.Injector, name, yaml string) *core.Core {
+	t.Helper()
+
+	home, templates := t.TempDir(), t.TempDir()
+
+	if err := os.MkdirAll(filepath.Join(templates, name), 0o750); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(filepath.Join(templates, name, "localspace.yaml"), []byte(yaml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	store, err := state.Open(t.Context(), filepath.Join(home, "localspace.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	c := core.New(config.Settings{Templates: []string{templates}}, home, store, i)
+	t.Cleanup(func() { _ = c.Shutdown(t.Context()) })
+
+	return c
+}
+
+// processEngine stands in for engine.native where a test starts nothing.
+type processEngine struct{}
+
+func (processEngine) Runs() []contract.RunKind                 { return []contract.RunKind{contract.RunProcess} }
+func (processEngine) Endpoint(context.Context) (string, error) { return "", nil }
+func (processEngine) HostAlias() string                        { return "" }
+
+func (processEngine) Start(context.Context, contract.Unit) (contract.Handle, error) {
+	return contract.Handle{}, nil
+}
+
+func (processEngine) Status(context.Context, contract.Unit, contract.Handle) (string, error) {
+	return contract.UnitExited, nil
+}
+func (processEngine) Stop(context.Context, contract.Unit, contract.Handle) error   { return nil }
+func (processEngine) Remove(context.Context, contract.Unit, contract.Handle) error { return nil }
+
+func (processEngine) Logs(context.Context, contract.Unit, contract.Handle, bool, io.Writer) error {
+	return nil
+}
+
+func (processEngine) Exec(context.Context, contract.Unit, contract.Handle, []string, contract.Stdio) (int, error) {
+	return 0, nil
+}
+
+func (processEngine) RunOnce(context.Context, contract.Unit, []string, io.Reader) (string, error) {
+	return "", nil
+}
+
+func (processEngine) EnsureVolume(context.Context, string, string, string) (bool, error) {
+	return false, nil
+}
+
+func (processEngine) RemoveOwner(context.Context, string, string) error { return nil }
+
+// withProcessEngine returns an injector providing [processEngine] as engine.native.
+func withProcessEngine() do.Injector {
+	i := do.New()
+	do.ProvideNamedValue[contract.Engine](i, "engine.native", processEngine{})
+
+	return i
+}

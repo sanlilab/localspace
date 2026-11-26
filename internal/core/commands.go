@@ -3,6 +3,8 @@ package core
 import (
 	"fmt"
 	"io"
+	"strings"
+	"text/tabwriter"
 
 	"github.com/samber/do/v2"
 	"github.com/spf13/cobra"
@@ -10,6 +12,17 @@ import (
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/kernel"
 )
+
+const tabPadding = 2
+
+// commands are the core's commands, each calling the core it invokes from i.
+func commands(i do.Injector) []*cobra.Command {
+	return []*cobra.Command{templateCommand(i), newCommand(i), lsCommand(i), rmCommand(i)}
+}
+
+func invoke(i do.Injector) (contract.Core, error) {
+	return do.InvokeNamed[contract.Core](i, ServiceName)
+}
 
 func templateCommand(i do.Injector) *cobra.Command {
 	parent := &cobra.Command{Use: "template", Short: "Work with templates"}
@@ -19,7 +32,7 @@ func templateCommand(i do.Injector) *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: kernel.Handle(
 			func(cmd *cobra.Command, args []string) (contract.TemplateReport, error) {
-				c, err := do.InvokeNamed[contract.Core](i, ServiceName)
+				c, err := invoke(i)
 				if err != nil {
 					return contract.TemplateReport{}, err
 				}
@@ -57,4 +70,219 @@ func writeTemplateReport(w io.Writer, r contract.TemplateReport) error {
 	}
 
 	return nil
+}
+
+func newCommand(i do.Injector) *cobra.Command {
+	var (
+		req       contract.NewRequest
+		isolation []string
+		env       []string
+	)
+
+	cmd := &cobra.Command{
+		Use:   "new <workspace> --template <template> [service=ref|repo=ref|service=<path> ...]",
+		Short: "Resolve a workspace's sources and resources and record it",
+		Args:  cobra.MinimumNArgs(1),
+		RunE: kernel.Handle(
+			func(cmd *cobra.Command, args []string) (contract.Workspace, error) {
+				req.Name = args[0]
+
+				var err error
+				if req.Picks, err = parsePairs(args[1:], "service=ref"); err != nil {
+					return contract.Workspace{}, err
+				}
+
+				if req.Isolation, err = parseIsolation(isolation); err != nil {
+					return contract.Workspace{}, err
+				}
+
+				if req.Env, err = parseEnv(env); err != nil {
+					return contract.Workspace{}, err
+				}
+
+				c, err := invoke(i)
+				if err != nil {
+					return contract.Workspace{}, err
+				}
+
+				return c.New(cmd.Context(), req)
+			},
+			writeWorkspace,
+		),
+	}
+
+	cmd.Flags().StringVar(&req.Template, "template", "", "the template the workspace copies")
+	cmd.Flags().StringVar(&req.Match, "match", "", "take each repo's only branch whose name contains this word")
+	cmd.Flags().StringArrayVar(&isolation, "isolation", nil, "resource=instance|database, repeatable")
+	cmd.Flags().StringSliceVar(&req.Share, "share", nil, "services to use a shared instance of")
+	cmd.Flags().StringSliceVar(&req.Own, "own", nil, "services the template shares that this workspace runs itself")
+	cmd.Flags().StringArrayVar(&env, "env", nil, "service.KEY=value overriding the template, repeatable")
+	_ = cmd.MarkFlagRequired("template")
+
+	return cmd
+}
+
+func lsCommand(i do.Injector) *cobra.Command {
+	return &cobra.Command{
+		Use:   "ls",
+		Short: "List workspaces",
+		Args:  cobra.NoArgs,
+		RunE: kernel.Handle(
+			func(cmd *cobra.Command, _ []string) ([]contract.Workspace, error) {
+				c, err := invoke(i)
+				if err != nil {
+					return nil, err
+				}
+
+				return c.List(cmd.Context())
+			},
+			func(w io.Writer, list []contract.Workspace) error {
+				tw := tabwriter.NewWriter(w, 0, 0, tabPadding, ' ', 0)
+				_, _ = fmt.Fprintln(tw, "NAME\tTEMPLATE\tSTATUS\tSERVICES")
+
+				for _, ws := range list {
+					running := 0
+
+					for _, s := range ws.Services {
+						if s.Status == contract.UnitRunning {
+							running++
+						}
+					}
+
+					_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%d/%d running\n", ws.Name, ws.Template, ws.Status,
+						running, len(ws.Services))
+				}
+
+				return tw.Flush()
+			},
+		),
+	}
+}
+
+func rmCommand(i do.Injector) *cobra.Command {
+	var force bool
+
+	cmd := &cobra.Command{
+		Use:   "rm <workspace>",
+		Short: "Stop a workspace, drop its resources, remove its owned worktrees and forget it",
+		Args:  cobra.ExactArgs(1),
+		RunE: kernel.Handle(
+			func(cmd *cobra.Command, args []string) (contract.Removal, error) {
+				c, err := invoke(i)
+				if err != nil {
+					return contract.Removal{}, err
+				}
+
+				return c.Remove(cmd.Context(), args[0], force)
+			},
+			func(w io.Writer, r contract.Removal) error {
+				_, err := fmt.Fprintf(w, "removed %s\n", r.Workspace)
+
+				for _, wt := range r.RemovedWorktrees {
+					_, _ = fmt.Fprintf(w, "  worktree %s\n", wt)
+				}
+
+				for _, res := range r.DroppedResources {
+					_, _ = fmt.Fprintf(w, "  resource %s\n", res)
+				}
+
+				return err
+			},
+		),
+	}
+
+	cmd.Flags().BoolVar(&force, "force", false, "remove owned worktrees even with uncommitted or unpushed work")
+
+	return cmd
+}
+
+// writeWorkspace prints a workspace's sources, services and resources.
+func writeWorkspace(w io.Writer, ws contract.Workspace) error {
+	tw := tabwriter.NewWriter(w, 0, 0, tabPadding, ' ', 0)
+	_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\n", ws.Name, ws.Template, ws.Status)
+
+	for _, s := range ws.Sources {
+		where := s.Path
+		if where == "" {
+			where = string(s.Location)
+		}
+
+		_, _ = fmt.Fprintf(tw, "  source %s\t%s\t%s\t%s\n", s.Repo, s.Ref, s.ChosenBy, where)
+	}
+
+	for _, s := range ws.Services {
+		addr := s.PublicURL
+		if addr == "" && s.HostPort > 0 {
+			addr = fmt.Sprintf("127.0.0.1:%d", s.HostPort)
+		}
+
+		if s.Shared != "" {
+			addr = "shared " + s.Shared
+		}
+
+		_, _ = fmt.Fprintf(tw, "  service %s\t%s\t%s\t%s\n", s.Name, s.Run, s.Status, addr)
+	}
+
+	for _, r := range ws.Resources {
+		addr := ""
+		if r.HostPort > 0 {
+			addr = fmt.Sprintf("127.0.0.1:%d", r.HostPort)
+		}
+
+		_, _ = fmt.Fprintf(tw, "  resource %s\t%s %s\t%s\t%s\n", r.Name, r.Kind, r.Isolation, r.Status, addr)
+	}
+
+	return tw.Flush()
+}
+
+// parsePairs reads key=value arguments.
+func parsePairs(args []string, form string) (map[string]string, error) {
+	out := map[string]string{}
+
+	for _, a := range args {
+		k, v, ok := strings.Cut(a, "=")
+		if !ok || k == "" || v == "" {
+			return nil, contract.Errorf(contract.Invalid, "%q is not %s", a, form)
+		}
+
+		out[k] = v
+	}
+
+	return out, nil
+}
+
+func parseIsolation(args []string) (map[string]contract.Isolation, error) {
+	pairs, err := parsePairs(args, "resource=instance|database")
+	if err != nil {
+		return nil, err
+	}
+
+	out := make(map[string]contract.Isolation, len(pairs))
+	for k, v := range pairs {
+		out[k] = contract.Isolation(v)
+	}
+
+	return out, nil
+}
+
+// parseEnv reads service.KEY=value arguments into service → key → value.
+func parseEnv(args []string) (map[string]map[string]string, error) {
+	out := map[string]map[string]string{}
+
+	for _, a := range args {
+		k, v, ok := strings.Cut(a, "=")
+		svc, key, dotted := strings.Cut(k, ".")
+
+		if !ok || !dotted || svc == "" || key == "" {
+			return nil, contract.Errorf(contract.Invalid, "--env %q is not service.KEY=value", a)
+		}
+
+		if out[svc] == nil {
+			out[svc] = map[string]string{}
+		}
+
+		out[svc][key] = v
+	}
+
+	return out, nil
 }

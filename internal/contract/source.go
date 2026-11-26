@@ -13,6 +13,10 @@ type Source struct {
 	Worktree string `json:"worktree,omitempty"`
 	// Commit is the commit Ref pointed at when the source was resolved.
 	Commit string `json:"commit"`
+	// Path is the checkout the workspace runs from, once materialized.
+	Path string `json:"path,omitempty"`
+	// Owned means localspace created the checkout and may remove it.
+	Owned bool `json:"owned"`
 }
 
 // ChosenBy says how a source's ref was chosen.

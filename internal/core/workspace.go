@@ -1,0 +1,624 @@
+package core
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"maps"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/samber/do/v2"
+
+	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/internal/core/source"
+	"github.com/sanlilab/localspace/internal/core/state/db"
+	"github.com/sanlilab/localspace/internal/core/template"
+)
+
+const (
+	idBytes         = 4
+	reservedSlug    = "shared"
+	kindService     = "service"
+	kindResource    = "resource"
+	defaultEngineC  = "docker"
+	defaultEngineP  = "native"
+	defaultSecrets  = "file"
+	servicesJoinSep = ","
+)
+
+var (
+	namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$`)
+	slugPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+)
+
+// checkName validates a workspace name and returns its slug.
+func checkName(name string) (string, error) {
+	if !namePattern.MatchString(name) {
+		return "", contract.Errorf(contract.Invalid,
+			"%q is not a workspace name: use letters, digits, '.', '_' and '-', starting with a letter or digit", name)
+	}
+
+	slug := strings.NewReplacer(".", "-", "_", "-").Replace(strings.ToLower(name))
+	if !slugPattern.MatchString(slug) {
+		return "", contract.Errorf(contract.Invalid,
+			"workspace name %q becomes %q in host names, which must start and end with a letter or digit", name, slug)
+	}
+
+	if slug == reservedSlug {
+		return "", contract.Errorf(contract.Invalid, "%q is reserved for shared instances", name)
+	}
+
+	return slug, nil
+}
+
+func newID() (string, error) {
+	b := make([]byte, idBytes)
+	if _, err := rand.Read(b); err != nil {
+		return "", fmt.Errorf("generate an ID: %w", err)
+	}
+
+	return hex.EncodeToString(b), nil
+}
+
+func now() string {
+	return time.Now().UTC().Format(time.RFC3339)
+}
+
+// templateError turns a template's problems into one error that lists them, as `lo template validate` would.
+func templateError(r contract.TemplateReport) error {
+	lines := make([]string, 0, len(r.Problems))
+
+	for _, p := range r.Problems {
+		pos := r.File
+		if p.Line > 0 {
+			pos = fmt.Sprintf("%s:%d", pos, p.Line)
+		}
+
+		if p.Column > 0 {
+			pos = fmt.Sprintf("%s:%d", pos, p.Column)
+		}
+
+		lines = append(lines, pos+": "+p.Message)
+	}
+
+	return contract.Errorf(contract.Invalid, "%w:\n%s", r.Failure(), strings.Join(lines, "\n"))
+}
+
+// loadTemplate reads a template and refuses one with problems.
+func loadTemplate(dir, file string, mode template.Mode) (template.Template, error) {
+	t, report, err := template.Load(dir, file, mode)
+	if err != nil {
+		return t, err
+	}
+
+	if len(report.Problems) > 0 {
+		return t, templateError(report)
+	}
+
+	return t, nil
+}
+
+// New implements [contract.Core].
+func (c *Core) New(ctx context.Context, r contract.NewRequest) (contract.Workspace, error) {
+	slug, err := checkName(r.Name)
+	if err != nil {
+		return contract.Workspace{}, err
+	}
+
+	if len(r.Share) > 0 {
+		return contract.Workspace{}, contract.Errorf(contract.Invalid, "shared services arrive in step 16")
+	}
+
+	if err = c.checkFree(ctx, c.store.Q(), r.Name, slug); err != nil {
+		return contract.Workspace{}, err
+	}
+
+	dir, err := c.findTemplate(r.Template)
+	if err != nil {
+		return contract.Workspace{}, err
+	}
+
+	file := filepath.Join(dir, template.FileName)
+
+	t, err := loadTemplate(dir, file, template.TemplateMode)
+	if err != nil {
+		return contract.Workspace{}, err
+	}
+
+	if err = checkOverrides(t, r.Isolation, r.Env); err != nil {
+		return contract.Workspace{}, err
+	}
+
+	sources, err := source.Resolve(ctx, t, r.Picks, r.Match)
+	if err != nil {
+		return contract.Workspace{}, err
+	}
+
+	return c.create(ctx, creation{
+		name: r.Name, slug: slug, template: r.Template, dir: dir, file: file, mode: contract.ModeTemplate,
+		t: t, sources: sources, isolation: r.Isolation, env: r.Env,
+	})
+}
+
+func checkOverrides(
+	t template.Template,
+	isolation map[string]contract.Isolation,
+	env map[string]map[string]string,
+) error {
+	for res, iso := range isolation {
+		if _, ok := t.Resources[res]; !ok {
+			return contract.Errorf(contract.Invalid, "--isolation %s: the template has no resource %s", res, res)
+		}
+
+		if iso != contract.Instance && iso != contract.Database {
+			return contract.Errorf(contract.Invalid, "--isolation %s=%s: use instance or database", res, iso)
+		}
+	}
+
+	for svc := range env {
+		if _, ok := t.Services[svc]; !ok {
+			return contract.Errorf(contract.Invalid, "--env %s: the template has no service %s", svc, svc)
+		}
+	}
+
+	return nil
+}
+
+// checkFree refuses a name or slug another workspace has.
+func (c *Core) checkFree(ctx context.Context, q *db.Queries, name, slug string) error {
+	if _, err := q.GetWorkspaceByName(ctx, name); err == nil {
+		return contract.Errorf(contract.Conflict, "workspace %s exists", name)
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("read workspaces: %w", err)
+	}
+
+	other, err := q.GetWorkspaceBySlug(ctx, slug)
+	if err == nil {
+		return contract.Errorf(contract.Conflict, "workspace %s has the same slug %s", other.Name, slug)
+	}
+
+	if !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("read workspaces: %w", err)
+	}
+
+	return nil
+}
+
+// creation is everything a new workspace records.
+type creation struct {
+	name, slug, template, dir, file, mode string
+	t                                     template.Template
+	sources                               []contract.Source
+	isolation                             map[string]contract.Isolation
+	env                                   map[string]map[string]string
+}
+
+func (c *Core) create(ctx context.Context, cr creation) (contract.Workspace, error) {
+	plan, err := c.planUnits(ctx, cr.t, cr.isolation)
+	if err != nil {
+		return contract.Workspace{}, err
+	}
+
+	if err = c.store.Tx(ctx, func(q *db.Queries) error { return c.record(ctx, q, cr, plan) }); err != nil {
+		return contract.Workspace{}, err
+	}
+
+	return c.Get(ctx, cr.name)
+}
+
+// record inserts every row of a new workspace.
+func (c *Core) record(ctx context.Context, q *db.Queries, cr creation, plan unitPlan) error {
+	if err := c.checkFree(ctx, q, cr.name, cr.slug); err != nil {
+		return err
+	}
+
+	id, err := c.freeID(ctx, q)
+	if err != nil {
+		return err
+	}
+
+	ts := now()
+	if err = q.InsertWorkspace(ctx, db.InsertWorkspaceParams{
+		ID: id, Name: cr.name, Slug: cr.slug, Template: cr.template, TemplateDir: cr.dir,
+		TemplateFile: cr.file, Mode: cr.mode, Status: contract.StatusCreated, CreatedAt: ts, UpdatedAt: ts,
+	}); err != nil {
+		return fmt.Errorf("record workspace %s: %w", cr.name, err)
+	}
+
+	if err = insertSources(ctx, q, id, cr); err != nil {
+		return err
+	}
+
+	if err = plan.insert(ctx, q, id); err != nil {
+		return err
+	}
+
+	if err = insertOverrides(ctx, q, id, cr.env); err != nil {
+		return err
+	}
+
+	return insertEvent(ctx, q, id, contract.EventWorkspaceCreated, "", "workspace "+cr.name+" created")
+}
+
+func insertOverrides(ctx context.Context, q *db.Queries, id string, env map[string]map[string]string) error {
+	for _, svc := range slices.Sorted(maps.Keys(env)) {
+		for _, key := range slices.Sorted(maps.Keys(env[svc])) {
+			if err := q.InsertEnvOverride(ctx, db.InsertEnvOverrideParams{
+				WorkspaceID: id, Service: svc, Key: key, Value: env[svc][key],
+			}); err != nil {
+				return fmt.Errorf("record env override: %w", err)
+			}
+		}
+	}
+
+	return nil
+}
+
+func (c *Core) freeID(ctx context.Context, q *db.Queries) (string, error) {
+	for {
+		id, err := newID()
+		if err != nil {
+			return "", err
+		}
+
+		if _, err = q.GetWorkspaceByID(ctx, id); errors.Is(err, sql.ErrNoRows) {
+			return id, nil
+		} else if err != nil {
+			return "", fmt.Errorf("read workspaces: %w", err)
+		}
+	}
+}
+
+func insertSources(ctx context.Context, q *db.Queries, owner string, cr creation) error {
+	for _, s := range cr.sources {
+		repoDir := source.ExpandHome(cr.t.Repos[s.Repo])
+		if cr.mode == contract.ModeWorktree {
+			repoDir = s.Worktree
+		}
+
+		if err := q.InsertSource(ctx, db.InsertSourceParams{
+			Owner: owner, Repo: s.Repo, Services: strings.Join(s.Services, servicesJoinSep), Ref: s.Ref,
+			ChosenBy: string(s.ChosenBy), Location: string(s.Location), Worktree: s.Worktree, CommitSha: s.Commit,
+			RepoDir: repoDir,
+		}); err != nil {
+			return fmt.Errorf("record source %s: %w", s.Repo, err)
+		}
+	}
+
+	return nil
+}
+
+// unitPlan is the units and resources a template gives an owner, with their engines and isolation pinned.
+type unitPlan struct {
+	units     []db.InsertUnitParams
+	resources []db.InsertResourceParams
+}
+
+func (p unitPlan) insert(ctx context.Context, q *db.Queries, owner string) error {
+	for _, u := range p.units {
+		u.Owner = owner
+		if err := q.InsertUnit(ctx, u); err != nil {
+			return fmt.Errorf("record unit %s: %w", u.Name, err)
+		}
+	}
+
+	for _, r := range p.resources {
+		r.Owner = owner
+		if err := q.InsertResource(ctx, r); err != nil {
+			return fmt.Errorf("record resource %s: %w", r.Name, err)
+		}
+	}
+
+	return nil
+}
+
+// planUnits pins the engine of every service and instance resource, and the isolation and server of every
+// resource, from the machine settings and the workspace's --isolation choices.
+func (c *Core) planUnits(
+	ctx context.Context,
+	t template.Template,
+	isolation map[string]contract.Isolation,
+) (unitPlan, error) {
+	var plan unitPlan
+
+	for _, name := range slices.Sorted(maps.Keys(t.Services)) {
+		kind := t.Services[name].RunKind()
+
+		engine, endpoint, err := c.pinEngine(ctx, kind)
+		if err != nil {
+			return plan, err
+		}
+
+		plan.units = append(plan.units, db.InsertUnitParams{
+			Name: name, Kind: kindService, Run: string(kind), Engine: engine, Endpoint: endpoint,
+			Status: contract.UnitStopped,
+		})
+	}
+
+	for _, name := range slices.Sorted(maps.Keys(t.Resources)) {
+		r := t.Resources[name]
+
+		provider, err := c.resource(r.Kind)
+		if err != nil {
+			return plan, err
+		}
+
+		defaults := c.settings.Resources[r.Kind]
+
+		iso := isolation[name]
+		if iso == "" {
+			iso = contract.Isolation(defaults.Isolation)
+		}
+
+		if iso == "" {
+			iso = contract.Instance
+		}
+
+		if !slices.Contains(provider.Isolations(), iso) {
+			return plan, contract.Errorf(contract.Invalid, "resource %s: %s does not support %s isolation",
+				name, r.Kind, iso)
+		}
+
+		server := ""
+		if iso == contract.Database {
+			server = defaults.Server
+		}
+
+		plan.resources = append(plan.resources, db.InsertResourceParams{
+			Name: name, Kind: r.Kind, Version: int64(r.Version), Isolation: string(iso), Server: server,
+			Provider: "resource." + r.Kind, Status: contract.UnitStopped,
+		})
+
+		if iso == contract.Instance && provider.DefaultPort() > 0 {
+			engine, endpoint, engErr := c.pinEngine(ctx, contract.RunContainer)
+			if engErr != nil {
+				return plan, engErr
+			}
+
+			plan.units = append(plan.units, db.InsertUnitParams{
+				Name: name, Kind: kindResource, Run: string(contract.RunContainer), Engine: engine,
+				Endpoint: endpoint, Status: contract.UnitStopped,
+			})
+		}
+	}
+
+	return plan, nil
+}
+
+// pinEngine returns the engine the machine settings choose for kind, and its current endpoint, refusing an engine
+// that is not installed or does not run kind.
+func (c *Core) pinEngine(ctx context.Context, kind contract.RunKind) (string, string, error) {
+	name := c.settings.Engines.Container
+	if kind == contract.RunProcess {
+		name = c.settings.Engines.Process
+	}
+
+	if name == "" {
+		name = defaultEngineC
+		if kind == contract.RunProcess {
+			name = defaultEngineP
+		}
+	}
+
+	engine, err := c.engine(name)
+	if err != nil {
+		return "", "", err
+	}
+
+	if !slices.Contains(engine.Runs(), kind) {
+		return "", "", contract.Errorf(contract.Invalid, "engine %s does not run %s services", name, kind)
+	}
+
+	endpoint, err := engine.Endpoint(ctx)
+	if err != nil {
+		return "", "", contract.Errorf(contract.Unavailable, "engine %s: %w", name, err)
+	}
+
+	return name, endpoint, nil
+}
+
+// engine returns the engine called name.
+func (c *Core) engine(name string) (contract.Engine, error) {
+	e, err := do.InvokeNamed[contract.Engine](c.i, "engine."+name)
+	if err != nil {
+		return nil, contract.Errorf(contract.Invalid, "no engine %s; installed: %s",
+			name, strings.Join(c.installed("engine."), ", "))
+	}
+
+	return e, nil
+}
+
+// resource returns the provider of a resource kind.
+func (c *Core) resource(kind string) (contract.Resource, error) {
+	r, err := do.InvokeNamed[contract.Resource](c.i, "resource."+kind)
+	if err != nil {
+		return nil, contract.Errorf(contract.Invalid, "no resource provider for %s; installed: %s",
+			kind, strings.Join(c.installed("resource."), ", "))
+	}
+
+	return r, nil
+}
+
+// installed lists the provided services whose names start with prefix, without it.
+func (c *Core) installed(prefix string) []string {
+	var names []string
+
+	for _, s := range c.i.ListProvidedServices() {
+		if name, ok := strings.CutPrefix(s.Service, prefix); ok {
+			names = append(names, name)
+		}
+	}
+
+	slices.Sort(names)
+
+	if len(names) == 0 {
+		return []string{"none"}
+	}
+
+	return names
+}
+
+// insertEvent appends an event in the transaction of the change it describes.
+func insertEvent(ctx context.Context, q *db.Queries, owner, typ, unit, msg string) error {
+	if _, err := q.InsertEvent(ctx, db.InsertEventParams{
+		At: time.Now().UTC().Format(time.RFC3339Nano), Owner: owner, Type: typ, Unit: unit, Message: msg,
+	}); err != nil {
+		return fmt.Errorf("record event %s: %w", typ, err)
+	}
+
+	return nil
+}
+
+// List implements [contract.Core].
+func (c *Core) List(ctx context.Context) ([]contract.Workspace, error) {
+	rows, err := c.store.Q().ListWorkspaces(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read workspaces: %w", err)
+	}
+
+	out := make([]contract.Workspace, 0, len(rows))
+
+	for _, row := range rows {
+		ws, viewErr := c.view(ctx, row)
+		if viewErr != nil {
+			return nil, viewErr
+		}
+
+		out = append(out, ws)
+	}
+
+	return out, nil
+}
+
+// Get implements [contract.Core].
+func (c *Core) Get(ctx context.Context, name string) (contract.Workspace, error) {
+	row, err := c.workspaceRow(ctx, c.store.Q(), name)
+	if err != nil {
+		return contract.Workspace{}, err
+	}
+
+	return c.view(ctx, row)
+}
+
+func (c *Core) workspaceRow(ctx context.Context, q *db.Queries, name string) (db.Workspace, error) {
+	row, err := q.GetWorkspaceByName(ctx, name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return row, contract.Errorf(contract.NotFound, "no workspace %s", name)
+	}
+
+	if err != nil {
+		return row, fmt.Errorf("read workspace %s: %w", name, err)
+	}
+
+	return row, nil
+}
+
+// view builds the contract value of a workspace from state.
+func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, error) {
+	q := c.store.Q()
+	ws := contract.Workspace{
+		ID: row.ID, Name: row.Name, Slug: row.Slug, Template: row.Template, Mode: row.Mode, Status: row.Status,
+		Sources: []contract.Source{}, Services: []contract.ServiceState{}, Resources: []contract.ResourceState{},
+	}
+
+	sources, err := q.ListSources(ctx, row.ID)
+	if err != nil {
+		return ws, fmt.Errorf("read sources of %s: %w", row.Name, err)
+	}
+
+	repoOf := map[string]string{}
+
+	for _, s := range sources {
+		cs := sourceOf(s)
+		for _, svc := range cs.Services {
+			repoOf[svc] = s.Repo
+		}
+
+		ws.Sources = append(ws.Sources, cs)
+	}
+
+	units, err := q.ListUnits(ctx, row.ID)
+	if err != nil {
+		return ws, fmt.Errorf("read units of %s: %w", row.Name, err)
+	}
+
+	unitByName := map[string]db.Unit{}
+
+	for _, u := range units {
+		unitByName[u.Name] = u
+		if u.Kind != kindService {
+			continue
+		}
+
+		ws.Services = append(ws.Services, contract.ServiceState{
+			Name: u.Name, Repo: repoOf[u.Name], Run: contract.RunKind(u.Run), Engine: u.Engine, Status: u.Status,
+			HostPort: int(u.HostPort.Int64),
+		})
+	}
+
+	resources, err := q.ListResources(ctx, row.ID)
+	if err != nil {
+		return ws, fmt.Errorf("read resources of %s: %w", row.Name, err)
+	}
+
+	for _, r := range resources {
+		rs := contract.ResourceState{
+			Name: r.Name, Kind: r.Kind, Isolation: contract.Isolation(r.Isolation), Status: r.Status,
+		}
+		if u, ok := unitByName[r.Name]; ok {
+			rs.HostPort = int(u.HostPort.Int64)
+		}
+
+		ws.Resources = append(ws.Resources, rs)
+	}
+
+	return ws, nil
+}
+
+func sourceOf(s db.Source) contract.Source {
+	return contract.Source{
+		Repo: s.Repo, Services: strings.Split(s.Services, servicesJoinSep), Ref: s.Ref,
+		ChosenBy: contract.ChosenBy(s.ChosenBy), Location: contract.Location(s.Location), Worktree: s.Worktree,
+		Commit: s.CommitSha, Path: s.Path, Owned: s.Owned != 0,
+	}
+}
+
+// Remove implements [contract.Core].
+func (c *Core) Remove(ctx context.Context, name string, _ bool) (contract.Removal, error) {
+	row, err := c.workspaceRow(ctx, c.store.Q(), name)
+	if err != nil {
+		return contract.Removal{}, err
+	}
+
+	switch row.Status {
+	case contract.StatusStarting, contract.StatusUp, contract.StatusPartial:
+		return contract.Removal{}, contract.Errorf(contract.Conflict, "workspace %s is %s; run lo down first",
+			name, row.Status)
+	}
+
+	err = c.store.Tx(ctx, func(q *db.Queries) error {
+		return forget(ctx, q, row)
+	})
+
+	return contract.Removal{Workspace: name, RemovedWorktrees: []string{}, DroppedResources: []string{}}, err
+}
+
+// forget deletes every row of a workspace; its events stay as the audit log.
+func forget(ctx context.Context, q *db.Queries, row db.Workspace) error {
+	for _, del := range []func(context.Context, string) error{
+		q.DeleteUnits, q.DeleteResources, q.DeleteSources, q.DeletePortsByOwner, q.DeleteWorkspace,
+	} {
+		if err := del(ctx, row.ID); err != nil {
+			return fmt.Errorf("forget workspace %s: %w", row.Name, err)
+		}
+	}
+
+	return insertEvent(ctx, q, row.ID, contract.EventWorkspaceRemoved, "", "workspace "+row.Name+" removed")
+}

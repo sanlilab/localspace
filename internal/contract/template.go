@@ -1,15 +1,5 @@
 package contract
 
-import "context"
-
-// Core is the orchestration service. The CLI's commands and the ui module's API both call it and get the same
-// values back.
-type Core interface {
-	// ValidateTemplate checks the named template statically, without starting anything. Problems in the template
-	// are data in the report; the error is for a template that cannot be found or read.
-	ValidateTemplate(ctx context.Context, name string) (TemplateReport, error)
-}
-
 // TemplateReport is the result of checking one template.
 type TemplateReport struct {
 	Template string    `json:"template"`

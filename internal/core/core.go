@@ -50,7 +50,9 @@ func (Module) Register(r *kernel.Registrar) error {
 		return New(settings, home, store, i), nil
 	})
 
-	r.Command(templateCommand(r.Injector()))
+	for _, c := range commands(r.Injector()) {
+		r.Command(c)
+	}
 
 	return nil
 }

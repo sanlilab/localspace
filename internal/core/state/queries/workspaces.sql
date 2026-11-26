@@ -1,0 +1,52 @@
+-- name: InsertWorkspace :exec
+INSERT INTO workspaces (id, name, slug, template, template_dir, template_file, mode, status, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: GetWorkspaceByName :one
+SELECT id, name, slug, template, template_dir, template_file, mode, status, created_at, updated_at
+FROM workspaces WHERE name = ?;
+
+-- name: GetWorkspaceBySlug :one
+SELECT id, name, slug, template, template_dir, template_file, mode, status, created_at, updated_at
+FROM workspaces WHERE slug = ?;
+
+-- name: GetWorkspaceByID :one
+SELECT id, name, slug, template, template_dir, template_file, mode, status, created_at, updated_at
+FROM workspaces WHERE id = ?;
+
+-- name: ListWorkspaces :many
+SELECT id, name, slug, template, template_dir, template_file, mode, status, created_at, updated_at
+FROM workspaces ORDER BY name;
+
+-- name: SetWorkspaceStatus :exec
+UPDATE workspaces SET status = ?, updated_at = ? WHERE id = ?;
+
+-- name: DeleteWorkspace :exec
+DELETE FROM workspaces WHERE id = ?;
+
+-- name: InsertSource :exec
+INSERT INTO sources (owner, repo, services, ref, chosen_by, location, worktree, commit_sha, path, owned, repo_dir)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: ListSources :many
+SELECT owner, repo, services, ref, chosen_by, location, worktree, commit_sha, path, owned, repo_dir
+FROM sources WHERE owner = ? ORDER BY repo;
+
+-- name: SetSourcePath :exec
+UPDATE sources SET path = ?, owned = ? WHERE owner = ? AND repo = ?;
+
+-- name: ReplaceSource :exec
+UPDATE sources SET ref = ?, chosen_by = ?, location = ?, worktree = ?, commit_sha = ?, path = ?, owned = ?
+WHERE owner = ? AND repo = ?;
+
+-- name: DeleteSources :exec
+DELETE FROM sources WHERE owner = ?;
+
+-- name: InsertEnvOverride :exec
+INSERT INTO env_overrides (workspace_id, service, key, value) VALUES (?, ?, ?, ?);
+
+-- name: ListEnvOverrides :many
+SELECT service, key, value FROM env_overrides WHERE workspace_id = ? ORDER BY service, key;
+
+-- name: InsertEvent :one
+INSERT INTO events (at, owner, type, unit, message) VALUES (?, ?, ?, ?, ?) RETURNING seq;
