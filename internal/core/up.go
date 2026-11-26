@@ -57,6 +57,14 @@ func (c *Core) Up(ctx context.Context, r contract.UpRequest) (contract.UpResult,
 	}
 	defer unlock()
 
+	if row, err = c.reconcile(ctx, row); err != nil {
+		return contract.UpResult{}, err
+	}
+
+	if row.Status == contract.StatusBroken {
+		return contract.UpResult{}, c.brokenError(ctx, row)
+	}
+
 	l, err := c.load(ctx, row)
 	if err != nil {
 		return contract.UpResult{}, err

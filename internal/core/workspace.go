@@ -522,7 +522,12 @@ func (c *Core) List(ctx context.Context) ([]contract.Workspace, error) {
 
 	out := make([]contract.Workspace, 0, len(rows))
 
-	for _, row := range rows {
+	for _, listed := range rows {
+		row, viewErr := c.reconcile(ctx, listed)
+		if viewErr != nil {
+			return nil, viewErr
+		}
+
 		ws, viewErr := c.view(ctx, row)
 		if viewErr != nil {
 			return nil, viewErr
@@ -538,6 +543,10 @@ func (c *Core) List(ctx context.Context) ([]contract.Workspace, error) {
 func (c *Core) Get(ctx context.Context, name string) (contract.Workspace, error) {
 	row, err := c.workspaceRow(ctx, c.store.Q(), name)
 	if err != nil {
+		return contract.Workspace{}, err
+	}
+
+	if row, err = c.reconcile(ctx, row); err != nil {
 		return contract.Workspace{}, err
 	}
 
