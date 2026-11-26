@@ -179,9 +179,10 @@ func (l *loaded) spec(name string) contract.ResourceSpec {
 func (l *loaded) specOf(owner, name string, r db.Resource) contract.ResourceSpec {
 	tr := l.t.Resources[name]
 
+	// Providers load a seed file themselves; a seed command runs in its service when that starts (seeds.go).
 	seed := ""
-	if tr.Seed != "" {
-		seed = template.Path(l.row.TemplateDir, tr.Seed)
+	if tr.Seed.File != "" {
+		seed = template.Path(l.row.TemplateDir, tr.Seed.File)
 	}
 
 	return contract.ResourceSpec{

@@ -641,7 +641,13 @@ func (c *Core) startService(ctx context.Context, ru *run, name string) {
 
 	_ = c.change(ctx, ru.emit, l.row.ID, typ, name, "starting "+name, noop)
 
-	if err = c.setup(ctx, engine, u, l.t.Services[name].Setup); err != nil {
+	if err = c.runBefore(ctx, engine, u, l.t.Services[name].Setup, "setup of "+name); err != nil {
+		c.fail(ctx, ru, name, false, err)
+
+		return
+	}
+
+	if err = c.seed(ctx, ru, engine, u, name); err != nil {
 		c.fail(ctx, ru, name, false, err)
 
 		return
@@ -692,16 +698,16 @@ func hostPortString(loopback string, p int) string {
 	return loopback + ":" + strconv.Itoa(p)
 }
 
-// setup runs a service's setup command before it starts: on the host for a process, in a throwaway container of
-// the service's image for a container.
-func (c *Core) setup(ctx context.Context, engine contract.Engine, u contract.Unit, setup string) error {
-	if setup == "" {
+// runBefore runs a one-off command for a service before it starts, its setup or a seed (what names it): on the host
+// in its directory with its env for a process, in a throwaway container of its image for a container.
+func (c *Core) runBefore(ctx context.Context, engine contract.Engine, u contract.Unit, command, what string) error {
+	if command == "" {
 		return nil
 	}
 
 	if slices.Contains(engine.Runs(), contract.RunContainer) {
-		if _, err := engine.RunOnce(ctx, u, []string{"sh", "-c", setup}, nil); err != nil {
-			return fmt.Errorf("setup of %s failed: %w", u.Name, err)
+		if _, err := engine.RunOnce(ctx, u, []string{"sh", "-c", command}, nil); err != nil {
+			return fmt.Errorf("%s failed: %w", what, err)
 		}
 
 		return nil
@@ -718,7 +724,7 @@ func (c *Core) setup(ctx context.Context, engine contract.Engine, u contract.Uni
 
 	defer func() { _ = log.Close() }()
 
-	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", setup)
+	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", command)
 	cmd.Dir = u.Dir
 	cmd.Env = os.Environ()
 
@@ -729,7 +735,7 @@ func (c *Core) setup(ctx context.Context, engine contract.Engine, u contract.Uni
 	cmd.Stdout, cmd.Stderr = log, log
 
 	if err = cmd.Run(); err != nil {
-		return fmt.Errorf("setup of %s failed (%w); see %s", u.Name, err, u.LogFile)
+		return fmt.Errorf("%s failed (%w); see %s", what, err, u.LogFile)
 	}
 
 	return nil

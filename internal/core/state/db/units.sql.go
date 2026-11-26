@@ -143,7 +143,7 @@ func (q *Queries) InsertUnit(ctx context.Context, arg InsertUnitParams) error {
 }
 
 const listResources = `-- name: ListResources :many
-SELECT owner, name, kind, version, isolation, server, provider, details, status
+SELECT owner, name, kind, version, isolation, server, provider, details, status, seeded_at
 FROM resources WHERE owner = ? ORDER BY name
 `
 
@@ -166,6 +166,7 @@ func (q *Queries) ListResources(ctx context.Context, owner string) ([]Resource, 
 			&i.Provider,
 			&i.Details,
 			&i.Status,
+			&i.SeededAt,
 		); err != nil {
 			return nil, err
 		}
@@ -181,7 +182,7 @@ func (q *Queries) ListResources(ctx context.Context, owner string) ([]Resource, 
 }
 
 const listResourcesOnServer = `-- name: ListResourcesOnServer :many
-SELECT owner, name, kind, version, isolation, server, provider, details, status
+SELECT owner, name, kind, version, isolation, server, provider, details, status, seeded_at
 FROM resources WHERE kind = ? AND isolation = 'database' AND server = ?
 `
 
@@ -209,6 +210,7 @@ func (q *Queries) ListResourcesOnServer(ctx context.Context, arg ListResourcesOn
 			&i.Provider,
 			&i.Details,
 			&i.Status,
+			&i.SeededAt,
 		); err != nil {
 			return nil, err
 		}
@@ -331,6 +333,21 @@ func (q *Queries) SetResourceProvided(ctx context.Context, arg SetResourceProvid
 		arg.Owner,
 		arg.Name,
 	)
+	return err
+}
+
+const setResourceSeeded = `-- name: SetResourceSeeded :exec
+UPDATE resources SET seeded_at = ? WHERE owner = ? AND name = ?
+`
+
+type SetResourceSeededParams struct {
+	SeededAt string
+	Owner    string
+	Name     string
+}
+
+func (q *Queries) SetResourceSeeded(ctx context.Context, arg SetResourceSeededParams) error {
+	_, err := q.db.ExecContext(ctx, setResourceSeeded, arg.SeededAt, arg.Owner, arg.Name)
 	return err
 }
 

@@ -47,6 +47,7 @@ type Resource struct {
 	Provider  string
 	Details   string
 	Status    string
+	SeededAt  string
 }
 
 type SharedInstance struct {

@@ -42,6 +42,11 @@ func (c *Core) DBReset(ctx context.Context, name, res string) (contract.Resource
 		return contract.ResourceState{}, err
 	}
 
+	// The data is gone, so is what a seed command put there.
+	if err = c.store.Q().SetResourceSeeded(ctx, db.SetResourceSeededParams{Owner: r.Owner, Name: res}); err != nil {
+		return contract.ResourceState{}, err
+	}
+
 	if err = c.refresh(ctx, l); err != nil {
 		return contract.ResourceState{}, err
 	}
@@ -51,6 +56,10 @@ func (c *Core) DBReset(ctx context.Context, name, res string) (contract.Resource
 
 	if cause := ru.causes[res]; cause != nil {
 		return contract.ResourceState{}, cause
+	}
+
+	if err = c.reseed(ctx, l, res); err != nil {
+		return contract.ResourceState{}, err
 	}
 
 	ws, err := c.view(ctx, row)

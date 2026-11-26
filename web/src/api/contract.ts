@@ -863,6 +863,10 @@ export const EventResourceProvisioned = "resource.provisioned";
 /**
  * Event types.
  */
+export const EventResourceSeeded = "resource.seeded";
+/**
+ * Event types.
+ */
 export const EventResourceDropped = "resource.dropped";
 /**
  * Event types.

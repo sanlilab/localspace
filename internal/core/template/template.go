@@ -118,7 +118,7 @@ func (s Service) SwitchAction(changed []string) string {
 type Resource struct {
 	Kind         string `yaml:"kind"`
 	Version      int    `yaml:"version"`
-	Seed         string `yaml:"seed"`
+	Seed         Seed   `yaml:"seed"`
 	ReadonlyRole bool   `yaml:"readonly_role"`
 }
 
@@ -392,31 +392,82 @@ func (c *checker) checkResources() {
 			c.addf(at("readonly_role"), "readonly_role is only for postgres")
 		}
 
-		if r.Seed != "" {
-			c.checkSeed(at, r)
+		if !r.Seed.IsZero() {
+			c.checkSeed(at, name, r)
 		}
 	}
 }
 
-func (c *checker) checkSeed(at func(...string) []string, r Resource) {
-	switch r.Kind {
-	case kindPostgres:
-		if !strings.HasSuffix(r.Seed, ".sql") && !strings.HasSuffix(r.Seed, ".sql.gz") {
-			c.addf(at("seed"), "a postgres seed is a .sql or .sql.gz dump")
+func (c *checker) checkSeed(at func(...string) []string, name string, r Resource) {
+	if r.Seed.File != "" {
+		c.checkSeedFile(at, r)
+	}
+
+	if r.Seed.Run == "" {
+		if r.Seed.Service != "" {
+			c.addf(at("seed", "service"), "the seed names a service but no command to run in it")
 		}
-	case kindVolume:
-		if !strings.HasSuffix(r.Seed, ".tar.gz") && !strings.HasSuffix(r.Seed, ".tgz") {
-			c.addf(at("seed"), "a volume seed is a .tar.gz or .tgz archive")
-		}
-	case "redis":
-		c.addf(at("seed"), "redis resources take no seed")
 
 		return
 	}
 
-	if _, err := os.Stat(Path(c.dir, r.Seed)); err != nil {
-		c.addf(at("seed"), "seed %s does not exist", r.Seed)
+	s, ok := c.t.Services[r.Seed.Service]
+
+	switch {
+	case r.Seed.Service == "":
+		c.addf(
+			at("seed", "service"),
+			"a seed command needs the service it runs in, such as the one whose code seeds it",
+		)
+	case !ok:
+		c.addf(at("seed", "service"), "the seed runs in %q, which is not a service of the template", r.Seed.Service)
+	case !refersTo(s, name):
+		c.addf(
+			at("seed", "service"),
+			"%s does not reference %s in its env or mounts, so its seed command cannot reach it",
+			r.Seed.Service,
+			name,
+		)
 	}
+}
+
+func (c *checker) checkSeedFile(at func(...string) []string, r Resource) {
+	file := r.Seed.File
+
+	switch r.Kind {
+	case kindPostgres:
+		if !strings.HasSuffix(file, ".sql") && !strings.HasSuffix(file, ".sql.gz") {
+			c.addf(at("seed"), "a postgres seed file is a .sql or .sql.gz dump")
+		}
+	case kindVolume:
+		if !strings.HasSuffix(file, ".tar.gz") && !strings.HasSuffix(file, ".tgz") {
+			c.addf(at("seed"), "a volume seed file is a .tar.gz or .tgz archive")
+		}
+	case "redis":
+		c.addf(at("seed"), "redis takes no seed file; seed it with a command (run and service)")
+
+		return
+	}
+
+	if _, err := os.Stat(Path(c.dir, file)); err != nil {
+		c.addf(at("seed"), "seed %s does not exist", file)
+	}
+}
+
+// refersTo reports whether service s reaches resource name: a reference in its env, or a mount.
+func refersTo(s Service, name string) bool {
+	if _, mounted := s.Mounts[name]; mounted {
+		return true
+	}
+
+	for _, v := range s.Env {
+		refs, _ := ref.Scan(v)
+		if slices.ContainsFunc(refs, func(r ref.Ref) bool { return r.Kind == ref.Attr && r.Name == name }) {
+			return true
+		}
+	}
+
+	return false
 }
 
 func (c *checker) checkKey(path []string, name string) {

@@ -50,11 +50,11 @@ INSERT INTO resources (owner, name, kind, version, isolation, server, provider, 
 VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: ListResources :many
-SELECT owner, name, kind, version, isolation, server, provider, details, status
+SELECT owner, name, kind, version, isolation, server, provider, details, status, seeded_at
 FROM resources WHERE owner = ? ORDER BY name;
 
 -- name: ListResourcesOnServer :many
-SELECT owner, name, kind, version, isolation, server, provider, details, status
+SELECT owner, name, kind, version, isolation, server, provider, details, status, seeded_at
 FROM resources WHERE kind = ? AND isolation = 'database' AND server = ?;
 
 -- name: SetResourceProvided :exec
@@ -62,6 +62,9 @@ UPDATE resources SET details = ?, status = ? WHERE owner = ? AND name = ?;
 
 -- name: SetResourceStatus :exec
 UPDATE resources SET status = ? WHERE owner = ? AND name = ?;
+
+-- name: SetResourceSeeded :exec
+UPDATE resources SET seeded_at = ? WHERE owner = ? AND name = ?;
 
 -- name: DeleteResources :exec
 DELETE FROM resources WHERE owner = ?;

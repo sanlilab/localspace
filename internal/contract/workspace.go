@@ -128,6 +128,7 @@ const (
 	EventUnitStopped         = "unit.stopped"
 	EventUnitRemoved         = "unit.removed"
 	EventResourceProvisioned = "resource.provisioned"
+	EventResourceSeeded      = "resource.seeded"
 	EventResourceDropped     = "resource.dropped"
 	EventWorktreeRemoved     = "worktree.removed"
 	EventWorkspaceBroken     = "workspace.broken"
