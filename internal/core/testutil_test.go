@@ -104,7 +104,8 @@ func (processEngine) EnsureVolume(context.Context, string, string, string) (bool
 	return false, nil
 }
 
-func (processEngine) RemoveOwner(context.Context, string, string) error { return nil }
+func (processEngine) RemoveOwner(context.Context, string, string) error          { return nil }
+func (processEngine) RemoveVolume(context.Context, string, string, string) error { return nil }
 
 // withProcessEngine returns an injector providing [processEngine] as engine.native.
 func withProcessEngine() do.Injector {

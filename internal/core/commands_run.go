@@ -1,12 +1,15 @@
 package core
 
 import (
+	"bufio"
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/samber/do/v2"
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/kernel"
@@ -137,4 +140,88 @@ func logsCommand(i do.Injector) *cobra.Command {
 	cmd.Flags().BoolVarP(&follow, "follow", "f", false, "keep printing new lines")
 
 	return cmd
+}
+
+func dbCommand(i do.Injector) *cobra.Command {
+	var yes bool
+
+	reset := &cobra.Command{
+		Use:   "reset <workspace> <resource>",
+		Short: "Re-create a resource from its seed; its data is lost",
+		Args:  cobra.ExactArgs(2), //nolint:mnd // workspace and resource
+		RunE: kernel.Handle(
+			func(cmd *cobra.Command, args []string) (contract.ResourceState, error) {
+				if err := confirm(cmd, yes, fmt.Sprintf("Re-create %s from its seed? [y/N] ", args[1])); err != nil {
+					return contract.ResourceState{}, err
+				}
+
+				c, err := invoke(i)
+				if err != nil {
+					return contract.ResourceState{}, err
+				}
+
+				return c.DBReset(cmd.Context(), args[0], args[1])
+			},
+			func(w io.Writer, r contract.ResourceState) error {
+				_, err := fmt.Fprintf(w, "%s %s re-created (%s)\n", r.Kind, r.Name, r.Status)
+
+				return err
+			},
+		),
+	}
+
+	reset.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask")
+
+	parent := &cobra.Command{Use: "db", Short: "Work with a workspace's resources"}
+	parent.AddCommand(reset)
+
+	return parent
+}
+
+// confirm asks on a terminal unless yes is set, and refuses without a terminal.
+func confirm(cmd *cobra.Command, yes bool, question string) error {
+	if yes {
+		return nil
+	}
+
+	in, ok := cmd.InOrStdin().(*os.File)
+	if !ok || !term.IsTerminal(int(in.Fd())) {
+		return contract.Errorf(contract.Conflict, "lo %s needs --yes when not run interactively", cmd.CommandPath()[3:])
+	}
+
+	_, _ = fmt.Fprint(cmd.ErrOrStderr(), question)
+
+	answer, _ := bufio.NewReader(in).ReadString('\n')
+	if a := strings.ToLower(strings.TrimSpace(answer)); a != "y" && a != "yes" {
+		return contract.Errorf(contract.Conflict, "cancelled")
+	}
+
+	return nil
+}
+
+func execCommand(i do.Injector) *cobra.Command {
+	return &cobra.Command{
+		Use:   "exec <workspace> <service> -- <command> [args ...]",
+		Short: "Run a command in a service's directory with its env, or inside its container",
+		Args:  cobra.MinimumNArgs(3), //nolint:mnd // workspace, service and a command
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := invoke(i)
+			if err != nil {
+				return err
+			}
+
+			code, err := c.Exec(cmd.Context(), args[0], args[1], args[2:], contract.Stdio{
+				In: cmd.InOrStdin(), Out: cmd.OutOrStdout(), Err: cmd.ErrOrStderr(),
+			})
+			if err != nil {
+				return err
+			}
+
+			if code != 0 {
+				return &kernel.ExitError{Code: code}
+			}
+
+			return nil
+		},
+	}
 }

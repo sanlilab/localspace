@@ -1,0 +1,173 @@
+package core
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/internal/core/state"
+	"github.com/sanlilab/localspace/internal/core/state/db"
+)
+
+// DBReset implements [contract.Core]: an instance's server is removed with its data and started again from the
+// seed; a database is dropped and cloned again.
+func (c *Core) DBReset(ctx context.Context, name, res string) (contract.ResourceState, error) {
+	row, err := c.workspaceRow(ctx, c.store.Q(), name)
+	if err != nil {
+		return contract.ResourceState{}, err
+	}
+
+	unlock, err := state.Lock(ctx, c.home, row.ID)
+	if err != nil {
+		return contract.ResourceState{}, err
+	}
+	defer unlock()
+
+	l, err := c.load(ctx, row)
+	if err != nil {
+		return contract.ResourceState{}, err
+	}
+
+	r, ok := l.resources[res]
+	if !ok {
+		return contract.ResourceState{}, contract.Errorf(
+			contract.NotFound,
+			"workspace %s has no resource %s",
+			name,
+			res,
+		)
+	}
+
+	if err = c.wipe(ctx, l, r); err != nil {
+		return contract.ResourceState{}, err
+	}
+
+	if err = c.refresh(ctx, l); err != nil {
+		return contract.ResourceState{}, err
+	}
+
+	ru := &run{l: l, emit: func(contract.Event) {}, causes: map[string]error{}, paths: map[string]string{}}
+	c.startResource(ctx, ru, res)
+
+	if cause := ru.causes[res]; cause != nil {
+		return contract.ResourceState{}, cause
+	}
+
+	ws, err := c.view(ctx, row)
+	if err != nil {
+		return contract.ResourceState{}, err
+	}
+
+	for _, rs := range ws.Resources {
+		if rs.Name == res {
+			return rs, nil
+		}
+	}
+
+	return contract.ResourceState{}, fmt.Errorf("resource %s vanished", res)
+}
+
+// wipe removes a resource's data: the instance's container and volumes, or the database on its server.
+func (c *Core) wipe(ctx context.Context, l *loaded, r db.Resource) error {
+	provider, err := c.resource(r.Kind)
+	if err != nil {
+		return err
+	}
+
+	spec := l.spec(r.Name)
+	unit, hasUnit := l.units[r.Name]
+
+	if spec.Isolation == contract.Database {
+		prov, provErr := c.serverProvision(ctx, r, unit, hasUnit, provider)
+		if provErr != nil {
+			return provErr
+		}
+
+		return provider.Drop(ctx, spec, prov, details(r))
+	}
+
+	engine, err := c.engine(unit.Engine)
+	if err != nil {
+		return err
+	}
+
+	if h := handleOf(unit); h != nil {
+		if err = engine.Remove(ctx, c.engineUnit(l.row, unit), h); err != nil {
+			return err
+		}
+	}
+
+	volumes := []string{"ls-" + r.Owner + "-" + r.Name}
+
+	if u, instErr := provider.Instance(spec, c.home); instErr == nil && u != nil {
+		volumes = volumes[:0]
+
+		for _, m := range u.Mounts {
+			if !m.Bind {
+				volumes = append(volumes, m.Source)
+			}
+		}
+	}
+
+	for _, v := range volumes {
+		if err = engine.RemoveVolume(ctx, unit.Endpoint, r.Owner, v); err != nil {
+			return err
+		}
+	}
+
+	return c.change(ctx, nil, r.Owner, contract.EventResourceDropped, r.Name, "reset "+r.Name,
+		func(q *db.Queries) error {
+			if resErr := q.SetResourceProvided(ctx, db.SetResourceProvidedParams{
+				Details: "{}", Status: contract.UnitStopped, Owner: r.Owner, Name: r.Name,
+			}); resErr != nil {
+				return resErr
+			}
+
+			return q.SetUnitStatus(ctx, db.SetUnitStatusParams{
+				Status: contract.UnitStopped, Owner: r.Owner, Name: r.Name,
+			})
+		})
+}
+
+// Exec implements [contract.Core]: argv runs in the service's directory with its env, or in its container.
+func (c *Core) Exec(ctx context.Context, name, svc string, argv []string, stdio contract.Stdio) (int, error) {
+	row, err := c.workspaceRow(ctx, c.store.Q(), name)
+	if err != nil {
+		return 0, err
+	}
+
+	l, err := c.load(ctx, row)
+	if err != nil {
+		return 0, err
+	}
+
+	if _, ok := l.t.Services[svc]; !ok {
+		return 0, contract.Errorf(contract.NotFound, "workspace %s has no service %s", name, svc)
+	}
+
+	unit := l.units[svc]
+
+	engine, err := c.engine(unit.Engine)
+	if err != nil {
+		return 0, err
+	}
+
+	vars, err := c.buildEnv(ctx, l, svc, nil)
+	if err != nil {
+		return 0, err
+	}
+
+	paths := map[string]string{}
+
+	for _, s := range l.sources {
+		if s.Path == "" {
+			return 0, contract.Errorf(contract.Conflict, "workspace %s has not been up yet; run lo up %s", name, name)
+		}
+
+		paths[s.Repo] = s.Path
+	}
+
+	u := c.unitOf(&run{l: l, paths: paths}, svc, vars)
+
+	return engine.Exec(ctx, u, handleOf(unit), argv, stdio)
+}

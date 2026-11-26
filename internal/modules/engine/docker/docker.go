@@ -523,6 +523,30 @@ func (e Engine) EnsureVolume(ctx context.Context, endpoint, owner, name string) 
 	return true, nil
 }
 
+// RemoveVolume implements [contract.Engine].
+func (e Engine) RemoveVolume(ctx context.Context, endpoint, owner, name string) error {
+	out, err := e.run(ctx, endpoint, nil, nil, "volume", "inspect", "--format", "{{json .Labels}}", name)
+	if err != nil {
+		if strings.Contains(err.Error(), "No such") {
+			return nil
+		}
+
+		return err
+	}
+
+	var labels map[string]string
+	_ = json.Unmarshal([]byte(out), &labels)
+
+	if labels[labelOwner] != owner {
+		return contract.Errorf(contract.Conflict, "volume %s lacks label %s=%s; left untouched", name, labelOwner,
+			owner)
+	}
+
+	_, err = e.run(ctx, endpoint, nil, nil, "volume", "rm", name)
+
+	return err
+}
+
 // RemoveOwner implements [contract.Engine]: the owner's networks, volumes and built images. Images go by tag, as
 // identical builds of several services share one image.
 func (e Engine) RemoveOwner(ctx context.Context, endpoint, owner string) error {

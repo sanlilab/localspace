@@ -36,6 +36,10 @@ type Core interface {
 	// WorkspaceAt is the worktree-mode workspace of the git worktree that dir is in, recorded first when create
 	// is set and it does not exist yet.
 	WorkspaceAt(ctx context.Context, dir string, create bool) (string, error)
+	// DBReset re-creates a resource from its seed, losing its data.
+	DBReset(ctx context.Context, name, resource string) (ResourceState, error)
+	// Exec runs argv in a service's directory with its env, or inside its container, and returns its exit code.
+	Exec(ctx context.Context, name, service string, argv []string, stdio Stdio) (int, error)
 }
 
 // NewRequest is `lo new`.

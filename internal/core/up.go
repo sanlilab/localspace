@@ -41,6 +41,7 @@ type run struct {
 	emit   func(contract.Event)
 	flags  map[string]map[string]string
 	failed []string
+	causes map[string]error // unit → why it failed
 }
 
 // Up implements [contract.Core].
@@ -75,7 +76,7 @@ func (c *Core) Up(ctx context.Context, r contract.UpRequest) (contract.UpResult,
 		emit = func(contract.Event) {}
 	}
 
-	ru := &run{l: l, emit: emit, flags: r.Env}
+	ru := &run{l: l, emit: emit, flags: r.Env, causes: map[string]error{}}
 
 	if ru.paths, err = c.materialize(ctx, row.ID, row.Slug, emit); err != nil {
 		return contract.UpResult{}, err
@@ -278,6 +279,7 @@ func order(t template.Template, services []string) []string {
 // fail records a unit as failed with its reason.
 func (c *Core) fail(ctx context.Context, ru *run, name string, isResource bool, cause error) {
 	ru.failed = append(ru.failed, name)
+	ru.causes[name] = cause
 
 	_ = c.change(ctx, ru.emit, ru.l.row.ID, contract.EventUnitFailed, name, cause.Error(),
 		func(q *db.Queries) error {

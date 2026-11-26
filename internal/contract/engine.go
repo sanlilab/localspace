@@ -99,6 +99,8 @@ type Engine interface {
 	RunOnce(ctx context.Context, u Unit, argv []string, stdin io.Reader) (string, error)
 	// EnsureVolume creates the volume name labelled with owner unless it exists.
 	EnsureVolume(ctx context.Context, endpoint, owner, name string) (bool, error)
+	// RemoveVolume removes the volume name when it carries owner's label; a missing volume is not an error.
+	RemoveVolume(ctx context.Context, endpoint, owner, name string) error
 	// RemoveOwner removes the networks and volumes labelled with owner.
 	RemoveOwner(ctx context.Context, endpoint, owner string) error
 }

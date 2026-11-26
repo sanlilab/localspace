@@ -54,6 +54,8 @@ func (Module) Register(r *kernel.Registrar) error {
 		r.Command(c)
 	}
 
+	registerChecks(r)
+
 	return nil
 }
 

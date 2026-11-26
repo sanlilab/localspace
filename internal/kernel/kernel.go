@@ -80,6 +80,10 @@ func (k *Kernel) Run(ctx context.Context, args []string) int {
 		return 0
 	}
 
+	if exit, ok := errors.AsType[*ExitError](err); ok {
+		return exit.Code
+	}
+
 	_, _ = fmt.Fprintf(k.opts.Stderr, "lo: %v\n", err)
 
 	if _, printed := errors.AsType[reported](err); k.asJSON && !printed {
@@ -88,6 +92,13 @@ func (k *Kernel) Run(ctx context.Context, args []string) int {
 
 	return 1
 }
+
+// ExitError ends a command with a command's own exit code, such as `lo exec`'s, and prints nothing.
+type ExitError struct {
+	Code int
+}
+
+func (e *ExitError) Error() string { return fmt.Sprintf("exit status %d", e.Code) }
 
 type errorBody struct {
 	Error errorInfo `json:"error"`

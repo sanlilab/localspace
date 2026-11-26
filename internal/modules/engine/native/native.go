@@ -282,3 +282,8 @@ func (Engine) EnsureVolume(context.Context, string, string, string) (bool, error
 
 // RemoveOwner implements [contract.Engine]: processes own no networks or volumes.
 func (Engine) RemoveOwner(context.Context, string, string) error { return nil }
+
+// RemoveVolume implements [contract.Engine].
+func (Engine) RemoveVolume(context.Context, string, string, string) error {
+	return contract.Errorf(contract.Invalid, "the native engine has no volumes")
+}

@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/samber/do/v2"
 
+	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/kernel"
 )
@@ -42,9 +44,23 @@ type Module struct{}
 // Name implements [kernel.Module].
 func (Module) Name() string { return ServiceName }
 
-// Register provides the resource.
+// Register provides the resource and its doctor check.
 func (Module) Register(r *kernel.Registrar) error {
 	do.ProvideNamedValue[contract.Resource](r.Injector(), ServiceName, Resource{})
+
+	r.Check("psql", func(context.Context, do.Injector) error {
+		settings, err := config.Load()
+		if err != nil || settings.Resources["postgres"].Server == "" {
+			return err // seeds on a server localspace runs are loaded with that server's own psql
+		}
+
+		if _, err = exec.LookPath("psql"); err != nil {
+			return fmt.Errorf("psql is needed to seed databases on %s: %w", settings.Resources["postgres"].Server,
+				err)
+		}
+
+		return nil
+	})
 
 	return nil
 }
