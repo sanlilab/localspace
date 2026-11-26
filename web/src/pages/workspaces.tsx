@@ -1,13 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { stopRowClick } from "@/lib/rows"
-import {
-  BoxesIcon,
-  EllipsisIcon,
-  PlayIcon,
-  SquareIcon,
-  Trash2Icon,
-} from "lucide-react"
+import { BoxesIcon, EllipsisIcon, PlayIcon, SquareIcon, Trash2Icon } from "lucide-react"
 import { useState } from "react"
 
 import { api, keys } from "@/api/client"
@@ -15,13 +9,7 @@ import type * as c from "@/api/contract"
 import { Confirm } from "@/components/confirm"
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,32 +18,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty"
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Skeleton } from "@/components/ui/skeleton"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useAct } from "@/lib/act"
 import { cn } from "@/lib/utils"
 import { useUsage } from "@/api/usage"
 import { ServiceLogo, frameworkLabel } from "@/components/framework-logo"
 import { CPUCell, MemoryCell, UsageOverview } from "@/components/usage-cards"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
 export function WorkspacesPage() {
   const workspaces = useQuery({
@@ -66,16 +37,13 @@ export function WorkspacesPage() {
 
   return (
     <>
-      <UsageOverview
-        workspaces={workspaces.data ?? []}
-        shared={shared.data ?? []}
-      />
+      <UsageOverview workspaces={workspaces.data ?? []} shared={shared.data ?? []} />
       <Card>
         <CardHeader>
           <CardTitle>Workspaces</CardTitle>
           <CardDescription>
-            Every copy of a template on this machine, from the CLI or from here.
-            Usage is sampled every 2 s; charts show the last 2 minutes.
+            Every copy of a template on this machine, from the CLI or from here. Usage is sampled every 2 s; charts show
+            the last 2 minutes.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -88,9 +56,7 @@ export function WorkspacesPage() {
           )}
         </CardContent>
       </Card>
-      {shared.data !== undefined && shared.data.length > 0 && (
-        <SharedCard instances={shared.data} />
-      )}
+      {shared.data !== undefined && shared.data.length > 0 && <SharedCard instances={shared.data} />}
     </>
   )
 }
@@ -113,13 +79,9 @@ function NoWorkspaces() {
 
 /** refs names the branches a workspace runs other than the template's default, or the default. */
 function refs(w: c.Workspace) {
-  const chosen = new Set(
-    w.sources.filter((s) => s.chosenBy !== "default").map((s) => s.ref)
-  )
+  const chosen = new Set(w.sources.filter((s) => s.chosenBy !== "default").map((s) => s.ref))
 
-  return chosen.size > 0
-    ? [...chosen].join(", ")
-    : (w.sources[0]?.ref ?? "no sources")
+  return chosen.size > 0 ? [...chosen].join(", ") : (w.sources[0]?.ref ?? "no sources")
 }
 
 function WorkspaceTable({ workspaces }: { workspaces: c.Workspace[] }) {
@@ -152,11 +114,7 @@ function WorkspaceTable({ workspaces }: { workspaces: c.Workspace[] }) {
             }}
           >
             <TableCell>
-              <Link
-                to="/workspaces/$name"
-                params={{ name: w.name }}
-                className="font-medium hover:underline"
-              >
+              <Link to="/workspaces/$name" params={{ name: w.name }} className="font-medium hover:underline">
                 {w.name}
               </Link>
               <div className="max-w-64 truncate text-xs text-muted-foreground">
@@ -173,10 +131,7 @@ function WorkspaceTable({ workspaces }: { workspaces: c.Workspace[] }) {
               <CPUCell series={usage.owners([w.id], "cpu")} />
             </TableCell>
             <TableCell>
-              <MemoryCell
-                series={usage.owners([w.id], "memory")}
-                max={memoryMax}
-              />
+              <MemoryCell series={usage.owners([w.id], "memory")} max={memoryMax} />
             </TableCell>
             <TableCell onClick={stopRowClick}>
               <WorkspaceMenu workspace={w} />
@@ -229,9 +184,7 @@ function ServiceLogos({ services }: { services: c.ServiceState[] }) {
 function WorkspaceMenu({ workspace }: { workspace: c.Workspace }) {
   const [removing, setRemoving] = useState(false)
   const up = useAct(api.up, (r) =>
-    r.failed.length > 0
-      ? `${r.workspace.name}: ${r.failed.join(", ")} failed`
-      : `${r.workspace.name} is up`
+    r.failed.length > 0 ? `${r.workspace.name}: ${r.failed.join(", ")} failed` : `${r.workspace.name} is up`
   )
   const down = useAct(api.down, (w) => `${w.name} is down`)
 
@@ -239,11 +192,7 @@ function WorkspaceMenu({ workspace }: { workspace: c.Workspace }) {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`Actions of ${workspace.name}`}
-          >
+          <Button variant="ghost" size="icon-sm" aria-label={`Actions of ${workspace.name}`}>
             <EllipsisIcon />
           </Button>
         </DropdownMenuTrigger>
@@ -280,11 +229,7 @@ function WorkspaceMenu({ workspace }: { workspace: c.Workspace }) {
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-      <RemoveWorkspace
-        name={workspace.name}
-        open={removing}
-        onOpenChange={setRemoving}
-      />
+      <RemoveWorkspace name={workspace.name} open={removing} onOpenChange={setRemoving} />
     </>
   )
 }
@@ -322,9 +267,7 @@ function SharedCard({ instances }: { instances: c.SharedInstance[] }) {
     <Card>
       <CardHeader>
         <CardTitle>Shared instances</CardTitle>
-        <CardDescription>
-          Services that several workspaces use at the same ref.
-        </CardDescription>
+        <CardDescription>Services that several workspaces use at the same ref.</CardDescription>
       </CardHeader>
       <CardContent>
         <Table>
@@ -350,10 +293,7 @@ function SharedCard({ instances }: { instances: c.SharedInstance[] }) {
                     <CPUCell series={usage.owners([s.id], "cpu")} />
                   </TableCell>
                   <TableCell>
-                    <MemoryCell
-                      series={usage.owners([s.id], "memory")}
-                      max={memoryMax}
-                    />
+                    <MemoryCell series={usage.owners([s.id], "memory")} max={memoryMax} />
                   </TableCell>
                   <TableCell>
                     <StatusBadge status={s.status} />
@@ -361,12 +301,7 @@ function SharedCard({ instances }: { instances: c.SharedInstance[] }) {
                   <TableCell>{s.users.join(", ") || "nobody"}</TableCell>
                   <TableCell>
                     {s.publicUrl ? (
-                      <a
-                        href={s.publicUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="hover:underline"
-                      >
+                      <a href={s.publicUrl} target="_blank" rel="noreferrer" className="hover:underline">
                         {s.publicUrl}
                       </a>
                     ) : null}
@@ -382,11 +317,7 @@ function SharedCard({ instances }: { instances: c.SharedInstance[] }) {
                         return `${name} removed`
                       }}
                       trigger={
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={`Remove ${name}`}
-                        >
+                        <Button variant="ghost" size="icon-sm" aria-label={`Remove ${name}`}>
                           <Trash2Icon />
                         </Button>
                       }

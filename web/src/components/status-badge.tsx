@@ -14,7 +14,5 @@ const variants: Record<string, Variant> = {
 
 /** StatusBadge shows a workspace's, unit's or resource's status: running is solid, trouble is red. */
 export function StatusBadge({ status }: { status: string }) {
-  return (
-    <Badge variant={variants[status] ?? "outline"}>{status || "unknown"}</Badge>
-  )
+  return <Badge variant={variants[status] ?? "outline"}>{status || "unknown"}</Badge>
 }

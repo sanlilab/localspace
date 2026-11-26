@@ -9,14 +9,7 @@ import { api, keys } from "@/api/client"
 import type * as c from "@/api/contract"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   Field,
@@ -28,14 +21,7 @@ import {
   FieldSet,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 
@@ -43,28 +29,20 @@ const route = getRouteApi("/new")
 
 /** The template's own isolation choice, sent as no override. */
 const byTemplate = "template"
-const envLine = /^[^.=\s]+\.[^=\s]+=.*$/
+const envLine = /^[^.=\s]+\.[^=\s]+=.*$/u
 
 const schema = z.object({
   template: z.string().min(1, "Pick a template"),
   // The core's workspace name rule (internal/core/workspace.go).
   name: z
     .string()
-    .regex(
-      /^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/,
-      "Letters, digits, dots, dashes and underscores; up to 63"
-    ),
+    .regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/u, "Letters, digits, dots, dashes and underscores; up to 63"),
   match: z.string(),
   // Keyed by repo, resource and service; a field the user never touched has no entry.
   picks: z.record(z.string(), z.string().optional()),
   isolation: z.record(z.string(), z.string().optional()),
   shared: z.record(z.string(), z.boolean().optional()),
-  env: z
-    .string()
-    .refine(
-      (v) => lines(v).every((l) => envLine.test(l)),
-      "One service.KEY=value per line"
-    ),
+  env: z.string().refine((v) => lines(v).every((l) => envLine.test(l)), "One service.KEY=value per line"),
   start: z.boolean(),
 })
 
@@ -84,14 +62,8 @@ function lines(text: string) {
 function request(form: Form, template: c.TemplateSummary): c.NewRequest {
   const env: Record<string, Record<string, string>> = {}
   for (const line of lines(form.env)) {
-    const [target, value] = [
-      line.slice(0, line.indexOf("=")),
-      line.slice(line.indexOf("=") + 1),
-    ]
-    const [service, key] = [
-      target.slice(0, target.indexOf(".")),
-      target.slice(target.indexOf(".") + 1),
-    ]
+    const [target, value] = [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]
+    const [service, key] = [target.slice(0, target.indexOf(".")), target.slice(target.indexOf(".") + 1)]
     env[service] = { ...env[service], [key]: value }
   }
 
@@ -186,10 +158,7 @@ export function NewWorkspacePage() {
     <Card className="mx-auto w-full max-w-2xl">
       <CardHeader>
         <CardTitle>New workspace</CardTitle>
-        <CardDescription>
-          A copy of a template with its own sources, ports and data, as `lo
-          new`.
-        </CardDescription>
+        <CardDescription>A copy of a template with its own sources, ports and data, as `lo new`.</CardDescription>
       </CardHeader>
       <form
         onSubmit={(e) => {
@@ -199,124 +168,9 @@ export function NewWorkspacePage() {
         }}
       >
         <CardContent className="flex flex-col gap-6">
-          <FieldGroup>
-            <Controller
-              control={form.control}
-              name="template"
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel htmlFor="template">Template</FieldLabel>
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger
-                      id="template"
-                      aria-invalid={fieldState.invalid}
-                    >
-                      <SelectValue
-                        placeholder={
-                          templates.isPending
-                            ? "Loading templates"
-                            : "Pick a template"
-                        }
-                      />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        {usable.map((t) => (
-                          <SelectItem key={t.name} value={t.name}>
-                            {t.name}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                  {fieldState.error && (
-                    <FieldError>{fieldState.error.message}</FieldError>
-                  )}
-                </Field>
-              )}
-            />
-            <Controller
-              control={form.control}
-              name="name"
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel htmlFor="name">Name</FieldLabel>
-                  <Input
-                    id="name"
-                    placeholder="shop-a"
-                    aria-invalid={fieldState.invalid}
-                    {...field}
-                  />
-                  {fieldState.error && (
-                    <FieldError>{fieldState.error.message}</FieldError>
-                  )}
-                </Field>
-              )}
-            />
-            <Controller
-              control={form.control}
-              name="match"
-              render={({ field }) => (
-                <Field>
-                  <FieldLabel htmlFor="match">Match branches</FieldLabel>
-                  <Input
-                    id="match"
-                    placeholder="checkout-redesign"
-                    {...field}
-                  />
-                  <FieldDescription>
-                    Takes each repo&apos;s only branch whose name contains this
-                    word.
-                  </FieldDescription>
-                </Field>
-              )}
-            />
-          </FieldGroup>
-          {template && (
-            <TemplateFields template={template} control={form.control} />
-          )}
-          <FieldGroup>
-            <Controller
-              control={form.control}
-              name="env"
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel htmlFor="env">Env overrides</FieldLabel>
-                  <Textarea
-                    id="env"
-                    className="font-mono"
-                    placeholder="booking.LOG_LEVEL=debug"
-                    aria-invalid={fieldState.invalid}
-                    {...field}
-                  />
-                  <FieldDescription>
-                    One service.KEY=value per line, overriding the template.
-                  </FieldDescription>
-                  {fieldState.error && (
-                    <FieldError>{fieldState.error.message}</FieldError>
-                  )}
-                </Field>
-              )}
-            />
-            <Controller
-              control={form.control}
-              name="start"
-              render={({ field }) => (
-                <Field orientation="horizontal">
-                  <Checkbox
-                    id="start"
-                    checked={field.value}
-                    onCheckedChange={(v) => {
-                      field.onChange(v === true)
-                    }}
-                  />
-                  <FieldLabel htmlFor="start">
-                    Start it after creating it
-                  </FieldLabel>
-                </Field>
-              )}
-            />
-          </FieldGroup>
+          <GeneralFields control={form.control} templates={usable} loading={templates.isPending} />
+          {template && <TemplateFields template={template} control={form.control} />}
+          <ExtraFields control={form.control} />
           {create.error && (
             <Alert variant="destructive">
               <AlertTitle>Could not create the workspace</AlertTitle>
@@ -335,21 +189,116 @@ export function NewWorkspacePage() {
   )
 }
 
-/** TemplateFields are the choices a template offers: each repo's source, sharing and resource isolation. */
-function TemplateFields({
-  template,
-  control,
-}: {
-  template: c.TemplateSummary
+interface GeneralFieldsProps {
   control: Control<Form>
-}) {
+  templates: c.TemplateSummary[]
+  loading: boolean
+}
+
+/** GeneralFields are lo new's arguments: the template, the name and the branch word. */
+function GeneralFields({ control, templates, loading }: GeneralFieldsProps) {
+  return (
+    <FieldGroup>
+      <Controller
+        control={control}
+        name="template"
+        render={({ field, fieldState }) => (
+          <Field data-invalid={fieldState.invalid}>
+            <FieldLabel htmlFor="template">Template</FieldLabel>
+            <Select value={field.value} onValueChange={field.onChange}>
+              <SelectTrigger id="template" aria-invalid={fieldState.invalid}>
+                <SelectValue placeholder={loading ? "Loading templates" : "Pick a template"} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {templates.map((t) => (
+                    <SelectItem key={t.name} value={t.name}>
+                      {t.name}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+            {fieldState.error && <FieldError>{fieldState.error.message}</FieldError>}
+          </Field>
+        )}
+      />
+      <Controller
+        control={control}
+        name="name"
+        render={({ field, fieldState }) => (
+          <Field data-invalid={fieldState.invalid}>
+            <FieldLabel htmlFor="name">Name</FieldLabel>
+            <Input id="name" placeholder="shop-a" aria-invalid={fieldState.invalid} {...field} />
+            {fieldState.error && <FieldError>{fieldState.error.message}</FieldError>}
+          </Field>
+        )}
+      />
+      <Controller
+        control={control}
+        name="match"
+        render={({ field }) => (
+          <Field>
+            <FieldLabel htmlFor="match">Match branches</FieldLabel>
+            <Input id="match" placeholder="checkout-redesign" {...field} />
+            <FieldDescription>Takes each repo&apos;s only branch whose name contains this word.</FieldDescription>
+          </Field>
+        )}
+      />
+    </FieldGroup>
+  )
+}
+
+/** ExtraFields are the env overrides and whether to start the workspace right away. */
+function ExtraFields({ control }: { control: Control<Form> }) {
+  return (
+    <FieldGroup>
+      <Controller
+        control={control}
+        name="env"
+        render={({ field, fieldState }) => (
+          <Field data-invalid={fieldState.invalid}>
+            <FieldLabel htmlFor="env">Env overrides</FieldLabel>
+            <Textarea
+              id="env"
+              className="font-mono"
+              placeholder="booking.LOG_LEVEL=debug"
+              aria-invalid={fieldState.invalid}
+              {...field}
+            />
+            <FieldDescription>One service.KEY=value per line, overriding the template.</FieldDescription>
+            {fieldState.error && <FieldError>{fieldState.error.message}</FieldError>}
+          </Field>
+        )}
+      />
+      <Controller
+        control={control}
+        name="start"
+        render={({ field }) => (
+          <Field orientation="horizontal">
+            <Checkbox
+              id="start"
+              checked={field.value}
+              onCheckedChange={(v) => {
+                field.onChange(v === true)
+              }}
+            />
+            <FieldLabel htmlFor="start">Start it after creating it</FieldLabel>
+          </Field>
+        )}
+      />
+    </FieldGroup>
+  )
+}
+
+/** TemplateFields are the choices a template offers: each repo's source, sharing and resource isolation. */
+function TemplateFields({ template, control }: { template: c.TemplateSummary; control: Control<Form> }) {
   return (
     <>
       <FieldSet>
         <FieldLegend>Sources</FieldLegend>
         <FieldDescription>
-          A branch or checkout path per repo; empty takes the match, then{" "}
-          {template.defaultRef || "the default"}.
+          A branch or checkout path per repo; empty takes the match, then {template.defaultRef || "the default"}.
         </FieldDescription>
         <FieldGroup>
           {template.repos.map((repo) => (
@@ -362,12 +311,7 @@ function TemplateFields({
                   <FieldLabel htmlFor={`pick-${repo}`} className="w-40">
                     {repo}
                   </FieldLabel>
-                  <Input
-                    id={`pick-${repo}`}
-                    placeholder={template.defaultRef}
-                    {...field}
-                    value={field.value ?? ""}
-                  />
+                  <Input id={`pick-${repo}`} placeholder={template.defaultRef} {...field} value={field.value ?? ""} />
                 </Field>
               )}
             />
@@ -376,9 +320,7 @@ function TemplateFields({
       </FieldSet>
       <FieldSet>
         <FieldLegend>Shared instances</FieldLegend>
-        <FieldDescription>
-          A shared service runs once per ref for every workspace that uses it.
-        </FieldDescription>
+        <FieldDescription>A shared service runs once per ref for every workspace that uses it.</FieldDescription>
         <FieldGroup className="gap-3">
           {template.services.map((s) => (
             <Controller
@@ -395,8 +337,7 @@ function TemplateFields({
                     }}
                   />
                   <FieldLabel htmlFor={`shared-${s.name}`}>
-                    {s.name}{" "}
-                    <span className="text-muted-foreground">({s.run})</span>
+                    {s.name} <span className="text-muted-foreground">({s.run})</span>
                   </FieldLabel>
                 </Field>
               )}
@@ -415,32 +356,18 @@ function TemplateFields({
                 name={`isolation.${r.name}`}
                 render={({ field }) => (
                   <Field orientation="horizontal">
-                    <FieldLabel
-                      htmlFor={`isolation-${r.name}`}
-                      className="w-40"
-                    >
-                      {r.name}{" "}
-                      <span className="text-muted-foreground">({r.kind})</span>
+                    <FieldLabel htmlFor={`isolation-${r.name}`} className="w-40">
+                      {r.name} <span className="text-muted-foreground">({r.kind})</span>
                     </FieldLabel>
-                    <Select
-                      value={field.value ?? byTemplate}
-                      onValueChange={field.onChange}
-                    >
-                      <SelectTrigger
-                        id={`isolation-${r.name}`}
-                        className="w-56"
-                      >
+                    <Select value={field.value ?? byTemplate} onValueChange={field.onChange}>
+                      <SelectTrigger id={`isolation-${r.name}`} className="w-56">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectGroup>
-                          <SelectItem value={byTemplate}>
-                            As the template says
-                          </SelectItem>
+                          <SelectItem value={byTemplate}>As the template says</SelectItem>
                           <SelectItem value="instance">Own instance</SelectItem>
-                          <SelectItem value="database">
-                            Database on a shared server
-                          </SelectItem>
+                          <SelectItem value="database">Database on a shared server</SelectItem>
                         </SelectGroup>
                       </SelectContent>
                     </Select>

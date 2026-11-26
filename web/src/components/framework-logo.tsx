@@ -83,9 +83,7 @@ export function frameworkLabel(framework: string | undefined, run?: string) {
 
 /** innerOf is the framework a service is built with, when discovery named one beyond Docker itself. */
 function innerOf(framework: string | undefined) {
-  return framework && framework !== "docker" && framework in icons
-    ? framework
-    : undefined
+  return framework && framework !== "docker" && framework in icons ? framework : undefined
 }
 
 /**
@@ -94,9 +92,7 @@ function innerOf(framework: string | undefined) {
  */
 export function ServiceLogo({ framework, run, className }: LogoProps) {
   if (run !== "container") {
-    return (
-      <FrameworkLogo framework={framework} run={run} className={className} />
-    )
+    return <FrameworkLogo framework={framework} run={run} className={className} />
   }
 
   const inner = innerOf(framework)
@@ -126,19 +122,9 @@ export function FrameworkLogo({ framework, run, className }: LogoProps) {
   const size = cn("size-5 shrink-0", className)
 
   if (known === undefined) {
-    const Fallback =
-      framework === "volume"
-        ? HardDriveIcon
-        : run === "process"
-          ? TerminalIcon
-          : BoxIcon
+    const Fallback = framework === "volume" ? HardDriveIcon : run === "process" ? TerminalIcon : BoxIcon
 
-    return (
-      <Fallback
-        className={cn(size, "text-muted-foreground")}
-        aria-label={frameworkLabel(framework, run)}
-      />
-    )
+    return <Fallback className={cn(size, "text-muted-foreground")} aria-label={frameworkLabel(framework, run)} />
   }
 
   return (

@@ -17,22 +17,20 @@ const queries = new QueryClient({
   },
 })
 
-const root = document.getElementById("root")
+const root = document.querySelector("#root")
 if (root === null) {
   throw new Error("index.html has no #root")
 }
 
-// A failed session start leaves the page signed out, which tells the user to run lo ui.
-await startSession().catch(() => undefined)
+try {
+  await startSession()
+} catch {
+  // A failed session start leaves the page signed out, which tells the user to run lo ui.
+}
 
 createRoot(root).render(
   <StrictMode>
-    <ThemeProvider
-      attribute="class"
-      defaultTheme="system"
-      enableSystem
-      disableTransitionOnChange
-    >
+    <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
       <QueryClientProvider client={queries}>
         <TooltipProvider>
           <RouterProvider router={router} />

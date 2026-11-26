@@ -4,6 +4,7 @@ import { toast } from "sonner"
 
 import { api, keys } from "./client"
 import * as c from "./contract"
+import { decode } from "./decode"
 
 /** How long before the page opened an event is still news worth a toast; older ones are the stream's backlog. */
 const newsWindowMs = 5_000
@@ -31,14 +32,14 @@ export function LiveEvents({ children }: { children: ReactNode }) {
     const opened = Date.now()
     const source = new EventSource("/api/events")
 
-    source.onopen = () => {
+    source.addEventListener("open", () => {
       setLive((l) => ({ ...l, connected: true }))
-    }
-    source.onerror = () => {
+    })
+    source.addEventListener("error", () => {
       setLive((l) => ({ ...l, connected: false }))
-    }
-    source.onmessage = (message: MessageEvent<string>) => {
-      const event = JSON.parse(message.data) as c.Event
+    })
+    source.addEventListener("message", (message: MessageEvent<string>) => {
+      const event = decode<c.Event>(message.data)
 
       setLive((l) => ({ ...l, events: [...l.events.slice(1 - kept), event] }))
       void client.invalidateQueries({ queryKey: keys.workspaces })
@@ -47,7 +48,7 @@ export function LiveEvents({ children }: { children: ReactNode }) {
       if (Date.parse(event.at) >= opened - newsWindowMs) {
         void notify(client, event)
       }
-    }
+    })
 
     return () => {
       source.close()

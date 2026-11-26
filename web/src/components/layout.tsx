@@ -7,19 +7,9 @@ import { LiveEvents, useLive } from "@/api/live"
 import { UsageStream } from "@/api/usage"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty"
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Separator } from "@/components/ui/separator"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
 const links = [
   { to: "/", label: "Workspaces" },
@@ -49,11 +39,7 @@ export function Layout() {
             <nav className="flex items-center gap-1">
               {links.map((l) => (
                 <Button key={l.to} variant="ghost" size="sm" asChild>
-                  <Link
-                    to={l.to}
-                    activeOptions={{ exact: l.to === "/" }}
-                    activeProps={{ "aria-current": "page" }}
-                  >
+                  <Link to={l.to} activeOptions={{ exact: l.to === "/" }} activeProps={{ "aria-current": "page" }}>
                     {l.label}
                   </Link>
                 </Button>
@@ -86,19 +72,12 @@ function Connection() {
     <Tooltip>
       <TooltipTrigger asChild>
         <span className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span
-            className={cn(
-              "size-2 rounded-full",
-              connected ? "bg-primary" : "bg-destructive"
-            )}
-          />
+          <span className={cn("size-2 rounded-full", connected ? "bg-primary" : "bg-destructive")} />
           {connected ? "Live" : "Reconnecting"}
         </span>
       </TooltipTrigger>
       <TooltipContent>
-        {connected
-          ? "Changes made anywhere, CLI included, show here as they happen"
-          : "Waiting for lo ui serve"}
+        {connected ? "Changes made anywhere, CLI included, show here as they happen" : "Waiting for lo ui serve"}
       </TooltipContent>
     </Tooltip>
   )
@@ -113,8 +92,7 @@ function SignedOut() {
         </EmptyMedia>
         <EmptyTitle>Open the dashboard from the terminal</EmptyTitle>
         <EmptyDescription>
-          This browser has no session. Run <code>lo ui</code>; it opens this
-          page signed in.
+          This browser has no session. Run <code>lo ui</code>; it opens this page signed in.
         </EmptyDescription>
       </EmptyHeader>
     </Empty>

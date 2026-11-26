@@ -10,10 +10,6 @@ export async function startSession(): Promise<void> {
     return
   }
 
-  window.history.replaceState(
-    null,
-    "",
-    window.location.pathname + window.location.search
-  )
+  window.history.replaceState(null, "", window.location.pathname + window.location.search)
   await api.session(token)
 }

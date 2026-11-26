@@ -1,6 +1,7 @@
 import { createContext, use, useEffect, useState, type ReactNode } from "react"
 
 import type * as c from "./contract"
+import { decode } from "./decode"
 
 /** How many samples the page keeps: two minutes at the server's 2 s period. */
 const kept = 60
@@ -16,10 +17,10 @@ export function UsageStream({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const source = new EventSource("/api/usage")
-    source.onmessage = (message: MessageEvent<string>) => {
-      const sample = JSON.parse(message.data) as c.Usage
+    source.addEventListener("message", (message: MessageEvent<string>) => {
+      const sample = decode<c.Usage>(message.data)
       setSamples((s) => [...s.slice(1 - kept), sample])
-    }
+    })
 
     return () => {
       source.close()
@@ -44,28 +45,18 @@ export function useUsage() {
   const samples = use(UsageContext)
   const latest = samples.at(-1)
 
-  const sum = (
-    pick: (u: c.UnitUsage) => boolean,
-    of: "cpu" | "memory"
-  ): Series =>
-    series(
-      samples.map((s) =>
-        s.units.filter(pick).reduce((total, u) => total + u[of], 0)
-      )
-    )
+  const sum = (pick: (u: c.UnitUsage) => boolean, of: "cpu" | "memory"): Series =>
+    series(samples.map((s) => s.units.filter(pick).reduce((total, u) => total + u[of], 0)))
 
   return {
     latest,
     /** owners sums every unit of the given owners: workspaces or shared instances. */
-    owners: (ids: string[], of: "cpu" | "memory") =>
-      sum((u) => ids.includes(u.owner), of),
+    owners: (ids: string[], of: "cpu" | "memory") => sum((u) => ids.includes(u.owner), of),
     /** unit is one unit of one owner. */
-    unit: (owner: string, name: string, of: "cpu" | "memory") =>
-      sum((u) => u.owner === owner && u.unit === name, of),
+    unit: (owner: string, name: string, of: "cpu" | "memory") => sum((u) => u.owner === owner && u.unit === name, of),
     /** limit is the most one unit may use, as its engine reports it. */
     limit: (owner: string, name: string) =>
-      latest?.units.find((u) => u.owner === owner && u.unit === name)
-        ?.memoryLimit,
+      latest?.units.find((u) => u.owner === owner && u.unit === name)?.memoryLimit,
   }
 }
 

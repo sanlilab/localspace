@@ -6,20 +6,9 @@ import { useState } from "react"
 import { api, keys } from "@/api/client"
 import type * as c from "@/api/contract"
 import { Badge } from "@/components/ui/badge"
-import {
-  FrameworkLogo,
-  ServiceLogo,
-  frameworkLabel,
-} from "@/components/framework-logo"
+import { FrameworkLogo, ServiceLogo, frameworkLabel } from "@/components/framework-logo"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Dialog,
   DialogContent,
@@ -28,21 +17,9 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@/components/ui/empty"
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Skeleton } from "@/components/ui/skeleton"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 
 export function TemplatesPage() {
   const templates = useQuery({
@@ -60,8 +37,7 @@ export function TemplatesPage() {
         <EmptyHeader>
           <EmptyTitle>No templates</EmptyTitle>
           <EmptyDescription>
-            Templates live in the directories <code>templates</code> lists in
-            config.yaml.
+            Templates live in the directories <code>templates</code> lists in config.yaml.
           </EmptyDescription>
         </EmptyHeader>
       </Empty>
@@ -105,11 +81,7 @@ function TemplateCard({ template: t }: { template: c.TemplateSummary }) {
               {r}
             </Badge>
           ))}
-          {t.defaultRef && (
-            <span className="text-muted-foreground">
-              default ref {t.defaultRef}
-            </span>
-          )}
+          {t.defaultRef && <span className="text-muted-foreground">default ref {t.defaultRef}</span>}
         </div>
         <Table>
           <TableHeader>
@@ -125,11 +97,7 @@ function TemplateCard({ template: t }: { template: c.TemplateSummary }) {
               <TableRow key={s.name}>
                 <TableCell>
                   <span className="flex items-center gap-2 font-medium">
-                    <ServiceLogo
-                      framework={s.framework}
-                      run={s.run}
-                      className="size-4"
-                    />
+                    <ServiceLogo framework={s.framework} run={s.run} className="size-4" />
                     {s.name}
                   </span>
                 </TableCell>
@@ -152,9 +120,7 @@ function TemplateCard({ template: t }: { template: c.TemplateSummary }) {
                     {r.name}
                   </span>
                 </TableCell>
-                <TableCell className="text-muted-foreground">
-                  {r.kind} resource
-                </TableCell>
+                <TableCell className="text-muted-foreground">{r.kind} resource</TableCell>
                 <TableCell />
                 <TableCell />
               </TableRow>
@@ -167,13 +133,7 @@ function TemplateCard({ template: t }: { template: c.TemplateSummary }) {
 }
 
 /** ProblemsDialog is `lo template validate`: what keeps the template from being used. */
-function ProblemsDialog({
-  template,
-  count,
-}: {
-  template: string
-  count: number
-}) {
+function ProblemsDialog({ template, count }: { template: string; count: number }) {
   const [open, setOpen] = useState(false)
   const report = useQuery({
     queryKey: [...keys.templates, template, "validate"],
@@ -200,17 +160,13 @@ function ProblemsDialog({
           <Table>
             <TableBody>
               {report.data.problems.map((p) => (
-                <TableRow
-                  key={`${String(p.line)}:${String(p.column ?? 0)}:${p.message}`}
-                >
+                <TableRow key={`${String(p.line)}:${String(p.column ?? 0)}:${p.message}`}>
                   <TableCell className="font-mono text-xs tabular-nums">
                     {p.line}
                     {p.column !== undefined && `:${String(p.column)}`}
                   </TableCell>
                   <TableCell className="font-mono text-xs">{p.path}</TableCell>
-                  <TableCell className="whitespace-normal">
-                    {p.message}
-                  </TableCell>
+                  <TableCell className="whitespace-normal">{p.message}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

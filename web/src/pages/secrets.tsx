@@ -7,37 +7,16 @@ import { z } from "zod"
 
 import { api, keys } from "@/api/client"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty"
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field"
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 
 const schema = z.object({
-  path: z
-    .string()
-    .regex(/^[^/\s]+(\/[^/\s]+)*$/, "A path such as stripe/test_key"),
+  path: z.string().regex(/^[^/\s]+(\/[^/\s]+)*$/u, "A path such as stripe/test_key"),
   value: z.string().min(1, "A secret needs a value"),
 })
 
@@ -72,8 +51,7 @@ export function SecretsPage() {
         <CardHeader>
           <CardTitle>Secrets</CardTitle>
           <CardDescription>
-            What templates reference as <code>{"${secret:path}"}</code>, in the
-            store config.yaml names.
+            What templates reference as <code>{"${secret:path}"}</code>, in the store config.yaml names.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -105,9 +83,7 @@ export function SecretsPage() {
       <Card className="self-start">
         <CardHeader>
           <CardTitle>Store a secret</CardTitle>
-          <CardDescription>
-            Storing a path that exists replaces its value.
-          </CardDescription>
+          <CardDescription>Storing a path that exists replaces its value.</CardDescription>
         </CardHeader>
         <form
           onSubmit={(e) => {
@@ -124,15 +100,8 @@ export function SecretsPage() {
                 render={({ field, fieldState }) => (
                   <Field data-invalid={fieldState.invalid}>
                     <FieldLabel htmlFor="path">Path</FieldLabel>
-                    <Input
-                      id="path"
-                      placeholder="stripe/test_key"
-                      aria-invalid={fieldState.invalid}
-                      {...field}
-                    />
-                    {fieldState.error && (
-                      <FieldError>{fieldState.error.message}</FieldError>
-                    )}
+                    <Input id="path" placeholder="stripe/test_key" aria-invalid={fieldState.invalid} {...field} />
+                    {fieldState.error && <FieldError>{fieldState.error.message}</FieldError>}
                   </Field>
                 )}
               />
@@ -142,20 +111,9 @@ export function SecretsPage() {
                 render={({ field, fieldState }) => (
                   <Field data-invalid={fieldState.invalid}>
                     <FieldLabel htmlFor="value">Value</FieldLabel>
-                    <Input
-                      id="value"
-                      type="password"
-                      autoComplete="off"
-                      aria-invalid={fieldState.invalid}
-                      {...field}
-                    />
-                    <FieldDescription>
-                      Sent once to lo ui serve; the dashboard never shows it
-                      again.
-                    </FieldDescription>
-                    {fieldState.error && (
-                      <FieldError>{fieldState.error.message}</FieldError>
-                    )}
+                    <Input id="value" type="password" autoComplete="off" aria-invalid={fieldState.invalid} {...field} />
+                    <FieldDescription>Sent once to lo ui serve; the dashboard never shows it again.</FieldDescription>
+                    {fieldState.error && <FieldError>{fieldState.error.message}</FieldError>}
                   </Field>
                 )}
               />

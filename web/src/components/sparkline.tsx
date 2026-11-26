@@ -10,18 +10,11 @@ interface SparklineProps {
 }
 
 /** Sparkline is a small area chart of the last samples, drawn in the current text color. */
-export function Sparkline({
-  values,
-  floor = 0.001,
-  width = 80,
-  height = 22,
-  className,
-}: SparklineProps) {
+export function Sparkline({ values, floor = 0.001, width = 80, height = 22, className }: SparklineProps) {
   const top = Math.max(...values, floor)
   const step = values.length > 1 ? width / (values.length - 1) : width
   const points = values.map(
-    (v, i) =>
-      `${(i * step).toFixed(1)},${(height - 1 - (Math.min(v, top) / top) * (height - 2)).toFixed(1)}`
+    (v, i) => `${(i * step).toFixed(1)},${(height - 1 - (Math.min(v, top) / top) * (height - 2)).toFixed(1)}`
   )
   const line = values.length > 0 ? `M${points.join("L")}` : ""
 
@@ -40,13 +33,7 @@ export function Sparkline({
             fill="currentColor"
             opacity={0.12}
           />
-          <path
-            d={line}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1.5}
-            strokeLinejoin="round"
-          />
+          <path d={line} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" />
         </>
       )}
     </svg>
@@ -60,10 +47,7 @@ export function UsageBar({ value, max }: { value: number; max: number }) {
   return (
     <div className="h-1.5 w-20 shrink-0 overflow-hidden rounded-full bg-muted">
       <div
-        className={cn(
-          "h-full rounded-full",
-          share > 0.8 ? "bg-amber-500" : "bg-primary"
-        )}
+        className={cn("h-full rounded-full", share > 0.8 ? "bg-amber-500" : "bg-primary")}
         style={{ width: `${String(share * 100)}%` }}
       />
     </div>

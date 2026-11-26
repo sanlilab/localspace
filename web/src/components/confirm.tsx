@@ -33,14 +33,7 @@ interface ConfirmProps {
  * Confirm asks before a destructive change. When the server refuses it with a conflict, such as unsaved work in a
  * worktree, it shows why and offers to repeat it with force, as the CLI's --force does.
  */
-export function Confirm({
-  trigger,
-  title,
-  description,
-  action,
-  run,
-  ...control
-}: ConfirmProps) {
+export function Confirm({ trigger, title, description, action, run, ...control }: ConfirmProps) {
   const client = useQueryClient()
   const [ownOpen, setOwnOpen] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
@@ -74,17 +67,11 @@ export function Confirm({
 
   return (
     <AlertDialog open={open} onOpenChange={setOpen}>
-      {trigger !== undefined && (
-        <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger>
-      )}
+      {trigger !== undefined && <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger>}
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>
-            {refusal === null ? title : `${title} anyway?`}
-          </AlertDialogTitle>
-          <AlertDialogDescription>
-            {refusal ?? description}
-          </AlertDialogDescription>
+          <AlertDialogTitle>{refusal === null ? title : `${title} anyway?`}</AlertDialogTitle>
+          <AlertDialogDescription>{refusal ?? description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>

@@ -1,11 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { getRouteApi, useNavigate } from "@tanstack/react-router"
-import {
-  ArrowRightLeftIcon,
-  PlayIcon,
-  SquareIcon,
-  Trash2Icon,
-} from "lucide-react"
+import { ArrowRightLeftIcon, PlayIcon, SquareIcon, Trash2Icon } from "lucide-react"
 import { useState } from "react"
 
 import { api, keys } from "@/api/client"
@@ -19,12 +14,7 @@ import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import { WorkspaceUsage } from "@/components/usage-cards"
 import { TabCard } from "@/components/tab-card"
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@/components/ui/empty"
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -36,26 +26,11 @@ export function WorkspacePage() {
   const { name } = route.useParams()
   const { tab = "services", unit } = route.useSearch()
   const navigate = useNavigate()
-  const [removing, setRemoving] = useState(false)
+
   const workspace = useQuery({
     queryKey: keys.workspace(name),
     queryFn: () => api.workspace(name),
   })
-
-  const up = useAct(
-    () => api.up(name),
-    (r) =>
-      r.failed.length > 0 ? `${r.failed.join(", ")} failed` : `${name} is up`
-  )
-  const down = useAct(
-    () => api.down(name),
-    () => `${name} is down`
-  )
-  const checkout = useAct(
-    () => api.checkout(name),
-    (r) =>
-      `${r.workspace} now has ${r.ports.map((p) => `${p.unit} on ${String(p.port)}`).join(", ") || "no ports"}`
-  )
 
   if (workspace.error) {
     return (
@@ -94,63 +69,7 @@ export function WorkspacePage() {
             {w.template} · {w.mode} mode · id {w.id}
           </p>
         </div>
-        <div className="ml-auto flex flex-wrap gap-2">
-          <Button
-            disabled={up.isPending}
-            onClick={() => {
-              up.mutate(undefined)
-            }}
-          >
-            {up.isPending ? (
-              <Spinner data-icon="inline-start" />
-            ) : (
-              <PlayIcon data-icon="inline-start" />
-            )}
-            Up
-          </Button>
-          <Button
-            variant="outline"
-            disabled={down.isPending}
-            onClick={() => {
-              down.mutate(undefined)
-            }}
-          >
-            {down.isPending ? (
-              <Spinner data-icon="inline-start" />
-            ) : (
-              <SquareIcon data-icon="inline-start" />
-            )}
-            Down
-          </Button>
-          <Button
-            variant="outline"
-            disabled={checkout.isPending}
-            title="Forward the template's own ports to this workspace"
-            onClick={() => {
-              checkout.mutate(undefined)
-            }}
-          >
-            <ArrowRightLeftIcon data-icon="inline-start" />
-            Checkout ports
-          </Button>
-          <Button
-            variant="destructive"
-            onClick={() => {
-              setRemoving(true)
-            }}
-          >
-            <Trash2Icon data-icon="inline-start" />
-            Remove
-          </Button>
-          <RemoveWorkspace
-            name={name}
-            open={removing}
-            onOpenChange={setRemoving}
-            onRemoved={() => {
-              void navigate({ to: "/" })
-            }}
-          />
-        </div>
+        <WorkspaceActions name={name} />
       </div>
       <WorkspaceUsage workspace={w} />
       <Tabs
@@ -199,5 +118,75 @@ export function WorkspacePage() {
         </TabsContent>
       </Tabs>
     </>
+  )
+}
+
+/** WorkspaceActions are the header's buttons: lo up, lo down, lo checkout and lo rm. */
+function WorkspaceActions({ name }: { name: string }) {
+  const navigate = useNavigate()
+  const [removing, setRemoving] = useState(false)
+  const up = useAct(
+    () => api.up(name),
+    (r) => (r.failed.length > 0 ? `${r.failed.join(", ")} failed` : `${name} is up`)
+  )
+  const down = useAct(
+    () => api.down(name),
+    () => `${name} is down`
+  )
+  const checkout = useAct(
+    () => api.checkout(name),
+    (r) => `${r.workspace} now has ${r.ports.map((p) => `${p.unit} on ${String(p.port)}`).join(", ") || "no ports"}`
+  )
+
+  return (
+    <div className="ml-auto flex flex-wrap gap-2">
+      <Button
+        disabled={up.isPending}
+        onClick={() => {
+          up.mutate()
+        }}
+      >
+        {up.isPending ? <Spinner data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}
+        Up
+      </Button>
+      <Button
+        variant="outline"
+        disabled={down.isPending}
+        onClick={() => {
+          down.mutate()
+        }}
+      >
+        {down.isPending ? <Spinner data-icon="inline-start" /> : <SquareIcon data-icon="inline-start" />}
+        Down
+      </Button>
+      <Button
+        variant="outline"
+        disabled={checkout.isPending}
+        title="Forward the template's own ports to this workspace"
+        onClick={() => {
+          checkout.mutate()
+        }}
+      >
+        <ArrowRightLeftIcon data-icon="inline-start" />
+        Checkout ports
+      </Button>
+      <Button
+        variant="destructive"
+        onClick={() => {
+          setRemoving(true)
+        }}
+      >
+        <Trash2Icon data-icon="inline-start" />
+        Remove
+      </Button>
+      <RemoveWorkspace
+        name={name}
+        open={removing}
+        onOpenChange={setRemoving}
+        onRemoved={() => {
+          void navigate({ to: "/" })
+        }}
+      />
+    </div>
   )
 }

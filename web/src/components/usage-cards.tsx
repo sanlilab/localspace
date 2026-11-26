@@ -22,9 +22,7 @@ export function Stat({ label, value, detail, chart }: StatProps) {
         <div className="flex items-end justify-between gap-3">
           <div className="flex min-w-0 flex-col">
             <span className="text-2xl font-semibold tabular-nums">{value}</span>
-            <span className="truncate text-xs text-muted-foreground">
-              {detail}
-            </span>
+            <span className="truncate text-xs text-muted-foreground">{detail}</span>
           </div>
           {chart}
         </div>
@@ -38,9 +36,7 @@ export function CPUCell({ series }: { series: Series }) {
   return (
     <div className="flex items-center gap-2">
       <Sparkline values={series.values} floor={cpuFloor} />
-      <span className="w-12 text-xs text-muted-foreground tabular-nums">
-        {formatCPU(series.latest)}
-      </span>
+      <span className="w-12 text-xs text-muted-foreground tabular-nums">{formatCPU(series.latest)}</span>
     </div>
   )
 }
@@ -52,9 +48,7 @@ export function MemoryCell({ series, max }: { series: Series; max: number }) {
   return (
     <div className="flex items-center gap-2">
       <UsageBar value={series.latest} max={max} />
-      <span className="text-xs text-muted-foreground tabular-nums">
-        {formatBytes(series.latest)}
-      </span>
+      <span className="text-xs text-muted-foreground tabular-nums">{formatBytes(series.latest)}</span>
     </div>
   )
 }
@@ -62,13 +56,7 @@ export function MemoryCell({ series, max }: { series: Series; max: number }) {
 const live = (s: string) => s === "running" || s === "ready"
 
 /** UsageOverview is the machine at a glance: what every workspace uses, the container VM, and what runs. */
-export function UsageOverview({
-  workspaces,
-  shared,
-}: {
-  workspaces: c.Workspace[]
-  shared: c.SharedInstance[]
-}) {
+export function UsageOverview({ workspaces, shared }: { workspaces: c.Workspace[]; shared: c.SharedInstance[] }) {
   const usage = useUsage()
   const owners = [...workspaces.map((w) => w.id), ...shared.map((s) => s.id)]
   const cpu = usage.owners(owners, "cpu")
@@ -77,10 +65,7 @@ export function UsageOverview({
   const vm = usage.latest?.engines.find((e) => e.capacity.memory > 0)
 
   const units = [
-    ...workspaces.flatMap((w) => [
-      ...w.services.filter((s) => !s.shared),
-      ...w.resources,
-    ]),
+    ...workspaces.flatMap((w) => [...w.services.filter((s) => !s.shared), ...w.resources]),
     ...shared.map((s) => ({
       status: s.status === "up" ? "running" : s.status,
     })),
@@ -103,14 +88,7 @@ export function UsageOverview({
         label="CPU, every workspace"
         value={formatCPU(cpu.latest)}
         detail={`of ${String(host.cpus)} cores · machine ${formatCPU(host.cpu)}`}
-        chart={
-          <Sparkline
-            values={cpu.values}
-            floor={cpuFloor}
-            width={90}
-            height={32}
-          />
-        }
+        chart={<Sparkline values={cpu.values} floor={cpuFloor} width={90} height={32} />}
       />
       <Stat
         label="Memory, every workspace"
@@ -150,17 +128,8 @@ export function WorkspaceUsage({ workspace: w }: { workspace: c.Workspace }) {
       <Stat
         label="CPU"
         value={formatCPU(cpu.latest)}
-        detail={
-          shared > 0 ? "own units; shared instances not included" : "own units"
-        }
-        chart={
-          <Sparkline
-            values={cpu.values}
-            floor={cpuFloor}
-            width={110}
-            height={32}
-          />
-        }
+        detail={shared > 0 ? "own units; shared instances not included" : "own units"}
+        chart={<Sparkline values={cpu.values} floor={cpuFloor} width={110} height={32} />}
       />
       <Stat
         label="Memory"

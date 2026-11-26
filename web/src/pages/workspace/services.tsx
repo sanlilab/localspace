@@ -1,14 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
-import {
-  EyeIcon,
-  EyeOffIcon,
-  PlayIcon,
-  RotateCwIcon,
-  ScrollTextIcon,
-  SquareIcon,
-  VariableIcon,
-} from "lucide-react"
+import { EyeIcon, EyeOffIcon, PlayIcon, RotateCwIcon, ScrollTextIcon, SquareIcon, VariableIcon } from "lucide-react"
 import { useState } from "react"
 
 import { api, keys } from "@/api/client"
@@ -25,19 +17,8 @@ import {
 } from "@/components/ui/dialog"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Skeleton } from "@/components/ui/skeleton"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useAct } from "@/lib/act"
 import { stopRowClick } from "@/lib/rows"
 import { cn } from "@/lib/utils"
@@ -52,26 +33,10 @@ export function ServicesTab({ workspace }: { workspace: c.Workspace }) {
   const navigate = useNavigate()
   const usage = useUsage()
   const shared = useQuery({ queryKey: keys.shared, queryFn: api.shared })
-  const up = useAct(
-    (svc: string) => api.up(name, [svc]),
-    (r, svc) => (r.failed.includes(svc) ? `${svc} failed` : `${svc} is running`)
-  )
-  const down = useAct(
-    (svc: string) => api.down(name, [svc]),
-    (_, svc) => `${svc} stopped`
-  )
-  const restart = useAct(
-    (svc: string) => api.restart(name, svc),
-    (r, svc) => (r.failed.includes(svc) ? `${svc} failed` : `${svc} restarted`)
-  )
-  const busy = up.isPending || down.isPending || restart.isPending
 
   // A shared service's usage is its shared instance's, which the instance list names.
   const ownerOf = (s: c.ServiceState) =>
-    s.shared
-      ? (shared.data?.find((i) => `${i.service}@${i.ref}` === s.shared)?.id ??
-        "")
-      : workspace.id
+    s.shared ? (shared.data?.find((i) => `${i.service}@${i.ref}` === s.shared)?.id ?? "") : workspace.id
   const hostMemory = usage.latest?.host.memoryTotal ?? 0
   const open = (svc: string, tab?: string) => {
     void navigate({
@@ -95,148 +60,165 @@ export function ServicesTab({ workspace }: { workspace: c.Workspace }) {
         </TableRow>
       </TableHeader>
       <TableBody>
-        {workspace.services.map((s) => {
-          const source = workspace.sources.find((src) =>
-            src.services.includes(s.name)
-          )
-
-          return (
-            <TableRow
-              key={s.name}
-              className="cursor-pointer"
-              onClick={() => {
-                open(s.name)
-              }}
-            >
-              <TableCell>
-                <div className="flex items-center gap-2.5">
-                  <ServiceLogo framework={s.framework} run={s.run} />
-                  <div className="min-w-0">
-                    <div className="font-medium">{s.name}</div>
-                    <div
-                      className="max-w-56 truncate text-xs text-muted-foreground"
-                      title={s.command}
-                    >
-                      {frameworkLabel(s.framework, s.run)}
-                      {s.hostPort ? ` · :${String(s.hostPort)}` : ""}
-                      {s.command && s.run === "process"
-                        ? ` · ${s.command}`
-                        : ""}
-                    </div>
-                  </div>
-                </div>
-              </TableCell>
-              <TableCell>
-                {s.shared ? (
-                  <span className="text-xs text-muted-foreground">
-                    shared {s.shared}
-                  </span>
-                ) : (
-                  source && (
-                    <div className="flex items-center gap-2">
-                      <RepoAvatar remote={source.remote} name={source.repo} />
-                      <div className="min-w-0">
-                        <div className="max-w-40 truncate text-sm">
-                          {source.repo}
-                        </div>
-                        <div className="max-w-40 truncate text-xs text-muted-foreground">
-                          {source.ref}
-                        </div>
-                      </div>
-                    </div>
-                  )
-                )}
-              </TableCell>
-              <TableCell>
-                <StatusBadge status={s.status} />
-              </TableCell>
-              <TableCell>
-                <CPUCell series={usage.unit(ownerOf(s), s.name, "cpu")} />
-              </TableCell>
-              <TableCell>
-                <MemoryCell
-                  series={usage.unit(ownerOf(s), s.name, "memory")}
-                  max={usage.limit(ownerOf(s), s.name) ?? hostMemory}
-                />
-              </TableCell>
-              <TableCell onClick={stopRowClick}>
-                {s.publicUrl && (
-                  <a
-                    href={s.publicUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    title={s.publicUrl}
-                    className="block max-w-72 truncate text-sm hover:underline"
-                  >
-                    {s.publicUrl.replace(/^https?:\/\//, "")}
-                  </a>
-                )}
-              </TableCell>
-              <TableCell onClick={stopRowClick}>
-                <div className="flex justify-end gap-1">
-                  {s.status === "running" ? (
-                    <>
-                      <RowAction
-                        label={`Restart ${s.name}`}
-                        tone={tone.restart}
-                        disabled={busy || Boolean(s.shared)}
-                        onClick={() => {
-                          restart.mutate(s.name)
-                        }}
-                      >
-                        <RotateCwIcon />
-                      </RowAction>
-                      <RowAction
-                        label={`Stop ${s.name}`}
-                        tone={tone.stop}
-                        disabled={busy}
-                        onClick={() => {
-                          down.mutate(s.name)
-                        }}
-                      >
-                        <SquareIcon />
-                      </RowAction>
-                    </>
-                  ) : (
-                    <RowAction
-                      label={`Start ${s.name}`}
-                      tone={tone.start}
-                      disabled={busy}
-                      onClick={() => {
-                        up.mutate(s.name)
-                      }}
-                    >
-                      <PlayIcon />
-                    </RowAction>
-                  )}
-                  <RowAction
-                    label={`Logs of ${s.name}`}
-                    tone={tone.logs}
-                    onClick={() => {
-                      open(s.name, "logs")
-                    }}
-                  >
-                    <ScrollTextIcon />
-                  </RowAction>
-                  <EnvDialog workspace={name} service={s.name} />
-                </div>
-              </TableCell>
-            </TableRow>
-          )
-        })}
+        {workspace.services.map((s) => (
+          <TableRow
+            key={s.name}
+            className="cursor-pointer"
+            onClick={() => {
+              open(s.name)
+            }}
+          >
+            <TableCell>
+              <ServiceName service={s} />
+            </TableCell>
+            <TableCell>
+              <SourceCell service={s} source={workspace.sources.find((src) => src.services.includes(s.name))} />
+            </TableCell>
+            <TableCell>
+              <StatusBadge status={s.status} />
+            </TableCell>
+            <TableCell>
+              <CPUCell series={usage.unit(ownerOf(s), s.name, "cpu")} />
+            </TableCell>
+            <TableCell>
+              <MemoryCell
+                series={usage.unit(ownerOf(s), s.name, "memory")}
+                max={usage.limit(ownerOf(s), s.name) ?? hostMemory}
+              />
+            </TableCell>
+            <TableCell onClick={stopRowClick}>
+              {s.publicUrl && (
+                <a
+                  href={s.publicUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  title={s.publicUrl}
+                  className="block max-w-72 truncate text-sm hover:underline"
+                >
+                  {s.publicUrl.replace(/^https?:\/\//u, "")}
+                </a>
+              )}
+            </TableCell>
+            <TableCell onClick={stopRowClick}>
+              <ServiceActions
+                workspace={name}
+                service={s}
+                onLogs={() => {
+                  open(s.name, "logs")
+                }}
+              />
+            </TableCell>
+          </TableRow>
+        ))}
       </TableBody>
     </Table>
   )
 }
 
-/** EnvDialog shows a service's resolved env, as `lo env`; secrets stay masked until revealed. */
-export function EnvDialog({
-  workspace,
-  service,
-}: {
+function ServiceName({ service: s }: { service: c.ServiceState }) {
+  return (
+    <div className="flex items-center gap-2.5">
+      <ServiceLogo framework={s.framework} run={s.run} />
+      <div className="min-w-0">
+        <div className="font-medium">{s.name}</div>
+        <div className="max-w-56 truncate text-xs text-muted-foreground" title={s.command}>
+          {frameworkLabel(s.framework, s.run)}
+          {s.hostPort === undefined ? "" : ` · :${String(s.hostPort)}`}
+          {s.command && s.run === "process" ? ` · ${s.command}` : ""}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function SourceCell({ service: s, source }: { service: c.ServiceState; source: c.Source | undefined }) {
+  if (s.shared) {
+    return <span className="text-xs text-muted-foreground">shared {s.shared}</span>
+  }
+  if (!source) {
+    return null
+  }
+
+  return (
+    <div className="flex items-center gap-2">
+      <RepoAvatar remote={source.remote} name={source.repo} />
+      <div className="min-w-0">
+        <div className="max-w-40 truncate text-sm">{source.repo}</div>
+        <div className="max-w-40 truncate text-xs text-muted-foreground">{source.ref}</div>
+      </div>
+    </div>
+  )
+}
+
+interface ServiceActionsProps {
   workspace: string
-  service: string
-}) {
+  service: c.ServiceState
+  onLogs: () => void
+}
+
+/** ServiceActions are a row's icon actions: Restart and Stop while it runs, Start when it does not. */
+function ServiceActions({ workspace, service: s, onLogs }: ServiceActionsProps) {
+  const up = useAct(
+    () => api.up(workspace, [s.name]),
+    (r) => (r.failed.includes(s.name) ? `${s.name} failed` : `${s.name} is running`)
+  )
+  const down = useAct(
+    () => api.down(workspace, [s.name]),
+    () => `${s.name} stopped`
+  )
+  const restart = useAct(
+    () => api.restart(workspace, s.name),
+    (r) => (r.failed.includes(s.name) ? `${s.name} failed` : `${s.name} restarted`)
+  )
+  const busy = up.isPending || down.isPending || restart.isPending
+
+  return (
+    <div className="flex justify-end gap-1">
+      {s.status === "running" ? (
+        <>
+          <RowAction
+            label={`Restart ${s.name}`}
+            tone={tone.restart}
+            disabled={busy || Boolean(s.shared)}
+            onClick={() => {
+              restart.mutate()
+            }}
+          >
+            <RotateCwIcon />
+          </RowAction>
+          <RowAction
+            label={`Stop ${s.name}`}
+            tone={tone.stop}
+            disabled={busy}
+            onClick={() => {
+              down.mutate()
+            }}
+          >
+            <SquareIcon />
+          </RowAction>
+        </>
+      ) : (
+        <RowAction
+          label={`Start ${s.name}`}
+          tone={tone.start}
+          disabled={busy}
+          onClick={() => {
+            up.mutate()
+          }}
+        >
+          <PlayIcon />
+        </RowAction>
+      )}
+      <RowAction label={`Logs of ${s.name}`} tone={tone.logs} onClick={onLogs}>
+        <ScrollTextIcon />
+      </RowAction>
+      <EnvDialog workspace={workspace} service={s.name} />
+    </div>
+  )
+}
+
+/** EnvDialog shows a service's resolved env, as `lo env`; secrets stay masked until revealed. */
+export function EnvDialog({ workspace, service }: { workspace: string; service: string }) {
   const [open, setOpen] = useState(false)
   const [reveal, setReveal] = useState(false)
   const env = useQuery({
@@ -271,9 +253,7 @@ export function EnvDialog({
       <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Env of {service}</DialogTitle>
-          <DialogDescription>
-            What {service} starts with, references resolved.
-          </DialogDescription>
+          <DialogDescription>What {service} starts with, references resolved.</DialogDescription>
         </DialogHeader>
         <Button
           variant="outline"
@@ -283,11 +263,7 @@ export function EnvDialog({
             setReveal(!reveal)
           }}
         >
-          {reveal ? (
-            <EyeOffIcon data-icon="inline-start" />
-          ) : (
-            <EyeIcon data-icon="inline-start" />
-          )}
+          {reveal ? <EyeOffIcon data-icon="inline-start" /> : <EyeIcon data-icon="inline-start" />}
           {reveal ? "Mask secrets" : "Reveal secrets"}
         </Button>
         {env.data === undefined ? (
@@ -298,12 +274,8 @@ export function EnvDialog({
               <TableBody>
                 {env.data.map((v) => (
                   <TableRow key={v.name}>
-                    <TableCell className="font-mono text-xs">
-                      {v.name}
-                    </TableCell>
-                    <TableCell className="font-mono text-xs break-all whitespace-normal">
-                      {v.value}
-                    </TableCell>
+                    <TableCell className="font-mono text-xs">{v.name}</TableCell>
+                    <TableCell className="font-mono text-xs break-all whitespace-normal">{v.value}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

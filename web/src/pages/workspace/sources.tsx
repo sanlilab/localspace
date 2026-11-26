@@ -18,22 +18,10 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import {
-  Field,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field"
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 
 export function SourcesTab({ workspace }: { workspace: c.Workspace }) {
   return (
@@ -55,12 +43,7 @@ export function SourcesTab({ workspace }: { workspace: c.Workspace }) {
               <span className="flex items-center gap-2.5">
                 <RepoAvatar remote={s.remote} name={s.repo} />
                 {s.remote?.url ? (
-                  <a
-                    href={s.remote.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-medium hover:underline"
-                  >
+                  <a href={s.remote.url} target="_blank" rel="noreferrer" className="font-medium hover:underline">
                     {s.repo}
                   </a>
                 ) : (
@@ -74,13 +57,8 @@ export function SourcesTab({ workspace }: { workspace: c.Workspace }) {
                 <Badge variant="outline">{s.chosenBy}</Badge>
               </span>
             </TableCell>
-            <TableCell className="font-mono text-xs">
-              {s.commit.slice(0, 12)}
-            </TableCell>
-            <TableCell
-              className="max-w-64 truncate text-muted-foreground"
-              title={s.worktree ?? s.path}
-            >
+            <TableCell className="font-mono text-xs">{s.commit.slice(0, 12)}</TableCell>
+            <TableCell className="max-w-64 truncate text-muted-foreground" title={s.worktree ?? s.path}>
               {s.location}
               {s.owned ? ", owned" : ""} {s.worktree ?? s.path}
             </TableCell>
@@ -96,21 +74,14 @@ export function SourcesTab({ workspace }: { workspace: c.Workspace }) {
 }
 
 /** SwitchDialog is `lo set <repo>=<ref>`; when the worktree holds unsaved work it offers --force. */
-function SwitchDialog({
-  workspace,
-  source,
-}: {
-  workspace: string
-  source: c.Source
-}) {
+function SwitchDialog({ workspace, source }: { workspace: string; source: c.Source }) {
   const client = useQueryClient()
   const [open, setOpen] = useState(false)
   const [ref, setRef] = useState(source.ref)
   const [refusal, setRefusal] = useState<string | null>(null)
 
   const set = useMutation({
-    mutationFn: (force: boolean) =>
-      api.set(workspace, { [source.repo]: ref }, force),
+    mutationFn: (force: boolean) => api.set(workspace, { [source.repo]: ref }, force),
     onSuccess: (r) => {
       toast.success(`${source.repo} is on ${ref}`, {
         description: r.warnings.join("\n") || undefined,
@@ -154,8 +125,7 @@ function SwitchDialog({
           <DialogHeader>
             <DialogTitle>Switch {source.repo}</DialogTitle>
             <DialogDescription>
-              The workspace keeps its data; services running from {source.repo}{" "}
-              restart or rebuild on the new source.
+              The workspace keeps its data; services running from {source.repo} restart or rebuild on the new source.
             </DialogDescription>
           </DialogHeader>
           <FieldGroup>
@@ -169,26 +139,17 @@ function SwitchDialog({
                   setRefusal(null)
                 }}
               />
-              <FieldDescription>
-                A branch name, or the path of a checkout already on this
-                machine.
-              </FieldDescription>
+              <FieldDescription>A branch name, or the path of a checkout already on this machine.</FieldDescription>
             </Field>
           </FieldGroup>
           {set.error && (
             <Alert variant="destructive">
-              <AlertTitle>
-                {refusal === null ? "Could not switch" : "Unsaved work"}
-              </AlertTitle>
+              <AlertTitle>{refusal === null ? "Could not switch" : "Unsaved work"}</AlertTitle>
               <AlertDescription>{set.error.message}</AlertDescription>
             </Alert>
           )}
           <DialogFooter>
-            <Button
-              type="submit"
-              variant={refusal === null ? "default" : "destructive"}
-              disabled={set.isPending}
-            >
+            <Button type="submit" variant={refusal === null ? "default" : "destructive"} disabled={set.isPending}>
               {set.isPending && <Spinner data-icon="inline-start" />}
               {refusal === null ? "Switch" : "Switch anyway"}
             </Button>

@@ -7,62 +7,24 @@ import { api, keys } from "@/api/client"
 import type * as c from "@/api/contract"
 import { formatBytes } from "@/api/usage"
 import { Confirm } from "@/components/confirm"
+import { LogView, levelOf, type Line } from "@/components/log-view"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Skeleton } from "@/components/ui/skeleton"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { formatDuration } from "@/lib/time"
 
 /**
  * HistoryTab lists the logs a unit's earlier runs left: each start keeps the previous run's log (logs.history in
  * config.yaml, on by default). A run can be read, saved or deleted.
  */
-export function HistoryTab({
-  workspace,
-  unit,
-}: {
-  workspace: string
-  unit: string
-}) {
-  const client = useQueryClient()
+export function HistoryTab({ workspace, unit }: { workspace: string; unit: string }) {
   const runs = useQuery({
     queryKey: keys.runs(workspace, unit),
     queryFn: () => api.runs(workspace, unit),
   })
   const [viewing, setViewing] = useState<c.LogRun | null>(null)
-
-  const remove = useMutation({
-    mutationFn: (id: string) => api.removeRuns(workspace, unit, id),
-    onSuccess: () => {
-      toast.success("Run deleted")
-    },
-    onError: (error) => {
-      toast.error(error.message)
-    },
-    onSettled: () => {
-      void client.invalidateQueries({ queryKey: keys.runs(workspace, unit) })
-    },
-  })
 
   if (runs.data === undefined) {
     return <Skeleton className="h-32" />
@@ -77,8 +39,7 @@ export function HistoryTab({
           </EmptyMedia>
           <EmptyTitle>No earlier runs yet</EmptyTitle>
           <EmptyDescription>
-            When {unit} starts again, after a crash, a restart or a switch, the
-            log of the run before is kept here.
+            When {unit} starts again, after a crash, a restart or a switch, the log of the run before is kept here.
           </EmptyDescription>
         </EmptyHeader>
       </Empty>
@@ -91,25 +52,7 @@ export function HistoryTab({
         <span className="text-sm text-muted-foreground">
           {runs.data.length} earlier {runs.data.length === 1 ? "run" : "runs"}
         </span>
-        <Confirm
-          title={`Delete every earlier run of ${unit}?`}
-          description="Their logs are deleted for good; the current run is not touched."
-          action="Delete all"
-          run={async () => {
-            const r = await api.removeRuns(workspace, unit)
-            await client.invalidateQueries({
-              queryKey: keys.runs(workspace, unit),
-            })
-
-            return `${String(r.removed)} runs deleted`
-          }}
-          trigger={
-            <Button variant="outline" size="sm">
-              <Trash2Icon data-icon="inline-start" className="text-red-600" />
-              Delete all
-            </Button>
-          }
-        />
+        <DeleteAllRuns workspace={workspace} unit={unit} />
       </div>
       <Table>
         <TableHeader>
@@ -129,56 +72,24 @@ export function HistoryTab({
                 setViewing(r)
               }}
             >
-              <TableCell className="tabular-nums">
-                {new Date(r.startedAt).toLocaleString()}
-              </TableCell>
+              <TableCell className="tabular-nums">{new Date(r.startedAt).toLocaleString()}</TableCell>
               <TableCell className="text-muted-foreground tabular-nums">
                 {formatDuration(r.startedAt, r.endedAt)}
               </TableCell>
-              <TableCell className="text-muted-foreground tabular-nums">
-                {formatBytes(r.size)}
-              </TableCell>
+              <TableCell className="text-muted-foreground tabular-nums">{formatBytes(r.size)}</TableCell>
               <TableCell
                 onClick={(e) => {
                   e.stopPropagation()
                 }}
               >
-                <div className="flex justify-end gap-1">
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Read"
-                    className="text-sky-600"
-                    onClick={() => {
-                      setViewing(r)
-                    }}
-                  >
-                    <EyeIcon />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Save"
-                    className="text-violet-600"
-                    asChild
-                  >
-                    <a href={api.runURL(workspace, unit, r.id)} download>
-                      <DownloadIcon />
-                    </a>
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Delete"
-                    className="text-red-600"
-                    disabled={remove.isPending}
-                    onClick={() => {
-                      remove.mutate(r.id)
-                    }}
-                  >
-                    <Trash2Icon />
-                  </Button>
-                </div>
+                <RunActions
+                  workspace={workspace}
+                  unit={unit}
+                  run={r}
+                  onRead={() => {
+                    setViewing(r)
+                  }}
+                />
               </TableCell>
             </TableRow>
           ))}
@@ -192,6 +103,80 @@ export function HistoryTab({
           setViewing(null)
         }}
       />
+    </div>
+  )
+}
+
+function DeleteAllRuns({ workspace, unit }: { workspace: string; unit: string }) {
+  const client = useQueryClient()
+
+  return (
+    <Confirm
+      title={`Delete every earlier run of ${unit}?`}
+      description="Their logs are deleted for good; the current run is not touched."
+      action="Delete all"
+      run={async () => {
+        const r = await api.removeRuns(workspace, unit)
+        await client.invalidateQueries({
+          queryKey: keys.runs(workspace, unit),
+        })
+
+        return `${String(r.removed)} runs deleted`
+      }}
+      trigger={
+        <Button variant="outline" size="sm">
+          <Trash2Icon data-icon="inline-start" className="text-red-600" />
+          Delete all
+        </Button>
+      }
+    />
+  )
+}
+
+interface RunActionsProps {
+  workspace: string
+  unit: string
+  run: c.LogRun
+  onRead: () => void
+}
+
+function RunActions({ workspace, unit, run, onRead }: RunActionsProps) {
+  const client = useQueryClient()
+  const remove = useMutation({
+    mutationFn: () => api.removeRuns(workspace, unit, run.id),
+    onSuccess: () => {
+      toast.success("Run deleted")
+    },
+    onError: (error) => {
+      toast.error(error.message)
+    },
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: keys.runs(workspace, unit) })
+    },
+  })
+
+  return (
+    <div className="flex justify-end gap-1">
+      <Button variant="ghost" size="icon-sm" aria-label="Read" className="text-sky-600" onClick={onRead}>
+        <EyeIcon />
+      </Button>
+      <Button variant="ghost" size="icon-sm" aria-label="Save" className="text-violet-600" asChild>
+        <a href={api.runURL(workspace, unit, run.id)} download>
+          <DownloadIcon />
+        </a>
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Delete"
+        className="text-red-600"
+        disabled={remove.isPending}
+        onClick={() => {
+          remove.mutate()
+        }}
+      >
+        <Trash2Icon />
+      </Button>
     </div>
   )
 }
@@ -228,19 +213,23 @@ function RunDialog({
             {unit}, run of {run ? new Date(run.startedAt).toLocaleString() : ""}
           </DialogTitle>
           <DialogDescription>
-            {run
-              ? `Ran for ${formatDuration(run.startedAt, run.endedAt)} · ${formatBytes(run.size)}`
-              : ""}
+            {run ? `Ran for ${formatDuration(run.startedAt, run.endedAt)} · ${formatBytes(run.size)}` : ""}
           </DialogDescription>
         </DialogHeader>
         {text.data === undefined ? (
           <Skeleton className="h-96" />
         ) : (
-          <pre className="max-h-[70vh] overflow-auto rounded-lg border bg-muted/30 p-3 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap">
-            {text.data}
-          </pre>
+          <LogView lines={toLines(unit, text.data)} showUnit={false} empty="The run wrote nothing." />
         )}
       </DialogContent>
     </Dialog>
   )
+}
+
+/** toLines splits an archived run into the lines LogView shows. */
+function toLines(unit: string, text: string): Line[] {
+  return text
+    .split("\n")
+    .filter((line, i, all) => line !== "" || i < all.length - 1)
+    .map((line, id) => ({ id, unit, text: line, level: levelOf(line) }))
 }

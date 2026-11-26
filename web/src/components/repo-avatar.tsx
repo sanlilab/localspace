@@ -15,17 +15,15 @@ const tiles = [
 ]
 
 function initials(name: string) {
-  const parts = name.split(/[-_.\s]+/).filter((p) => p !== "")
+  const parts = name.split(/[-_.\s]+/u).filter((p) => p !== "")
 
-  return (
-    parts.length > 1 ? parts[0][0] + parts[1][0] : name.slice(0, 2)
-  ).toUpperCase()
+  return (parts.length > 1 ? parts[0][0] + parts[1][0] : name.slice(0, 2)).toUpperCase()
 }
 
 function tileOf(name: string) {
   let h = 0
   for (const ch of name) {
-    h = (h * 31 + ch.charCodeAt(0)) >>> 0
+    h = (h * 31 + (ch.codePointAt(0) ?? 0)) >>> 0
   }
 
   return tiles[h % tiles.length]
