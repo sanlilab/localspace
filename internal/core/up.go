@@ -1,0 +1,999 @@
+package core
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/internal/core/env"
+	"github.com/sanlilab/localspace/internal/core/port"
+	"github.com/sanlilab/localspace/internal/core/ready"
+	"github.com/sanlilab/localspace/internal/core/ref"
+	"github.com/sanlilab/localspace/internal/core/state"
+	"github.com/sanlilab/localspace/internal/core/state/db"
+	"github.com/sanlilab/localspace/internal/core/template"
+)
+
+// Resource statuses.
+const (
+	resourceReady  = "ready"
+	resourceFailed = "failed"
+	logDirMode     = 0o700
+	logFileMode    = 0o600
+)
+
+// run is one Up: the workspace, where its sources are, and what failed so far.
+type run struct {
+	l      *loaded
+	paths  map[string]string // repo → checkout
+	emit   func(contract.Event)
+	flags  map[string]map[string]string
+	failed []string
+}
+
+// Up implements [contract.Core].
+func (c *Core) Up(ctx context.Context, r contract.UpRequest) (contract.UpResult, error) {
+	row, err := c.workspaceRow(ctx, c.store.Q(), r.Name)
+	if err != nil {
+		return contract.UpResult{}, err
+	}
+
+	unlock, err := state.Lock(ctx, c.home, row.ID)
+	if err != nil {
+		return contract.UpResult{}, err
+	}
+	defer unlock()
+
+	l, err := c.load(ctx, row)
+	if err != nil {
+		return contract.UpResult{}, err
+	}
+
+	services, resources, err := selection(l.t, r.Services)
+	if err != nil {
+		return contract.UpResult{}, err
+	}
+
+	if err = c.prepareUp(ctx, l); err != nil {
+		return contract.UpResult{}, err
+	}
+
+	emit := r.Progress
+	if emit == nil {
+		emit = func(contract.Event) {}
+	}
+
+	ru := &run{l: l, emit: emit, flags: r.Env}
+
+	if ru.paths, err = c.materialize(ctx, row.ID, row.Slug, emit); err != nil {
+		return contract.UpResult{}, err
+	}
+
+	if err = c.refresh(ctx, l); err != nil {
+		return contract.UpResult{}, err
+	}
+
+	for _, name := range resources {
+		c.startResource(ctx, ru, name)
+	}
+
+	for _, name := range order(l.t, services) {
+		c.startService(ctx, ru, name)
+	}
+
+	ws, err := c.settle(ctx, l)
+
+	return contract.UpResult{Workspace: ws, Failed: append([]string{}, ru.failed...)}, err
+}
+
+// prepareUp records units the template gained since the workspace was created, refreshes unit statuses, marks
+// the workspace starting and allocates its ports.
+func (c *Core) prepareUp(ctx context.Context, l *loaded) error {
+	if err := c.syncUnits(ctx, l); err != nil {
+		return err
+	}
+
+	if err := c.setStatus(ctx, l.row.ID, contract.StatusStarting); err != nil {
+		return err
+	}
+
+	lo, hi, err := port.ParseRange(c.settings.Ports)
+	if err != nil {
+		return err
+	}
+
+	for name, u := range l.units {
+		if !c.listens(l, name, u) {
+			continue
+		}
+
+		p, allocErr := port.Allocate(ctx, c.store, l.row.ID, name, lo, hi)
+		if allocErr != nil {
+			return allocErr
+		}
+
+		if err = c.store.Q().SetUnitHostPort(ctx, db.SetUnitHostPortParams{
+			HostPort: sql.NullInt64{Int64: int64(p), Valid: true}, Owner: l.row.ID, Name: name,
+		}); err != nil {
+			return fmt.Errorf("record port of %s: %w", name, err)
+		}
+	}
+
+	return c.refresh(ctx, l)
+}
+
+// listens reports whether unit name of l needs a host port: a service with a port, or an instance resource.
+func (c *Core) listens(l *loaded, name string, u db.Unit) bool {
+	if u.Kind == kindService {
+		return l.t.Services[name].Port > 0
+	}
+
+	r, ok := l.t.Resources[name]
+	if !ok || l.resources[name].Isolation != string(contract.Instance) {
+		return false
+	}
+
+	provider, err := c.resource(r.Kind)
+
+	return err == nil && provider.DefaultPort() > 0
+}
+
+// syncUnits records units for services and resources the template gained since the workspace was created.
+func (c *Core) syncUnits(ctx context.Context, l *loaded) error {
+	plan, err := c.planUnits(ctx, l.t, nil)
+	if err != nil {
+		return err
+	}
+
+	var missing unitPlan
+
+	for _, u := range plan.units {
+		if _, ok := l.units[u.Name]; !ok {
+			missing.units = append(missing.units, u)
+		}
+	}
+
+	for _, r := range plan.resources {
+		if _, ok := l.resources[r.Name]; !ok {
+			missing.resources = append(missing.resources, r)
+		}
+	}
+
+	if len(missing.units) == 0 && len(missing.resources) == 0 {
+		return nil
+	}
+
+	if err = c.store.Tx(ctx, func(q *db.Queries) error { return missing.insert(ctx, q, l.row.ID) }); err != nil {
+		return err
+	}
+
+	return c.refresh(ctx, l)
+}
+
+func (c *Core) setStatus(ctx context.Context, id, status string) error {
+	if err := c.store.Q().SetWorkspaceStatus(ctx, db.SetWorkspaceStatusParams{
+		Status: status, UpdatedAt: now(), ID: id,
+	}); err != nil {
+		return fmt.Errorf("record workspace status: %w", err)
+	}
+
+	return nil
+}
+
+// selection returns the services to start and the resources they need: everything when names is empty, else the
+// named services and the resources their env and mounts reference.
+func selection(t template.Template, names []string) ([]string, []string, error) {
+	if len(names) == 0 {
+		return slices.Sorted(maps.Keys(t.Services)), slices.Sorted(maps.Keys(t.Resources)), nil
+	}
+
+	resources := map[string]bool{}
+
+	for _, name := range names {
+		s, ok := t.Services[name]
+		if !ok {
+			return nil, nil, contract.Errorf(contract.NotFound, "the template has no service %s", name)
+		}
+
+		for target := range references(s) {
+			if _, isResource := t.Resources[target]; isResource {
+				resources[target] = true
+			}
+		}
+
+		for res := range s.Mounts {
+			resources[res] = true
+		}
+	}
+
+	return names, slices.Sorted(maps.Keys(resources)), nil
+}
+
+// references returns the services and resources s's env names.
+func references(s template.Service) map[string]bool {
+	out := map[string]bool{}
+
+	for _, v := range s.Env {
+		refs, _ := ref.Scan(v)
+		for _, r := range refs {
+			if r.Kind == ref.Attr {
+				out[r.Name] = true
+			}
+		}
+	}
+
+	return out
+}
+
+// order sorts services so that each comes after the services it references; a cycle is broken by name order.
+func order(t template.Template, services []string) []string {
+	want := map[string]bool{}
+	for _, s := range services {
+		want[s] = true
+	}
+
+	var (
+		out   []string
+		state = map[string]int{} // 1 visiting, 2 done
+		visit func(string)
+	)
+
+	visit = func(name string) {
+		if state[name] != 0 {
+			return
+		}
+
+		state[name] = 1
+
+		deps := references(t.Services[name])
+		for _, dep := range slices.Sorted(maps.Keys(deps)) {
+			if want[dep] {
+				visit(dep)
+			}
+		}
+
+		state[name] = 2
+		out = append(out, name)
+	}
+
+	for _, s := range slices.Sorted(maps.Keys(want)) {
+		visit(s)
+	}
+
+	return out
+}
+
+// fail records a unit as failed with its reason.
+func (c *Core) fail(ctx context.Context, ru *run, name string, isResource bool, cause error) {
+	ru.failed = append(ru.failed, name)
+
+	_ = c.change(ctx, ru.emit, ru.l.row.ID, contract.EventUnitFailed, name, cause.Error(),
+		func(q *db.Queries) error {
+			if isResource {
+				if err := q.SetResourceStatus(ctx, db.SetResourceStatusParams{
+					Status: resourceFailed, Owner: ru.l.row.ID, Name: name,
+				}); err != nil {
+					return err
+				}
+			}
+
+			return q.SetUnitStatus(ctx, db.SetUnitStatusParams{
+				Status: contract.UnitFailed, Owner: ru.l.row.ID, Name: name,
+			})
+		})
+}
+
+func handleOf(u db.Unit) contract.Handle {
+	if !u.Handle.Valid || u.Handle.String == "" {
+		return nil
+	}
+
+	var h contract.Handle
+	if err := json.Unmarshal([]byte(u.Handle.String), &h); err != nil {
+		return nil
+	}
+
+	return h
+}
+
+// running reports whether the unit's recorded handle still runs.
+func running(ctx context.Context, e contract.Engine, u contract.Unit, h contract.Handle) bool {
+	if h == nil {
+		return false
+	}
+
+	status, err := e.Status(ctx, u, h)
+
+	return err == nil && status == contract.UnitRunning
+}
+
+// started records a unit's handle and status, and the event.
+func (c *Core) started(
+	ctx context.Context,
+	ru *run,
+	name string,
+	h contract.Handle,
+	hostPort int,
+	loopback, typ, msg string,
+) error {
+	handle, err := json.Marshal(h)
+	if err != nil {
+		return fmt.Errorf("encode handle of %s: %w", name, err)
+	}
+
+	status := contract.UnitStarting
+	if typ == contract.EventUnitReady {
+		status = contract.UnitRunning
+	}
+
+	return c.change(ctx, ru.emit, ru.l.row.ID, typ, name, msg, func(q *db.Queries) error {
+		return q.SetUnitStarted(ctx, db.SetUnitStartedParams{
+			Status: status, Handle: sql.NullString{String: string(handle), Valid: h != nil},
+			HostPort: sql.NullInt64{Int64: int64(hostPort), Valid: hostPort > 0},
+			Loopback: sql.NullString{String: loopback, Valid: loopback != ""},
+			Owner:    ru.l.row.ID, Name: name,
+		})
+	})
+}
+
+// startResource starts an instance resource's server, provides the resource and records its details.
+func (c *Core) startResource(ctx context.Context, ru *run, name string) {
+	l := ru.l
+	spec := l.spec(name)
+
+	provider, err := c.resource(spec.Kind)
+	if err != nil {
+		c.fail(ctx, ru, name, true, err)
+
+		return
+	}
+
+	prov, err := c.provision(ctx, ru, name, provider, spec)
+	if err != nil {
+		c.fail(ctx, ru, name, true, err)
+
+		return
+	}
+
+	details, err := provider.Provide(ctx, spec, prov)
+	if err != nil {
+		c.fail(ctx, ru, name, true, err)
+
+		return
+	}
+
+	encoded, err := json.Marshal(details)
+	if err != nil {
+		c.fail(ctx, ru, name, true, err)
+
+		return
+	}
+
+	err = c.change(ctx, ru.emit, l.row.ID, contract.EventResourceProvisioned, name, spec.Kind+" "+name+" ready",
+		func(q *db.Queries) error {
+			return q.SetResourceProvided(ctx, db.SetResourceProvidedParams{
+				Details: string(encoded), Status: resourceReady, Owner: l.row.ID, Name: name,
+			})
+		})
+	if err == nil && prov.Handle != nil {
+		err = c.started(ctx, ru, name, prov.Handle, prov.Unit.HostPort, "127.0.0.1", contract.EventUnitReady,
+			name+" running")
+	}
+
+	if err != nil {
+		c.fail(ctx, ru, name, true, err)
+
+		return
+	}
+
+	_ = c.refresh(ctx, l)
+}
+
+// provision returns where resource name lives, starting its instance container when it has one.
+func (c *Core) provision(
+	ctx context.Context,
+	ru *run,
+	name string,
+	provider contract.Resource,
+	spec contract.ResourceSpec,
+) (contract.Provision, error) {
+	l := ru.l
+	unit, hasUnit := l.units[name]
+
+	if !hasUnit {
+		return c.serverProvision(ctx, l, name, provider, spec)
+	}
+
+	engine, err := c.engine(unit.Engine)
+	if err != nil {
+		return contract.Provision{}, err
+	}
+
+	prov := contract.Provision{Engine: engine, Endpoint: unit.Endpoint}
+
+	if spec.Isolation == contract.Database {
+		return c.serverProvision(ctx, l, name, provider, spec)
+	}
+
+	u, err := provider.Instance(spec, c.home)
+	if err != nil || u == nil {
+		return prov, err
+	}
+
+	u.Endpoint, u.HostPort = unit.Endpoint, int(unit.HostPort.Int64)
+
+	h := handleOf(unit)
+	if !running(ctx, engine, *u, h) {
+		_ = c.change(ctx, ru.emit, l.row.ID, contract.EventUnitStarting, name, "starting "+name, noop)
+
+		if h, err = engine.Start(ctx, *u); err != nil {
+			return prov, err
+		}
+
+		if err = c.started(ctx, ru, name, h, u.HostPort, "", contract.EventUnitStarting, "started "+name); err != nil {
+			return prov, err
+		}
+	}
+
+	prov.Server = contract.Server{Host: "127.0.0.1", Port: u.HostPort}
+	prov.Unit, prov.Handle = *u, h
+
+	return prov, nil
+}
+
+// serverProvision is where a database-isolation resource lives; step 12 adds shared servers.
+func (c *Core) serverProvision(
+	context.Context,
+	*loaded,
+	string,
+	contract.Resource,
+	contract.ResourceSpec,
+) (contract.Provision, error) {
+	return contract.Provision{}, contract.Errorf(contract.Invalid, "database isolation is not available yet")
+}
+
+func noop(*db.Queries) error { return nil }
+
+// unitOf describes service name of l for its engine.
+func (c *Core) unitOf(ru *run, name string, vars []contract.EnvVar) contract.Unit {
+	l := ru.l
+	s := l.t.Services[name]
+	unit := l.units[name]
+
+	repo := s.Repo
+	if l.row.Mode == contract.ModeWorktree {
+		repo = l.row.Template
+	}
+
+	u := contract.Unit{
+		Owner: l.row.ID, Name: name, Endpoint: unit.Endpoint, Dir: filepath.Join(ru.paths[repo], s.Dir),
+		Command: s.Command, Env: env.Map(vars), Port: s.Port, HostPort: int(unit.HostPort.Int64),
+		LogFile: c.logFile(l.row.Slug, name),
+	}
+
+	for _, res := range slices.Sorted(maps.Keys(s.Mounts)) {
+		u.Mounts = append(u.Mounts, contract.Mount{Source: "ls-" + l.row.ID + "-" + res, Target: s.Mounts[res]})
+	}
+
+	return u
+}
+
+func (c *Core) logFile(slug, name string) string {
+	return filepath.Join(c.home, "logs", slug, name+".log")
+}
+
+// startService runs a service's setup, starts it and waits until it is ready.
+func (c *Core) startService(ctx context.Context, ru *run, name string) {
+	l := ru.l
+	unit := l.units[name]
+
+	engine, err := c.engine(unit.Engine)
+	if err != nil {
+		c.fail(ctx, ru, name, false, err)
+
+		return
+	}
+
+	vars, err := c.buildEnv(ctx, l, name, ru.flags[name])
+	if err != nil {
+		c.fail(ctx, ru, name, false, err)
+
+		return
+	}
+
+	u := c.unitOf(ru, name, vars)
+	h := handleOf(unit)
+
+	if running(ctx, engine, u, h) {
+		return
+	}
+
+	typ := contract.EventUnitStarting
+	if l.t.Services[name].RunKind() == contract.RunContainer {
+		typ = contract.EventUnitBuilding
+	}
+
+	_ = c.change(ctx, ru.emit, l.row.ID, typ, name, "starting "+name, noop)
+
+	if err = c.setup(ctx, engine, u, l.t.Services[name].Setup); err != nil {
+		c.fail(ctx, ru, name, false, err)
+
+		return
+	}
+
+	if err = c.checkReach(ctx, ru, engine, u); err != nil {
+		c.fail(ctx, ru, name, false, err)
+
+		return
+	}
+
+	if h, err = engine.Start(ctx, u); err != nil {
+		c.fail(ctx, ru, name, false, err)
+
+		return
+	}
+
+	if err = c.started(ctx, ru, name, h, u.HostPort, "", contract.EventUnitStarting, "started "+name); err != nil {
+		c.fail(ctx, ru, name, false, err)
+
+		return
+	}
+
+	s := l.t.Services[name]
+
+	loopback, err := ready.Wait(ctx, ready.Check{Port: u.HostPort, Ready: s.Ready, Dir: u.Dir, Env: u.Env})
+	if err != nil {
+		c.fail(ctx, ru, name, false, fmt.Errorf("%s: %w", name, err))
+
+		return
+	}
+
+	msg := name + " ready"
+	if u.HostPort > 0 {
+		msg = fmt.Sprintf("%s ready on %s", name, hostPortString(loopback, u.HostPort))
+	}
+
+	if err = c.started(ctx, ru, name, h, u.HostPort, loopback, contract.EventUnitReady, msg); err != nil {
+		c.fail(ctx, ru, name, false, err)
+	}
+}
+
+func hostPortString(loopback string, p int) string {
+	if strings.Contains(loopback, ":") {
+		return "[" + loopback + "]:" + strconv.Itoa(p)
+	}
+
+	return loopback + ":" + strconv.Itoa(p)
+}
+
+// setup runs a service's setup command before it starts: on the host for a process, in a throwaway container of
+// the service's image for a container.
+func (c *Core) setup(ctx context.Context, engine contract.Engine, u contract.Unit, setup string) error {
+	if setup == "" {
+		return nil
+	}
+
+	if slices.Contains(engine.Runs(), contract.RunContainer) {
+		if _, err := engine.RunOnce(ctx, u, []string{"sh", "-c", setup}, nil); err != nil {
+			return fmt.Errorf("setup of %s failed: %w", u.Name, err)
+		}
+
+		return nil
+	}
+
+	if err := os.MkdirAll(filepath.Dir(u.LogFile), logDirMode); err != nil {
+		return fmt.Errorf("create %s: %w", filepath.Dir(u.LogFile), err)
+	}
+
+	log, err := os.OpenFile(u.LogFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, logFileMode)
+	if err != nil {
+		return fmt.Errorf("open %s: %w", u.LogFile, err)
+	}
+
+	defer func() { _ = log.Close() }()
+
+	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", setup)
+	cmd.Dir = u.Dir
+	cmd.Env = os.Environ()
+
+	for _, k := range slices.Sorted(maps.Keys(u.Env)) {
+		cmd.Env = append(cmd.Env, k+"="+u.Env[k])
+	}
+
+	cmd.Stdout, cmd.Stderr = log, log
+
+	if err = cmd.Run(); err != nil {
+		return fmt.Errorf("setup of %s failed (%w); see %s", u.Name, err, u.LogFile)
+	}
+
+	return nil
+}
+
+// checkReach makes sure, on Linux, that a container can reach every host process it references: there the host
+// alias is the bridge address, which a process bound to loopback never answers.
+func (c *Core) checkReach(ctx context.Context, ru *run, engine contract.Engine, u contract.Unit) error {
+	if runtime.GOOS != "linux" || !slices.Contains(engine.Runs(), contract.RunContainer) {
+		return nil
+	}
+
+	for target := range references(ru.l.t.Services[u.Name]) {
+		ts, ok := ru.l.t.Services[target]
+		if !ok || ts.RunKind() != contract.RunProcess || ts.Port == 0 {
+			continue
+		}
+
+		p := int(ru.l.units[target].HostPort.Int64)
+		probe := contract.Unit{Owner: u.Owner, Name: u.Name + "-probe", Endpoint: u.Endpoint, Image: "busybox:1"}
+
+		if _, err := engine.RunOnce(ctx, probe,
+			[]string{"nc", "-z", "-w", "3", engine.HostAlias(), strconv.Itoa(p)}, nil); err != nil {
+			return contract.Errorf(contract.Unavailable, "%s cannot reach %s at %s:%d; bind it to 0.0.0.0",
+				u.Name, target, engine.HostAlias(), p)
+		}
+	}
+
+	return nil
+}
+
+// settle sets the workspace's status from its units: up when every service runs and every resource is ready,
+// down when nothing runs, partial otherwise.
+func (c *Core) settle(ctx context.Context, l *loaded) (contract.Workspace, error) {
+	if err := c.refresh(ctx, l); err != nil {
+		return contract.Workspace{}, err
+	}
+
+	all, none := true, true
+
+	for name, u := range l.units {
+		if _, inTemplate := l.t.Services[name]; u.Kind == kindService && inTemplate {
+			if u.Status == contract.UnitRunning {
+				none = false
+			} else {
+				all = false
+			}
+		}
+	}
+
+	for name, r := range l.resources {
+		if _, inTemplate := l.t.Resources[name]; inTemplate && r.Status != resourceReady {
+			all = false
+		}
+	}
+
+	status := contract.StatusPartial
+
+	switch {
+	case all:
+		status = contract.StatusUp
+	case none:
+		status = contract.StatusDown
+	}
+
+	if err := c.setStatus(ctx, l.row.ID, status); err != nil {
+		return contract.Workspace{}, err
+	}
+
+	return c.Get(ctx, l.row.Name)
+}
+
+// Down implements [contract.Core].
+func (c *Core) Down(ctx context.Context, name string, services []string) (contract.Workspace, error) {
+	row, err := c.workspaceRow(ctx, c.store.Q(), name)
+	if err != nil {
+		return contract.Workspace{}, err
+	}
+
+	unlock, err := state.Lock(ctx, c.home, row.ID)
+	if err != nil {
+		return contract.Workspace{}, err
+	}
+	defer unlock()
+
+	units, err := c.store.Q().ListUnits(ctx, row.ID)
+	if err != nil {
+		return contract.Workspace{}, fmt.Errorf("read units: %w", err)
+	}
+
+	for _, u := range units {
+		if len(services) > 0 && !slices.Contains(services, u.Name) {
+			continue
+		}
+
+		if err = c.stopUnit(ctx, row, u, nil); err != nil {
+			return contract.Workspace{}, err
+		}
+	}
+
+	if err = c.downStatus(ctx, row.ID); err != nil {
+		return contract.Workspace{}, err
+	}
+
+	return c.Get(ctx, name)
+}
+
+// downStatus sets a workspace down when none of its units runs any more, partial otherwise.
+func (c *Core) downStatus(ctx context.Context, id string) error {
+	units, err := c.store.Q().ListUnits(ctx, id)
+	if err != nil {
+		return fmt.Errorf("read units: %w", err)
+	}
+
+	status := contract.StatusDown
+
+	for _, u := range units {
+		if u.Status == contract.UnitRunning || u.Status == contract.UnitStarting {
+			status = contract.StatusPartial
+		}
+	}
+
+	return c.setStatus(ctx, id, status)
+}
+
+// engineUnit is the part of a unit its engine needs to verify, stop or remove it.
+func (c *Core) engineUnit(row db.Workspace, u db.Unit) contract.Unit {
+	return contract.Unit{
+		Owner: u.Owner, Name: u.Name, Endpoint: u.Endpoint, LogFile: c.logFile(row.Slug, u.Name),
+	}
+}
+
+// stopUnit stops a unit through its pinned engine and records it stopped.
+func (c *Core) stopUnit(ctx context.Context, row db.Workspace, u db.Unit, emit func(contract.Event)) error {
+	h := handleOf(u)
+	if h == nil {
+		return nil
+	}
+
+	engine, err := c.engine(u.Engine)
+	if err != nil {
+		return err
+	}
+
+	if err = engine.Stop(ctx, c.engineUnit(row, u), h); err != nil {
+		return err
+	}
+
+	return c.change(ctx, emit, u.Owner, contract.EventUnitStopped, u.Name, "stopped "+u.Name,
+		func(q *db.Queries) error {
+			if u.Kind == kindResource {
+				if resErr := q.SetResourceStatus(ctx, db.SetResourceStatusParams{
+					Status: contract.UnitStopped, Owner: u.Owner, Name: u.Name,
+				}); resErr != nil {
+					return resErr
+				}
+			}
+
+			return q.SetUnitStatus(ctx, db.SetUnitStatusParams{
+				Status: contract.UnitStopped, Owner: u.Owner, Name: u.Name,
+			})
+		})
+}
+
+// removeUnits stops and removes every unit of a workspace, drops its resources and removes its networks and
+// volumes, returning the dropped resources.
+func (c *Core) removeUnits(ctx context.Context, row db.Workspace) ([]string, error) {
+	units, err := c.store.Q().ListUnits(ctx, row.ID)
+	if err != nil {
+		return nil, fmt.Errorf("read units: %w", err)
+	}
+
+	endpoints := map[string]contract.Engine{}
+
+	for _, u := range units {
+		engine, engErr := c.engine(u.Engine)
+		if engErr != nil {
+			return nil, contract.Errorf(contract.Conflict, "%s: %w; reinstall it to remove the workspace", u.Name,
+				engErr)
+		}
+
+		endpoints[u.Endpoint] = engine
+
+		if h := handleOf(u); h != nil {
+			if err = engine.Remove(ctx, c.engineUnit(row, u), h); err != nil {
+				return nil, err
+			}
+		}
+
+		if err = c.change(ctx, nil, row.ID, contract.EventUnitRemoved, u.Name, "removed "+u.Name,
+			func(q *db.Queries) error {
+				return q.DeleteUnit(ctx, db.DeleteUnitParams{Owner: row.ID, Name: u.Name})
+			}); err != nil {
+			return nil, err
+		}
+	}
+
+	dropped, err := c.dropResources(ctx, row)
+	if err != nil {
+		return dropped, err
+	}
+
+	for endpoint, engine := range endpoints {
+		if err = engine.RemoveOwner(ctx, endpoint, row.ID); err != nil {
+			return dropped, err
+		}
+	}
+
+	return dropped, nil
+}
+
+// dropResources drops every resource of a workspace through the provider that created it.
+func (c *Core) dropResources(ctx context.Context, row db.Workspace) ([]string, error) {
+	resources, err := c.store.Q().ListResources(ctx, row.ID)
+	if err != nil {
+		return nil, fmt.Errorf("read resources: %w", err)
+	}
+
+	dropped := []string{}
+
+	for _, r := range resources {
+		provider, provErr := c.resource(r.Kind)
+		if provErr != nil {
+			return dropped, contract.Errorf(contract.Conflict, "resource %s: %w; reinstall it to drop it", r.Name,
+				provErr)
+		}
+
+		spec := contract.ResourceSpec{
+			Owner: r.Owner, Name: r.Name, Kind: r.Kind, Version: int(r.Version),
+			Isolation: contract.Isolation(r.Isolation), Template: row.Template,
+		}
+
+		prov, provErr := c.dropProvision(ctx, r)
+		if provErr != nil {
+			return dropped, provErr
+		}
+
+		if err = provider.Drop(ctx, spec, prov, details(r)); err != nil {
+			return dropped, err
+		}
+
+		dropped = append(dropped, r.Name)
+
+		if err = c.change(ctx, nil, row.ID, contract.EventResourceDropped, r.Name, "dropped "+r.Name,
+			func(q *db.Queries) error {
+				return q.SetResourceStatus(ctx, db.SetResourceStatusParams{
+					Status: contract.UnitStopped, Owner: row.ID, Name: r.Name,
+				})
+			}); err != nil {
+			return dropped, err
+		}
+	}
+
+	return dropped, nil
+}
+
+// dropProvision is where a resource being dropped lives; step 12 adds shared servers.
+func (c *Core) dropProvision(context.Context, db.Resource) (contract.Provision, error) {
+	return contract.Provision{}, nil
+}
+
+// Logs implements [contract.Core].
+func (c *Core) Logs(
+	ctx context.Context,
+	name string,
+	units []string,
+	follow bool,
+	emit func(contract.LogLine) error,
+) error {
+	row, err := c.workspaceRow(ctx, c.store.Q(), name)
+	if err != nil {
+		return err
+	}
+
+	all, err := c.store.Q().ListUnits(ctx, row.ID)
+	if err != nil {
+		return fmt.Errorf("read units: %w", err)
+	}
+
+	var selected []db.Unit
+
+	for _, u := range all {
+		if len(units) == 0 || slices.Contains(units, u.Name) {
+			selected = append(selected, u)
+		}
+	}
+
+	for _, n := range units {
+		if !slices.ContainsFunc(selected, func(u db.Unit) bool { return u.Name == n }) {
+			return contract.Errorf(contract.NotFound, "workspace %s has no unit %s", name, n)
+		}
+	}
+
+	var mu sync.Mutex
+
+	locked := func(line contract.LogLine) error {
+		mu.Lock()
+		defer mu.Unlock()
+
+		return emit(line)
+	}
+
+	read := func(u db.Unit) error {
+		engine, engErr := c.engine(u.Engine)
+		if engErr != nil {
+			return engErr
+		}
+
+		w := &lineWriter{unit: u.Name, emit: locked}
+		logErr := engine.Logs(ctx, c.engineUnit(row, u), handleOf(u), follow, w)
+
+		return errors.Join(logErr, w.flush())
+	}
+
+	return eachUnit(selected, follow, read)
+}
+
+// eachUnit runs read for every unit: one after the other, or all at once when following.
+func eachUnit(units []db.Unit, parallel bool, read func(db.Unit) error) error {
+	if !parallel {
+		for _, u := range units {
+			if u.Kind == kindResource && !u.Handle.Valid {
+				continue
+			}
+
+			if err := read(u); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	}
+
+	errs := make([]error, len(units))
+
+	var wg sync.WaitGroup
+
+	for i, u := range units {
+		if u.Kind == kindResource && !u.Handle.Valid {
+			continue
+		}
+
+		wg.Go(func() { errs[i] = read(u) })
+	}
+
+	wg.Wait()
+
+	return errors.Join(errs...)
+}
+
+// lineWriter turns an engine's log output into lines for emit.
+type lineWriter struct {
+	unit string
+	emit func(contract.LogLine) error
+	buf  []byte
+}
+
+func (w *lineWriter) Write(p []byte) (int, error) {
+	w.buf = append(w.buf, p...)
+
+	for {
+		i := slices.Index(w.buf, '\n')
+		if i < 0 {
+			return len(p), nil
+		}
+
+		if err := w.emit(contract.LogLine{Unit: w.unit, Line: string(w.buf[:i])}); err != nil {
+			return 0, err
+		}
+
+		w.buf = w.buf[i+1:]
+	}
+}
+
+func (w *lineWriter) flush() error {
+	if len(w.buf) == 0 {
+		return nil
+	}
+
+	return w.emit(contract.LogLine{Unit: w.unit, Line: string(w.buf)})
+}

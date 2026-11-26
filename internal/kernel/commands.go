@@ -73,6 +73,25 @@ func printResult(cmd *cobra.Command, v any, text func(w io.Writer) error) error 
 	return writeJSON(cmd.OutOrStdout(), v)
 }
 
+// Emit prints one item of a stream, such as a log line: as one line of compact JSON with --json (NDJSON), through
+// text otherwise.
+func Emit(cmd *cobra.Command, v any, text func(w io.Writer) error) error {
+	asJSON, err := cmd.Flags().GetBool(jsonFlag)
+	if err != nil {
+		return fmt.Errorf("read --%s: %w", jsonFlag, err)
+	}
+
+	if !asJSON {
+		return text(cmd.OutOrStdout())
+	}
+
+	if err = json.NewEncoder(cmd.OutOrStdout()).Encode(v); err != nil {
+		return fmt.Errorf("encode JSON: %w", err)
+	}
+
+	return nil
+}
+
 func writeJSON(w io.Writer, v any) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")

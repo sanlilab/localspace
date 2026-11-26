@@ -3,6 +3,7 @@
 package postgres_test
 
 import (
+	"context"
 	"net"
 	"os"
 	"path/filepath"
@@ -68,8 +69,9 @@ func TestReadonlyRoleSelectsButCannotInsert(t *testing.T) {
 	}
 
 	t.Cleanup(func() {
-		_ = engine.Remove(t.Context(), *u, h)
-		_ = engine.RemoveOwner(t.Context(), endpoint, spec.Owner)
+		ctx := context.WithoutCancel(t.Context())
+		_ = engine.Remove(ctx, *u, h)
+		_ = engine.RemoveOwner(ctx, endpoint, spec.Owner)
 	})
 
 	server := contract.Server{Host: "127.0.0.1", Port: u.HostPort}

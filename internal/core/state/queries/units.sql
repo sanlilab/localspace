@@ -19,6 +19,9 @@ UPDATE units SET status = ?, handle = ?, host_port = ?, loopback = ? WHERE owner
 -- name: SetUnitHandle :exec
 UPDATE units SET handle = ? WHERE owner = ? AND name = ?;
 
+-- name: SetUnitHostPort :exec
+UPDATE units SET host_port = ? WHERE owner = ? AND name = ?;
+
 -- name: DeleteUnit :exec
 DELETE FROM units WHERE owner = ? AND name = ?;
 

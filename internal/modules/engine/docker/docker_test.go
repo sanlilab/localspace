@@ -3,6 +3,7 @@
 package docker_test
 
 import (
+	"context"
 	"errors"
 	"os/exec"
 	"testing"
@@ -28,7 +29,7 @@ func TestAContainerLocalspaceDidNotStartIsLeftUntouched(t *testing.T) {
 
 	t.Cleanup(func() {
 		_ = exec.Command("docker", "rm", "-f", name).Run()
-		_ = e.RemoveOwner(t.Context(), endpoint, u.Owner)
+		_ = e.RemoveOwner(context.WithoutCancel(t.Context()), endpoint, u.Owner)
 	})
 
 	h, err := e.Start(t.Context(), u)

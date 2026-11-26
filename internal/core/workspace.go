@@ -302,6 +302,7 @@ func insertSources(ctx context.Context, q *db.Queries, owner string, cr creation
 type unitPlan struct {
 	units     []db.InsertUnitParams
 	resources []db.InsertResourceParams
+	pins      map[contract.RunKind][2]string // engine and endpoint per run kind, asked once
 }
 
 func (p unitPlan) insert(ctx context.Context, q *db.Queries, owner string) error {
@@ -322,19 +323,20 @@ func (p unitPlan) insert(ctx context.Context, q *db.Queries, owner string) error
 	return nil
 }
 
-// planUnits pins the engine of every service and instance resource, and the isolation and server of every
-// resource, from the machine settings and the workspace's --isolation choices.
+// planUnits pins the engine of every service and container-backed resource, and the isolation and server of every
+// resource, from the machine settings and the workspace's --isolation choices. A resource gets a unit
+// unless it is a database on the user's own server, which needs no engine.
 func (c *Core) planUnits(
 	ctx context.Context,
 	t template.Template,
 	isolation map[string]contract.Isolation,
 ) (unitPlan, error) {
-	var plan unitPlan
+	plan := unitPlan{pins: make(map[contract.RunKind][2]string)}
 
 	for _, name := range slices.Sorted(maps.Keys(t.Services)) {
 		kind := t.Services[name].RunKind()
 
-		engine, endpoint, err := c.pinEngine(ctx, kind)
+		engine, endpoint, err := c.pin(ctx, plan.pins, kind)
 		if err != nil {
 			return plan, err
 		}
@@ -346,53 +348,82 @@ func (c *Core) planUnits(
 	}
 
 	for _, name := range slices.Sorted(maps.Keys(t.Resources)) {
-		r := t.Resources[name]
-
-		provider, err := c.resource(r.Kind)
-		if err != nil {
+		if err := c.planResource(ctx, &plan, name, t.Resources[name], isolation[name]); err != nil {
 			return plan, err
-		}
-
-		defaults := c.settings.Resources[r.Kind]
-
-		iso := isolation[name]
-		if iso == "" {
-			iso = contract.Isolation(defaults.Isolation)
-		}
-
-		if iso == "" {
-			iso = contract.Instance
-		}
-
-		if !slices.Contains(provider.Isolations(), iso) {
-			return plan, contract.Errorf(contract.Invalid, "resource %s: %s does not support %s isolation",
-				name, r.Kind, iso)
-		}
-
-		server := ""
-		if iso == contract.Database {
-			server = defaults.Server
-		}
-
-		plan.resources = append(plan.resources, db.InsertResourceParams{
-			Name: name, Kind: r.Kind, Version: int64(r.Version), Isolation: string(iso), Server: server,
-			Provider: "resource." + r.Kind, Status: contract.UnitStopped,
-		})
-
-		if iso == contract.Instance && provider.DefaultPort() > 0 {
-			engine, endpoint, engErr := c.pinEngine(ctx, contract.RunContainer)
-			if engErr != nil {
-				return plan, engErr
-			}
-
-			plan.units = append(plan.units, db.InsertUnitParams{
-				Name: name, Kind: kindResource, Run: string(contract.RunContainer), Engine: engine,
-				Endpoint: endpoint, Status: contract.UnitStopped,
-			})
 		}
 	}
 
 	return plan, nil
+}
+
+// pin is pinEngine, asked once per run kind.
+func (c *Core) pin(ctx context.Context, pins map[contract.RunKind][2]string, kind contract.RunKind) (
+	string, string, error,
+) {
+	if p, ok := pins[kind]; ok {
+		return p[0], p[1], nil
+	}
+
+	engine, endpoint, err := c.pinEngine(ctx, kind)
+	if err == nil {
+		pins[kind] = [2]string{engine, endpoint}
+	}
+
+	return engine, endpoint, err
+}
+
+// planResource pins a resource's isolation and server, and the engine of its unit.
+func (c *Core) planResource(
+	ctx context.Context,
+	plan *unitPlan,
+	name string,
+	r template.Resource,
+	iso contract.Isolation,
+) error {
+	provider, err := c.resource(r.Kind)
+	if err != nil {
+		return err
+	}
+
+	defaults := c.settings.Resources[r.Kind]
+
+	if iso == "" {
+		iso = contract.Isolation(defaults.Isolation)
+	}
+
+	if iso == "" {
+		iso = contract.Instance
+	}
+
+	if !slices.Contains(provider.Isolations(), iso) {
+		return contract.Errorf(contract.Invalid, "resource %s: %s does not support %s isolation", name, r.Kind, iso)
+	}
+
+	server := ""
+	if iso == contract.Database {
+		server = defaults.Server
+	}
+
+	plan.resources = append(plan.resources, db.InsertResourceParams{
+		Name: name, Kind: r.Kind, Version: int64(r.Version), Isolation: string(iso), Server: server,
+		Provider: "resource." + r.Kind, Status: contract.UnitStopped,
+	})
+
+	if iso == contract.Database && server != "" {
+		return nil
+	}
+
+	engine, endpoint, err := c.pin(ctx, plan.pins, contract.RunContainer)
+	if err != nil {
+		return err
+	}
+
+	plan.units = append(plan.units, db.InsertUnitParams{
+		Name: name, Kind: kindResource, Run: string(contract.RunContainer), Engine: engine,
+		Endpoint: endpoint, Status: contract.UnitStopped,
+	})
+
+	return nil
 }
 
 // pinEngine returns the engine the machine settings choose for kind, and its current endpoint, refusing an engine
@@ -609,12 +640,6 @@ func (c *Core) Remove(ctx context.Context, name string, force bool) (contract.Re
 	}
 	defer unlock()
 
-	switch row.Status {
-	case contract.StatusStarting, contract.StatusUp, contract.StatusPartial:
-		return contract.Removal{}, contract.Errorf(contract.Conflict, "workspace %s is %s; run lo down first",
-			name, row.Status)
-	}
-
 	if !force {
 		if err = c.checkUnsaved(ctx, row.ID, "workspace "+name); err != nil {
 			return contract.Removal{}, err
@@ -622,6 +647,10 @@ func (c *Core) Remove(ctx context.Context, name string, force bool) (contract.Re
 	}
 
 	removal := contract.Removal{Workspace: name, RemovedWorktrees: []string{}, DroppedResources: []string{}}
+
+	if removal.DroppedResources, err = c.removeUnits(ctx, row); err != nil {
+		return removal, err
+	}
 
 	if removal.RemovedWorktrees, err = c.removeWorktrees(ctx, row.ID, force); err != nil {
 		return removal, err

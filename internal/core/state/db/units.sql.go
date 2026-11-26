@@ -303,6 +303,21 @@ func (q *Queries) SetUnitHandle(ctx context.Context, arg SetUnitHandleParams) er
 	return err
 }
 
+const setUnitHostPort = `-- name: SetUnitHostPort :exec
+UPDATE units SET host_port = ? WHERE owner = ? AND name = ?
+`
+
+type SetUnitHostPortParams struct {
+	HostPort sql.NullInt64
+	Owner    string
+	Name     string
+}
+
+func (q *Queries) SetUnitHostPort(ctx context.Context, arg SetUnitHostPortParams) error {
+	_, err := q.db.ExecContext(ctx, setUnitHostPort, arg.HostPort, arg.Owner, arg.Name)
+	return err
+}
+
 const setUnitStarted = `-- name: SetUnitStarted :exec
 UPDATE units SET status = ?, handle = ?, host_port = ?, loopback = ? WHERE owner = ? AND name = ?
 `

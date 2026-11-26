@@ -4,12 +4,58 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/source"
 	"github.com/sanlilab/localspace/internal/core/state/db"
 )
+
+// worktreesRoot is where an owner's owned worktrees live.
+func (c *Core) worktreesRoot(dirName string) string {
+	return filepath.Join(c.home, "worktrees", dirName)
+}
+
+// materialize makes every source of owner a checkout and records where it is, returning repo → path.
+func (c *Core) materialize(
+	ctx context.Context,
+	owner, dirName string,
+	emit func(contract.Event),
+) (map[string]string, error) {
+	sources, err := c.store.Q().ListSources(ctx, owner)
+	if err != nil {
+		return nil, fmt.Errorf("read sources: %w", err)
+	}
+
+	paths := make(map[string]string, len(sources))
+
+	for _, s := range sources {
+		path, owned, matErr := source.Materialize(ctx, sourceOf(s), s.RepoDir, c.worktreesRoot(dirName))
+		if matErr != nil {
+			return nil, matErr
+		}
+
+		paths[s.Repo] = path
+
+		if path == s.Path && owned == (s.Owned != 0) {
+			continue
+		}
+
+		err = c.change(ctx, emit, owner, contract.EventSourceMaterialized, s.Repo,
+			fmt.Sprintf("%s at %s from %s", s.Repo, s.Ref, path),
+			func(q *db.Queries) error {
+				return q.SetSourcePath(ctx, db.SetSourcePathParams{
+					Path: path, Owned: boolInt(owned), Owner: owner, Repo: s.Repo,
+				})
+			})
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	return paths, nil
+}
 
 // checkUnsaved refuses, naming each, while an owned worktree of owner holds work that removing it would lose.
 func (c *Core) checkUnsaved(ctx context.Context, owner, what string) error {
@@ -109,4 +155,12 @@ func exists(path string) bool {
 	_, err := os.Stat(path)
 
 	return err == nil
+}
+
+func boolInt(b bool) int64 {
+	if b {
+		return 1
+	}
+
+	return 0
 }

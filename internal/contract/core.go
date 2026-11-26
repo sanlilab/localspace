@@ -1,6 +1,9 @@
 package contract
 
-import "context"
+import (
+	"context"
+	"strings"
+)
 
 // Core is the orchestration service. The CLI's commands and the ui module's API both call it and get the same
 // values back.
@@ -23,6 +26,13 @@ type Core interface {
 	SetSecret(ctx context.Context, path, value string) error
 	// Secrets lists the paths of the stored secrets.
 	Secrets(ctx context.Context) ([]string, error)
+	// Up materializes sources, allocates ports, provisions resources and starts services until they are ready.
+	// Units that fail are listed in the result; the others keep running.
+	Up(ctx context.Context, r UpRequest) (UpResult, error)
+	// Down stops a workspace's units, all or the named services, and removes nothing.
+	Down(ctx context.Context, name string, services []string) (Workspace, error)
+	// Logs sends the lines of units' logs to emit, all units when none are named; follow keeps reading.
+	Logs(ctx context.Context, name string, units []string, follow bool, emit func(LogLine) error) error
 }
 
 // NewRequest is `lo new`.
@@ -39,4 +49,30 @@ type NewRequest struct {
 	Own       []string             `json:"own"`
 	// Env maps a service to variables that override the template's.
 	Env map[string]map[string]string `json:"env"`
+}
+
+// UpRequest is `lo up`.
+type UpRequest struct {
+	Name string `json:"name"`
+	// Services restricts the start to these services and what they reference; empty means all.
+	Services []string `json:"services"`
+	// Env maps a service to variables that override its env for this run.
+	Env map[string]map[string]string `json:"env"`
+	// Progress receives every event as it is recorded.
+	Progress func(Event) `json:"-"`
+}
+
+// UpResult is the workspace after `lo up` and the units that failed to start.
+type UpResult struct {
+	Workspace Workspace `json:"workspace"`
+	Failed    []string  `json:"failed"`
+}
+
+// Failure reports failed units, so `lo up` exits non-zero after printing the workspace.
+func (r UpResult) Failure() error {
+	if len(r.Failed) == 0 {
+		return nil
+	}
+
+	return Errorf(Unavailable, "%d units failed: %s", len(r.Failed), strings.Join(r.Failed, ", "))
 }
