@@ -3,7 +3,7 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: help build test test-integration lint fmt check tidy generate proto
+.PHONY: help build test test-integration lint fmt check tidy generate proto hooks
 
 ## help: list the targets
 help:
@@ -56,3 +56,7 @@ proto:
 	protoc --go_out=sdk --go_opt=module=github.com/sanlilab/localspace/sdk \
 		--go-grpc_out=sdk --go-grpc_opt=module=github.com/sanlilab/localspace/sdk \
 		api/localspace/plugin/v1/plugin.proto
+
+## hooks: install the git hooks of lefthook.yml (format and lint on commit, make check on push)
+hooks:
+	go tool lefthook install

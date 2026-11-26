@@ -1,0 +1,17 @@
+# Git hooks, run by lefthook (pinned as a Go tool in go.mod). Install them once per clone with `make hooks`.
+# pre-commit keeps commits formatted and lint-free; pre-push runs everything CI runs, tests included.
+
+pre-commit:
+  parallel: true
+  jobs:
+    - name: go format
+      glob: "*.go"
+      run: golangci-lint fmt --diff ./... && cd sdk && golangci-lint fmt --diff ./...
+    - name: go lint
+      glob: "*.go"
+      run: golangci-lint run ./... && cd sdk && golangci-lint run ./...
+
+pre-push:
+  jobs:
+    - name: check
+      run: make check

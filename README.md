@@ -24,6 +24,7 @@ Needs Go 1.27 and golangci-lint 2.15 (`brew install golangci-lint`); Docker (Orb
 `docker` CLI context) for containers and the integration tests; `sqlc` and `protoc` only to regenerate code.
 
 ```bash
+make hooks             # once per clone: format and lint on commit, make check on push (lefthook)
 make build             # bin/localspace and bin/lo
 make fmt               # gofumpt, goimports, golines
 make check             # what CI runs: format check, lint, tests with -race, for both modules
