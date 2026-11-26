@@ -54,7 +54,7 @@ type Resource struct{}
 
 // Isolations implements [contract.Resource].
 func (Resource) Isolations() []contract.Isolation {
-	return []contract.Isolation{contract.Instance}
+	return []contract.Isolation{contract.Instance, contract.Database}
 }
 
 // DefaultPort implements [contract.Resource].
@@ -162,11 +162,16 @@ func (Resource) SharedServer(v int) (*contract.Unit, error) {
 	}, nil
 }
 
-// Provide implements [contract.Resource]. An instance is ready once its seeded database answers.
+// Provide implements [contract.Resource]. An instance is ready once its seeded database answers; with database
+// isolation the workspace's database is cloned on the shared server.
 func (Resource) Provide(ctx context.Context, r contract.ResourceSpec, p contract.Provision) (map[string]string, error) {
+	if r.Isolation == contract.Database {
+		return provideDatabase(ctx, r, p)
+	}
+
 	db := dbName(r)
 
-	conn, err := connect(ctx, serverURL(p.Server, superuser, db))
+	conn, err := connect(ctx, serverURL(p.Server, db))
 	if err != nil {
 		return nil, err
 	}
@@ -200,20 +205,22 @@ func connect(ctx context.Context, dsn string) (*pgx.Conn, error) {
 	}
 }
 
-func serverURL(s contract.Server, user, db string) string {
+// serverURL connects to db on the server as the superuser: the server's own URL with db as its path, or the
+// address localspace published.
+func serverURL(s contract.Server, db string) string {
 	if s.URL != "" {
 		u, err := url.Parse(s.URL)
 		if err == nil {
 			u.Path = "/" + db
-			if user != "" && u.User == nil {
-				u.User = url.User(user)
+			if u.User == nil {
+				u.User = url.User(superuser)
 			}
 
 			return u.String()
 		}
 	}
 
-	return dsn(user, s.Host, s.Port, db)
+	return dsn(superuser, s.Host, s.Port, db)
 }
 
 func dsn(user, host string, port int, db string) string {
@@ -247,8 +254,12 @@ func (Resource) References(r contract.ResourceSpec, details map[string]string, a
 	return refs
 }
 
-// Drop implements [contract.Resource]: an instance's container and data volume are removed by the core through
-// the engine, which checks their labels.
-func (Resource) Drop(context.Context, contract.ResourceSpec, contract.Provision, map[string]string) error {
+// Drop implements [contract.Resource]. An instance's container and data volume are removed by the core through
+// the engine, which checks their labels; a database is dropped here once its marker matches.
+func (Resource) Drop(ctx context.Context, r contract.ResourceSpec, p contract.Provision, d map[string]string) error {
+	if r.Isolation == contract.Database {
+		return dropDatabase(ctx, r, p, d)
+	}
+
 	return nil
 }

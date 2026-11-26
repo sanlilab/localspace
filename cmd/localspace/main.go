@@ -14,6 +14,7 @@ import (
 	"github.com/sanlilab/localspace/internal/modules/engine/docker"
 	"github.com/sanlilab/localspace/internal/modules/engine/native"
 	"github.com/sanlilab/localspace/internal/modules/resource/postgres"
+	"github.com/sanlilab/localspace/internal/modules/resource/redis"
 	"github.com/sanlilab/localspace/internal/modules/resource/volume"
 	secretfile "github.com/sanlilab/localspace/internal/modules/secret/file"
 )
@@ -37,6 +38,7 @@ func run(ctx context.Context) int {
 		docker.Module{},
 		native.Module{},
 		postgres.Module{},
+		redis.Module{},
 		volume.Module{},
 	)
 	if err != nil {

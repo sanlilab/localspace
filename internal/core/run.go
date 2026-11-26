@@ -121,7 +121,7 @@ func details(r db.Resource) map[string]string {
 }
 
 // targets are every service and resource of l as references see them.
-func (c *Core) targets(l *loaded) (map[string]env.Target, error) {
+func (c *Core) targets(ctx context.Context, l *loaded) (map[string]env.Target, error) {
 	out := map[string]env.Target{}
 
 	for name, s := range l.t.Services {
@@ -140,11 +140,19 @@ func (c *Core) targets(l *loaded) (map[string]env.Target, error) {
 
 		spec, d := l.spec(name), details(l.resources[name])
 		u := l.units[name]
-		out[name] = env.Target{
+		t := env.Target{
 			Kind: env.KindResource, Run: contract.RunContainer, Alias: name, Port: provider.DefaultPort(),
 			HostPort: int(u.HostPort.Int64), Loopback: u.Loopback.String,
 			Refs: func(a contract.Address) map[string]string { return provider.References(spec, d, a) },
 		}
+
+		if spec.Isolation == contract.Database {
+			if t.Server, err = c.serverTarget(ctx, l.resources[name], provider); err != nil {
+				return nil, err
+			}
+		}
+
+		out[name] = t
 	}
 
 	return out, nil
@@ -157,7 +165,7 @@ func (c *Core) buildEnv(
 	svc string,
 	flags map[string]string,
 ) ([]contract.EnvVar, error) {
-	targets, err := c.targets(l)
+	targets, err := c.targets(ctx, l)
 	if err != nil {
 		return nil, err
 	}

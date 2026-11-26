@@ -387,7 +387,7 @@ func (c *Core) startResource(ctx context.Context, ru *run, name string) {
 				Details: string(encoded), Status: resourceReady, Owner: l.row.ID, Name: name,
 			})
 		})
-	if err == nil && prov.Handle != nil {
+	if err == nil && prov.Handle != nil && spec.Isolation == contract.Instance {
 		err = c.started(ctx, ru, name, prov.Handle, prov.Unit.HostPort, "127.0.0.1", contract.EventUnitReady,
 			name+" running")
 	}
@@ -412,8 +412,8 @@ func (c *Core) provision(
 	l := ru.l
 	unit, hasUnit := l.units[name]
 
-	if !hasUnit {
-		return c.serverProvision(ctx, l, name, provider, spec)
+	if spec.Isolation == contract.Database {
+		return c.serverProvision(ctx, l.resources[name], unit, hasUnit, provider)
 	}
 
 	engine, err := c.engine(unit.Engine)
@@ -422,10 +422,6 @@ func (c *Core) provision(
 	}
 
 	prov := contract.Provision{Engine: engine, Endpoint: unit.Endpoint}
-
-	if spec.Isolation == contract.Database {
-		return c.serverProvision(ctx, l, name, provider, spec)
-	}
 
 	u, err := provider.Instance(spec, c.home)
 	if err != nil || u == nil {
@@ -447,21 +443,10 @@ func (c *Core) provision(
 		}
 	}
 
-	prov.Server = contract.Server{Host: "127.0.0.1", Port: u.HostPort}
+	prov.Server = contract.Server{Host: loopback4, Port: u.HostPort}
 	prov.Unit, prov.Handle = *u, h
 
 	return prov, nil
-}
-
-// serverProvision is where a database-isolation resource lives; step 12 adds shared servers.
-func (c *Core) serverProvision(
-	context.Context,
-	*loaded,
-	string,
-	contract.Resource,
-	contract.ResourceSpec,
-) (contract.Provision, error) {
-	return contract.Provision{}, contract.Errorf(contract.Invalid, "database isolation is not available yet")
 }
 
 func noop(*db.Queries) error { return nil }
@@ -485,6 +470,13 @@ func (c *Core) unitOf(ru *run, name string, vars []contract.EnvVar) contract.Uni
 
 	for _, res := range slices.Sorted(maps.Keys(s.Mounts)) {
 		u.Mounts = append(u.Mounts, contract.Mount{Source: "ls-" + l.row.ID + "-" + res, Target: s.Mounts[res]})
+	}
+
+	for target := range references(s) {
+		if r, ok := l.resources[target]; ok && r.Isolation == string(contract.Database) && r.Server == "" &&
+			!slices.Contains(u.Networks, serverNetwork) {
+			u.Networks = append(u.Networks, serverNetwork)
+		}
 	}
 
 	return u
@@ -788,7 +780,8 @@ func (c *Core) removeUnits(ctx context.Context, row db.Workspace) ([]string, err
 		return nil, fmt.Errorf("read units: %w", err)
 	}
 
-	endpoints := map[string]contract.Engine{}
+	engines := map[string]contract.Engine{} // endpoint → engine
+	byName := map[string]db.Unit{}
 
 	for _, u := range units {
 		engine, engErr := c.engine(u.Engine)
@@ -797,28 +790,30 @@ func (c *Core) removeUnits(ctx context.Context, row db.Workspace) ([]string, err
 				engErr)
 		}
 
-		endpoints[u.Endpoint] = engine
+		engines[u.Endpoint], byName[u.Name] = engine, u
 
 		if h := handleOf(u); h != nil {
 			if err = engine.Remove(ctx, c.engineUnit(row, u), h); err != nil {
 				return nil, err
 			}
 		}
-
-		if err = c.change(ctx, nil, row.ID, contract.EventUnitRemoved, u.Name, "removed "+u.Name,
-			func(q *db.Queries) error {
-				return q.DeleteUnit(ctx, db.DeleteUnitParams{Owner: row.ID, Name: u.Name})
-			}); err != nil {
-			return nil, err
-		}
 	}
 
-	dropped, err := c.dropResources(ctx, row)
+	dropped, err := c.dropResources(ctx, row, byName)
 	if err != nil {
 		return dropped, err
 	}
 
-	for endpoint, engine := range endpoints {
+	for _, u := range units {
+		if err = c.change(ctx, nil, row.ID, contract.EventUnitRemoved, u.Name, "removed "+u.Name,
+			func(q *db.Queries) error {
+				return q.DeleteUnit(ctx, db.DeleteUnitParams{Owner: row.ID, Name: u.Name})
+			}); err != nil {
+			return dropped, err
+		}
+	}
+
+	for endpoint, engine := range engines {
 		if err = engine.RemoveOwner(ctx, endpoint, row.ID); err != nil {
 			return dropped, err
 		}
@@ -827,8 +822,9 @@ func (c *Core) removeUnits(ctx context.Context, row db.Workspace) ([]string, err
 	return dropped, nil
 }
 
-// dropResources drops every resource of a workspace through the provider that created it.
-func (c *Core) dropResources(ctx context.Context, row db.Workspace) ([]string, error) {
+// dropResources drops every resource of a workspace through the provider that created it; units are the
+// workspace's units by name, which pin the engine of each resource's server.
+func (c *Core) dropResources(ctx context.Context, row db.Workspace, units map[string]db.Unit) ([]string, error) {
 	resources, err := c.store.Q().ListResources(ctx, row.ID)
 	if err != nil {
 		return nil, fmt.Errorf("read resources: %w", err)
@@ -848,9 +844,13 @@ func (c *Core) dropResources(ctx context.Context, row db.Workspace) ([]string, e
 			Isolation: contract.Isolation(r.Isolation), Template: row.Template,
 		}
 
-		prov, provErr := c.dropProvision(ctx, r)
-		if provErr != nil {
-			return dropped, provErr
+		var prov contract.Provision
+
+		if spec.Isolation == contract.Database {
+			unit, hasUnit := units[r.Name]
+			if prov, provErr = c.serverProvision(ctx, r, unit, hasUnit, provider); provErr != nil {
+				return dropped, provErr
+			}
 		}
 
 		if err = provider.Drop(ctx, spec, prov, details(r)); err != nil {
@@ -870,11 +870,6 @@ func (c *Core) dropResources(ctx context.Context, row db.Workspace) ([]string, e
 	}
 
 	return dropped, nil
-}
-
-// dropProvision is where a resource being dropped lives; step 12 adds shared servers.
-func (c *Core) dropProvision(context.Context, db.Resource) (contract.Provision, error) {
-	return contract.Provision{}, nil
 }
 
 // Logs implements [contract.Core].
