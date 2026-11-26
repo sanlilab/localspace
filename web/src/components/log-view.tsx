@@ -1,7 +1,8 @@
 import { ChevronDownIcon, ChevronUpIcon, SearchIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
 
-import { terminalBackground, useLogTerminal, type Filter, type Found, type Line } from "@/components/log-terminal"
+import { useLogTerminal, type Filter, type Found, type Line } from "@/components/log-terminal"
+import { TerminalSettingsButton, useTerminalAppearance } from "@/components/terminal-settings"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
@@ -20,7 +21,8 @@ interface LogViewProps {
  */
 export function LogView({ lines, showUnit, empty = "No lines yet.", extra }: LogViewProps) {
   const [filter, setFilter] = useState<Filter>("all")
-  const { box, found, find } = useLogTerminal(lines, filter, showUnit)
+  const appearance = useTerminalAppearance()
+  const { box, found, find } = useLogTerminal(lines, filter, showUnit, appearance.options)
 
   const counts = { error: 0, warn: 0 }
   for (const l of lines) {
@@ -54,10 +56,11 @@ export function LogView({ lines, showUnit, empty = "No lines yet.", extra }: Log
           </ToggleGroupItem>
         </ToggleGroup>
         <SearchBox found={found} find={find} />
+        <TerminalSettingsButton />
       </div>
       <div
         className="relative h-[32rem] overflow-hidden rounded-lg border p-2"
-        style={{ background: terminalBackground }}
+        style={{ background: appearance.background }}
       >
         <div ref={box} className="size-full" />
         {lines.length === 0 && <p className="absolute top-3 left-3 font-mono text-xs text-zinc-400">{empty}</p>}

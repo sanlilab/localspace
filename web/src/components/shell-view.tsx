@@ -1,7 +1,8 @@
 import { RotateCwIcon } from "lucide-react"
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 
-import { openTerminal, terminalBackground } from "@/components/log-terminal"
+import { openTerminal, useAppearance, type OpenTerminal } from "@/components/log-terminal"
+import { TerminalSettingsButton, useTerminalAppearance } from "@/components/terminal-settings"
 import { Button } from "@/components/ui/button"
 
 /** shellURL is the WebSocket of a shell in a service, on the server the page came from. */
@@ -33,7 +34,6 @@ export function ShellView({ workspace, service }: { workspace: string; service: 
           <Button
             variant="outline"
             size="sm"
-            className="ml-auto"
             onClick={() => {
               setEnded(false)
               setSession((s) => s + 1)
@@ -43,6 +43,9 @@ export function ShellView({ workspace, service }: { workspace: string; service: 
             New shell
           </Button>
         )}
+        <div className="ml-auto">
+          <TerminalSettingsButton />
+        </div>
       </div>
       {/* A new key opens a new terminal and a new shell. */}
       <Shell
@@ -59,10 +62,13 @@ export function ShellView({ workspace, service }: { workspace: string; service: 
 
 function Shell({ workspace, service, onEnd }: { workspace: string; service: string; onEnd: () => void }) {
   const box = useRef<HTMLDivElement>(null)
+  const term = useRef<OpenTerminal | null>(null)
   const ended = useEffectEvent(onEnd)
+  const appearance = useTerminalAppearance()
 
   useEffect(() => {
-    const t = box.current === null ? null : openTerminal(box.current, { cursorBlink: true })
+    const t = box.current === null ? null : openTerminal(box.current, {})
+    term.current = t
     const socket = new WebSocket(shellURL(workspace, service))
     socket.binaryType = "arraybuffer"
     const encoder = new TextEncoder()
@@ -96,11 +102,13 @@ function Shell({ workspace, service, onEnd }: { workspace: string; service: stri
       resized?.dispose()
       socket.close()
       t?.dispose()
+      term.current = null
     }
   }, [workspace, service])
+  useAppearance(term, appearance.options)
 
   return (
-    <div className="h-[32rem] overflow-hidden rounded-lg border p-2" style={{ background: terminalBackground }}>
+    <div className="h-[32rem] overflow-hidden rounded-lg border p-2" style={{ background: appearance.background }}>
       <div ref={box} className="size-full" />
     </div>
   )

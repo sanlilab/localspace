@@ -35,19 +35,9 @@ export function levelOf(text: string): Level {
   return warnWords.test(plain) ? "warn" : "info"
 }
 
-/** The terminal's background: a dark terminal in both themes, as the logs were written for one. */
-export const terminalBackground = "#09090b"
-
-/** terminalOptions are what every terminal of the dashboard shares, logs and shells. */
+/** terminalOptions are what every terminal of the dashboard shares, logs and shells; the settings add the rest. */
 export const terminalOptions = {
-  theme: {
-    background: terminalBackground,
-    foreground: "#e4e4e7",
-    cursor: "#e4e4e7",
-    selectionBackground: "#3f3f46",
-  },
   fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-  fontSize: 12,
   lineHeight: 1.3,
   scrollback: 10_000,
   // Search decorations are a proposed API.
@@ -76,10 +66,11 @@ function unitPrefix(unit: string) {
   return `\u001B[${String(unitColors[h % unitColors.length])}m${unit} |\u001B[0m `
 }
 
-/** OpenTerminal is a terminal in the page with its search; dispose takes it down. */
+/** OpenTerminal is a terminal in the page with its search; fit sizes it to its box, dispose takes it down. */
 export interface OpenTerminal {
   terminal: Terminal
   search: SearchAddon
+  fit: () => void
   dispose: () => void
 }
 
@@ -102,11 +93,25 @@ export function openTerminal(el: HTMLElement, options: ITerminalOptions): OpenTe
   return {
     terminal,
     search,
+    fit: () => {
+      fit.fit()
+    },
     dispose: () => {
       resize.disconnect()
       terminal.dispose()
     },
   }
+}
+
+/** useAppearance applies the terminal settings to an open terminal now and whenever they change. */
+export function useAppearance(term: { current: OpenTerminal | null }, options: ITerminalOptions) {
+  useEffect(() => {
+    const t = term.current
+    if (t) {
+      Object.assign(t.terminal.options, options)
+      t.fit()
+    }
+  }, [term, options])
 }
 
 /** Found is where the search is: the active match and how many there are. */
@@ -119,7 +124,7 @@ export interface Found {
  * useLogTerminal keeps a read-only terminal showing lines through filter: it writes only the lines it lacks, and every
  * line again when the filter changes. box goes on the element the terminal fills.
  */
-export function useLogTerminal(lines: Line[], filter: Filter, showUnit: boolean) {
+export function useLogTerminal(lines: Line[], filter: Filter, showUnit: boolean, options: ITerminalOptions) {
   const box = useRef<HTMLDivElement>(null)
   const term = useRef<OpenTerminal | null>(null)
   // What the terminal shows: the filter and prefixes it was written with, and the last line written.
@@ -143,6 +148,7 @@ export function useLogTerminal(lines: Line[], filter: Filter, showUnit: boolean)
       term.current = null
     }
   }, [])
+  useAppearance(term, options)
 
   useEffect(() => {
     const t = term.current
