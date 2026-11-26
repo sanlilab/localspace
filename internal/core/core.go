@@ -68,6 +68,8 @@ type Core struct {
 	i        do.Injector
 	// capacities caches each engine endpoint's capacity ("engine endpoint" → contract.Capacity).
 	capacities sync.Map
+	// remotes caches each repository's origin remote (repository directory → contract.Remote).
+	remotes sync.Map
 }
 
 // New returns a core for the machine settings, keeping its files in home and its state in store; it reaches

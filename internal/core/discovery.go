@@ -165,14 +165,19 @@ func effective(l *loaded) template.Template {
 	return t
 }
 
-// backfillFrameworks names the framework of services whose unit records none, such as those of a workspace
-// created before discovery saw Dockerfiles, without changing how they run.
+// backfillFrameworks names again the framework of services whose unit records none, or only Docker: a workspace
+// created before discovery saw Dockerfiles, or a source that gained a package.json since. How they run is
+// untouched. It runs after materialize, so it reads the sources as they are now.
 func (c *Core) backfillFrameworks(ctx context.Context, l *loaded) error {
+	if err := c.refresh(ctx, l); err != nil {
+		return err
+	}
+
 	files := stateFiles(ctx, l.base, l.sources)
 	changed := false
 
 	for name, u := range l.units {
-		if u.Kind != kindService || u.Framework != "" {
+		if u.Kind != kindService || (u.Framework != "" && u.Framework != discover.Docker) {
 			continue
 		}
 
@@ -182,7 +187,7 @@ func (c *Core) backfillFrameworks(ctx context.Context, l *loaded) error {
 		}
 
 		found := discover.Detect(fsys)
-		if found.Framework == "" {
+		if found.Framework == "" || found.Framework == u.Framework {
 			continue
 		}
 

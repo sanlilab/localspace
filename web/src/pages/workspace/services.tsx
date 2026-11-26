@@ -1,13 +1,15 @@
 import { useQuery } from "@tanstack/react-query"
+import { useNavigate } from "@tanstack/react-router"
 import {
   EyeIcon,
   EyeOffIcon,
   PlayIcon,
+  RotateCwIcon,
   ScrollTextIcon,
   SquareIcon,
   VariableIcon,
 } from "lucide-react"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 
 import { api, keys } from "@/api/client"
 import type * as c from "@/api/contract"
@@ -37,18 +39,16 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { useAct } from "@/lib/act"
+import { stopRowClick } from "@/lib/rows"
+import { cn } from "@/lib/utils"
 import { useUsage } from "@/api/usage"
-import { FrameworkLogo, frameworkLabel } from "@/components/framework-logo"
+import { ServiceLogo, frameworkLabel } from "@/components/framework-logo"
+import { RepoAvatar } from "@/components/repo-avatar"
 import { CPUCell, MemoryCell } from "@/components/usage-cards"
 
-export function ServicesTab({
-  workspace,
-  onLogs,
-}: {
-  workspace: c.Workspace
-  onLogs: (unit: string) => void
-}) {
+export function ServicesTab({ workspace }: { workspace: c.Workspace }) {
   const name = workspace.name
+  const navigate = useNavigate()
   const usage = useUsage()
   const shared = useQuery({ queryKey: keys.shared, queryFn: api.shared })
   const up = useAct(
@@ -59,6 +59,11 @@ export function ServicesTab({
     (svc: string) => api.down(name, [svc]),
     (_, svc) => `${svc} stopped`
   )
+  const restart = useAct(
+    (svc: string) => api.restart(name, svc),
+    (r, svc) => (r.failed.includes(svc) ? `${svc} failed` : `${svc} restarted`)
+  )
+  const busy = up.isPending || down.isPending || restart.isPending
 
   // A shared service's usage is its shared instance's, which the instance list names.
   const ownerOf = (s: c.ServiceState) =>
@@ -67,13 +72,20 @@ export function ServicesTab({
         "")
       : workspace.id
   const hostMemory = usage.latest?.host.memoryTotal ?? 0
+  const open = (svc: string, tab?: string) => {
+    void navigate({
+      to: "/workspaces/$name/units/$unit",
+      params: { name, unit: svc },
+      search: { tab },
+    })
+  }
 
   return (
     <Table>
       <TableHeader>
         <TableRow>
           <TableHead>Service</TableHead>
-          <TableHead>Runs as</TableHead>
+          <TableHead>Source</TableHead>
           <TableHead>Status</TableHead>
           <TableHead>CPU</TableHead>
           <TableHead>Memory</TableHead>
@@ -82,95 +94,147 @@ export function ServicesTab({
         </TableRow>
       </TableHeader>
       <TableBody>
-        {workspace.services.map((s) => (
-          <TableRow key={s.name}>
-            <TableCell>
-              <div className="flex items-center gap-2.5">
-                <FrameworkLogo framework={s.framework} run={s.run} />
-                <div className="min-w-0">
-                  <div className="font-medium">{s.name}</div>
-                  <div
-                    className="max-w-56 truncate text-xs text-muted-foreground"
-                    title={s.command}
-                  >
-                    {frameworkLabel(s.framework, s.run)}
-                    {s.shared ? ` · shared ${s.shared}` : ""}
-                    {s.command && s.run === "process" ? ` · ${s.command}` : ""}
+        {workspace.services.map((s) => {
+          const source = workspace.sources.find((src) =>
+            src.services.includes(s.name)
+          )
+
+          return (
+            <TableRow
+              key={s.name}
+              className="cursor-pointer"
+              onClick={() => {
+                open(s.name)
+              }}
+            >
+              <TableCell>
+                <div className="flex items-center gap-2.5">
+                  <ServiceLogo framework={s.framework} run={s.run} />
+                  <div className="min-w-0">
+                    <div className="font-medium">{s.name}</div>
+                    <div
+                      className="max-w-56 truncate text-xs text-muted-foreground"
+                      title={s.command}
+                    >
+                      {frameworkLabel(s.framework, s.run)}
+                      {s.hostPort ? ` · :${String(s.hostPort)}` : ""}
+                      {s.command && s.run === "process"
+                        ? ` · ${s.command}`
+                        : ""}
+                    </div>
                   </div>
                 </div>
-              </div>
-            </TableCell>
-            <TableCell className="text-muted-foreground">
-              {s.run}
-              {s.hostPort ? ` · :${String(s.hostPort)}` : ""}
-            </TableCell>
-            <TableCell>
-              <StatusBadge status={s.status} />
-            </TableCell>
-            <TableCell>
-              <CPUCell series={usage.unit(ownerOf(s), s.name, "cpu")} />
-            </TableCell>
-            <TableCell>
-              <MemoryCell
-                series={usage.unit(ownerOf(s), s.name, "memory")}
-                max={usage.limit(ownerOf(s), s.name) ?? hostMemory}
-              />
-            </TableCell>
-            <TableCell>
-              {s.publicUrl && (
-                <a
-                  href={s.publicUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="hover:underline"
-                >
-                  {s.publicUrl}
-                </a>
-              )}
-            </TableCell>
-            <TableCell>
-              <div className="flex justify-end gap-1">
-                <Action
-                  label={`Start ${s.name}`}
-                  disabled={up.isPending}
-                  onClick={() => {
-                    up.mutate(s.name)
-                  }}
-                >
-                  <PlayIcon />
-                </Action>
-                <Action
-                  label={`Stop ${s.name}`}
-                  disabled={down.isPending}
-                  onClick={() => {
-                    down.mutate(s.name)
-                  }}
-                >
-                  <SquareIcon />
-                </Action>
-                <Action
-                  label={`Logs of ${s.name}`}
-                  onClick={() => {
-                    onLogs(s.name)
-                  }}
-                >
-                  <ScrollTextIcon />
-                </Action>
-                <EnvDialog workspace={name} service={s.name} />
-              </div>
-            </TableCell>
-          </TableRow>
-        ))}
+              </TableCell>
+              <TableCell>
+                {s.shared ? (
+                  <span className="text-xs text-muted-foreground">
+                    shared {s.shared}
+                  </span>
+                ) : (
+                  source && (
+                    <div className="flex items-center gap-2">
+                      <RepoAvatar remote={source.remote} name={source.repo} />
+                      <div className="min-w-0">
+                        <div className="max-w-40 truncate text-sm">
+                          {source.repo}
+                        </div>
+                        <div className="max-w-40 truncate text-xs text-muted-foreground">
+                          {source.ref}
+                        </div>
+                      </div>
+                    </div>
+                  )
+                )}
+              </TableCell>
+              <TableCell>
+                <StatusBadge status={s.status} />
+              </TableCell>
+              <TableCell>
+                <CPUCell series={usage.unit(ownerOf(s), s.name, "cpu")} />
+              </TableCell>
+              <TableCell>
+                <MemoryCell
+                  series={usage.unit(ownerOf(s), s.name, "memory")}
+                  max={usage.limit(ownerOf(s), s.name) ?? hostMemory}
+                />
+              </TableCell>
+              <TableCell onClick={stopRowClick}>
+                {s.publicUrl && (
+                  <a
+                    href={s.publicUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    title={s.publicUrl}
+                    className="block max-w-44 truncate text-sm hover:underline"
+                  >
+                    {s.publicUrl.replace(/^https?:\/\//, "")}
+                  </a>
+                )}
+              </TableCell>
+              <TableCell onClick={stopRowClick}>
+                <div className="flex justify-end gap-1">
+                  {s.status === "running" ? (
+                    <>
+                      <Action
+                        label={`Restart ${s.name}`}
+                        tone="text-amber-600"
+                        disabled={busy || Boolean(s.shared)}
+                        onClick={() => {
+                          restart.mutate(s.name)
+                        }}
+                      >
+                        <RotateCwIcon />
+                      </Action>
+                      <Action
+                        label={`Stop ${s.name}`}
+                        tone="text-red-600"
+                        disabled={busy}
+                        onClick={() => {
+                          down.mutate(s.name)
+                        }}
+                      >
+                        <SquareIcon />
+                      </Action>
+                    </>
+                  ) : (
+                    <Action
+                      label={`Start ${s.name}`}
+                      tone="text-emerald-600"
+                      disabled={busy}
+                      onClick={() => {
+                        up.mutate(s.name)
+                      }}
+                    >
+                      <PlayIcon />
+                    </Action>
+                  )}
+                  <Action
+                    label={`Logs of ${s.name}`}
+                    tone="text-sky-600"
+                    onClick={() => {
+                      open(s.name, "logs")
+                    }}
+                  >
+                    <ScrollTextIcon />
+                  </Action>
+                  <EnvDialog workspace={name} service={s.name} />
+                </div>
+              </TableCell>
+            </TableRow>
+          )
+        })}
       </TableBody>
     </Table>
   )
 }
 
+/** Action is a row's icon button with its name as a tooltip; tone colors it by what it does. */
 function Action(props: {
   label: string
+  tone: string
   disabled?: boolean
   onClick: () => void
-  children: React.ReactNode
+  children: ReactNode
 }) {
   return (
     <Tooltip>
@@ -179,6 +243,7 @@ function Action(props: {
           variant="ghost"
           size="icon-sm"
           aria-label={props.label}
+          className={cn(props.tone, "hover:bg-muted")}
           disabled={props.disabled}
           onClick={props.onClick}
         >
@@ -191,7 +256,7 @@ function Action(props: {
 }
 
 /** EnvDialog shows a service's resolved env, as `lo env`; secrets stay masked until revealed. */
-function EnvDialog({
+export function EnvDialog({
   workspace,
   service,
 }: {
@@ -221,6 +286,7 @@ function EnvDialog({
               variant="ghost"
               size="icon-sm"
               aria-label={`Env of ${service}`}
+              className="text-violet-600 hover:bg-muted"
             >
               <VariableIcon />
             </Button>

@@ -68,11 +68,49 @@ const dark: Record<string, true> = {
 
 /** frameworkLabel names what a service is built with, or how it runs when discovery recognized nothing. */
 export function frameworkLabel(framework: string | undefined, run?: string) {
+  const inner = innerOf(framework)
+
+  if (run === "container") {
+    return inner ? `${icons[inner].label} in Docker` : "Docker"
+  }
+
   if (framework && framework in icons) {
     return icons[framework].label
   }
 
   return run === "process" ? "Process" : "Container"
+}
+
+/** innerOf is the framework a service is built with, when discovery named one beyond Docker itself. */
+function innerOf(framework: string | undefined) {
+  return framework && framework !== "docker" && framework in icons
+    ? framework
+    : undefined
+}
+
+/**
+ * ServiceLogo draws how a service runs: a container is the Docker whale with what runs inside as a badge at its top
+ * right, like an online dot; a process is its framework's logo.
+ */
+export function ServiceLogo({ framework, run, className }: LogoProps) {
+  if (run !== "container") {
+    return (
+      <FrameworkLogo framework={framework} run={run} className={className} />
+    )
+  }
+
+  const inner = innerOf(framework)
+
+  return (
+    <span className="relative inline-flex shrink-0">
+      <FrameworkLogo framework="docker" className={className} />
+      {inner && (
+        <span className="absolute -top-1.5 -right-1.5 grid size-3.5 place-items-center rounded-full bg-background shadow-xs ring-1 ring-border">
+          <FrameworkLogo framework={inner} className="size-2.5" />
+        </span>
+      )}
+    </span>
+  )
 }
 
 interface LogoProps {

@@ -333,10 +333,6 @@ func (c *Core) upOneShared(ctx context.Context, inst db.SharedInstance, consumer
 		return err
 	}
 
-	if err = c.backfillFrameworks(ctx, l); err != nil {
-		return err
-	}
-
 	if err = c.allocatePorts(ctx, l); err != nil {
 		return err
 	}
@@ -348,6 +344,10 @@ func (c *Core) upOneShared(ctx context.Context, inst db.SharedInstance, consumer
 	}
 
 	if err = c.refresh(ctx, l); err != nil {
+		return err
+	}
+
+	if err = c.backfillFrameworks(ctx, l); err != nil {
 		return err
 	}
 
@@ -494,7 +494,7 @@ func (c *Core) sharedStates(
 			s := contract.ServiceState{
 				Name: u.Name, Repo: t.Services[u.Name].Repo, Run: contract.RunKind(u.Run), Engine: u.Engine,
 				Status: u.Status, HostPort: int(u.HostPort.Int64), Shared: name, Framework: u.Framework,
-				Command: u.Command,
+				Command: u.Command, StartedAt: startedAt(u),
 			}
 			if proxyErr == nil && t.Services[u.Name].Expose {
 				s.PublicURL = p.URL(sharedHost(u.Name, inst.Ref), t.HTTPS)

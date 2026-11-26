@@ -1,4 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
+import { useNavigate } from "@tanstack/react-router"
+import { stopRowClick } from "@/lib/rows"
 import { RotateCcwIcon } from "lucide-react"
 
 import { api, keys } from "@/api/client"
@@ -20,6 +22,7 @@ import { CPUCell, MemoryCell } from "@/components/usage-cards"
 
 export function ResourcesTab({ workspace }: { workspace: c.Workspace }) {
   const usage = useUsage()
+  const navigate = useNavigate()
   const shared = useQuery({ queryKey: keys.shared, queryFn: api.shared })
   const ownerOf = (r: c.ResourceState) =>
     r.shared
@@ -42,7 +45,16 @@ export function ResourcesTab({ workspace }: { workspace: c.Workspace }) {
       </TableHeader>
       <TableBody>
         {workspace.resources.map((r) => (
-          <TableRow key={r.name}>
+          <TableRow
+            key={r.name}
+            className="cursor-pointer"
+            onClick={() => {
+              void navigate({
+                to: "/workspaces/$name/units/$unit",
+                params: { name: workspace.name, unit: r.name },
+              })
+            }}
+          >
             <TableCell>
               <div className="flex items-center gap-2.5">
                 <FrameworkLogo framework={r.kind} />
@@ -71,7 +83,7 @@ export function ResourcesTab({ workspace }: { workspace: c.Workspace }) {
                 max={usage.limit(ownerOf(r), r.name) ?? hostMemory}
               />
             </TableCell>
-            <TableCell>
+            <TableCell onClick={stopRowClick}>
               <Confirm
                 title={`Reset ${r.name}?`}
                 description="It re-creates the resource from its seed; everything written to it is lost."

@@ -92,6 +92,10 @@ func (c *Core) Up(ctx context.Context, r contract.UpRequest) (contract.UpResult,
 		return contract.UpResult{}, err
 	}
 
+	if err = c.backfillFrameworks(ctx, l); err != nil {
+		return contract.UpResult{}, err
+	}
+
 	if err = c.upShared(ctx, l, ru); err != nil {
 		return contract.UpResult{}, err
 	}
@@ -148,10 +152,6 @@ func filterOwn[V any](names []string, own map[string]V) []string {
 // allocates its ports.
 func (c *Core) prepareUp(ctx context.Context, l *loaded) error {
 	if err := c.syncUnits(ctx, l); err != nil {
-		return err
-	}
-
-	if err := c.backfillFrameworks(ctx, l); err != nil {
 		return err
 	}
 
@@ -518,6 +518,7 @@ func (c *Core) provision(
 
 	h := handleOf(unit)
 	if !running(ctx, engine, *u, h) {
+		c.newRun(ctx, l.row, unit, engine, *u, h)
 		_ = c.change(ctx, ru.emit, l.row.ID, contract.EventUnitStarting, name, "starting "+name, noop)
 
 		if h, err = engine.Start(ctx, *u); err != nil {
@@ -578,7 +579,12 @@ func (c *Core) unitOf(ru *run, name string, vars []contract.EnvVar) contract.Uni
 }
 
 func (c *Core) logFile(slug, name string) string {
-	return filepath.Join(c.home, "logs", slug, name+".log")
+	return filepath.Join(c.logsRoot(), slug, name+".log")
+}
+
+// logsRoot holds every workspace's logs: <home>/logs/<slug>/<unit>.log, and earlier runs under history/.
+func (c *Core) logsRoot() string {
+	return filepath.Join(c.home, "logs")
 }
 
 // startService runs a service's setup, starts it and waits until it is ready.
@@ -607,6 +613,8 @@ func (c *Core) startService(ctx context.Context, ru *run, name string) {
 	if running(ctx, engine, u, h) {
 		return
 	}
+
+	c.newRun(ctx, l.row, unit, engine, u, h)
 
 	typ := contract.EventUnitStarting
 	if l.t.Services[name].RunKind() == contract.RunContainer {

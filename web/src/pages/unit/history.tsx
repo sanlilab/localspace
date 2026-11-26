@@ -1,0 +1,246 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { DownloadIcon, EyeIcon, HistoryIcon, Trash2Icon } from "lucide-react"
+import { useState } from "react"
+import { toast } from "sonner"
+
+import { api, keys } from "@/api/client"
+import type * as c from "@/api/contract"
+import { formatBytes } from "@/api/usage"
+import { Confirm } from "@/components/confirm"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import { Skeleton } from "@/components/ui/skeleton"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { formatDuration } from "@/lib/time"
+
+/**
+ * HistoryTab lists the logs a unit's earlier runs left: each start keeps the previous run's log (logs.history in
+ * config.yaml, on by default). A run can be read, saved or deleted.
+ */
+export function HistoryTab({
+  workspace,
+  unit,
+}: {
+  workspace: string
+  unit: string
+}) {
+  const client = useQueryClient()
+  const runs = useQuery({
+    queryKey: keys.runs(workspace, unit),
+    queryFn: () => api.runs(workspace, unit),
+  })
+  const [viewing, setViewing] = useState<c.LogRun | null>(null)
+
+  const remove = useMutation({
+    mutationFn: (id: string) => api.removeRuns(workspace, unit, id),
+    onSuccess: () => {
+      toast.success("Run deleted")
+    },
+    onError: (error) => {
+      toast.error(error.message)
+    },
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: keys.runs(workspace, unit) })
+    },
+  })
+
+  if (runs.data === undefined) {
+    return <Skeleton className="h-32" />
+  }
+
+  if (runs.data.length === 0) {
+    return (
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <HistoryIcon />
+          </EmptyMedia>
+          <EmptyTitle>No earlier runs yet</EmptyTitle>
+          <EmptyDescription>
+            When {unit} starts again, after a crash, a restart or a switch, the
+            log of the run before is kept here.
+          </EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center justify-between">
+        <span className="text-sm text-muted-foreground">
+          {runs.data.length} earlier {runs.data.length === 1 ? "run" : "runs"}
+        </span>
+        <Confirm
+          title={`Delete every earlier run of ${unit}?`}
+          description="Their logs are deleted for good; the current run is not touched."
+          action="Delete all"
+          run={async () => {
+            const r = await api.removeRuns(workspace, unit)
+            await client.invalidateQueries({
+              queryKey: keys.runs(workspace, unit),
+            })
+
+            return `${String(r.removed)} runs deleted`
+          }}
+          trigger={
+            <Button variant="outline" size="sm">
+              <Trash2Icon data-icon="inline-start" className="text-red-600" />
+              Delete all
+            </Button>
+          }
+        />
+      </div>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Started</TableHead>
+            <TableHead>Ran for</TableHead>
+            <TableHead>Size</TableHead>
+            <TableHead className="w-0" />
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {runs.data.map((r) => (
+            <TableRow
+              key={r.id}
+              className="cursor-pointer"
+              onClick={() => {
+                setViewing(r)
+              }}
+            >
+              <TableCell className="tabular-nums">
+                {new Date(r.startedAt).toLocaleString()}
+              </TableCell>
+              <TableCell className="text-muted-foreground tabular-nums">
+                {formatDuration(r.startedAt, r.endedAt)}
+              </TableCell>
+              <TableCell className="text-muted-foreground tabular-nums">
+                {formatBytes(r.size)}
+              </TableCell>
+              <TableCell
+                onClick={(e) => {
+                  e.stopPropagation()
+                }}
+              >
+                <div className="flex justify-end gap-1">
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Read"
+                    className="text-sky-600"
+                    onClick={() => {
+                      setViewing(r)
+                    }}
+                  >
+                    <EyeIcon />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Save"
+                    className="text-violet-600"
+                    asChild
+                  >
+                    <a href={api.runURL(workspace, unit, r.id)} download>
+                      <DownloadIcon />
+                    </a>
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Delete"
+                    className="text-red-600"
+                    disabled={remove.isPending}
+                    onClick={() => {
+                      remove.mutate(r.id)
+                    }}
+                  >
+                    <Trash2Icon />
+                  </Button>
+                </div>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      <RunDialog
+        workspace={workspace}
+        unit={unit}
+        run={viewing}
+        onClose={() => {
+          setViewing(null)
+        }}
+      />
+    </div>
+  )
+}
+
+function RunDialog({
+  workspace,
+  unit,
+  run,
+  onClose,
+}: {
+  workspace: string
+  unit: string
+  run: c.LogRun | null
+  onClose: () => void
+}) {
+  const text = useQuery({
+    queryKey: [...keys.runs(workspace, unit), run?.id],
+    queryFn: () => api.runText(workspace, unit, run?.id ?? ""),
+    enabled: run !== null,
+  })
+
+  return (
+    <Dialog
+      open={run !== null}
+      onOpenChange={(open) => {
+        if (!open) {
+          onClose()
+        }
+      }}
+    >
+      <DialogContent className="sm:max-w-5xl">
+        <DialogHeader>
+          <DialogTitle>
+            {unit}, run of {run ? new Date(run.startedAt).toLocaleString() : ""}
+          </DialogTitle>
+          <DialogDescription>
+            {run
+              ? `Ran for ${formatDuration(run.startedAt, run.endedAt)} · ${formatBytes(run.size)}`
+              : ""}
+          </DialogDescription>
+        </DialogHeader>
+        {text.data === undefined ? (
+          <Skeleton className="h-96" />
+        ) : (
+          <pre className="max-h-[70vh] overflow-auto rounded-lg border bg-muted/30 p-3 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap">
+            {text.data}
+          </pre>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}

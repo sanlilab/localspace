@@ -17,6 +17,8 @@ type Source struct {
 	Path string `json:"path,omitempty"`
 	// Owned means localspace created the checkout and may remove it.
 	Owned bool `json:"owned"`
+	// Remote is where the repository is hosted; reported, never recorded.
+	Remote Remote `json:"remote,omitzero"`
 }
 
 // ChosenBy says how a source's ref was chosen.

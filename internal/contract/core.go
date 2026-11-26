@@ -61,6 +61,15 @@ type Core interface {
 	Templates(ctx context.Context) ([]TemplateSummary, error)
 	// Usage measures what every running unit, each engine and the machine use now; it takes about a second.
 	Usage(ctx context.Context) (Usage, error)
+	// LogRuns lists the kept logs of a unit's earlier runs, newest first.
+	LogRuns(ctx context.Context, name, unit string) ([]LogRun, error)
+	// LogRun sends the lines of one kept run.
+	LogRun(ctx context.Context, name, unit, id string, emit func(LogLine) error) error
+	// RemoveLogRuns deletes kept runs of a unit, every one when ids is empty, and returns how many it deleted.
+	RemoveLogRuns(ctx context.Context, name, unit string, ids []string) (int, error)
+	// ServiceSource is where a service's code comes from, the work there not saved elsewhere, and its last limit
+	// commits.
+	ServiceSource(ctx context.Context, name, service string, limit int) (SourceHistory, error)
 }
 
 // CheckoutResult is the canonical ports that now reach a workspace.

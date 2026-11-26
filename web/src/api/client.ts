@@ -82,6 +82,31 @@ export const api = {
 
     return `${ws(name)}/logs?${q.toString()}`
   },
+  source: (name: string, service: string) =>
+    request<c.SourceHistory>(
+      "GET",
+      `${ws(name)}/services/${enc(service)}/source`
+    ),
+  restart: (name: string, service: string) =>
+    request<c.UpResult>("POST", `${ws(name)}/services/${enc(service)}/restart`),
+  runs: (name: string, unit: string) =>
+    request<c.LogRun[]>("GET", `${ws(name)}/units/${enc(unit)}/runs`),
+  /** runURL is one kept run's log as plain text, to read or save. */
+  runURL: (name: string, unit: string, id: string) =>
+    `${ws(name)}/units/${enc(unit)}/runs/${enc(id)}`,
+  runText: async (name: string, unit: string, id: string) => {
+    const res = await fetch(api.runURL(name, unit, id))
+    if (!res.ok) {
+      throw new ApiError(res.status, "", res.statusText)
+    }
+
+    return res.text()
+  },
+  removeRuns: (name: string, unit: string, id?: string) =>
+    request<{ removed: number }>(
+      "DELETE",
+      `${ws(name)}/units/${enc(unit)}/runs${id ? `/${enc(id)}` : ""}`
+    ),
 
   shared: () => request<c.SharedInstance[]>("GET", "/api/shared"),
   removeShared: (name: string, force: boolean) =>
@@ -114,5 +139,9 @@ export const keys = {
     ["workspaces", name, "env", service, reveal] as const,
   shared: ["shared"] as const,
   templates: ["templates"] as const,
+  source: (name: string, service: string) =>
+    ["workspaces", name, "source", service] as const,
+  runs: (name: string, unit: string) =>
+    ["workspaces", name, "runs", unit] as const,
   secrets: ["secrets"] as const,
 }

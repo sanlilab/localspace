@@ -21,6 +21,7 @@ type Settings struct {
 	Engines   Engines                     `yaml:"engines"`
 	Proxy     ProxySettings               `yaml:"proxy"`
 	UI        UISettings                  `yaml:"ui"`
+	Logs      LogSettings                 `yaml:"logs"`
 	Secrets   string                      `yaml:"secrets"`
 	Ports     string                      `yaml:"ports"`
 	Templates []string                    `yaml:"templates"`
@@ -52,11 +53,25 @@ const (
 	DefaultHTTPPort  = 7080
 	DefaultHTTPSPort = 7443
 	DefaultUIPort    = 7090
+	// DefaultLogRuns is how many earlier runs of each unit keep their log.
+	DefaultLogRuns = 20
 )
 
 // UISettings choose where `lo ui serve` listens on 127.0.0.1.
 type UISettings struct {
 	Port int `yaml:"port"`
+}
+
+// LogSettings choose whether a unit's log is kept when it starts again, and for how many runs.
+type LogSettings struct {
+	// History is on unless set to false.
+	History *bool `yaml:"history"`
+	Keep    int   `yaml:"keep"`
+}
+
+// KeepsHistory reports whether earlier runs' logs are kept.
+func (l LogSettings) KeepsHistory() bool {
+	return l.History == nil || *l.History
 }
 
 const homeMode = 0o700
@@ -140,6 +155,10 @@ func Load() (Settings, error) {
 
 	if s.UI.Port == 0 {
 		s.UI.Port = DefaultUIPort
+	}
+
+	if s.Logs.Keep <= 0 {
+		s.Logs.Keep = DefaultLogRuns
 	}
 
 	if s.Proxy.HTTPSPort == 0 {

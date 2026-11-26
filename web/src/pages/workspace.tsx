@@ -166,12 +166,7 @@ export function WorkspacePage() {
           <TabsTrigger value="activity">Activity</TabsTrigger>
         </TabsList>
         <TabsContent value="services">
-          <ServicesTab
-            workspace={w}
-            onLogs={(u) => {
-              setTab("logs", u)
-            }}
-          />
+          <ServicesTab workspace={w} />
         </TabsContent>
         <TabsContent value="resources">
           <ResourcesTab workspace={w} />

@@ -10,6 +10,7 @@ import { NewWorkspacePage } from "@/pages/new-workspace"
 import { SecretsPage } from "@/pages/secrets"
 import { TemplatesPage } from "@/pages/templates"
 import { WorkspacePage } from "@/pages/workspace"
+import { UnitPage } from "@/pages/unit"
 import { WorkspacesPage } from "@/pages/workspaces"
 
 const root = createRootRoute({ component: Layout })
@@ -28,6 +29,12 @@ const routes = [
       tab: z.string().optional(),
       unit: z.string().optional(),
     }),
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: "/workspaces/$name/units/$unit",
+    component: UnitPage,
+    validateSearch: z.object({ tab: z.string().optional() }),
   }),
   createRoute({
     getParentRoute: () => root,

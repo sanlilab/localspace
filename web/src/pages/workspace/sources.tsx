@@ -5,6 +5,7 @@ import { toast } from "sonner"
 
 import { ApiError, api, keys } from "@/api/client"
 import type * as c from "@/api/contract"
+import { RepoAvatar } from "@/components/repo-avatar"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -50,7 +51,23 @@ export function SourcesTab({ workspace }: { workspace: c.Workspace }) {
       <TableBody>
         {workspace.sources.map((s) => (
           <TableRow key={s.repo}>
-            <TableCell className="font-medium">{s.repo}</TableCell>
+            <TableCell>
+              <span className="flex items-center gap-2.5">
+                <RepoAvatar remote={s.remote} name={s.repo} />
+                {s.remote?.url ? (
+                  <a
+                    href={s.remote.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-medium hover:underline"
+                  >
+                    {s.repo}
+                  </a>
+                ) : (
+                  <span className="font-medium">{s.repo}</span>
+                )}
+              </span>
+            </TableCell>
             <TableCell>
               <span className="flex items-center gap-2">
                 {s.ref}

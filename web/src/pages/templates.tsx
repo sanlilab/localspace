@@ -6,7 +6,11 @@ import { useState } from "react"
 import { api, keys } from "@/api/client"
 import type * as c from "@/api/contract"
 import { Badge } from "@/components/ui/badge"
-import { FrameworkLogo, frameworkLabel } from "@/components/framework-logo"
+import {
+  FrameworkLogo,
+  ServiceLogo,
+  frameworkLabel,
+} from "@/components/framework-logo"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -121,7 +125,7 @@ function TemplateCard({ template: t }: { template: c.TemplateSummary }) {
               <TableRow key={s.name}>
                 <TableCell>
                   <span className="flex items-center gap-2 font-medium">
-                    <FrameworkLogo
+                    <ServiceLogo
                       framework={s.framework}
                       run={s.run}
                       className="size-4"
@@ -130,9 +134,7 @@ function TemplateCard({ template: t }: { template: c.TemplateSummary }) {
                   </span>
                 </TableCell>
                 <TableCell className="text-muted-foreground">
-                  {s.framework
-                    ? `${frameworkLabel(s.framework)} ${s.run}`
-                    : s.run}
+                  {frameworkLabel(s.framework, s.run)}
                   {s.repo && ` from ${s.repo}`}
                 </TableCell>
                 <TableCell className="tabular-nums">{s.port}</TableCell>

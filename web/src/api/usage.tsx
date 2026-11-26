@@ -69,11 +69,20 @@ export function useUsage() {
   }
 }
 
-/** formatBytes writes a size the way people read memory: MB under a gigabyte, GB above. */
+/** formatBytes writes a size the way people read it: B, KB, MB, then GB. */
 export function formatBytes(bytes: number) {
-  const mb = bytes / 1024 / 1024
+  const kb = bytes / 1024
+  const mb = kb / 1024
 
-  return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb.toFixed(0)} MB`
+  if (mb >= 1024) {
+    return `${(mb / 1024).toFixed(1)} GB`
+  }
+
+  if (mb >= 1) {
+    return `${mb.toFixed(0)} MB`
+  }
+
+  return kb >= 1 ? `${kb.toFixed(0)} KB` : `${String(bytes)} B`
 }
 
 /** formatCPU writes a CPU share as the server reports it: 100% is one core. */

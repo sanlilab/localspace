@@ -49,7 +49,7 @@ import {
 import { useAct } from "@/lib/act"
 import { cn } from "@/lib/utils"
 import { useUsage } from "@/api/usage"
-import { FrameworkLogo, frameworkLabel } from "@/components/framework-logo"
+import { ServiceLogo, frameworkLabel } from "@/components/framework-logo"
 import { CPUCell, MemoryCell, UsageOverview } from "@/components/usage-cards"
 import {
   Tooltip,
@@ -205,7 +205,7 @@ function ServiceLogos({ services }: { services: c.ServiceState[] }) {
         <Tooltip key={s.name}>
           <TooltipTrigger asChild>
             <span className="relative">
-              <FrameworkLogo framework={s.framework} run={s.run} />
+              <ServiceLogo framework={s.framework} run={s.run} />
               <span
                 className={cn(
                   "absolute -right-0.5 -bottom-0.5 size-2 rounded-full ring-2 ring-background",

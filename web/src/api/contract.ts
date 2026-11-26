@@ -248,6 +248,67 @@ export interface Error {
 }
 
 //////////
+// source: history.go
+
+/**
+ * Commit is one commit of a source's history.
+ */
+export interface Commit {
+  sha: string;
+  author: string;
+  at: string;
+  subject: string;
+}
+/**
+ * SourceHistory is where a service's code comes from: its source, the work in its checkout not saved anywhere
+ * else, and its latest commits.
+ */
+export interface SourceHistory {
+  service: string;
+  source: Source;
+  unsaved: string[];
+  commits: Commit[];
+}
+/**
+ * Remote is where a source's repository is hosted, as its origin remote says.
+ */
+export interface Remote {
+  /**
+   * Provider is github, gitlab or bitbucket; empty for another host or a repository on this machine.
+   */
+  provider?: string;
+  /**
+   * Owner is the user, organization or group path; Name the repository's.
+   */
+  owner?: string;
+  name: string;
+  /**
+   * URL is the repository's web page; Avatar its owner's picture where the provider serves one by name.
+   */
+  url?: string;
+  avatar?: string;
+}
+
+//////////
+// source: logrun.go
+
+/**
+ * LogRun is one earlier run of a unit whose log was kept when it started again.
+ */
+export interface LogRun {
+  /**
+   * ID names the run by its start time, such as 20261126T213412Z.
+   */
+  id: string;
+  startedAt: string;
+  /**
+   * EndedAt is when the log was kept, which is when the next run started.
+   */
+  endedAt: string;
+  size: number /* int64 */;
+}
+
+//////////
 // source: resource.go
 
 /**
@@ -376,6 +437,10 @@ export interface Source {
    * Owned means localspace created the checkout and may remove it.
    */
   owned: boolean;
+  /**
+   * Remote is where the repository is hosted; reported, never recorded.
+   */
+  remote?: Remote;
 }
 /**
  * ChosenBy says how a source's ref was chosen.
@@ -627,6 +692,10 @@ export interface ServiceState {
    */
   framework?: string;
   command?: string;
+  /**
+   * StartedAt is when its current run started; its earlier runs' logs are kept.
+   */
+  startedAt?: string;
 }
 /**
  * ResourceState is one resource of a workspace.
@@ -638,6 +707,7 @@ export interface ResourceState {
   status: string;
   hostPort?: number /* int */;
   shared?: string;
+  startedAt?: string;
 }
 /**
  * Removal is what `lo rm` removed.

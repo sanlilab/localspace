@@ -54,6 +54,8 @@ type ServiceState struct {
 	// starts it as a process, from the template or discovery.
 	Framework string `json:"framework,omitempty"`
 	Command   string `json:"command,omitempty"`
+	// StartedAt is when its current run started; its earlier runs' logs are kept.
+	StartedAt time.Time `json:"startedAt,omitzero"`
 }
 
 // ResourceState is one resource of a workspace.
@@ -64,6 +66,7 @@ type ResourceState struct {
 	Status    string    `json:"status"`
 	HostPort  int       `json:"hostPort,omitzero"`
 	Shared    string    `json:"shared,omitempty"`
+	StartedAt time.Time `json:"startedAt,omitzero"`
 }
 
 // Removal is what `lo rm` removed.

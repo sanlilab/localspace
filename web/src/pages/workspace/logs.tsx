@@ -77,7 +77,14 @@ export function LogsTab({ workspace, unit, onUnit }: LogsProps) {
   )
 }
 
-function LogStream({ url, showUnit }: { url: string; showUnit: boolean }) {
+/** LogStream shows the lines of one logs URL as they arrive; a new URL needs a new key to start empty. */
+export function LogStream({
+  url,
+  showUnit,
+}: {
+  url: string
+  showUnit: boolean
+}) {
   const [lines, setLines] = useState<c.LogLine[]>([])
   const [error, setError] = useState<string | null>(null)
   const bottom = useRef<HTMLDivElement>(null)

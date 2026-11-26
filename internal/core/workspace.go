@@ -627,6 +627,7 @@ func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, 
 
 	for _, s := range sources {
 		cs := sourceOf(s)
+		cs.Remote = c.remote(ctx, s.RepoDir)
 		for _, svc := range cs.Services {
 			repoOf[svc] = s.Repo
 		}
@@ -651,6 +652,7 @@ func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, 
 		ws.Services = append(ws.Services, contract.ServiceState{
 			Name: u.Name, Repo: repoOf[u.Name], Run: contract.RunKind(u.Run), Engine: u.Engine, Status: u.Status,
 			HostPort: int(u.HostPort.Int64), PublicURL: urls[u.Name], Framework: u.Framework, Command: u.Command,
+			StartedAt: startedAt(u),
 		})
 	}
 
@@ -664,7 +666,7 @@ func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, 
 			Name: r.Name, Kind: r.Kind, Isolation: contract.Isolation(r.Isolation), Status: r.Status,
 		}
 		if u, ok := unitByName[r.Name]; ok {
-			rs.HostPort = int(u.HostPort.Int64)
+			rs.HostPort, rs.StartedAt = int(u.HostPort.Int64), startedAt(u)
 		}
 
 		ws.Resources = append(ws.Resources, rs)
