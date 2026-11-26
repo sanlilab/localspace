@@ -1,8 +1,9 @@
-import { useQuery } from "@tanstack/react-query"
+import { useIsMutating, useQuery } from "@tanstack/react-query"
 import { Link, Outlet } from "@tanstack/react-router"
 import { PlusIcon, TerminalIcon } from "lucide-react"
 
 import { ApiError, api, keys } from "@/api/client"
+import * as c from "@/api/contract"
 import { LiveEvents, useLive } from "@/api/live"
 import { UsageStream } from "@/api/usage"
 import { cn } from "@/lib/utils"
@@ -10,6 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Separator } from "@/components/ui/separator"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { Logo } from "@/components/logo"
 
 const links = [
   { to: "/", label: "Workspaces" },
@@ -24,6 +26,15 @@ export function Layout() {
     queryKey: keys.workspaces,
     queryFn: api.workspaces,
   })
+  const shared = useQuery({ queryKey: keys.shared, queryFn: api.shared })
+  const mutating = useIsMutating()
+  // The logo spins while anything moves: an action this page sent, or a unit starting from anywhere (the CLI too).
+  const busy =
+    mutating > 0 ||
+    (workspaces.data ?? []).some(
+      (w) => w.status === c.StatusStarting || [...w.services, ...w.resources].some((u) => u.status === c.UnitStarting)
+    ) ||
+    (shared.data ?? []).some((s) => s.status === c.UnitStarting)
 
   if (workspaces.error instanceof ApiError && workspaces.error.status === 401) {
     return <SignedOut />
@@ -34,7 +45,8 @@ export function Layout() {
       <UsageStream>
         <div className="flex min-h-svh flex-col">
           <header className="flex h-14 items-center gap-6 px-6">
-            <Link to="/" className="font-heading font-semibold">
+            <Link to="/" className="flex items-center gap-2 font-heading font-semibold">
+              <Logo busy={busy} className="size-6" />
               localspace
             </Link>
             <nav className="flex items-center gap-1">

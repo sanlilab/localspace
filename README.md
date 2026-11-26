@@ -1,4 +1,9 @@
-# localspace
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-on-dark.svg">
+    <img src="assets/logo-on-light.svg" alt="localspace" height="48">
+  </picture>
+</h1>
 
 Isolated local environments for systems that span several repositories. Command: `lo`.
 
