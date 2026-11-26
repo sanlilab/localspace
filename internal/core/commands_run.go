@@ -2,6 +2,7 @@ package core
 
 import (
 	"bufio"
+	_ "embed"
 	"fmt"
 	"io"
 	"os"
@@ -416,6 +417,30 @@ func checkoutCommand(i do.Injector) *cobra.Command {
 				}
 
 				return nil
+			},
+		),
+	}
+}
+
+//go:embed skill.md
+var skill string
+
+// skillDoc is what `lo skill` reports.
+type skillDoc struct {
+	Markdown string `json:"markdown"`
+}
+
+func skillCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "skill",
+		Short: "Print the guide coding agents follow to use localspace",
+		Args:  cobra.NoArgs,
+		RunE: kernel.Handle(
+			func(*cobra.Command, []string) (skillDoc, error) { return skillDoc{Markdown: skill}, nil },
+			func(w io.Writer, s skillDoc) error {
+				_, err := io.WriteString(w, s.Markdown)
+
+				return err
 			},
 		),
 	}

@@ -14,17 +14,22 @@ lo up                 # inside a git worktree of a repo with .localspace.yaml: t
 lo rm shop-a          # refuses while a worktree it opened has uncommitted or unpushed work
 ```
 
-Status: M1 in progress. The kernel's bare CLI (`lo version`, `lo module ls`, `lo doctor`) and
-`lo template validate` work; workspaces do not yet.
+Status: M1–M3 and the agent skill (M4) work: workspaces from templates and worktrees, Postgres, Redis and volume
+resources in both isolations, shared services, `lo set`, `lo checkout`, public URLs through a Caddy container that
+`lo up` starts, and plugins over gRPC (`sdk/`). The web dashboard (`lo ui`) is not built yet.
 
 ## Development
 
-Needs Go 1.27 and golangci-lint 2.15 (`brew install golangci-lint`).
+Needs Go 1.27 and golangci-lint 2.15 (`brew install golangci-lint`); Docker (OrbStack, Docker Desktop or any
+`docker` CLI context) for containers and the integration tests; `sqlc` and `protoc` only to regenerate code.
 
 ```bash
-make build   # bin/localspace and bin/lo
-make fmt     # gofumpt, goimports, golines
-make check   # what CI runs: format check, lint, tests with -race
+make build             # bin/localspace and bin/lo
+make fmt               # gofumpt, goimports, golines
+make check             # what CI runs: format check, lint, tests with -race, for both modules
+make test-integration  # every test, including Docker and the acceptance suite
+make generate          # typed state queries (sqlc)
+make proto             # plugin protocol code (protoc)
 ```
 
 ## Documentation
