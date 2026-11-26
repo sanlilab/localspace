@@ -19,6 +19,10 @@ type Core interface {
 	Remove(ctx context.Context, name string, force bool) (Removal, error)
 	// Env is a service's resolved env, secret values masked unless reveal is set.
 	Env(ctx context.Context, name, service string, reveal bool) ([]EnvVar, error)
+	// SetSecret stores a secret in the store the machine settings name.
+	SetSecret(ctx context.Context, path, value string) error
+	// Secrets lists the paths of the stored secrets.
+	Secrets(ctx context.Context) ([]string, error)
 }
 
 // NewRequest is `lo new`.

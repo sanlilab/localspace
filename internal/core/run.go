@@ -237,3 +237,27 @@ func (c *Core) Env(ctx context.Context, name, svc string, reveal bool) ([]contra
 
 	return env.Mask(vars, reveal), nil
 }
+
+// SetSecret implements [contract.Core].
+func (c *Core) SetSecret(ctx context.Context, path, value string) error {
+	if value == "" {
+		return contract.Errorf(contract.Invalid, "secret %s: the value on stdin is empty", path)
+	}
+
+	store, err := c.secrets()
+	if err != nil {
+		return err
+	}
+
+	return store.Set(ctx, path, value)
+}
+
+// Secrets implements [contract.Core].
+func (c *Core) Secrets(ctx context.Context) ([]string, error) {
+	store, err := c.secrets()
+	if err != nil {
+		return nil, err
+	}
+
+	return store.List(ctx)
+}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/sanlilab/localspace/internal/core"
 	"github.com/sanlilab/localspace/internal/kernel"
+	secretfile "github.com/sanlilab/localspace/internal/modules/secret/file"
 )
 
 // version is set at release time with -ldflags "-X main.version=...".
@@ -25,7 +26,11 @@ func main() {
 }
 
 func run(ctx context.Context) int {
-	k, err := kernel.New(kernel.Options{Version: version, Stdout: os.Stdout, Stderr: os.Stderr}, core.Module{})
+	k, err := kernel.New(
+		kernel.Options{Version: version, Stdout: os.Stdout, Stderr: os.Stderr},
+		core.Module{},
+		secretfile.Module{},
+	)
 	if err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "lo: %v\n", err)
 

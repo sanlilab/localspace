@@ -18,7 +18,7 @@ const tabPadding = 2
 // commands are the core's commands, each calling the core it invokes from i.
 func commands(i do.Injector) []*cobra.Command {
 	return []*cobra.Command{
-		templateCommand(i), newCommand(i), lsCommand(i), rmCommand(i), envCommand(i),
+		templateCommand(i), newCommand(i), lsCommand(i), rmCommand(i), envCommand(i), secretCommand(i),
 	}
 }
 
@@ -57,6 +57,64 @@ func envCommand(i do.Injector) *cobra.Command {
 	cmd.Flags().BoolVar(&reveal, "reveal", false, "print secret values")
 
 	return cmd
+}
+
+// secretSet is what `lo secret set` reports.
+type secretSet struct {
+	Path string `json:"path"`
+}
+
+func secretCommand(i do.Injector) *cobra.Command {
+	parent := &cobra.Command{Use: "secret", Short: "Store the values behind ${secret:...} references"}
+	parent.AddCommand(&cobra.Command{
+		Use:   "set <path>",
+		Short: "Store a secret read from stdin",
+		Args:  cobra.ExactArgs(1),
+		RunE: kernel.Handle(
+			func(cmd *cobra.Command, args []string) (secretSet, error) {
+				value, err := io.ReadAll(cmd.InOrStdin())
+				if err != nil {
+					return secretSet{}, fmt.Errorf("read the secret from stdin: %w", err)
+				}
+
+				c, err := invoke(i)
+				if err != nil {
+					return secretSet{}, err
+				}
+
+				return secretSet{Path: args[0]},
+					c.SetSecret(cmd.Context(), args[0], strings.TrimSuffix(string(value), "\n"))
+			},
+			func(w io.Writer, s secretSet) error {
+				_, err := fmt.Fprintf(w, "stored secret %s\n", s.Path)
+
+				return err
+			},
+		),
+	}, &cobra.Command{
+		Use:   "ls",
+		Short: "List stored secrets",
+		Args:  cobra.NoArgs,
+		RunE: kernel.Handle(
+			func(cmd *cobra.Command, _ []string) ([]string, error) {
+				c, err := invoke(i)
+				if err != nil {
+					return nil, err
+				}
+
+				return c.Secrets(cmd.Context())
+			},
+			func(w io.Writer, paths []string) error {
+				for _, p := range paths {
+					_, _ = fmt.Fprintln(w, p)
+				}
+
+				return nil
+			},
+		),
+	})
+
+	return parent
 }
 
 func templateCommand(i do.Injector) *cobra.Command {
