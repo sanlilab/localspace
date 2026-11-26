@@ -17,6 +17,7 @@ import { SourcesTab } from "@/pages/workspace/sources"
 import { RemoveWorkspace } from "@/pages/workspaces"
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
+import { WorkspaceUsage } from "@/components/usage-cards"
 import {
   Empty,
   EmptyDescription,
@@ -150,6 +151,7 @@ export function WorkspacePage() {
           />
         </div>
       </div>
+      <WorkspaceUsage workspace={w} />
       <Tabs
         value={tab}
         onValueChange={(t) => {

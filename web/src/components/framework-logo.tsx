@@ -1,0 +1,106 @@
+import { BoxIcon, HardDriveIcon, TerminalIcon } from "lucide-react"
+import {
+  siAstro,
+  siDjango,
+  siDocker,
+  siExpress,
+  siFastapi,
+  siFastify,
+  siFlask,
+  siGo,
+  siNestjs,
+  siNextdotjs,
+  siNodedotjs,
+  siNuxt,
+  siPostgresql,
+  siPython,
+  siRedis,
+  siRubyonrails,
+  siStrapi,
+  siSvelte,
+  siVite,
+  type SimpleIcon,
+} from "simple-icons"
+
+import { cn } from "@/lib/utils"
+
+/** Logos by what discovery reports (internal/core/discover) and by resource kind; bundled, so they work offline. */
+const icons: Record<string, { icon: SimpleIcon; label: string }> = {
+  nestjs: { icon: siNestjs, label: "NestJS" },
+  nextjs: { icon: siNextdotjs, label: "Next.js" },
+  nuxt: { icon: siNuxt, label: "Nuxt" },
+  strapi: { icon: siStrapi, label: "Strapi" },
+  sveltekit: { icon: siSvelte, label: "SvelteKit" },
+  astro: { icon: siAstro, label: "Astro" },
+  vite: { icon: siVite, label: "Vite" },
+  express: { icon: siExpress, label: "Express" },
+  fastify: { icon: siFastify, label: "Fastify" },
+  node: { icon: siNodedotjs, label: "Node.js" },
+  go: { icon: siGo, label: "Go" },
+  fastapi: { icon: siFastapi, label: "FastAPI" },
+  django: { icon: siDjango, label: "Django" },
+  flask: { icon: siFlask, label: "Flask" },
+  python: { icon: siPython, label: "Python" },
+  rails: { icon: siRubyonrails, label: "Rails" },
+  postgres: { icon: siPostgresql, label: "PostgreSQL" },
+  redis: { icon: siRedis, label: "Redis" },
+  docker: { icon: siDocker, label: "Docker" },
+}
+
+/** Logos whose brand color is black would vanish on a dark background; they take the text color. */
+const dark: Record<string, true> = {
+  "000000": true,
+  "0A0A0A": true,
+  "092E20": true,
+}
+
+/** frameworkLabel names what a service is built with, or how it runs when discovery recognized nothing. */
+export function frameworkLabel(framework: string | undefined, run?: string) {
+  if (framework && framework in icons) {
+    return icons[framework].label
+  }
+
+  return run === "process" ? "Process" : "Container"
+}
+
+interface LogoProps {
+  /** framework is a discovered framework or a resource kind. */
+  framework: string | undefined
+  run?: string
+  className?: string
+}
+
+/** FrameworkLogo draws a service's framework, or a generic container, process or volume icon. */
+export function FrameworkLogo({ framework, run, className }: LogoProps) {
+  const known = framework ? icons[framework] : undefined
+  const size = cn("size-5 shrink-0", className)
+
+  if (known === undefined) {
+    const Fallback =
+      framework === "volume"
+        ? HardDriveIcon
+        : run === "process"
+          ? TerminalIcon
+          : BoxIcon
+
+    return (
+      <Fallback
+        className={cn(size, "text-muted-foreground")}
+        aria-label={frameworkLabel(framework, run)}
+      />
+    )
+  }
+
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      role="img"
+      aria-label={known.label}
+      className={size}
+      fill={known.icon.hex in dark ? "currentColor" : `#${known.icon.hex}`}
+    >
+      <title>{known.label}</title>
+      <path d={known.icon.path} />
+    </svg>
+  )
+}

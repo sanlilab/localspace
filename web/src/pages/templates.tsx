@@ -6,6 +6,7 @@ import { useState } from "react"
 import { api, keys } from "@/api/client"
 import type * as c from "@/api/contract"
 import { Badge } from "@/components/ui/badge"
+import { FrameworkLogo, frameworkLabel } from "@/components/framework-logo"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -118,9 +119,20 @@ function TemplateCard({ template: t }: { template: c.TemplateSummary }) {
           <TableBody>
             {t.services.map((s) => (
               <TableRow key={s.name}>
-                <TableCell className="font-medium">{s.name}</TableCell>
+                <TableCell>
+                  <span className="flex items-center gap-2 font-medium">
+                    <FrameworkLogo
+                      framework={s.framework}
+                      run={s.run}
+                      className="size-4"
+                    />
+                    {s.name}
+                  </span>
+                </TableCell>
                 <TableCell className="text-muted-foreground">
-                  {s.run}
+                  {s.framework
+                    ? `${frameworkLabel(s.framework)} ${s.run}`
+                    : s.run}
                   {s.repo && ` from ${s.repo}`}
                 </TableCell>
                 <TableCell className="tabular-nums">{s.port}</TableCell>
@@ -132,7 +144,12 @@ function TemplateCard({ template: t }: { template: c.TemplateSummary }) {
             ))}
             {t.resources.map((r) => (
               <TableRow key={r.name}>
-                <TableCell className="font-medium">{r.name}</TableCell>
+                <TableCell>
+                  <span className="flex items-center gap-2 font-medium">
+                    <FrameworkLogo framework={r.kind} className="size-4" />
+                    {r.name}
+                  </span>
+                </TableCell>
                 <TableCell className="text-muted-foreground">
                   {r.kind} resource
                 </TableCell>

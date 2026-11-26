@@ -1,8 +1,11 @@
+import { useQuery } from "@tanstack/react-query"
 import { RotateCcwIcon } from "lucide-react"
 
-import { api } from "@/api/client"
+import { api, keys } from "@/api/client"
 import type * as c from "@/api/contract"
+import { useUsage } from "@/api/usage"
 import { Confirm } from "@/components/confirm"
+import { FrameworkLogo } from "@/components/framework-logo"
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -13,39 +16,61 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { CPUCell, MemoryCell } from "@/components/usage-cards"
 
 export function ResourcesTab({ workspace }: { workspace: c.Workspace }) {
+  const usage = useUsage()
+  const shared = useQuery({ queryKey: keys.shared, queryFn: api.shared })
+  const ownerOf = (r: c.ResourceState) =>
+    r.shared
+      ? (shared.data?.find((i) => `${i.service}@${i.ref}` === r.shared)?.id ??
+        "")
+      : workspace.id
+  const hostMemory = usage.latest?.host.memoryTotal ?? 0
+
   return (
     <Table>
       <TableHeader>
         <TableRow>
           <TableHead>Resource</TableHead>
-          <TableHead>Kind</TableHead>
           <TableHead>Isolation</TableHead>
           <TableHead>Status</TableHead>
-          <TableHead>Port</TableHead>
+          <TableHead>CPU</TableHead>
+          <TableHead>Memory</TableHead>
           <TableHead className="w-0" />
         </TableRow>
       </TableHeader>
       <TableBody>
         {workspace.resources.map((r) => (
           <TableRow key={r.name}>
-            <TableCell className="font-medium">
-              {r.name}
-              {r.shared && (
-                <span className="ml-2 text-xs text-muted-foreground">
-                  shared {r.shared}
-                </span>
-              )}
+            <TableCell>
+              <div className="flex items-center gap-2.5">
+                <FrameworkLogo framework={r.kind} />
+                <div>
+                  <div className="font-medium">{r.name}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {r.kind}
+                    {r.shared ? ` · shared ${r.shared}` : ""}
+                  </div>
+                </div>
+              </div>
             </TableCell>
-            <TableCell>{r.kind}</TableCell>
             <TableCell className="text-muted-foreground">
               {r.isolation}
+              {r.hostPort ? ` · :${String(r.hostPort)}` : ""}
             </TableCell>
             <TableCell>
               <StatusBadge status={r.status} />
             </TableCell>
-            <TableCell className="tabular-nums">{r.hostPort ?? ""}</TableCell>
+            <TableCell>
+              <CPUCell series={usage.unit(ownerOf(r), r.name, "cpu")} />
+            </TableCell>
+            <TableCell>
+              <MemoryCell
+                series={usage.unit(ownerOf(r), r.name, "memory")}
+                max={usage.limit(ownerOf(r), r.name) ?? hostMemory}
+              />
+            </TableCell>
             <TableCell>
               <Confirm
                 title={`Reset ${r.name}?`}

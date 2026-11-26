@@ -46,6 +46,15 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { useAct } from "@/lib/act"
+import { cn } from "@/lib/utils"
+import { useUsage } from "@/api/usage"
+import { FrameworkLogo, frameworkLabel } from "@/components/framework-logo"
+import { CPUCell, MemoryCell, UsageOverview } from "@/components/usage-cards"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 
 export function WorkspacesPage() {
   const workspaces = useQuery({
@@ -56,11 +65,16 @@ export function WorkspacesPage() {
 
   return (
     <>
+      <UsageOverview
+        workspaces={workspaces.data ?? []}
+        shared={shared.data ?? []}
+      />
       <Card>
         <CardHeader>
           <CardTitle>Workspaces</CardTitle>
           <CardDescription>
             Every copy of a template on this machine, from the CLI or from here.
+            Usage is sampled every 2 s; charts show the last 2 minutes.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -96,41 +110,63 @@ function NoWorkspaces() {
   )
 }
 
-function running(w: c.Workspace) {
-  return `${String(w.services.filter((s) => s.status === "running").length)}/${String(w.services.length)}`
+/** refs names the branches a workspace runs other than the template's default, or the default. */
+function refs(w: c.Workspace) {
+  const chosen = new Set(
+    w.sources.filter((s) => s.chosenBy !== "default").map((s) => s.ref)
+  )
+
+  return chosen.size > 0
+    ? [...chosen].join(", ")
+    : (w.sources[0]?.ref ?? "no sources")
 }
 
 function WorkspaceTable({ workspaces }: { workspaces: c.Workspace[] }) {
+  const usage = useUsage()
+  const memoryMax = usage.latest?.host.memoryTotal ?? 0
+
   return (
     <Table>
       <TableHeader>
         <TableRow>
           <TableHead>Name</TableHead>
-          <TableHead>Template</TableHead>
-          <TableHead>Mode</TableHead>
+          <TableHead>Services</TableHead>
           <TableHead>Status</TableHead>
-          <TableHead>Running</TableHead>
+          <TableHead>CPU</TableHead>
+          <TableHead>Memory</TableHead>
           <TableHead className="w-0" />
         </TableRow>
       </TableHeader>
       <TableBody>
         {workspaces.map((w) => (
           <TableRow key={w.id}>
-            <TableCell className="font-medium">
+            <TableCell>
               <Link
                 to="/workspaces/$name"
                 params={{ name: w.name }}
-                className="hover:underline"
+                className="font-medium hover:underline"
               >
                 {w.name}
               </Link>
+              <div className="max-w-64 truncate text-xs text-muted-foreground">
+                {w.template} · {refs(w)}
+              </div>
             </TableCell>
-            <TableCell>{w.template}</TableCell>
-            <TableCell className="text-muted-foreground">{w.mode}</TableCell>
+            <TableCell>
+              <ServiceLogos services={w.services} />
+            </TableCell>
             <TableCell>
               <StatusBadge status={w.status} />
             </TableCell>
-            <TableCell className="tabular-nums">{running(w)}</TableCell>
+            <TableCell>
+              <CPUCell series={usage.owners([w.id], "cpu")} />
+            </TableCell>
+            <TableCell>
+              <MemoryCell
+                series={usage.owners([w.id], "memory")}
+                max={memoryMax}
+              />
+            </TableCell>
             <TableCell>
               <WorkspaceMenu workspace={w} />
             </TableCell>
@@ -138,6 +174,44 @@ function WorkspaceTable({ workspaces }: { workspaces: c.Workspace[] }) {
         ))}
       </TableBody>
     </Table>
+  )
+}
+
+const dot: Record<string, string> = {
+  running: "bg-emerald-500",
+  starting: "bg-amber-500",
+  failed: "bg-destructive",
+  exited: "bg-destructive",
+}
+
+/** ServiceLogos shows each service's framework with a dot for its status, and how many run. */
+function ServiceLogos({ services }: { services: c.ServiceState[] }) {
+  const running = services.filter((s) => s.status === "running").length
+
+  return (
+    <div className="flex items-center gap-1.5">
+      {services.map((s) => (
+        <Tooltip key={s.name}>
+          <TooltipTrigger asChild>
+            <span className="relative">
+              <FrameworkLogo framework={s.framework} run={s.run} />
+              <span
+                className={cn(
+                  "absolute -right-0.5 -bottom-0.5 size-2 rounded-full ring-2 ring-background",
+                  dot[s.status] ?? "bg-muted-foreground"
+                )}
+              />
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>
+            {s.name} · {frameworkLabel(s.framework, s.run)} · {s.status}
+          </TooltipContent>
+        </Tooltip>
+      ))}
+      <span className="ml-1 text-xs text-muted-foreground tabular-nums">
+        {running}/{services.length}
+      </span>
+    </div>
   )
 }
 
@@ -230,6 +304,9 @@ export function RemoveWorkspace({ name, onRemoved, ...control }: RemoveProps) {
 }
 
 function SharedCard({ instances }: { instances: c.SharedInstance[] }) {
+  const usage = useUsage()
+  const memoryMax = usage.latest?.host.memoryTotal ?? 0
+
   return (
     <Card>
       <CardHeader>
@@ -243,7 +320,8 @@ function SharedCard({ instances }: { instances: c.SharedInstance[] }) {
           <TableHeader>
             <TableRow>
               <TableHead>Instance</TableHead>
-              <TableHead>Template</TableHead>
+              <TableHead>CPU</TableHead>
+              <TableHead>Memory</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Used by</TableHead>
               <TableHead>URL</TableHead>
@@ -257,7 +335,15 @@ function SharedCard({ instances }: { instances: c.SharedInstance[] }) {
               return (
                 <TableRow key={s.id}>
                   <TableCell className="font-medium">{name}</TableCell>
-                  <TableCell>{s.template}</TableCell>
+                  <TableCell>
+                    <CPUCell series={usage.owners([s.id], "cpu")} />
+                  </TableCell>
+                  <TableCell>
+                    <MemoryCell
+                      series={usage.owners([s.id], "memory")}
+                      max={memoryMax}
+                    />
+                  </TableCell>
                   <TableCell>
                     <StatusBadge status={s.status} />
                   </TableCell>

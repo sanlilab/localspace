@@ -37,6 +37,9 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { useAct } from "@/lib/act"
+import { useUsage } from "@/api/usage"
+import { FrameworkLogo, frameworkLabel } from "@/components/framework-logo"
+import { CPUCell, MemoryCell } from "@/components/usage-cards"
 
 export function ServicesTab({
   workspace,
@@ -46,6 +49,8 @@ export function ServicesTab({
   onLogs: (unit: string) => void
 }) {
   const name = workspace.name
+  const usage = useUsage()
+  const shared = useQuery({ queryKey: keys.shared, queryFn: api.shared })
   const up = useAct(
     (svc: string) => api.up(name, [svc]),
     (r, svc) => (r.failed.includes(svc) ? `${svc} failed` : `${svc} is running`)
@@ -55,6 +60,14 @@ export function ServicesTab({
     (_, svc) => `${svc} stopped`
   )
 
+  // A shared service's usage is its shared instance's, which the instance list names.
+  const ownerOf = (s: c.ServiceState) =>
+    s.shared
+      ? (shared.data?.find((i) => `${i.service}@${i.ref}` === s.shared)?.id ??
+        "")
+      : workspace.id
+  const hostMemory = usage.latest?.host.memoryTotal ?? 0
+
   return (
     <Table>
       <TableHeader>
@@ -62,7 +75,8 @@ export function ServicesTab({
           <TableHead>Service</TableHead>
           <TableHead>Runs as</TableHead>
           <TableHead>Status</TableHead>
-          <TableHead>Port</TableHead>
+          <TableHead>CPU</TableHead>
+          <TableHead>Memory</TableHead>
           <TableHead>URL</TableHead>
           <TableHead className="w-0" />
         </TableRow>
@@ -70,21 +84,38 @@ export function ServicesTab({
       <TableBody>
         {workspace.services.map((s) => (
           <TableRow key={s.name}>
-            <TableCell className="font-medium">
-              {s.name}
-              {s.shared && (
-                <span className="ml-2 text-xs text-muted-foreground">
-                  shared {s.shared}
-                </span>
-              )}
+            <TableCell>
+              <div className="flex items-center gap-2.5">
+                <FrameworkLogo framework={s.framework} run={s.run} />
+                <div className="min-w-0">
+                  <div className="font-medium">{s.name}</div>
+                  <div
+                    className="max-w-56 truncate text-xs text-muted-foreground"
+                    title={s.command}
+                  >
+                    {frameworkLabel(s.framework, s.run)}
+                    {s.shared ? ` · shared ${s.shared}` : ""}
+                    {s.command && s.run === "process" ? ` · ${s.command}` : ""}
+                  </div>
+                </div>
+              </div>
             </TableCell>
             <TableCell className="text-muted-foreground">
-              {s.run} on {s.engine}
+              {s.run}
+              {s.hostPort ? ` · :${String(s.hostPort)}` : ""}
             </TableCell>
             <TableCell>
               <StatusBadge status={s.status} />
             </TableCell>
-            <TableCell className="tabular-nums">{s.hostPort ?? ""}</TableCell>
+            <TableCell>
+              <CPUCell series={usage.unit(ownerOf(s), s.name, "cpu")} />
+            </TableCell>
+            <TableCell>
+              <MemoryCell
+                series={usage.unit(ownerOf(s), s.name, "memory")}
+                max={usage.limit(ownerOf(s), s.name) ?? hostMemory}
+              />
+            </TableCell>
             <TableCell>
               {s.publicUrl && (
                 <a

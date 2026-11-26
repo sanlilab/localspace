@@ -4,6 +4,7 @@ import { PlusIcon, TerminalIcon } from "lucide-react"
 
 import { ApiError, api, keys } from "@/api/client"
 import { LiveEvents, useLive } from "@/api/live"
+import { UsageStream } from "@/api/usage"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import {
@@ -39,39 +40,41 @@ export function Layout() {
 
   return (
     <LiveEvents>
-      <div className="flex min-h-svh flex-col">
-        <header className="flex h-14 items-center gap-6 px-6">
-          <Link to="/" className="font-heading font-semibold">
-            localspace
-          </Link>
-          <nav className="flex items-center gap-1">
-            {links.map((l) => (
-              <Button key={l.to} variant="ghost" size="sm" asChild>
-                <Link
-                  to={l.to}
-                  activeOptions={{ exact: l.to === "/" }}
-                  activeProps={{ "aria-current": "page" }}
-                >
-                  {l.label}
+      <UsageStream>
+        <div className="flex min-h-svh flex-col">
+          <header className="flex h-14 items-center gap-6 px-6">
+            <Link to="/" className="font-heading font-semibold">
+              localspace
+            </Link>
+            <nav className="flex items-center gap-1">
+              {links.map((l) => (
+                <Button key={l.to} variant="ghost" size="sm" asChild>
+                  <Link
+                    to={l.to}
+                    activeOptions={{ exact: l.to === "/" }}
+                    activeProps={{ "aria-current": "page" }}
+                  >
+                    {l.label}
+                  </Link>
+                </Button>
+              ))}
+            </nav>
+            <div className="ml-auto flex items-center gap-3">
+              <Connection />
+              <Button size="sm" asChild>
+                <Link to="/new">
+                  <PlusIcon data-icon="inline-start" />
+                  New workspace
                 </Link>
               </Button>
-            ))}
-          </nav>
-          <div className="ml-auto flex items-center gap-3">
-            <Connection />
-            <Button size="sm" asChild>
-              <Link to="/new">
-                <PlusIcon data-icon="inline-start" />
-                New workspace
-              </Link>
-            </Button>
-          </div>
-        </header>
-        <Separator />
-        <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-6">
-          <Outlet />
-        </main>
-      </div>
+            </div>
+          </header>
+          <Separator />
+          <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-6">
+            <Outlet />
+          </main>
+        </div>
+      </UsageStream>
     </LiveEvents>
   )
 }
