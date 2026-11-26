@@ -69,6 +69,19 @@ type Removal struct {
 	DroppedResources []string `json:"droppedResources"`
 }
 
+// SharedInstance is one instance of a service that several workspaces use.
+type SharedInstance struct {
+	ID       string `json:"id"`
+	Template string `json:"template"`
+	Service  string `json:"service"`
+	Ref      string `json:"ref"`
+	Status   string `json:"status"`
+	// Users are the workspaces that use it.
+	Users     []string `json:"users"`
+	HostPort  int      `json:"hostPort,omitempty"`
+	PublicURL string   `json:"publicUrl,omitempty"`
+}
+
 // EnvVar is one variable of a service's resolved env.
 type EnvVar struct {
 	Name string `json:"name"`

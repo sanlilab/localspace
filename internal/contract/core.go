@@ -44,6 +44,11 @@ type Core interface {
 	OpenURL(ctx context.Context, name, service string) (string, error)
 	// TrustCA exports the proxy's local CA and the command that trusts it.
 	TrustCA(ctx context.Context) (CATrust, error)
+	// SharedList returns every shared instance and the workspaces using it.
+	SharedList(ctx context.Context) ([]SharedInstance, error)
+	// SharedRemove stops a shared instance named <service>@<ref>, drops its resources and removes its owned
+	// worktrees; it refuses while any workspace uses it.
+	SharedRemove(ctx context.Context, name string, force bool) (Removal, error)
 }
 
 // NewRequest is `lo new`.

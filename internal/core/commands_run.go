@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+	"text/tabwriter"
 
 	"github.com/samber/do/v2"
 	"github.com/spf13/cobra"
@@ -297,6 +298,62 @@ func proxyCommand(i do.Injector) *cobra.Command {
 			},
 		),
 	})
+
+	return parent
+}
+
+func sharedCommand(i do.Injector) *cobra.Command {
+	var force bool
+
+	rm := &cobra.Command{
+		Use:   "rm <service>@<ref>",
+		Short: "Stop a shared instance and drop its resources; refuses while any workspace uses it",
+		Args:  cobra.ExactArgs(1),
+		RunE: kernel.Handle(
+			func(cmd *cobra.Command, args []string) (contract.Removal, error) {
+				c, err := invoke(i)
+				if err != nil {
+					return contract.Removal{}, err
+				}
+
+				return c.SharedRemove(cmd.Context(), args[0], force)
+			},
+			func(w io.Writer, r contract.Removal) error {
+				_, err := fmt.Fprintf(w, "removed shared %s\n", r.Workspace)
+
+				return err
+			},
+		),
+	}
+	rm.Flags().BoolVar(&force, "force", false, "remove owned worktrees even with uncommitted or unpushed work")
+
+	parent := &cobra.Command{Use: "shared", Short: "Work with service instances that several workspaces share"}
+	parent.AddCommand(&cobra.Command{
+		Use:   "ls",
+		Short: "List shared instances and the workspaces using them",
+		Args:  cobra.NoArgs,
+		RunE: kernel.Handle(
+			func(cmd *cobra.Command, _ []string) ([]contract.SharedInstance, error) {
+				c, err := invoke(i)
+				if err != nil {
+					return nil, err
+				}
+
+				return c.SharedList(cmd.Context())
+			},
+			func(w io.Writer, list []contract.SharedInstance) error {
+				tw := tabwriter.NewWriter(w, 0, 0, tabPadding, ' ', 0)
+				_, _ = fmt.Fprintln(tw, "SHARED\tTEMPLATE\tSTATUS\tUSERS")
+
+				for _, s := range list {
+					_, _ = fmt.Fprintf(tw, "%s@%s\t%s\t%s\t%s\n", s.Service, s.Ref, s.Template, s.Status,
+						strings.Join(s.Users, ","))
+				}
+
+				return tw.Flush()
+			},
+		),
+	}, rm)
 
 	return parent
 }

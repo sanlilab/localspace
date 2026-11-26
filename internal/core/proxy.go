@@ -54,6 +54,8 @@ func (c *Core) routes(ctx context.Context, p contract.Proxy) ([]contract.Route, 
 
 	var routes []contract.Route
 
+	seen := map[string]bool{}
+
 	for _, row := range rows {
 		l, loadErr := c.load(ctx, row)
 		if loadErr != nil {
@@ -61,17 +63,24 @@ func (c *Core) routes(ctx context.Context, p contract.Proxy) ([]contract.Route, 
 		}
 
 		for _, name := range slices.Sorted(maps.Keys(l.t.Services)) {
-			u := l.units[name]
-			if !l.t.Services[name].Expose || u.Status != contract.UnitRunning || !u.HostPort.Valid {
+			u, ok := l.units[name]
+			if part, shared := l.shared[name]; !ok && shared {
+				u = part.unit
+			}
+
+			h := hostOf(l, name)
+			if seen[h] || !l.t.Services[name].Expose || u.Status != contract.UnitRunning || !u.HostPort.Valid {
 				continue
 			}
+
+			seen[h] = true
 
 			loopback := u.Loopback.String
 			if loopback == "" {
 				loopback = loopback4
 			}
 
-			r := contract.Route{Host: host(name, row.Slug), TLS: l.t.HTTPS}
+			r := contract.Route{Host: h, TLS: l.t.HTTPS}
 			if p != nil {
 				r.Upstream = p.Upstream(loopback, int(u.HostPort.Int64))
 			}

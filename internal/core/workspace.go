@@ -113,10 +113,6 @@ func (c *Core) New(ctx context.Context, r contract.NewRequest) (contract.Workspa
 		return contract.Workspace{}, err
 	}
 
-	if len(r.Share) > 0 {
-		return contract.Workspace{}, contract.Errorf(contract.Invalid, "shared services arrive in step 16")
-	}
-
 	if err = c.checkFree(ctx, c.store.Q(), r.Name, slug); err != nil {
 		return contract.Workspace{}, err
 	}
@@ -137,6 +133,11 @@ func (c *Core) New(ctx context.Context, r contract.NewRequest) (contract.Workspa
 		return contract.Workspace{}, err
 	}
 
+	shared, err := sharingSet(t, r)
+	if err != nil {
+		return contract.Workspace{}, err
+	}
+
 	sources, err := source.Resolve(ctx, t, r.Picks, r.Match)
 	if err != nil {
 		return contract.Workspace{}, err
@@ -144,7 +145,7 @@ func (c *Core) New(ctx context.Context, r contract.NewRequest) (contract.Workspa
 
 	return c.create(ctx, creation{
 		name: r.Name, slug: slug, template: r.Template, dir: dir, file: file, mode: contract.ModeTemplate,
-		t: t, sources: sources, isolation: r.Isolation, env: r.Env,
+		t: t, sources: sources, isolation: r.Isolation, env: r.Env, shared: shared,
 	})
 }
 
@@ -199,10 +200,33 @@ type creation struct {
 	sources                               []contract.Source
 	isolation                             map[string]contract.Isolation
 	env                                   map[string]map[string]string
+	// shared are the services the workspace uses shared instances of; sharedIDs are those instances.
+	shared    []string
+	sharedIDs []string
 }
 
 func (c *Core) create(ctx context.Context, cr creation) (contract.Workspace, error) {
-	plan, err := c.planUnits(ctx, cr.t, cr.isolation)
+	own := cr.t
+
+	if len(cr.shared) > 0 {
+		services, resources, owned := split(cr.t, cr.shared)
+		own = subset(cr.t, services, resources)
+
+		for _, svc := range cr.shared {
+			src, _ := sourceFor(cr.sources, cr.t, svc)
+
+			id, err := c.ensureShared(ctx, cr, svc, owned[svc], src)
+			if err != nil {
+				return contract.Workspace{}, err
+			}
+
+			cr.sharedIDs = append(cr.sharedIDs, id)
+		}
+
+		cr.sources = withoutServices(cr.sources, cr.shared)
+	}
+
+	plan, err := c.planUnits(ctx, own, cr.isolation)
 	if err != nil {
 		return contract.Workspace{}, err
 	}
@@ -212,6 +236,23 @@ func (c *Core) create(ctx context.Context, cr creation) (contract.Workspace, err
 	}
 
 	return c.Get(ctx, cr.name)
+}
+
+// withoutServices drops services from sources, and sources left without any.
+func withoutServices(sources []contract.Source, services []string) []contract.Source {
+	var out []contract.Source
+
+	for _, s := range sources {
+		s.Services = slices.DeleteFunc(slices.Clone(s.Services), func(svc string) bool {
+			return slices.Contains(services, svc)
+		})
+
+		if len(s.Services) > 0 {
+			out = append(out, s)
+		}
+	}
+
+	return out
 }
 
 // record inserts every row of a new workspace.
@@ -243,6 +284,12 @@ func (c *Core) record(ctx context.Context, q *db.Queries, cr creation, plan unit
 
 	if err = insertOverrides(ctx, q, id, cr.env); err != nil {
 		return err
+	}
+
+	for _, sharedID := range cr.sharedIDs {
+		if err = q.InsertSharedUser(ctx, db.InsertSharedUserParams{SharedID: sharedID, WorkspaceID: id}); err != nil {
+			return fmt.Errorf("record use of %s: %w", sharedID, err)
+		}
 	}
 
 	_, err = insertEvent(ctx, q, id, contract.EventWorkspaceCreated, "", "workspace "+cr.name+" created")
@@ -626,6 +673,14 @@ func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, 
 		ws.Resources = append(ws.Resources, rs)
 	}
 
+	shared, sharedRes, err := c.sharedStates(ctx, row)
+	if err != nil {
+		return ws, err
+	}
+
+	ws.Services = append(ws.Services, shared...)
+	ws.Resources = append(ws.Resources, sharedRes...)
+
 	return ws, nil
 }
 
@@ -659,6 +714,10 @@ func (c *Core) Remove(ctx context.Context, name string, force bool) (contract.Re
 	removal := contract.Removal{Workspace: name, RemovedWorktrees: []string{}, DroppedResources: []string{}}
 
 	if removal.DroppedResources, err = c.removeUnits(ctx, row); err != nil {
+		return removal, err
+	}
+
+	if err = c.stopUnusedShared(ctx, row); err != nil {
 		return removal, err
 	}
 

@@ -145,7 +145,11 @@ func (c *Core) Exec(ctx context.Context, name, svc string, argv []string, stdio 
 		return 0, contract.Errorf(contract.NotFound, "workspace %s has no service %s", name, svc)
 	}
 
-	unit := l.units[svc]
+	unit, own := l.units[svc]
+	if p, shared := l.shared[svc]; !own && shared {
+		return 0, contract.Errorf(contract.Invalid,
+			"%s is the shared instance %s@%s; it runs outside workspace %s", svc, svc, p.instance.Ref, name)
+	}
 
 	engine, err := c.engine(unit.Engine)
 	if err != nil {

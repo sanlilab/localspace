@@ -90,17 +90,11 @@ func (c *Core) Up(ctx context.Context, r contract.UpRequest) (contract.UpResult,
 		return contract.UpResult{}, err
 	}
 
-	if err = c.refresh(ctx, l); err != nil {
+	if err = c.upShared(ctx, l, ru); err != nil {
 		return contract.UpResult{}, err
 	}
 
-	for _, name := range resources {
-		c.startResource(ctx, ru, name)
-	}
-
-	for _, name := range order(l.t, services) {
-		c.startService(ctx, ru, name)
-	}
+	c.runUnits(ctx, ru, ownServices(l, services), filterOwn(resources, l.resources))
 
 	if err = c.applyRoutes(ctx); err != nil {
 		c.fail(ctx, ru, "proxy", false, err)
@@ -111,8 +105,45 @@ func (c *Core) Up(ctx context.Context, r contract.UpRequest) (contract.UpResult,
 	return contract.UpResult{Workspace: ws, Failed: append([]string{}, ru.failed...)}, err
 }
 
-// prepareUp records units the template gained since the workspace was created, refreshes unit statuses, marks
-// the workspace starting and allocates its ports.
+// runUnits starts resources, then services in reference order.
+func (c *Core) runUnits(ctx context.Context, ru *run, services, resources []string) {
+	for _, name := range resources {
+		c.startResource(ctx, ru, name)
+	}
+
+	for _, name := range order(ru.l.t, services) {
+		c.startService(ctx, ru, name)
+	}
+}
+
+// ownServices are the services among names, or all when names is nil, that l runs itself rather than shares.
+func ownServices(l *loaded, names []string) []string {
+	if names == nil {
+		names = slices.Sorted(maps.Keys(l.t.Services))
+	}
+
+	return filterOwn(names, l.units)
+}
+
+// ownResources are the resources l provides itself.
+func ownResources(l *loaded) []string {
+	return slices.Sorted(maps.Keys(l.resources))
+}
+
+func filterOwn[V any](names []string, own map[string]V) []string {
+	out := make([]string, 0, len(names))
+
+	for _, n := range names {
+		if _, ok := own[n]; ok {
+			out = append(out, n)
+		}
+	}
+
+	return out
+}
+
+// prepareUp records units the template gained since the workspace was created, marks the workspace starting and
+// allocates its ports.
 func (c *Core) prepareUp(ctx context.Context, l *loaded) error {
 	if err := c.syncUnits(ctx, l); err != nil {
 		return err
@@ -122,6 +153,11 @@ func (c *Core) prepareUp(ctx context.Context, l *loaded) error {
 		return err
 	}
 
+	return c.allocatePorts(ctx, l)
+}
+
+// allocatePorts gives every unit of l that listens its host port.
+func (c *Core) allocatePorts(ctx context.Context, l *loaded) error {
 	lo, hi, err := port.ParseRange(c.settings.Ports)
 	if err != nil {
 		return err
@@ -173,13 +209,13 @@ func (c *Core) syncUnits(ctx context.Context, l *loaded) error {
 	var missing unitPlan
 
 	for _, u := range plan.units {
-		if _, ok := l.units[u.Name]; !ok {
+		if _, ok := l.units[u.Name]; !ok && !isShared(l, u.Name) {
 			missing.units = append(missing.units, u)
 		}
 	}
 
 	for _, r := range plan.resources {
-		if _, ok := l.resources[r.Name]; !ok {
+		if _, ok := l.resources[r.Name]; !ok && !isShared(l, r.Name) {
 			missing.resources = append(missing.resources, r)
 		}
 	}
@@ -193,6 +229,12 @@ func (c *Core) syncUnits(ctx context.Context, l *loaded) error {
 	}
 
 	return c.refresh(ctx, l)
+}
+
+func isShared(l *loaded, name string) bool {
+	_, ok := l.shared[name]
+
+	return ok
 }
 
 func (c *Core) setStatus(ctx context.Context, id, status string) error {
@@ -487,9 +529,18 @@ func (c *Core) unitOf(ru *run, name string, vars []contract.EnvVar) contract.Uni
 	}
 
 	for target := range references(s) {
-		if r, ok := l.resources[target]; ok && r.Isolation == string(contract.Database) && r.Server == "" &&
-			!slices.Contains(u.Networks, serverNetwork) {
-			u.Networks = append(u.Networks, serverNetwork)
+		network := ""
+
+		if r, ok := l.resources[target]; ok && r.Isolation == string(contract.Database) && r.Server == "" {
+			network = serverNetwork
+		}
+
+		if p, ok := l.shared[target]; ok {
+			network = "ls-" + p.instance.ID
+		}
+
+		if network != "" && !slices.Contains(u.Networks, network) {
+			u.Networks = append(u.Networks, network)
 		}
 	}
 
@@ -723,6 +774,10 @@ func (c *Core) Down(ctx context.Context, name string, services []string) (contra
 	}
 
 	if err = c.downStatus(ctx, row.ID); err != nil {
+		return contract.Workspace{}, err
+	}
+
+	if err = c.stopUnusedShared(ctx, row); err != nil {
 		return contract.Workspace{}, err
 	}
 

@@ -17,6 +17,7 @@ import (
 )
 
 // loaded is a workspace's state together with its template, what every operation on a running workspace reads.
+// A shared instance is loaded the same way, with its own ID as the owner of its units.
 type loaded struct {
 	row       db.Workspace
 	t         template.Template
@@ -24,6 +25,20 @@ type loaded struct {
 	resources map[string]db.Resource
 	sources   []db.Source
 	overrides map[string]map[string]string
+	// consumer is the workspace whose shared instances l reaches; shared holds their services and resources.
+	consumer string
+	shared   map[string]sharedPart
+	// instance is set when l is a shared instance.
+	instance *db.SharedInstance
+}
+
+// sharedPart is a service or resource that a shared instance runs for the workspaces using it.
+type sharedPart struct {
+	instance   db.SharedInstance
+	unit       db.Unit
+	hasUnit    bool
+	resource   db.Resource
+	isResource bool
 }
 
 // modeOf is how a workspace's template file is read.
@@ -44,7 +59,7 @@ func (c *Core) load(ctx context.Context, row db.Workspace) (*loaded, error) {
 
 	l := &loaded{
 		row: row, t: t, units: map[string]db.Unit{}, resources: map[string]db.Resource{},
-		overrides: map[string]map[string]string{},
+		overrides: map[string]map[string]string{}, consumer: row.ID, shared: map[string]sharedPart{},
 	}
 
 	if err = c.refresh(ctx, l); err != nil {
@@ -99,21 +114,70 @@ func (c *Core) refresh(ctx context.Context, l *loaded) error {
 		l.overrides[o.Service][o.Key] = o.Value
 	}
 
+	return c.refreshShared(ctx, l)
+}
+
+// refreshShared re-reads the shared instances l's consumer uses, other than l itself.
+func (c *Core) refreshShared(ctx context.Context, l *loaded) error {
+	clear(l.shared)
+
+	if l.consumer == "" {
+		return nil
+	}
+
+	q := c.store.Q()
+
+	instances, err := q.ListSharedOf(ctx, l.consumer)
+	if err != nil {
+		return fmt.Errorf("read shared instances: %w", err)
+	}
+
+	for _, inst := range instances {
+		if inst.ID == l.row.ID {
+			continue
+		}
+
+		units, unitErr := q.ListUnits(ctx, inst.ID)
+		if unitErr != nil {
+			return fmt.Errorf("read units of %s: %w", inst.ID, unitErr)
+		}
+
+		for _, u := range units {
+			l.shared[u.Name] = sharedPart{instance: inst, unit: u, hasUnit: true}
+		}
+
+		resources, resErr := q.ListResources(ctx, inst.ID)
+		if resErr != nil {
+			return fmt.Errorf("read resources of %s: %w", inst.ID, resErr)
+		}
+
+		for _, r := range resources {
+			p := l.shared[r.Name]
+			p.instance, p.resource, p.isResource = inst, r, true
+			l.shared[r.Name] = p
+		}
+	}
+
 	return nil
 }
 
 // spec describes resource name of l for its provider.
 func (l *loaded) spec(name string) contract.ResourceSpec {
-	r := l.t.Resources[name]
+	return l.specOf(l.row.ID, name, l.resources[name])
+}
+
+// specOf describes resource name, recorded as r for owner, for its provider.
+func (l *loaded) specOf(owner, name string, r db.Resource) contract.ResourceSpec {
+	tr := l.t.Resources[name]
 
 	seed := ""
-	if r.Seed != "" {
-		seed = template.Path(l.row.TemplateDir, r.Seed)
+	if tr.Seed != "" {
+		seed = template.Path(l.row.TemplateDir, tr.Seed)
 	}
 
 	return contract.ResourceSpec{
-		Owner: l.row.ID, Name: name, Kind: r.Kind, Version: r.Version, Seed: seed, ReadonlyRole: r.ReadonlyRole,
-		Isolation: contract.Isolation(l.resources[name].Isolation), Template: l.row.Template,
+		Owner: owner, Name: name, Kind: tr.Kind, Version: tr.Version, Seed: seed, ReadonlyRole: tr.ReadonlyRole,
+		Isolation: contract.Isolation(r.Isolation), Template: l.row.Template,
 	}
 }
 
@@ -124,12 +188,38 @@ func details(r db.Resource) map[string]string {
 	return d
 }
 
-// targets are every service and resource of l as references see them.
+// serviceUnit is the unit that runs service name for l: its own, or a shared instance's.
+func (l *loaded) serviceUnit(name string) (db.Unit, bool) {
+	if u, ok := l.units[name]; ok {
+		return u, true
+	}
+
+	p, ok := l.shared[name]
+
+	return p.unit, ok && p.hasUnit
+}
+
+// resourceOf is resource name as l reaches it: its owner, record and server unit, its own or a shared instance's.
+func (l *loaded) resourceOf(name string) (string, db.Resource, db.Unit, bool) {
+	if r, ok := l.resources[name]; ok {
+		return l.row.ID, r, l.units[name], true
+	}
+
+	p, ok := l.shared[name]
+
+	return p.instance.ID, p.resource, p.unit, ok && p.isResource
+}
+
+// targets are every service and resource l runs or reaches through a shared instance, as references see them.
 func (c *Core) targets(ctx context.Context, l *loaded) (map[string]env.Target, error) {
 	out := map[string]env.Target{}
 
 	for name, s := range l.t.Services {
-		u := l.units[name]
+		u, ok := l.serviceUnit(name)
+		if !ok {
+			continue
+		}
+
 		out[name] = env.Target{
 			Kind: env.KindService, Run: s.RunKind(), Alias: name, Port: s.Port, HostPort: int(u.HostPort.Int64),
 			Loopback: u.Loopback.String,
@@ -137,13 +227,17 @@ func (c *Core) targets(ctx context.Context, l *loaded) (map[string]env.Target, e
 	}
 
 	for _, name := range slices.Sorted(maps.Keys(l.t.Resources)) {
-		provider, err := c.resource(l.t.Resources[name].Kind)
+		owner, r, u, ok := l.resourceOf(name)
+		if !ok {
+			continue
+		}
+
+		provider, err := c.resource(r.Kind)
 		if err != nil {
 			return nil, err
 		}
 
-		spec, d := l.spec(name), details(l.resources[name])
-		u := l.units[name]
+		spec, d := l.specOf(owner, name, r), details(r)
 		t := env.Target{
 			Kind: env.KindResource, Run: contract.RunContainer, Alias: name, Port: provider.DefaultPort(),
 			HostPort: int(u.HostPort.Int64), Loopback: u.Loopback.String,
@@ -151,7 +245,7 @@ func (c *Core) targets(ctx context.Context, l *loaded) (map[string]env.Target, e
 		}
 
 		if spec.Isolation == contract.Database {
-			if t.Server, err = c.serverTarget(ctx, l.resources[name], provider); err != nil {
+			if t.Server, err = c.serverTarget(ctx, r, provider); err != nil {
 				return nil, err
 			}
 		}
@@ -202,7 +296,7 @@ func (c *Core) publicURL(l *loaded, name string) string {
 		return ""
 	}
 
-	return p.URL(host(name, l.row.Slug), l.t.HTTPS)
+	return p.URL(hostOf(l, name), l.t.HTTPS)
 }
 
 // resolveSecret reads a secret from the store the machine settings name.
