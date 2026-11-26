@@ -93,3 +93,66 @@ func restartCommand(i do.Injector) *cobra.Command {
 
 	return cmd
 }
+
+// editCommand is `lo edit`: a service's directory opened in an editor, an IDE, the file manager or a terminal.
+func editCommand(i do.Injector) *cobra.Command {
+	var editor string
+
+	cmd := &cobra.Command{
+		Use:   "edit <workspace> <service>",
+		Short: "Open a service's directory in an editor, IDE, file manager or terminal (lo editors lists them)",
+		Args:  cobra.ExactArgs(2), //nolint:mnd // workspace and service
+		RunE: kernel.Handle(
+			func(cmd *cobra.Command, args []string) (contract.OpenedIn, error) {
+				c, err := invoke(i)
+				if err != nil {
+					return contract.OpenedIn{}, err
+				}
+
+				return c.OpenIn(cmd.Context(), args[0], args[1], editor)
+			},
+			func(w io.Writer, o contract.OpenedIn) error {
+				_, err := fmt.Fprintf(w, "opened %s in %s\n", o.Dir, o.Editor)
+
+				return err
+			},
+		),
+	}
+
+	cmd.Flags().StringVar(&editor, "in", "", "the app to open it in, by ID; empty takes the suggested IDE")
+
+	return cmd
+}
+
+// editorsCommand is `lo editors`: the apps lo edit can open a service's directory in.
+func editorsCommand(i do.Injector) *cobra.Command {
+	return &cobra.Command{
+		Use:   "editors <workspace> <service>",
+		Short: "List the apps on this machine lo edit can open a service's directory in",
+		Args:  cobra.ExactArgs(2), //nolint:mnd // workspace and service
+		RunE: kernel.Handle(
+			func(cmd *cobra.Command, args []string) ([]contract.Editor, error) {
+				c, err := invoke(i)
+				if err != nil {
+					return nil, err
+				}
+
+				return c.Editors(cmd.Context(), args[0], args[1])
+			},
+			func(w io.Writer, list []contract.Editor) error {
+				for _, e := range list {
+					mark := ""
+					if e.Suggested {
+						mark = " (suggested)"
+					}
+
+					if _, err := fmt.Fprintf(w, "%-10s %-14s %s%s\n", e.ID, e.Name, e.Kind, mark); err != nil {
+						return err
+					}
+				}
+
+				return nil
+			},
+		),
+	}
+}

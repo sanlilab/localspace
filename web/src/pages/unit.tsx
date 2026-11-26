@@ -25,6 +25,7 @@ import { HistoryTab } from "@/pages/unit/history"
 import { LogStream } from "@/pages/workspace/logs"
 import { ShellView } from "@/components/shell-view"
 import { EnvDialog } from "@/pages/workspace/services"
+import { OpenIn } from "@/components/open-in"
 
 const route = getRouteApi("/workspaces/$name/units/$unit")
 
@@ -246,6 +247,7 @@ function ServiceActions({ workspace, service: s }: { workspace: string; service:
           </a>
         </Button>
       )}
+      {!s.shared && <OpenIn workspace={workspace} service={s.name} labeled />}
       <EnvDialog workspace={workspace} service={s.name} />
       {running ? (
         <>

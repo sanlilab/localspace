@@ -94,3 +94,14 @@ func (a *api) removeRuns(w http.ResponseWriter, r *http.Request) {
 	n, err := a.core.RemoveLogRuns(r.Context(), r.PathValue("ws"), r.PathValue("unit"), ids)
 	respond(w, runsRemoved{Removed: n}, err)
 }
+
+func (a *api) editors(w http.ResponseWriter, r *http.Request) {
+	v, err := a.core.Editors(r.Context(), r.PathValue("ws"), r.PathValue("svc"))
+	respond(w, v, err)
+}
+
+// openIn is lo edit: ?editor= names the app, else the suggested IDE opens.
+func (a *api) openIn(w http.ResponseWriter, r *http.Request) {
+	v, err := a.core.OpenIn(r.Context(), r.PathValue("ws"), r.PathValue("svc"), r.URL.Query().Get("editor"))
+	respond(w, v, err)
+}

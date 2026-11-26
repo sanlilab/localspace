@@ -92,6 +92,33 @@ export interface UpResult {
 }
 
 //////////
+// source: editor.go
+
+/**
+ * Editor is an app on this machine that can open a service's directory: an editor, an IDE, the file manager or a
+ * terminal.
+ */
+export interface Editor {
+  id: string;
+  name: string;
+  /**
+   * Kind is editor, ide, files or terminal.
+   */
+  kind: string;
+  /**
+   * Suggested marks the JetBrains IDE made for the service's framework, else IntelliJ IDEA.
+   */
+  suggested?: boolean;
+}
+/**
+ * OpenedIn is a service's directory opened in an app.
+ */
+export interface OpenedIn {
+  dir: string;
+  editor: string;
+}
+
+//////////
 // source: engine.go
 
 /**

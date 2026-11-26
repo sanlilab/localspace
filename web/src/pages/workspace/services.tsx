@@ -27,6 +27,7 @@ import { ServiceLogo, frameworkLabel } from "@/components/framework-logo"
 import { RepoAvatar } from "@/components/repo-avatar"
 import { CPUCell, MemoryCell } from "@/components/usage-cards"
 import { RowAction, tone } from "@/components/row-action"
+import { OpenIn } from "@/components/open-in"
 
 export function ServicesTab({ workspace }: { workspace: c.Workspace }) {
   const name = workspace.name
@@ -213,6 +214,7 @@ function ServiceActions({ workspace, service: s, onLogs }: ServiceActionsProps) 
         <ScrollTextIcon />
       </RowAction>
       <EnvDialog workspace={workspace} service={s.name} />
+      {!s.shared && <OpenIn workspace={workspace} service={s.name} />}
     </div>
   )
 }

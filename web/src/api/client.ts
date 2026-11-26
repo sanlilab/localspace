@@ -59,6 +59,10 @@ export const api = {
     request<c.ResourceState>("POST", `${ws(name)}/resources/${enc(resource)}/reset`),
   env: (name: string, service: string, reveal: boolean) =>
     request<c.EnvVar[]>("GET", `${ws(name)}/services/${enc(service)}/env?reveal=${String(reveal)}`),
+  editors: (name: string, service: string) =>
+    request<c.Editor[]>("GET", `${ws(name)}/services/${enc(service)}/editors`),
+  openIn: (name: string, service: string, editor: string) =>
+    request<c.OpenedIn>("POST", `${ws(name)}/services/${enc(service)}/open?editor=${enc(editor)}`),
   logsURL: (name: string, units: string[], follow: boolean) => {
     const q = new URLSearchParams(units.map((u) => ["unit", u]))
     q.set("follow", String(follow))
@@ -115,4 +119,6 @@ export const keys = {
   source: (name: string, service: string) => ["workspaces", name, "source", service] as const,
   runs: (name: string, unit: string) => ["workspaces", name, "runs", unit] as const,
   secrets: ["secrets"] as const,
+  // Apps change outside the dashboard, so the list is not under workspaces and no event refreshes it.
+  editors: (name: string, service: string) => ["editors", name, service] as const,
 }

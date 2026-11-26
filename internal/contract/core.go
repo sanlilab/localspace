@@ -43,6 +43,11 @@ type Core interface {
 	DBReset(ctx context.Context, name, resource string) (ResourceState, error)
 	// Exec runs argv in a service's directory with its env, or inside its container, and returns its exit code.
 	Exec(ctx context.Context, name, service string, argv []string, stdio Stdio) (int, error)
+	// Editors lists the apps on this machine that can open a service's directory, with the JetBrains IDE for its
+	// framework suggested.
+	Editors(ctx context.Context, name, service string) ([]Editor, error)
+	// OpenIn opens a service's directory in the app called editor; an empty editor takes the suggested IDE.
+	OpenIn(ctx context.Context, name, service, editor string) (OpenedIn, error)
 	// OpenURL is the public URL of a workspace's service; an empty service means its only exposed one.
 	OpenURL(ctx context.Context, name, service string) (string, error)
 	// TrustCA exports the proxy's local CA and the command that trusts it.

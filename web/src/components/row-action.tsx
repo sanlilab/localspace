@@ -13,6 +13,7 @@ export const tone = {
   logs: "text-sky-600",
   history: "text-indigo-600",
   env: "text-violet-600",
+  open: "text-teal-600",
 }
 
 /** RowAction is a table row's icon button with its name as a tooltip. */
