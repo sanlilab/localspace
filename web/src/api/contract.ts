@@ -467,6 +467,82 @@ export interface TemplateResource {
 }
 
 //////////
+// source: usage.go
+
+/**
+ * Stats is what a running unit uses.
+ */
+export interface Stats {
+  /**
+   * CPU is the percent of one core, so a unit busy on two cores reports 200.
+   */
+  cpu: number /* float64 */;
+  /**
+   * Memory is the resident memory in bytes; MemoryLimit the most it may use, zero when unlimited.
+   */
+  memory: number /* uint64 */;
+  memoryLimit?: number /* uint64 */;
+}
+/**
+ * Capacity is the CPUs and memory available to an engine's units.
+ */
+export interface Capacity {
+  cpus: number /* int */;
+  memory: number /* uint64 */;
+}
+/**
+ * Stater is an engine that reports what its units use; units of an engine that is not one show no usage.
+ */
+export type Stater = any;
+/**
+ * UnitUsage is what one unit uses.
+ */
+export interface UnitUsage {
+  /**
+   * Owner is a workspace ID, a shared instance ID, or proxy, server or checkout for localspace's own units.
+   */
+  owner: string;
+  unit: string;
+  cpu: number /* float64 */;
+  memory: number /* uint64 */;
+  memoryLimit?: number /* uint64 */;
+}
+/**
+ * EngineUsage is what one engine's units use together, and what it has.
+ */
+export interface EngineUsage {
+  engine: string;
+  endpoint?: string;
+  cpu: number /* float64 */;
+  memory: number /* uint64 */;
+  /**
+   * Capacity is zero when the engine's units share the host's.
+   */
+  capacity: Capacity;
+}
+/**
+ * HostUsage is what the whole machine uses, localspace or not.
+ */
+export interface HostUsage {
+  cpus: number /* int */;
+  /**
+   * CPU is the percent of all cores.
+   */
+  cpu: number /* float64 */;
+  memory: number /* uint64 */;
+  memoryTotal: number /* uint64 */;
+}
+/**
+ * Usage is one sample of what every running unit, each engine and the machine use.
+ */
+export interface Usage {
+  at: string;
+  host: HostUsage;
+  engines: EngineUsage[];
+  units: UnitUsage[];
+}
+
+//////////
 // source: workspace.go
 
 /**

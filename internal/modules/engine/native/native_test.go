@@ -77,3 +77,21 @@ func TestStopSendsNothingToAReusedPID(t *testing.T) {
 		t.Fatal("Stop signalled a process whose start time does not match the handle")
 	}
 }
+
+// `pnpm run dev` is a shell that waits while node does the work in a child; usage of the leader alone would show a
+// busy dev server as idle.
+func TestStatsCountTheWholeProcessGroup(t *testing.T) {
+	t.Parallel()
+
+	u, h, pid := start(t, "yes > /dev/null & sleep 60")
+	t.Cleanup(func() { _ = (native.Engine{}).Stop(t.Context(), u, h); _ = syscall.Kill(-pid, syscall.SIGKILL) })
+
+	stats, err := native.Engine{}.Stats(t.Context(), "", []contract.Handle{h})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := stats[0]; got.CPU < 50 || got.Memory == 0 {
+		t.Fatalf("got %+v, want the busy child's CPU and the group's memory", got)
+	}
+}

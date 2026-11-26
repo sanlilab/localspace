@@ -22,7 +22,8 @@ const (
 
 // api holds the handlers; each calls the core and writes what it returns.
 type api struct {
-	core contract.Core
+	core    contract.Core
+	sampler *sampler
 }
 
 func (a *api) routes(mux *http.ServeMux) {
@@ -44,6 +45,7 @@ func (a *api) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/secrets", a.secrets)
 	mux.HandleFunc("PUT /api/secrets/{path...}", a.setSecret)
 	mux.HandleFunc("GET /api/events", a.events)
+	mux.HandleFunc("GET /api/usage", a.usage)
 }
 
 // respond writes v, or the error with the status its code maps to.

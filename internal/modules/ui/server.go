@@ -36,7 +36,7 @@ type Options struct {
 // NewHandler returns the dashboard's HTTP handler: the API under /api/ and the frontend everywhere else.
 func NewHandler(o Options) http.Handler {
 	mux := http.NewServeMux()
-	a := &api{core: o.Core}
+	a := &api{core: o.Core, sampler: newSampler(o.Core)}
 
 	mux.HandleFunc("POST /api/session", func(w http.ResponseWriter, r *http.Request) { session(w, r, o.Token) })
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, health{OK: true}) })

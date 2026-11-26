@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/samber/do/v2"
 
@@ -65,6 +66,8 @@ type Core struct {
 	home     string
 	store    *state.Store
 	i        do.Injector
+	// capacities caches each engine endpoint's capacity ("engine endpoint" → contract.Capacity).
+	capacities sync.Map
 }
 
 // New returns a core for the machine settings, keeping its files in home and its state in store; it reaches

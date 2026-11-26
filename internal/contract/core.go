@@ -59,6 +59,8 @@ type Core interface {
 	Events(ctx context.Context, after int64, limit int) ([]Event, error)
 	// Templates lists every template in every template directory.
 	Templates(ctx context.Context) ([]TemplateSummary, error)
+	// Usage measures what every running unit, each engine and the machine use now; it takes about a second.
+	Usage(ctx context.Context) (Usage, error)
 }
 
 // CheckoutResult is the canonical ports that now reach a workspace.
