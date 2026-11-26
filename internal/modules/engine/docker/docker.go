@@ -30,6 +30,7 @@ const ServiceName = "engine.docker"
 const (
 	labelOwner = "localspace.owner"
 	labelUnit  = "localspace.unit"
+	labelFlag  = "--label"
 	hostAlias  = "host.docker.internal"
 	keyID      = "id"
 	stopWait   = "10"
@@ -277,10 +278,12 @@ func (e Engine) image(ctx context.Context, u contract.Unit) (string, error) {
 
 	image := Name(u.Owner, u.Name) + ":latest"
 
-	args := []string{"build", "-t", image, u.Dir}
+	args := []string{"build", labelFlag, labelOwner + "=" + u.Owner, "-t", image}
 	if u.NoCache {
-		args = []string{"build", "--pull", "--no-cache", "-t", image, u.Dir}
+		args = append(args, "--pull", "--no-cache")
 	}
+
+	args = append(args, u.Dir)
 
 	if _, err := e.run(ctx, u.Endpoint, nil, nil, args...); err != nil {
 		return "", fmt.Errorf("build %s: %w", u.Name, err)
@@ -302,7 +305,7 @@ func (e Engine) ensureNetwork(ctx context.Context, endpoint, owner, name string)
 		return nil
 	}
 
-	_, err := e.run(ctx, endpoint, nil, nil, "network", "create", "--label", labelOwner+"="+owner, name)
+	_, err := e.run(ctx, endpoint, nil, nil, "network", "create", labelFlag, labelOwner+"="+owner, name)
 
 	return err
 }
@@ -310,7 +313,7 @@ func (e Engine) ensureNetwork(ctx context.Context, endpoint, owner, name string)
 // runFlags are the flags docker create and docker run share for u.
 func runFlags(u contract.Unit, name string) []string {
 	args := []string{
-		"--name", name, "--label", labelOwner + "=" + u.Owner, "--label", labelUnit + "=" + u.Name,
+		"--name", name, labelFlag, labelOwner + "=" + u.Owner, labelFlag, labelUnit + "=" + u.Name,
 		"--add-host", hostAlias + ":host-gateway",
 	}
 
@@ -513,19 +516,25 @@ func (e Engine) EnsureVolume(ctx context.Context, endpoint, owner, name string) 
 		return false, nil
 	}
 
-	if _, err = e.run(ctx, endpoint, nil, nil, "volume", "create", "--label", labelOwner+"="+owner, name); err != nil {
+	if _, err = e.run(ctx, endpoint, nil, nil, "volume", "create", labelFlag, labelOwner+"="+owner, name); err != nil {
 		return false, err
 	}
 
 	return true, nil
 }
 
-// RemoveOwner implements [contract.Engine].
+// RemoveOwner implements [contract.Engine]: the owner's networks, volumes and built images. Images go by tag, as
+// identical builds of several services share one image.
 func (e Engine) RemoveOwner(ctx context.Context, endpoint, owner string) error {
 	filter := "label=" + labelOwner + "=" + owner
 
-	for _, kind := range []string{"network", "volume"} {
-		out, err := e.run(ctx, endpoint, nil, nil, kind, "ls", "-q", "--filter", filter)
+	for _, kind := range []string{"network", "volume", "image"} {
+		args := []string{kind, "ls", "-q", "--filter", filter}
+		if kind == "image" {
+			args = []string{kind, "ls", "--filter", filter, "--format", "{{.Repository}}:{{.Tag}}"}
+		}
+
+		out, err := e.run(ctx, endpoint, nil, nil, args...)
 		if err != nil {
 			return err
 		}

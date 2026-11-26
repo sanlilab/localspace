@@ -1,0 +1,228 @@
+//go:build integration
+
+package acceptance_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// env is one isolated localspace installation: its binary, home, config and template directory.
+type env struct {
+	t         *testing.T
+	bin       string
+	home      string
+	config    string
+	templates string
+	root      string // repositories
+}
+
+func newEnv(t *testing.T) *env {
+	t.Helper()
+
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	e := &env{
+		t: t, bin: filepath.Join(root, "bin", "lo"), home: filepath.Join(root, "home"),
+		config: filepath.Join(root, "config"), root: filepath.Join(root, "repos"),
+	}
+	e.templates = filepath.Join(e.config, "localspace", "templates")
+
+	for _, dir := range []string{e.templates, e.root} {
+		if err = os.MkdirAll(dir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	build(t, e.bin, "./cmd/localspace", "", "")
+
+	return e
+}
+
+// build compiles pkg, relative to the repository root, for goos/goarch ("" for this machine).
+func build(t *testing.T, out, pkg, goos, goarch string) {
+	t.Helper()
+
+	cmd := exec.CommandContext(t.Context(), "go", "build", "-o", out, pkg)
+	cmd.Dir = filepath.Join("..", "..")
+	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+
+	if goos != "" {
+		cmd.Env = append(cmd.Env, "GOOS="+goos, "GOARCH="+goarch)
+	}
+
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("go build %s: %v\n%s", pkg, err, b)
+	}
+}
+
+// command is the binary with args, against this installation.
+func (e *env) command(args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(context.WithoutCancel(e.t.Context()), e.bin, args...)
+	cmd.Env = append(os.Environ(), "LOCALSPACE_HOME="+e.home, "XDG_CONFIG_HOME="+e.config)
+
+	return cmd
+}
+
+func sprintf(format string, args ...any) string {
+	return fmt.Sprintf(format, args...)
+}
+
+// lo runs the binary and returns stdout, stderr and the exit code.
+func (e *env) lo(args ...string) (string, string, int) {
+	e.t.Helper()
+
+	cmd := e.command(args...)
+
+	var stdout, stderr bytes.Buffer
+
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+
+	code := 0
+	if err := cmd.Run(); err != nil {
+		var exitErr *exec.ExitError
+		if !errors.As(err, &exitErr) {
+			e.t.Fatalf("lo %s: %v", strings.Join(args, " "), err)
+		}
+
+		code = exitErr.ExitCode()
+	}
+
+	return stdout.String(), stderr.String(), code
+}
+
+// must runs lo and fails the test unless it exits 0.
+func (e *env) must(args ...string) string {
+	e.t.Helper()
+
+	stdout, stderr, code := e.lo(args...)
+	if code != 0 {
+		e.t.Fatalf("lo %s: exit %d\n%s%s", strings.Join(args, " "), code, stdout, stderr)
+	}
+
+	return stdout
+}
+
+type workspace struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Status  string `json:"status"`
+	Sources []struct {
+		Repo  string `json:"repo"`
+		Path  string `json:"path"`
+		Owned bool   `json:"owned"`
+	} `json:"sources"`
+	Services []struct {
+		Name     string `json:"name"`
+		Status   string `json:"status"`
+		HostPort int    `json:"hostPort"`
+	} `json:"services"`
+	Resources []struct {
+		Name     string `json:"name"`
+		HostPort int    `json:"hostPort"`
+	} `json:"resources"`
+}
+
+func (e *env) workspace(name string) workspace {
+	e.t.Helper()
+
+	var list []workspace
+	if err := json.Unmarshal([]byte(e.must("ls", "--json")), &list); err != nil {
+		e.t.Fatal(err)
+	}
+
+	for _, w := range list {
+		if w.Name == name {
+			return w
+		}
+	}
+
+	e.t.Fatalf("no workspace %s", name)
+
+	return workspace{}
+}
+
+func (ws workspace) port(service string) int {
+	for _, s := range ws.Services {
+		if s.Name == service {
+			return s.HostPort
+		}
+	}
+
+	return 0
+}
+
+func (ws workspace) source(repo string) (string, bool) {
+	for _, s := range ws.Sources {
+		if s.Repo == repo {
+			return s.Path, s.Owned
+		}
+	}
+
+	return "", false
+}
+
+// git runs git in dir with a fixed identity.
+func git(t *testing.T, dir string, args ...string) {
+	t.Helper()
+
+	cmd := exec.CommandContext(t.Context(), "git",
+		append([]string{"-C", dir, "-c", "user.name=test", "-c", "user.email=test@example.com"}, args...)...)
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+	}
+}
+
+// http sends a request to 127.0.0.1:port and returns the body, failing on a non-2xx status.
+func call(t *testing.T, method string, port int, path string) string {
+	t.Helper()
+
+	req, err := http.NewRequestWithContext(t.Context(), method, fmt.Sprintf("http://127.0.0.1:%d%s", port, path), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	client := http.Client{Timeout: 10 * time.Second}
+
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatalf("%s %s: %v", method, path, err)
+	}
+
+	defer resp.Body.Close()
+
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode >= 300 {
+		t.Fatalf("%s %s: %s %s", method, path, resp.Status, body)
+	}
+
+	return string(body)
+}
+
+// docker runs docker and returns its trimmed output.
+func docker(t *testing.T, args ...string) string {
+	t.Helper()
+
+	out, err := exec.CommandContext(t.Context(), "docker", args...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("docker %s: %v\n%s", strings.Join(args, " "), err, out)
+	}
+
+	return strings.TrimSpace(string(out))
+}
