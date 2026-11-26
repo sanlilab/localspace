@@ -68,7 +68,18 @@ type Spec = Omit<Node, "id" | "position" | "parentId">
 const elk = new ELK()
 
 const card = (n: c.GraphNode) => ({ width: unitWidth, height: unitHeight, ...partition(n.public === true ? 0 : 1) })
+// ELK reads spacing from each frame it lays out, not from the root alone, so every frame carries it; between rows
+// there is room for the links to bend and spread out.
+const spacing = {
+  "elk.layered.spacing.nodeNodeBetweenLayers": "72",
+  "elk.layered.spacing.edgeNodeBetweenLayers": "24",
+  "elk.layered.spacing.edgeEdgeBetweenLayers": "16",
+  "elk.spacing.nodeNode": "48",
+  "elk.spacing.edgeNode": "28",
+  "elk.spacing.edgeEdge": "18",
+}
 const frame = (top: number, pad: number) => ({
+  ...spacing,
   "elk.padding": `[top=${String(top)},left=${String(pad)},bottom=${String(pad)},right=${String(pad)}]`,
 })
 const partition = (row: number) => ({ layoutOptions: { "elk.partitioning.partition": String(row) } })
@@ -94,10 +105,7 @@ export async function layout(graph: c.Graph): Promise<{ nodes: Node[]; edges: Ed
       "elk.hierarchyHandling": "INCLUDE_CHILDREN",
       "elk.edgeRouting": "ORTHOGONAL",
       "elk.json.edgeCoords": "ROOT",
-      "elk.layered.spacing.nodeNodeBetweenLayers": "48",
-      "elk.spacing.nodeNode": "32",
-      "elk.spacing.edgeNode": "20",
-      "elk.spacing.edgeEdge": "14",
+      ...spacing,
       "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF",
       "elk.layered.crossingMinimization.strategy": "LAYER_SWEEP",
     },
