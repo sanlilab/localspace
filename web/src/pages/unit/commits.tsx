@@ -5,7 +5,6 @@ import { api, keys } from "@/api/client"
 import { RepoAvatar } from "@/components/repo-avatar"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
-import { Card, CardContent } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
@@ -51,41 +50,39 @@ export function CommitsTab({
 
   return (
     <div className="flex flex-col gap-4">
-      <Card size="sm">
-        <CardContent className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-          <span className="flex items-center gap-2">
-            <RepoAvatar remote={source.remote} name={source.repo} />
-            {source.remote?.url ? (
-              <a
-                href={source.remote.url}
-                target="_blank"
-                rel="noreferrer"
-                className="font-medium hover:underline"
-              >
-                {source.remote.owner
-                  ? `${source.remote.owner}/${source.remote.name}`
-                  : source.repo}
-              </a>
-            ) : (
-              <span className="font-medium">{source.repo}</span>
-            )}
-          </span>
-          <span className="flex items-center gap-1.5">
-            <GitBranchIcon className="size-4 text-muted-foreground" />
-            {source.ref}
-            <Badge variant="outline">{source.chosenBy}</Badge>
-          </span>
-          {checkout && (
-            <span
-              className="max-w-md truncate font-mono text-xs text-muted-foreground"
-              title={checkout}
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg bg-muted/50 px-3 py-2 text-sm">
+        <span className="flex items-center gap-2">
+          <RepoAvatar remote={source.remote} name={source.repo} />
+          {source.remote?.url ? (
+            <a
+              href={source.remote.url}
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium hover:underline"
             >
-              {checkout}
-              {source.owned ? " (localspace's worktree)" : " (your checkout)"}
-            </span>
+              {source.remote.owner
+                ? `${source.remote.owner}/${source.remote.name}`
+                : source.repo}
+            </a>
+          ) : (
+            <span className="font-medium">{source.repo}</span>
           )}
-        </CardContent>
-      </Card>
+        </span>
+        <span className="flex items-center gap-1.5">
+          <GitBranchIcon className="size-4 text-muted-foreground" />
+          {source.ref}
+          <Badge variant="outline">{source.chosenBy}</Badge>
+        </span>
+        {checkout && (
+          <span
+            className="max-w-md truncate font-mono text-xs text-muted-foreground"
+            title={checkout}
+          >
+            {checkout}
+            {source.owned ? " (localspace's worktree)" : " (your checkout)"}
+          </span>
+        )}
+      </div>
       {unsaved.length > 0 && (
         <Alert>
           <TriangleAlertIcon />

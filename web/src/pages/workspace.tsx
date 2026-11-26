@@ -18,6 +18,7 @@ import { RemoveWorkspace } from "@/pages/workspaces"
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import { WorkspaceUsage } from "@/components/usage-cards"
+import { TabCard } from "@/components/tab-card"
 import {
   Empty,
   EmptyDescription,
@@ -166,25 +167,35 @@ export function WorkspacePage() {
           <TabsTrigger value="activity">Activity</TabsTrigger>
         </TabsList>
         <TabsContent value="services">
-          <ServicesTab workspace={w} />
+          <TabCard>
+            <ServicesTab workspace={w} />
+          </TabCard>
         </TabsContent>
         <TabsContent value="resources">
-          <ResourcesTab workspace={w} />
+          <TabCard>
+            <ResourcesTab workspace={w} />
+          </TabCard>
         </TabsContent>
         <TabsContent value="sources">
-          <SourcesTab workspace={w} />
+          <TabCard>
+            <SourcesTab workspace={w} />
+          </TabCard>
         </TabsContent>
         <TabsContent value="logs">
-          <LogsTab
-            workspace={w}
-            unit={unit}
-            onUnit={(u) => {
-              setTab("logs", u)
-            }}
-          />
+          <TabCard>
+            <LogsTab
+              workspace={w}
+              unit={unit}
+              onUnit={(u) => {
+                setTab("logs", u)
+              }}
+            />
+          </TabCard>
         </TabsContent>
         <TabsContent value="activity">
-          <ActivityTab workspace={w} />
+          <TabCard>
+            <ActivityTab workspace={w} />
+          </TabCard>
         </TabsContent>
       </Tabs>
     </>

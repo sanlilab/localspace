@@ -165,7 +165,7 @@ export function ServicesTab({ workspace }: { workspace: c.Workspace }) {
                     target="_blank"
                     rel="noreferrer"
                     title={s.publicUrl}
-                    className="block max-w-44 truncate text-sm hover:underline"
+                    className="block max-w-72 truncate text-sm hover:underline"
                   >
                     {s.publicUrl.replace(/^https?:\/\//, "")}
                   </a>

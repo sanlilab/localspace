@@ -33,6 +33,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Stat } from "@/components/usage-cards"
+import { TabCard } from "@/components/tab-card"
 import { useAct } from "@/lib/act"
 import { formatSince } from "@/lib/time"
 import { CommitsTab } from "@/pages/unit/commits"
@@ -136,19 +137,25 @@ export function UnitPage() {
               <TabsTrigger value="commits">Commits</TabsTrigger>
             )}
           </TabsList>
-          <TabsContent value="logs" className="flex flex-col gap-4">
-            <LogStream
-              key={unitName}
-              url={api.logsURL(name, [unitName], true)}
-              showUnit={false}
-            />
+          <TabsContent value="logs">
+            <TabCard>
+              <LogStream
+                key={unitName}
+                url={api.logsURL(name, [unitName], true)}
+                showUnit={false}
+              />
+            </TabCard>
           </TabsContent>
           <TabsContent value="history">
-            <HistoryTab workspace={name} unit={unitName} />
+            <TabCard>
+              <HistoryTab workspace={name} unit={unitName} />
+            </TabCard>
           </TabsContent>
           {unit.kind === "service" && (
             <TabsContent value="commits">
-              <CommitsTab workspace={name} service={unitName} />
+              <TabCard>
+                <CommitsTab workspace={name} service={unitName} />
+              </TabCard>
             </TabsContent>
           )}
         </Tabs>
