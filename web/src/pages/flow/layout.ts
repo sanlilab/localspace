@@ -194,7 +194,9 @@ function place(n: ElkNode, parentId: string | undefined, specs: Map<string, Spec
       parentId,
       extent: parentId ? "parent" : undefined,
       position: { x: child.x ?? 0, y: child.y ?? 0 },
-      style: framed ? { width: child.width, height: child.height } : undefined,
+      // React Flow turns pointer events off on nodes that are neither draggable nor selectable, which would leave the
+      // open buttons on cards and boxes unclickable.
+      style: { ...(framed ? { width: child.width, height: child.height } : {}), pointerEvents: "all" },
       draggable: false,
       selectable: false,
     })
