@@ -34,7 +34,7 @@ Every command takes `--json`; read stdout as JSON. A refusal exits non-zero and 
 - `lo restart <ws> --service <name>` stops and starts one service again.
 - `lo commits <ws> <service> --json` shows the branch, checkout, unsaved work and latest commits a service runs.
 - `lo exec <ws> <service> -- <command> [args ...]` runs your tests in the service's directory with its env, or inside
-  its container; lo exits with the command's exit code.
+  its container; lo exits with the command's exit code. `lo logs` output piped into a file has no color codes.
 - `lo db reset <ws> <resource> --yes` re-creates a database from its seed when your migrations need a clean start.
 - `lo down <ws>` stops everything and keeps worktrees and data.
 

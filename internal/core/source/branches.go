@@ -35,6 +35,8 @@ func Branches(ctx context.Context, t template.Template, match string) ([]contrac
 			continue
 		}
 
+		b.Remote = RemoteOf(ctx, g.dir)
+
 		local, err := g.lines(ctx, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads")
 		if err != nil {
 			return nil, err

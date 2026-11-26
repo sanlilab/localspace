@@ -549,6 +549,10 @@ export interface TemplateService {
   port?: number /* int */;
   expose: boolean;
   shared: boolean;
+  /**
+   * Shareable: the template lets workspaces share it (shareable or shared); nothing else may be shared.
+   */
+  shareable: boolean;
 }
 /**
  * RepoBranches is what a workspace form offers for one repository of a template: its branches, read from git, and
@@ -557,6 +561,10 @@ export interface TemplateService {
 export interface RepoBranches {
   repo: string;
   services: string[];
+  /**
+   * Remote is where origin points, for the repo's avatar and links.
+   */
+  remote?: Remote;
   /**
    * Branches are the local branches and origin's, by name, without fetching first.
    */

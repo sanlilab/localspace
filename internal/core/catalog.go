@@ -96,7 +96,7 @@ func summarize(name, dir string, t template.Template, problems int) contract.Tem
 
 		s.Services = append(s.Services, contract.TemplateService{
 			Name: n, Repo: svc.Repo, Run: run, Framework: found.Framework, Port: svc.Port, Expose: svc.Expose,
-			Shared: svc.Shared,
+			Shared: svc.Shared, Shareable: svc.CanShare(),
 		})
 	}
 

@@ -66,8 +66,16 @@ type Service struct {
 	Ready     string            `yaml:"ready"`
 	OnSwitch  string            `yaml:"on_switch"`
 	RebuildOn []string          `yaml:"rebuild_on"`
+	// Shareable lets workspaces share one instance of the service; the template's author asserts it depends on
+	// nothing a workspace owns. Shared shares it by default and implies Shareable.
+	Shareable bool              `yaml:"shareable"`
 	Shared    bool              `yaml:"shared"`
 	Mounts    map[string]string `yaml:"mounts"`
+}
+
+// CanShare reports whether workspaces may share the service: only when its template says so.
+func (s Service) CanShare() bool {
+	return s.Shareable || s.Shared
 }
 
 // RunKind is the run kind the service's unit records: a workspace's effective template names it for every

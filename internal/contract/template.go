@@ -51,6 +51,8 @@ type TemplateService struct {
 	Port      int     `json:"port,omitzero"`
 	Expose    bool    `json:"expose"`
 	Shared    bool    `json:"shared"`
+	// Shareable: the template lets workspaces share it (shareable or shared); nothing else may be shared.
+	Shareable bool `json:"shareable"`
 }
 
 // RepoBranches is what a workspace form offers for one repository of a template: its branches, read from git, and
@@ -58,6 +60,8 @@ type TemplateService struct {
 type RepoBranches struct {
 	Repo     string   `json:"repo"`
 	Services []string `json:"services"`
+	// Remote is where origin points, for the repo's avatar and links.
+	Remote Remote `json:"remote,omitzero"`
 	// Branches are the local branches and origin's, by name, without fetching first.
 	Branches []string `json:"branches"`
 	// Default is what an empty choice takes: the only branch the match finds, else the template's default ref.

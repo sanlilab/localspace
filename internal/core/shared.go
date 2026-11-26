@@ -52,14 +52,21 @@ func hostOf(l *loaded, name string) string {
 	return host(name, l.row.Slug)
 }
 
-// sharingSet is the services a new workspace shares: those named by --share, and those the template marks
-// shared that the workspace neither owns with --own nor gives a ref of its own.
+// sharingSet is the services a new workspace shares: those named by --share, which the template must mark
+// shareable, and those it marks shared that the workspace neither owns with --own nor gives a ref of its own.
 func sharingSet(t template.Template, r contract.NewRequest) ([]string, error) {
 	set := map[string]bool{}
 
 	for _, s := range r.Share {
-		if _, ok := t.Services[s]; !ok {
+		svc, ok := t.Services[s]
+		if !ok {
 			return nil, contract.Errorf(contract.Invalid, "--share %s: the template has no service %s", s, s)
+		}
+
+		if !svc.CanShare() {
+			return nil, contract.Errorf(contract.Invalid,
+				"--share %s: the template does not mark %s shareable; its author sets shareable: true once it "+
+					"depends on nothing a workspace owns", s, s)
 		}
 
 		set[s] = true

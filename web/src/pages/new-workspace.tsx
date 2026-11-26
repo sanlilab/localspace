@@ -1,28 +1,59 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { getRouteApi, useNavigate } from "@tanstack/react-router"
-import { useDeferredValue } from "react"
+import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react"
+import { useDeferredValue, useState } from "react"
 import { useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
 
 import { api, keys } from "@/api/client"
+import type * as c from "@/api/contract"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Spinner } from "@/components/ui/spinner"
-import { ExtrasCard, IsolationCard, SharedCard, SourcesCard, WorkspaceCard } from "@/pages/new-workspace/cards"
 import { request, schema, type Form } from "@/pages/new-workspace/form"
 import { sharable } from "@/pages/new-workspace/sharing"
+import { Stepper } from "@/pages/new-workspace/stepper"
+import { ResourcesStep, ServicesStep, StartStep, WorkspaceStep } from "@/pages/new-workspace/steps"
 
 const route = getRouteApi("/new")
 
-/** NewWorkspacePage is `lo new` as a form: one card per decision, each saying what it changes. */
+/** The form's steps: each card's title, what it decides, and the fields Next checks before moving on. */
+const steps: { title: string; description: string; fields: (keyof Form)[] }[] = [
+  {
+    title: "Workspace",
+    description:
+      "A workspace is a copy of a template with its own branches, ports and data, so it never steps on another one. Pick the template to copy and name the copy.",
+    fields: ["template", "name"],
+  },
+  {
+    title: "Services",
+    description:
+      "Which code each service runs. Pick one of its repo's branches, read from git, or type the path of a checkout to run it as it is; services of one repo share its branch. When another workspace already runs a service the template marks shareable on the same branch, you can share it instead.",
+    fields: [],
+  },
+  {
+    title: "Resources",
+    description:
+      "Where each resource keeps its data. Own instance runs a container of its own, fully apart. Database on a shared server gives the workspace its own database inside one server every workspace uses, lighter on memory.",
+    fields: [],
+  },
+  {
+    title: "Start",
+    description:
+      "Overrides change a service's env for this workspace only; the template stays as it is. Starting right away runs lo up once the workspace is created.",
+    fields: ["env"],
+  },
+]
+
+/** NewWorkspacePage is `lo new` as steps: the workspace, its services, its resources, then env and start. */
 export function NewWorkspacePage() {
   const search = route.useSearch()
   const navigate = useNavigate()
   const client = useQueryClient()
+  const [step, setStep] = useState(0)
   const templates = useQuery({ queryKey: keys.templates, queryFn: api.templates })
-  const workspaces = useQuery({ queryKey: keys.workspaces, queryFn: api.workspaces })
-  const shared = useQuery({ queryKey: keys.shared, queryFn: api.shared })
   const usable = (templates.data ?? []).filter((t) => t.problems === 0)
 
   const form = useForm<Form>({
@@ -40,24 +71,7 @@ export function NewWorkspacePage() {
   })
   const [chosen, match, picks] = useWatch({ control: form.control, name: ["template", "match", "picks"] })
   const template = usable.find((t) => t.name === chosen)
-  // The branches follow the match word as it is typed, a step behind so typing stays quick.
-  const word = useDeferredValue(match.trim())
-  const branches = useQuery({
-    queryKey: keys.branches(chosen, word),
-    queryFn: () => api.branches(chosen, word),
-    enabled: template !== undefined,
-    placeholderData: (previous) => previous,
-  })
-
-  // The branch each repo takes: the one picked, else what an empty choice takes.
-  const refs = Object.fromEntries(
-    (branches.data ?? []).map((b) => {
-      const picked = picks[b.repo]?.trim() ?? ""
-
-      return [b.repo, picked === "" ? b.default : picked]
-    })
-  )
-  const offers = template ? sharable(template, refs, workspaces.data ?? [], shared.data ?? []) : []
+  const { branches, offers } = useServices(template, match, picks)
 
   const create = useMutation({
     mutationFn: async (f: Form) => {
@@ -65,7 +79,13 @@ export function NewWorkspacePage() {
         throw new Error("Pick a template")
       }
 
-      const w = await api.create(request(f, template))
+      const w = await api.create(
+        request(
+          f,
+          template,
+          offers.map((o) => o.service.name)
+        )
+      )
       if (f.start) {
         await api.up(w.name)
       }
@@ -81,13 +101,25 @@ export function NewWorkspacePage() {
     },
   })
 
+  const last = step === steps.length - 1
+  const next = async () => {
+    if (await form.trigger(steps[step].fields)) {
+      setStep(step + 1)
+    }
+  }
+
   return (
     <form
       className="flex flex-col gap-6"
       onSubmit={(e) => {
-        void form.handleSubmit((f) => {
-          create.mutate(f)
-        })(e)
+        e.preventDefault()
+        if (last) {
+          void form.handleSubmit((f) => {
+            create.mutate(f)
+          })(e)
+        } else {
+          void next()
+        }
       }}
     >
       <div className="flex flex-col gap-1">
@@ -97,29 +129,75 @@ export function NewWorkspacePage() {
           <code>lo set</code>.
         </p>
       </div>
-      <div className="grid items-start gap-6 lg:grid-cols-2">
-        <div className="flex flex-col gap-6">
-          <WorkspaceCard control={form.control} templates={usable} loading={templates.isPending} />
-          {template && <SourcesCard template={template} branches={branches.data ?? []} control={form.control} />}
-        </div>
-        <div className="flex flex-col gap-6">
-          {template && <SharedCard sharable={offers} control={form.control} />}
-          {template && template.resources.length > 0 && <IsolationCard template={template} control={form.control} />}
-          <ExtrasCard control={form.control} />
-        </div>
-      </div>
+      <Stepper steps={steps.map((s) => s.title)} current={step} onStep={setStep} />
+      <Card>
+        <CardHeader>
+          <CardTitle>{steps[step].title}</CardTitle>
+          <CardDescription className="leading-relaxed">{steps[step].description}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {step === 0 && <WorkspaceStep control={form.control} templates={usable} loading={templates.isPending} />}
+          {step === 1 && template && (
+            <ServicesStep template={template} branches={branches} sharable={offers} control={form.control} />
+          )}
+          {step === 2 && template && <ResourcesStep template={template} control={form.control} />}
+          {step === 3 && <StartStep control={form.control} />}
+        </CardContent>
+        <CardFooter className="justify-between border-t">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={step === 0}
+            onClick={() => {
+              setStep(step - 1)
+            }}
+          >
+            <ArrowLeftIcon data-icon="inline-start" />
+            Back
+          </Button>
+          <Button type="submit" disabled={create.isPending}>
+            {create.isPending && <Spinner data-icon="inline-start" />}
+            {last ? (create.isPending ? "Creating" : "Create workspace") : "Next"}
+            {!last && <ArrowRightIcon data-icon="inline-end" />}
+          </Button>
+        </CardFooter>
+      </Card>
       {create.error && (
         <Alert variant="destructive">
           <AlertTitle>Could not create the workspace</AlertTitle>
           <AlertDescription>{create.error.message}</AlertDescription>
         </Alert>
       )}
-      <div className="flex justify-end">
-        <Button type="submit" size="lg" disabled={create.isPending}>
-          {create.isPending && <Spinner data-icon="inline-start" />}
-          {create.isPending ? "Creating" : "Create workspace"}
-        </Button>
-      </div>
     </form>
   )
+}
+
+/**
+ * useServices reads the template's branches for the match word and works out which services the picked branches let
+ * the workspace share.
+ */
+function useServices(template: c.TemplateSummary | undefined, match: string, picks: Form["picks"]) {
+  const name = template?.name ?? ""
+  const workspaces = useQuery({ queryKey: keys.workspaces, queryFn: api.workspaces })
+  const shared = useQuery({ queryKey: keys.shared, queryFn: api.shared })
+  // The branches follow the match word as it is typed, a step behind so typing stays quick.
+  const word = useDeferredValue(match.trim())
+  const branches = useQuery({
+    queryKey: keys.branches(name, word),
+    queryFn: () => api.branches(name, word),
+    enabled: template !== undefined,
+    placeholderData: (previous) => previous,
+  })
+
+  // The branch each repo takes: the one picked, else what an empty choice takes.
+  const refs = Object.fromEntries(
+    (branches.data ?? []).map((b) => {
+      const picked = picks[b.repo]?.trim() ?? ""
+
+      return [b.repo, picked === "" ? b.default : picked]
+    })
+  )
+  const offers = template ? sharable(template, refs, workspaces.data ?? [], shared.data ?? []) : []
+
+  return { branches: branches.data ?? [], offers }
 }

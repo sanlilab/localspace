@@ -11,9 +11,9 @@ export interface Sharable {
 }
 
 /**
- * sharable lists the services worth sharing: those another workspace of the template already runs on the branch the
- * new one would take, and those the template shares anyway. refs is the branch each repo would take; a checkout path
- * matches nothing, since it is nobody else's.
+ * sharable lists the services worth offering to share: of those the template marks shareable, the ones another
+ * workspace already runs on the branch the new one would take, and those the template shares anyway. refs is the
+ * branch each repo would take; a checkout path matches nothing, since it is nobody else's.
  */
 export function sharable(
   template: c.TemplateSummary,
@@ -23,7 +23,7 @@ export function sharable(
 ): Sharable[] {
   const out: Sharable[] = []
 
-  for (const s of template.services) {
+  for (const s of template.services.filter((x) => x.shareable)) {
     const ref = refs[s.repo] ?? ""
     const instance = instances.find((i) => i.template === template.name && i.service === s.name && i.ref === ref)
     const owners = workspaces
@@ -43,17 +43,25 @@ export function sharable(
   return out
 }
 
-/** whoRuns says where a sharable service runs now, in a few words. */
-export function whoRuns(s: Sharable) {
+/**
+ * shareNotice says, in a few sentences, where a sharable service runs on its branch now and what sharing it does: join
+ * the running shared instance, or start one that the next workspaces on the branch can join.
+ */
+export function shareNotice(s: Sharable) {
+  const name = s.service.name
+  const cost = "Sharing saves its memory, but every workspace sees the same data."
+
   if (s.instance) {
     const users = s.instance.users.join(", ")
 
-    return `shared instance ${s.service.name}@${s.ref} already runs${users ? `, used by ${users}` : ""}`
+    return `A shared ${name} on ${s.ref} already runs${users ? `, used by ${users}` : ""}. Join it instead of starting a copy of your own? ${cost}`
   }
 
   if (s.owners.length > 0) {
-    return `${s.owners.join(", ")} ${s.owners.length === 1 ? "runs its own copy" : "run their own copies"} on ${s.ref}`
+    const who = `${s.owners.join(", ")} ${s.owners.length === 1 ? "runs its own" : "run their own"} ${name} on ${s.ref}`
+
+    return `${who}. Start a shared one instead, which later workspaces on ${s.ref} can join? ${cost}`
   }
 
-  return "the template shares it"
+  return `The template shares ${name} by default; the first workspace on ${s.ref} starts it. ${cost}`
 }

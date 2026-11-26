@@ -32,9 +32,10 @@ export type Form = z.infer<typeof schema>
 
 /**
  * request turns the form into `lo new`'s request for the chosen template: only what differs from the template is
- * sent, and choices left from another template are dropped.
+ * sent, and choices left from another template are dropped. offered names the services the form offered to share on
+ * the branches picked last; a box ticked for a branch since changed shares nothing.
  */
-export function request(form: Form, template: c.TemplateSummary): c.NewRequest {
+export function request(form: Form, template: c.TemplateSummary, offered: string[]): c.NewRequest {
   const env: Record<string, Record<string, string>> = {}
   for (const line of lines(form.env)) {
     const [target, value] = [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]
@@ -61,7 +62,7 @@ export function request(form: Form, template: c.TemplateSummary): c.NewRequest {
   const share: string[] = []
   const own: string[] = []
   for (const s of template.services) {
-    const shared = form.shared[s.name] ?? s.shared
+    const shared = offered.includes(s.name) ? (form.shared[s.name] ?? s.shared) : s.shared
     if (shared && !s.shared) {
       share.push(s.name)
     } else if (!shared && s.shared) {

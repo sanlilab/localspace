@@ -29,7 +29,8 @@ services:
 
   customer:
     repo: customer-service
-    port: 8080               # self-contained: can be shared between workspaces (7.3)
+    port: 8080
+    shareable: true          # self-contained: workspaces may share one instance (7.3)
     env:
       DATABASE_URL: ${customer-db.url}
 
