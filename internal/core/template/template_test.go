@@ -37,7 +37,6 @@ func TestMistakesAreReportedAtTheirLines(t *testing.T) {
 	}{
 		{11, `unknown field "exspose"`},
 		{13, `unknown service or resource "booking-bd"`},
-		{16, `run: process needs a command`},
 		{21, `public_url needs service "booking" to have expose: true`},
 		{27, `unknown resource kind "mongodb"`},
 	}

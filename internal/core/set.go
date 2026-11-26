@@ -64,7 +64,12 @@ func (c *Core) Set(ctx context.Context, r contract.SetRequest) (contract.SetResu
 		}
 	}
 
-	if err = c.replaceSources(ctx, l, switched, restart, r.Force); err != nil {
+	replans, err := c.replan(ctx, l, switched, restart)
+	if err != nil {
+		return contract.SetResult{}, err
+	}
+
+	if err = c.replaceSources(ctx, l, switched, restart, replans, r.Force); err != nil {
 		return contract.SetResult{}, err
 	}
 
@@ -152,29 +157,50 @@ func (c *Core) compare(ctx context.Context, sw repoSwitch) ([]string, string, er
 		sw.old.Repo, shortSHA, from, shortSHA, sw.next.Commit), nil
 }
 
+// replan fixes again how the switched services run, from their new sources; one that keeps running
+// through the switch keeps its plan until it next starts from a switch.
+func (c *Core) replan(
+	ctx context.Context,
+	l *loaded,
+	switched []repoSwitch,
+	restart map[string]string,
+) (map[string]db.InsertUnitParams, error) {
+	pins := make(map[contract.RunKind][2]string)
+	out := map[string]db.InsertUnitParams{}
+
+	for _, sw := range switched {
+		files := sourceFiles(ctx, l.base, []contract.Source{sw.next})
+
+		for _, svc := range sw.services {
+			if _, restarts := restart[svc]; l.units[svc].Status == contract.UnitRunning && !restarts {
+				continue
+			}
+
+			p, err := c.planService(ctx, pins, svc, l.base.Services[svc], files(svc))
+			if err != nil {
+				return nil, err
+			}
+
+			out[svc] = p
+		}
+	}
+
+	return out, nil
+}
+
 // replaceSources stops the services that will restart, removes the old owned worktrees, and records the new
-// sources, refusing first when an owned worktree holds unsaved work.
+// sources and how their services now run, refusing first when an owned worktree holds unsaved work.
 func (c *Core) replaceSources(
 	ctx context.Context,
 	l *loaded,
 	switched []repoSwitch,
 	restart map[string]string,
+	replans map[string]db.InsertUnitParams,
 	force bool,
 ) error {
-	for _, sw := range switched {
-		if sw.old.Owned == 0 || sw.old.Path == "" || !exists(sw.old.Path) || force {
-			continue
-		}
-
-		unsaved, err := source.Unsaved(ctx, sw.old.Path)
-		if err != nil {
+	if !force {
+		if err := refuseUnsaved(ctx, switched); err != nil {
 			return err
-		}
-
-		if len(unsaved) > 0 {
-			return contract.Errorf(contract.Conflict,
-				"%s has work that is not saved anywhere else; commit and push it, or use --force: %v",
-				sw.old.Path, unsaved)
 		}
 	}
 
@@ -194,12 +220,63 @@ func (c *Core) replaceSources(
 		n := sw.next
 		if err := c.change(ctx, nil, l.row.ID, contract.EventSourceMaterialized, n.Repo,
 			fmt.Sprintf("%s switched to %s", n.Repo, n.Ref), func(q *db.Queries) error {
-				return q.ReplaceSource(ctx, db.ReplaceSourceParams{
+				if err := q.ReplaceSource(ctx, db.ReplaceSourceParams{
 					Ref: n.Ref, ChosenBy: string(n.ChosenBy), Location: string(n.Location), Worktree: n.Worktree,
 					CommitSha: n.Commit, Owner: l.row.ID, Repo: n.Repo,
-				})
+				}); err != nil {
+					return fmt.Errorf("record source %s: %w", n.Repo, err)
+				}
+
+				return setRuns(ctx, q, l.row.ID, sw.services, replans)
 			}); err != nil {
 			return err
+		}
+	}
+
+	return nil
+}
+
+// refuseUnsaved refuses a switch while an owned worktree it would remove holds unsaved work.
+func refuseUnsaved(ctx context.Context, switched []repoSwitch) error {
+	for _, sw := range switched {
+		if sw.old.Owned == 0 || sw.old.Path == "" || !exists(sw.old.Path) {
+			continue
+		}
+
+		unsaved, err := source.Unsaved(ctx, sw.old.Path)
+		if err != nil {
+			return err
+		}
+
+		if len(unsaved) > 0 {
+			return contract.Errorf(contract.Conflict,
+				"%s has work that is not saved anywhere else; commit and push it, or use --force: %v",
+				sw.old.Path, unsaved)
+		}
+	}
+
+	return nil
+}
+
+// setRuns records the new plans of services.
+func setRuns(
+	ctx context.Context,
+	q *db.Queries,
+	owner string,
+	services []string,
+	plans map[string]db.InsertUnitParams,
+) error {
+	for _, svc := range services {
+		p, ok := plans[svc]
+		if !ok {
+			continue
+		}
+
+		if err := q.SetUnitRun(ctx, db.SetUnitRunParams{
+			Run: p.Run, Engine: p.Engine, Endpoint: p.Endpoint, Command: p.Command, Setup: p.Setup,
+			Framework: p.Framework, Owner: owner, Name: svc,
+		}); err != nil {
+			return fmt.Errorf("record how %s runs: %w", svc, err)
 		}
 	}
 

@@ -1,0 +1,66 @@
+package discover_test
+
+import (
+	"testing"
+	"testing/fstest"
+
+	"github.com/sanlilab/localspace/internal/core/discover"
+)
+
+// A service without a Dockerfile runs as a process with the command discovery finds; a wrong package manager or
+// script name means `lo up` starts nothing, or installs with the wrong tool and rewrites the lockfile.
+func TestDetectFindsHowToRunAService(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name  string
+		files fstest.MapFS
+		want  discover.Result
+	}{
+		{
+			name: "nestjs with pnpm",
+			files: fstest.MapFS{
+				"package.json": {Data: []byte(`{"scripts": {"start": "nest start", "start:dev": "nest start --watch"},
+					"dependencies": {"@nestjs/core": "^11"}}`)},
+				"pnpm-lock.yaml": {},
+			},
+			want: discover.Result{
+				Framework: "nestjs", Command: "pnpm run start:dev", Setup: "pnpm install --frozen-lockfile",
+			},
+		},
+		{
+			name: "vite with npm, which does not read PORT",
+			files: fstest.MapFS{
+				"package.json":      {Data: []byte(`{"scripts": {"dev": "vite"}, "devDependencies": {"vite": "^7"}}`)},
+				"package-lock.json": {},
+			},
+			want: discover.Result{Framework: "vite", Command: "npx vite --port $PORT --strictPort", Setup: "npm ci"},
+		},
+		{
+			name: "go with its main package under cmd",
+			files: fstest.MapFS{
+				"go.mod":           {Data: []byte("module example.com/api\n")},
+				"cmd/api/main.go":  {Data: []byte("package main\n")},
+				"internal/x/x.go":  {Data: []byte("package x\n")},
+				"Dockerfile":       {Data: []byte("FROM scratch\n")},
+				"cmd/api/serve.go": {Data: []byte("package main\n")},
+			},
+			want: discover.Result{Framework: "go", Command: "go run ./cmd/api", Dockerfile: true},
+		},
+		{
+			name:  "nothing known",
+			files: fstest.MapFS{"README.md": {}},
+			want:  discover.Result{},
+		},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := discover.Detect(c.files); got != c.want {
+				t.Fatalf("got %+v, want %+v", got, c.want)
+			}
+		})
+	}
+}

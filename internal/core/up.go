@@ -203,27 +203,27 @@ func (c *Core) listens(l *loaded, name string, u db.Unit) bool {
 
 // syncUnits records units for services and resources the template gained since the workspace was created.
 func (c *Core) syncUnits(ctx context.Context, l *loaded) error {
-	plan, err := c.planUnits(ctx, l.t, nil)
+	var services, resources []string
+
+	for name := range l.base.Services {
+		if _, ok := l.units[name]; !ok && !isShared(l, name) {
+			services = append(services, name)
+		}
+	}
+
+	for name := range l.base.Resources {
+		if _, ok := l.resources[name]; !ok && !isShared(l, name) {
+			resources = append(resources, name)
+		}
+	}
+
+	if len(services) == 0 && len(resources) == 0 {
+		return nil
+	}
+
+	missing, err := c.planUnits(ctx, subset(l.base, services, resources), stateFiles(ctx, l.base, l.sources), nil)
 	if err != nil {
 		return err
-	}
-
-	var missing unitPlan
-
-	for _, u := range plan.units {
-		if _, ok := l.units[u.Name]; !ok && !isShared(l, u.Name) {
-			missing.units = append(missing.units, u)
-		}
-	}
-
-	for _, r := range plan.resources {
-		if _, ok := l.resources[r.Name]; !ok && !isShared(l, r.Name) {
-			missing.resources = append(missing.resources, r)
-		}
-	}
-
-	if len(missing.units) == 0 && len(missing.resources) == 0 {
-		return nil
 	}
 
 	if err = c.store.Tx(ctx, func(q *db.Queries) error { return missing.insert(ctx, q, l.row.ID) }); err != nil {

@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/internal/core/discover"
+	"github.com/sanlilab/localspace/internal/core/source"
 	"github.com/sanlilab/localspace/internal/core/state/db"
 	"github.com/sanlilab/localspace/internal/core/template"
 )
@@ -82,8 +84,19 @@ func summarize(name, dir string, t template.Template, problems int) contract.Tem
 
 	for _, n := range slices.Sorted(maps.Keys(t.Services)) {
 		svc := t.Services[n]
+		found := discover.Detect(os.DirFS(filepath.Join(source.ExpandHome(t.Repos[svc.Repo]), svc.Dir)))
+
+		run := contract.RunKind(svc.Run)
+		if run == "" {
+			run = contract.RunProcess
+			if found.Dockerfile {
+				run = contract.RunContainer
+			}
+		}
+
 		s.Services = append(s.Services, contract.TemplateService{
-			Name: n, Repo: svc.Repo, Run: svc.RunKind(), Port: svc.Port, Expose: svc.Expose, Shared: svc.Shared,
+			Name: n, Repo: svc.Repo, Run: run, Framework: found.Framework, Port: svc.Port, Expose: svc.Expose,
+			Shared: svc.Shared,
 		})
 	}
 

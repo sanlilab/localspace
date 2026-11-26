@@ -226,7 +226,7 @@ func (c *Core) create(ctx context.Context, cr creation) (contract.Workspace, err
 		cr.sources = withoutServices(cr.sources, cr.shared)
 	}
 
-	plan, err := c.planUnits(ctx, own, cr.isolation)
+	plan, err := c.planUnits(ctx, own, sourceFiles(ctx, cr.t, cr.sources), cr.isolation)
 	if err != nil {
 		return contract.Workspace{}, err
 	}
@@ -371,27 +371,24 @@ func (p unitPlan) insert(ctx context.Context, q *db.Queries, owner string) error
 }
 
 // planUnits pins the engine of every service and container-backed resource, and the isolation and server of every
-// resource, from the machine settings and the workspace's --isolation choices. A resource gets a unit
-// unless it is a database on the user's own server, which needs no engine.
+// resource, from the machine settings and the workspace's --isolation choices, and fixes how each
+// service runs from what files finds in its source. A resource gets a unit unless it is a database
+// on the user's own server, which needs no engine.
 func (c *Core) planUnits(
 	ctx context.Context,
 	t template.Template,
+	files filesFn,
 	isolation map[string]contract.Isolation,
 ) (unitPlan, error) {
 	plan := unitPlan{pins: make(map[contract.RunKind][2]string)}
 
 	for _, name := range slices.Sorted(maps.Keys(t.Services)) {
-		kind := t.Services[name].RunKind()
-
-		engine, endpoint, err := c.pin(ctx, plan.pins, kind)
+		u, err := c.planService(ctx, plan.pins, name, t.Services[name], files(name))
 		if err != nil {
 			return plan, err
 		}
 
-		plan.units = append(plan.units, db.InsertUnitParams{
-			Name: name, Kind: kindService, Run: string(kind), Engine: engine, Endpoint: endpoint,
-			Status: contract.UnitStopped,
-		})
+		plan.units = append(plan.units, u)
 	}
 
 	for _, name := range slices.Sorted(maps.Keys(t.Resources)) {
@@ -653,7 +650,7 @@ func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, 
 
 		ws.Services = append(ws.Services, contract.ServiceState{
 			Name: u.Name, Repo: repoOf[u.Name], Run: contract.RunKind(u.Run), Engine: u.Engine, Status: u.Status,
-			HostPort: int(u.HostPort.Int64), PublicURL: urls[u.Name],
+			HostPort: int(u.HostPort.Int64), PublicURL: urls[u.Name], Framework: u.Framework, Command: u.Command,
 		})
 	}
 

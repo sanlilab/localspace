@@ -446,12 +446,14 @@ export interface TemplateSummary {
   problems: number /* int */;
 }
 /**
- * TemplateService is one service of a template.
+ * TemplateService is one service of a template. Run and Framework come from the template, else from discovery in
+ * the repository's checkout as it is now; a workspace decides again from the source it runs.
  */
 export interface TemplateService {
   name: string;
   repo: string;
   run: RunKind;
+  framework?: string;
   port?: number /* int */;
   expose: boolean;
   shared: boolean;
@@ -543,6 +545,12 @@ export interface ServiceState {
    * Shared is "<service>@<ref>" when a shared instance serves it.
    */
   shared?: string;
+  /**
+   * Framework is what discovery recognized in its source (nestjs, vite, go, …); Command is what
+   * starts it as a process, from the template or discovery.
+   */
+  framework?: string;
+  command?: string;
 }
 /**
  * ResourceState is one resource of a workspace.

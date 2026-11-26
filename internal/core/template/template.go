@@ -70,7 +70,8 @@ type Service struct {
 	Mounts    map[string]string `yaml:"mounts"`
 }
 
-// RunKind is the service's run kind, container when unset.
+// RunKind is the run kind the service's unit records: a workspace's effective template names it for every
+// service; a template read as written gives container when it names none.
 func (s Service) RunKind() contract.RunKind {
 	if s.Run == runProcess {
 		return contract.RunProcess
@@ -328,11 +329,7 @@ func (c *checker) checkSource(at func(...string) []string, name string, s Servic
 
 func (c *checker) checkRun(at func(...string) []string, s Service) {
 	switch s.Run {
-	case "", runContainer:
-	case runProcess:
-		if s.Command == "" {
-			c.addf(at("run"), "run: process needs a command")
-		}
+	case "", runContainer, runProcess:
 	default:
 		c.addf(at("run"), "unknown run %q; use container or process", s.Run)
 	}

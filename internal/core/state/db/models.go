@@ -77,17 +77,20 @@ type Source struct {
 }
 
 type Unit struct {
-	Owner    string
-	Name     string
-	Kind     string
-	Run      string
-	Engine   string
-	Endpoint string
-	HostPort sql.NullInt64
-	Loopback sql.NullString
-	Handle   sql.NullString
-	Status   string
-	SharedID sql.NullString
+	Owner     string
+	Name      string
+	Kind      string
+	Run       string
+	Engine    string
+	Endpoint  string
+	HostPort  sql.NullInt64
+	Loopback  sql.NullString
+	Handle    sql.NullString
+	Status    string
+	SharedID  sql.NullString
+	Command   string
+	Setup     string
+	Framework string
 }
 
 type Workspace struct {

@@ -50,6 +50,10 @@ type ServiceState struct {
 	PublicURL string  `json:"publicUrl,omitempty"`
 	// Shared is "<service>@<ref>" when a shared instance serves it.
 	Shared string `json:"shared,omitempty"`
+	// Framework is what discovery recognized in its source (nestjs, vite, go, …); Command is what
+	// starts it as a process, from the template or discovery.
+	Framework string `json:"framework,omitempty"`
+	Command   string `json:"command,omitempty"`
 }
 
 // ResourceState is one resource of a workspace.

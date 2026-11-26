@@ -246,7 +246,8 @@ func (c *Core) ensureShared(
 		return "", fmt.Errorf("read shared instances: %w", err)
 	}
 
-	plan, err := c.planUnits(ctx, subset(cr.t, []string{service}, resources), cr.isolation)
+	plan, err := c.planUnits(ctx, subset(cr.t, []string{service}, resources),
+		sourceFiles(ctx, cr.t, []contract.Source{s}), cr.isolation)
 	if err != nil {
 		return "", err
 	}
@@ -291,7 +292,7 @@ func sharedRow(inst db.SharedInstance, consumer db.Workspace) db.Workspace {
 // loadShared loads a shared instance as the consumer workspace's template describes it.
 func (c *Core) loadShared(ctx context.Context, inst db.SharedInstance, consumer *loaded) (*loaded, error) {
 	l := &loaded{
-		row: sharedRow(inst, consumer.row), t: consumer.t, units: map[string]db.Unit{},
+		row: sharedRow(inst, consumer.row), base: consumer.base, units: map[string]db.Unit{},
 		resources: map[string]db.Resource{}, overrides: map[string]map[string]string{},
 		consumer: consumer.row.ID, shared: map[string]sharedPart{}, instance: &inst,
 	}
@@ -488,7 +489,8 @@ func (c *Core) sharedStates(
 
 			s := contract.ServiceState{
 				Name: u.Name, Repo: t.Services[u.Name].Repo, Run: contract.RunKind(u.Run), Engine: u.Engine,
-				Status: u.Status, HostPort: int(u.HostPort.Int64), Shared: name,
+				Status: u.Status, HostPort: int(u.HostPort.Int64), Shared: name, Framework: u.Framework,
+				Command: u.Command,
 			}
 			if proxyErr == nil && t.Services[u.Name].Expose {
 				s.PublicURL = p.URL(sharedHost(u.Name, inst.Ref), t.HTTPS)

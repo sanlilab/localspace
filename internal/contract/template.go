@@ -41,14 +41,16 @@ type TemplateSummary struct {
 	Problems int `json:"problems"`
 }
 
-// TemplateService is one service of a template.
+// TemplateService is one service of a template. Run and Framework come from the template, else from discovery in
+// the repository's checkout as it is now; a workspace decides again from the source it runs.
 type TemplateService struct {
-	Name   string  `json:"name"`
-	Repo   string  `json:"repo"`
-	Run    RunKind `json:"run"`
-	Port   int     `json:"port,omitzero"`
-	Expose bool    `json:"expose"`
-	Shared bool    `json:"shared"`
+	Name      string  `json:"name"`
+	Repo      string  `json:"repo"`
+	Run       RunKind `json:"run"`
+	Framework string  `json:"framework,omitempty"`
+	Port      int     `json:"port,omitzero"`
+	Expose    bool    `json:"expose"`
+	Shared    bool    `json:"shared"`
 }
 
 // TemplateResource is one resource of a template.

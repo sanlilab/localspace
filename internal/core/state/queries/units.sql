@@ -1,14 +1,25 @@
 -- name: InsertUnit :exec
-INSERT INTO units (owner, name, kind, run, engine, endpoint, status, shared_id)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO units (owner, name, kind, run, engine, endpoint, status, shared_id, command, setup, framework)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: ListUnits :many
-SELECT owner, name, kind, run, engine, endpoint, host_port, loopback, handle, status, shared_id
+SELECT owner, name, kind, run, engine, endpoint, host_port, loopback, handle, status, shared_id, command, setup,
+  framework
 FROM units WHERE owner = ? ORDER BY kind DESC, name;
 
 -- name: GetUnit :one
-SELECT owner, name, kind, run, engine, endpoint, host_port, loopback, handle, status, shared_id
+SELECT owner, name, kind, run, engine, endpoint, host_port, loopback, handle, status, shared_id, command, setup,
+  framework
 FROM units WHERE owner = ? AND name = ?;
+
+-- name: SetUnitRun :exec
+UPDATE units SET run = ?, engine = ?, endpoint = ?, command = ?, setup = ?, framework = ?
+WHERE owner = ? AND name = ?;
+
+-- name: ListRunningUnits :many
+SELECT owner, name, kind, run, engine, endpoint, host_port, loopback, handle, status, shared_id, command, setup,
+  framework
+FROM units WHERE status = 'running' AND handle IS NOT NULL ORDER BY owner, name;
 
 -- name: SetUnitStatus :exec
 UPDATE units SET status = ? WHERE owner = ? AND name = ?;

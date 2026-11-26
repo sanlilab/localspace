@@ -19,7 +19,10 @@ import (
 // loaded is a workspace's state together with its template, what every operation on a running workspace reads.
 // A shared instance is loaded the same way, with its own ID as the owner of its units.
 type loaded struct {
-	row       db.Workspace
+	row db.Workspace
+	// base is the template as written; t is base with each service's run, command and setup as its unit records
+	// them.
+	base      template.Template
 	t         template.Template
 	units     map[string]db.Unit
 	resources map[string]db.Resource
@@ -58,7 +61,7 @@ func (c *Core) load(ctx context.Context, row db.Workspace) (*loaded, error) {
 	}
 
 	l := &loaded{
-		row: row, t: t, units: map[string]db.Unit{}, resources: map[string]db.Resource{},
+		row: row, base: t, t: t, units: map[string]db.Unit{}, resources: map[string]db.Resource{},
 		overrides: map[string]map[string]string{}, consumer: row.ID, shared: map[string]sharedPart{},
 	}
 
@@ -114,7 +117,13 @@ func (c *Core) refresh(ctx context.Context, l *loaded) error {
 		l.overrides[o.Service][o.Key] = o.Value
 	}
 
-	return c.refreshShared(ctx, l)
+	if err = c.refreshShared(ctx, l); err != nil {
+		return err
+	}
+
+	l.t = effective(l)
+
+	return nil
 }
 
 // refreshShared re-reads the shared instances l's consumer uses, other than l itself.

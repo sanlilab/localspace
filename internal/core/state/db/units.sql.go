@@ -43,7 +43,8 @@ func (q *Queries) DeleteUnits(ctx context.Context, owner string) error {
 }
 
 const getUnit = `-- name: GetUnit :one
-SELECT owner, name, kind, run, engine, endpoint, host_port, loopback, handle, status, shared_id
+SELECT owner, name, kind, run, engine, endpoint, host_port, loopback, handle, status, shared_id, command, setup,
+  framework
 FROM units WHERE owner = ? AND name = ?
 `
 
@@ -67,6 +68,9 @@ func (q *Queries) GetUnit(ctx context.Context, arg GetUnitParams) (Unit, error) 
 		&i.Handle,
 		&i.Status,
 		&i.SharedID,
+		&i.Command,
+		&i.Setup,
+		&i.Framework,
 	)
 	return i, err
 }
@@ -102,19 +106,22 @@ func (q *Queries) InsertResource(ctx context.Context, arg InsertResourceParams) 
 }
 
 const insertUnit = `-- name: InsertUnit :exec
-INSERT INTO units (owner, name, kind, run, engine, endpoint, status, shared_id)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO units (owner, name, kind, run, engine, endpoint, status, shared_id, command, setup, framework)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertUnitParams struct {
-	Owner    string
-	Name     string
-	Kind     string
-	Run      string
-	Engine   string
-	Endpoint string
-	Status   string
-	SharedID sql.NullString
+	Owner     string
+	Name      string
+	Kind      string
+	Run       string
+	Engine    string
+	Endpoint  string
+	Status    string
+	SharedID  sql.NullString
+	Command   string
+	Setup     string
+	Framework string
 }
 
 func (q *Queries) InsertUnit(ctx context.Context, arg InsertUnitParams) error {
@@ -127,6 +134,9 @@ func (q *Queries) InsertUnit(ctx context.Context, arg InsertUnitParams) error {
 		arg.Endpoint,
 		arg.Status,
 		arg.SharedID,
+		arg.Command,
+		arg.Setup,
+		arg.Framework,
 	)
 	return err
 }
@@ -212,8 +222,53 @@ func (q *Queries) ListResourcesOnServer(ctx context.Context, arg ListResourcesOn
 	return items, nil
 }
 
+const listRunningUnits = `-- name: ListRunningUnits :many
+SELECT owner, name, kind, run, engine, endpoint, host_port, loopback, handle, status, shared_id, command, setup,
+  framework
+FROM units WHERE status = 'running' AND handle IS NOT NULL ORDER BY owner, name
+`
+
+func (q *Queries) ListRunningUnits(ctx context.Context) ([]Unit, error) {
+	rows, err := q.db.QueryContext(ctx, listRunningUnits)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Unit
+	for rows.Next() {
+		var i Unit
+		if err := rows.Scan(
+			&i.Owner,
+			&i.Name,
+			&i.Kind,
+			&i.Run,
+			&i.Engine,
+			&i.Endpoint,
+			&i.HostPort,
+			&i.Loopback,
+			&i.Handle,
+			&i.Status,
+			&i.SharedID,
+			&i.Command,
+			&i.Setup,
+			&i.Framework,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUnits = `-- name: ListUnits :many
-SELECT owner, name, kind, run, engine, endpoint, host_port, loopback, handle, status, shared_id
+SELECT owner, name, kind, run, engine, endpoint, host_port, loopback, handle, status, shared_id, command, setup,
+  framework
 FROM units WHERE owner = ? ORDER BY kind DESC, name
 `
 
@@ -238,6 +293,9 @@ func (q *Queries) ListUnits(ctx context.Context, owner string) ([]Unit, error) {
 			&i.Handle,
 			&i.Status,
 			&i.SharedID,
+			&i.Command,
+			&i.Setup,
+			&i.Framework,
 		); err != nil {
 			return nil, err
 		}
@@ -315,6 +373,36 @@ type SetUnitHostPortParams struct {
 
 func (q *Queries) SetUnitHostPort(ctx context.Context, arg SetUnitHostPortParams) error {
 	_, err := q.db.ExecContext(ctx, setUnitHostPort, arg.HostPort, arg.Owner, arg.Name)
+	return err
+}
+
+const setUnitRun = `-- name: SetUnitRun :exec
+UPDATE units SET run = ?, engine = ?, endpoint = ?, command = ?, setup = ?, framework = ?
+WHERE owner = ? AND name = ?
+`
+
+type SetUnitRunParams struct {
+	Run       string
+	Engine    string
+	Endpoint  string
+	Command   string
+	Setup     string
+	Framework string
+	Owner     string
+	Name      string
+}
+
+func (q *Queries) SetUnitRun(ctx context.Context, arg SetUnitRunParams) error {
+	_, err := q.db.ExecContext(ctx, setUnitRun,
+		arg.Run,
+		arg.Engine,
+		arg.Endpoint,
+		arg.Command,
+		arg.Setup,
+		arg.Framework,
+		arg.Owner,
+		arg.Name,
+	)
 	return err
 }
 
