@@ -122,6 +122,32 @@ func secretCommand(i do.Injector) *cobra.Command {
 func templateCommand(i do.Injector) *cobra.Command {
 	parent := &cobra.Command{Use: "template", Short: "Work with templates"}
 	parent.AddCommand(&cobra.Command{
+		Use:   "ls",
+		Short: "List the templates in every template directory",
+		Args:  cobra.NoArgs,
+		RunE: kernel.Handle(
+			func(cmd *cobra.Command, _ []string) ([]contract.TemplateSummary, error) {
+				c, err := invoke(i)
+				if err != nil {
+					return nil, err
+				}
+
+				return c.Templates(cmd.Context())
+			},
+			func(w io.Writer, list []contract.TemplateSummary) error {
+				tw := tabwriter.NewWriter(w, 0, 0, tabPadding, ' ', 0)
+				_, _ = fmt.Fprintln(tw, "TEMPLATE\tSERVICES\tRESOURCES\tPROBLEMS\tDIRECTORY")
+
+				for _, t := range list {
+					_, _ = fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%s\n", t.Name, len(t.Services), len(t.Resources),
+						t.Problems, t.Dir)
+				}
+
+				return tw.Flush()
+			},
+		),
+	})
+	parent.AddCommand(&cobra.Command{
 		Use:   "validate <template>",
 		Short: "Check a template's fields, values and references without starting anything",
 		Args:  cobra.ExactArgs(1),

@@ -28,3 +28,31 @@ type Problem struct {
 	Path    string `json:"path,omitempty"` // such as "services.booking.env.DATABASE_URL"
 	Message string `json:"message"`
 }
+
+// TemplateSummary is a template as a workspace form needs it: what can be picked, isolated and shared.
+type TemplateSummary struct {
+	Name       string             `json:"name"`
+	Dir        string             `json:"dir"`
+	DefaultRef string             `json:"defaultRef"`
+	Repos      []string           `json:"repos"`
+	Services   []TemplateService  `json:"services"`
+	Resources  []TemplateResource `json:"resources"`
+	// Problems is how many problems validation finds; a template with problems cannot be used.
+	Problems int `json:"problems"`
+}
+
+// TemplateService is one service of a template.
+type TemplateService struct {
+	Name   string  `json:"name"`
+	Repo   string  `json:"repo"`
+	Run    RunKind `json:"run"`
+	Port   int     `json:"port,omitempty"`
+	Expose bool    `json:"expose"`
+	Shared bool    `json:"shared"`
+}
+
+// TemplateResource is one resource of a template.
+type TemplateResource struct {
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+}

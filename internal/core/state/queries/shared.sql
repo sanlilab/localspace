@@ -13,8 +13,8 @@ SELECT id, template, service, ref, status FROM shared_instances ORDER BY templat
 -- name: FindSharedInstances :many
 SELECT id, template, service, ref, status FROM shared_instances WHERE service = ? AND ref = ? ORDER BY template;
 
--- name: SetSharedStatus :exec
-UPDATE shared_instances SET status = ? WHERE id = ?;
+-- name: SetSharedStatus :execrows
+UPDATE shared_instances SET status = sqlc.arg(status) WHERE id = sqlc.arg(id) AND status != sqlc.arg(status);
 
 -- name: DeleteSharedInstance :exec
 DELETE FROM shared_instances WHERE id = ?;

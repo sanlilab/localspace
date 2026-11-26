@@ -236,8 +236,8 @@ func (q *Queries) ListSharedUsers(ctx context.Context, sharedID string) ([]ListS
 	return items, nil
 }
 
-const setSharedStatus = `-- name: SetSharedStatus :exec
-UPDATE shared_instances SET status = ? WHERE id = ?
+const setSharedStatus = `-- name: SetSharedStatus :execrows
+UPDATE shared_instances SET status = ?1 WHERE id = ?2 AND status != ?1
 `
 
 type SetSharedStatusParams struct {
@@ -245,7 +245,10 @@ type SetSharedStatusParams struct {
 	ID     string
 }
 
-func (q *Queries) SetSharedStatus(ctx context.Context, arg SetSharedStatusParams) error {
-	_, err := q.db.ExecContext(ctx, setSharedStatus, arg.Status, arg.ID)
-	return err
+func (q *Queries) SetSharedStatus(ctx context.Context, arg SetSharedStatusParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setSharedStatus, arg.Status, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

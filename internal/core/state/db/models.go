@@ -31,13 +31,6 @@ type Event struct {
 	Message string
 }
 
-type Plugin struct {
-	Path     string
-	ModTime  string
-	Size     int64
-	Describe string
-}
-
 type Port struct {
 	Port  int64
 	Owner string

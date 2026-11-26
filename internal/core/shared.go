@@ -375,11 +375,7 @@ func (c *Core) setSharedStatus(ctx context.Context, l *loaded) error {
 		}
 	}
 
-	if err := c.store.Q().SetSharedStatus(ctx, db.SetSharedStatusParams{Status: status, ID: l.row.ID}); err != nil {
-		return fmt.Errorf("record shared instance status: %w", err)
-	}
-
-	return nil
+	return c.recordSharedStatus(ctx, l.row.ID, status)
 }
 
 // stopUnusedShared stops the shared instances of a workspace that no other running workspace uses.
@@ -446,13 +442,7 @@ func (c *Core) stopShared(ctx context.Context, inst db.SharedInstance, consumer 
 		}
 	}
 
-	if err = c.store.Q().SetSharedStatus(ctx, db.SetSharedStatusParams{
-		Status: contract.StatusDown, ID: inst.ID,
-	}); err != nil {
-		return fmt.Errorf("record shared instance status: %w", err)
-	}
-
-	return nil
+	return c.recordSharedStatus(ctx, inst.ID, contract.StatusDown)
 }
 
 // sharedStates are the services and resources a workspace reaches through shared instances.

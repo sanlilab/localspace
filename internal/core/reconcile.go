@@ -53,9 +53,11 @@ func (c *Core) reconcile(ctx context.Context, row db.Workspace) (db.Workspace, e
 	case len(gone) > 0 && row.Status != contract.StatusBroken:
 		err = c.change(ctx, nil, row.ID, contract.EventWorkspaceBroken, "",
 			"worktree "+strings.Join(gone, ", ")+" is gone", func(q *db.Queries) error {
-				return q.SetWorkspaceStatus(ctx, db.SetWorkspaceStatusParams{
+				_, setErr := q.SetWorkspaceStatus(ctx, db.SetWorkspaceStatusParams{
 					Status: contract.StatusBroken, UpdatedAt: now(), ID: row.ID,
 				})
+
+				return setErr
 			})
 	case len(gone) == 0 && row.Status == contract.StatusBroken:
 		err = c.downStatus(ctx, row.ID)
@@ -87,7 +89,10 @@ func (c *Core) refreshUnit(ctx context.Context, row db.Workspace, u db.Unit) {
 		return
 	}
 
-	_ = c.store.Q().SetUnitStatus(ctx, db.SetUnitStatusParams{Status: status, Owner: u.Owner, Name: u.Name})
+	_ = c.change(ctx, nil, u.Owner, contract.EventUnitExited, u.Name, u.Name+" is "+status,
+		func(q *db.Queries) error {
+			return q.SetUnitStatus(ctx, db.SetUnitStatusParams{Status: status, Owner: u.Owner, Name: u.Name})
+		})
 }
 
 // runningStatus turns an up workspace partial when one of its units stopped, and down when none runs.

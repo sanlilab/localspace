@@ -245,6 +245,45 @@ func (q *Queries) ListEnvOverrides(ctx context.Context, workspaceID string) ([]L
 	return items, nil
 }
 
+const listEventsAfter = `-- name: ListEventsAfter :many
+SELECT seq, at, owner, type, unit, message FROM events WHERE seq > ? ORDER BY seq LIMIT ?
+`
+
+type ListEventsAfterParams struct {
+	Seq   int64
+	Limit int64
+}
+
+func (q *Queries) ListEventsAfter(ctx context.Context, arg ListEventsAfterParams) ([]Event, error) {
+	rows, err := q.db.QueryContext(ctx, listEventsAfter, arg.Seq, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Event
+	for rows.Next() {
+		var i Event
+		if err := rows.Scan(
+			&i.Seq,
+			&i.At,
+			&i.Owner,
+			&i.Type,
+			&i.Unit,
+			&i.Message,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSources = `-- name: ListSources :many
 SELECT owner, repo, services, ref, chosen_by, location, worktree, commit_sha, path, owned, repo_dir
 FROM sources WHERE owner = ? ORDER BY repo
@@ -377,8 +416,9 @@ func (q *Queries) SetSourcePath(ctx context.Context, arg SetSourcePathParams) er
 	return err
 }
 
-const setWorkspaceStatus = `-- name: SetWorkspaceStatus :exec
-UPDATE workspaces SET status = ?, updated_at = ? WHERE id = ?
+const setWorkspaceStatus = `-- name: SetWorkspaceStatus :execrows
+UPDATE workspaces SET status = ?1, updated_at = ?2
+WHERE id = ?3 AND status != ?1
 `
 
 type SetWorkspaceStatusParams struct {
@@ -387,7 +427,10 @@ type SetWorkspaceStatusParams struct {
 	ID        string
 }
 
-func (q *Queries) SetWorkspaceStatus(ctx context.Context, arg SetWorkspaceStatusParams) error {
-	_, err := q.db.ExecContext(ctx, setWorkspaceStatus, arg.Status, arg.UpdatedAt, arg.ID)
-	return err
+func (q *Queries) SetWorkspaceStatus(ctx context.Context, arg SetWorkspaceStatusParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setWorkspaceStatus, arg.Status, arg.UpdatedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

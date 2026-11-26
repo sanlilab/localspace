@@ -239,14 +239,38 @@ func isShared(l *loaded, name string) bool {
 	return ok
 }
 
+// setStatus records a workspace's status, with a workspace.status event when it changed.
 func (c *Core) setStatus(ctx context.Context, id, status string) error {
-	if err := c.store.Q().SetWorkspaceStatus(ctx, db.SetWorkspaceStatusParams{
-		Status: status, UpdatedAt: now(), ID: id,
-	}); err != nil {
-		return fmt.Errorf("record workspace status: %w", err)
-	}
+	return c.store.Tx(ctx, func(q *db.Queries) error {
+		changed, err := q.SetWorkspaceStatus(ctx, db.SetWorkspaceStatusParams{
+			Status: status, UpdatedAt: now(), ID: id,
+		})
+		if err != nil {
+			return fmt.Errorf("record workspace status: %w", err)
+		}
 
-	return nil
+		if changed > 0 {
+			_, err = insertEvent(ctx, q, id, contract.EventWorkspaceStatus, "", status)
+		}
+
+		return err
+	})
+}
+
+// recordSharedStatus records a shared instance's status, with a workspace.status event when it changed.
+func (c *Core) recordSharedStatus(ctx context.Context, id, status string) error {
+	return c.store.Tx(ctx, func(q *db.Queries) error {
+		changed, err := q.SetSharedStatus(ctx, db.SetSharedStatusParams{Status: status, ID: id})
+		if err != nil {
+			return fmt.Errorf("record shared instance status: %w", err)
+		}
+
+		if changed > 0 {
+			_, err = insertEvent(ctx, q, id, contract.EventWorkspaceStatus, "", status)
+		}
+
+		return err
+	})
 }
 
 // selection returns the services to start and the resources they need: everything when names is empty, else the

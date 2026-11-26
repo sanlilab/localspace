@@ -18,8 +18,9 @@ FROM workspaces WHERE id = ?;
 SELECT id, name, slug, template, template_dir, template_file, mode, status, created_at, updated_at
 FROM workspaces ORDER BY name;
 
--- name: SetWorkspaceStatus :exec
-UPDATE workspaces SET status = ?, updated_at = ? WHERE id = ?;
+-- name: SetWorkspaceStatus :execrows
+UPDATE workspaces SET status = sqlc.arg(status), updated_at = sqlc.arg(updated_at)
+WHERE id = sqlc.arg(id) AND status != sqlc.arg(status);
 
 -- name: DeleteWorkspace :exec
 DELETE FROM workspaces WHERE id = ?;
@@ -50,3 +51,6 @@ SELECT service, key, value FROM env_overrides WHERE workspace_id = ? ORDER BY se
 
 -- name: InsertEvent :one
 INSERT INTO events (at, owner, type, unit, message) VALUES (?, ?, ?, ?, ?) RETURNING seq;
+
+-- name: ListEventsAfter :many
+SELECT seq, at, owner, type, unit, message FROM events WHERE seq > ? ORDER BY seq LIMIT ?;

@@ -54,6 +54,10 @@ type Core interface {
 	Set(ctx context.Context, r SetRequest) (SetResult, error)
 	// Checkout forwards the template's own ports to a workspace, taking them from the workspace that had them.
 	Checkout(ctx context.Context, name string) (CheckoutResult, error)
+	// Events returns up to limit events recorded after seq after, oldest first.
+	Events(ctx context.Context, after int64, limit int) ([]Event, error)
+	// Templates lists every template in every template directory.
+	Templates(ctx context.Context) ([]TemplateSummary, error)
 }
 
 // CheckoutResult is the canonical ports that now reach a workspace.

@@ -125,4 +125,8 @@ const (
 	EventWorktreeRemoved     = "worktree.removed"
 	EventWorkspaceBroken     = "workspace.broken"
 	EventWorkspaceRemoved    = "workspace.removed"
+	// EventWorkspaceStatus carries a workspace's or shared instance's new status as its message.
+	EventWorkspaceStatus = "workspace.status"
+	// EventUnitExited is a unit its engine found stopped without lo stopping it.
+	EventUnitExited = "unit.exited"
 )
