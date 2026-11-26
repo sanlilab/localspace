@@ -14,7 +14,18 @@ lo up                 # inside a git worktree of a repo with .localspace.yaml: t
 lo rm shop-a          # refuses while a worktree it opened has uncommitted or unpushed work
 ```
 
-Status: design. Nothing is implemented yet.
+Status: M1 in progress. The kernel and its bare CLI (`lo version`, `lo module ls`, `lo doctor`) exist; workspaces do
+not yet.
+
+## Development
+
+Needs Go 1.27 and golangci-lint 2.15 (`brew install golangci-lint`).
+
+```bash
+make build   # bin/localspace and bin/lo
+make fmt     # gofumpt, goimports, golines
+make check   # what CI runs: format check, lint, tests with -race
+```
 
 ## Documentation
 

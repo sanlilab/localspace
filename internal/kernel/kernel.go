@@ -1,0 +1,202 @@
+// Package kernel is the center every localspace module plugs into. It owns the command tree and the dependency
+// injector (github.com/samber/do) through which modules provide and invoke each other's services; services are
+// built lazily, so a command builds only what it uses, and are shut down after it. It holds no business logic.
+package kernel
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"sync"
+
+	"github.com/samber/do/v2"
+	"github.com/spf13/cobra"
+)
+
+// Options configure a kernel.
+type Options struct {
+	// Version is the release version set at build time; empty falls back to what the Go toolchain recorded.
+	Version string
+	// Stdout and Stderr default to the process's own.
+	Stdout io.Writer
+	Stderr io.Writer
+}
+
+// Kernel holds the registered modules, the injector and the command tree.
+type Kernel struct {
+	opts     Options
+	injector *do.RootScope
+	modules  []*registered
+	root     *cobra.Command
+	asJSON   bool // --json, parsed by root
+
+	mu       sync.Mutex
+	services map[string]string // service name → module that provided it
+	current  string            // module registering right now
+}
+
+type registered struct {
+	name string
+	reg  *Registrar
+}
+
+// New registers modules and builds the command tree. It refuses a module registered twice, a service provided
+// twice and a command claimed twice, before any command can run.
+func New(opts Options, modules ...Module) (*Kernel, error) {
+	if opts.Stdout == nil {
+		opts.Stdout = os.Stdout
+	}
+
+	if opts.Stderr == nil {
+		opts.Stderr = os.Stderr
+	}
+
+	k := &Kernel{opts: opts, services: map[string]string{}}
+	k.injector = do.NewWithOpts(&do.InjectorOpts{
+		HookAfterRegistration: []func(*do.Scope, string){k.recordService},
+	})
+
+	if err := k.register(modules); err != nil {
+		return nil, err
+	}
+
+	if err := k.buildCommands(); err != nil {
+		return nil, err
+	}
+
+	return k, nil
+}
+
+// Run executes the command line args and returns the process exit code. An error is printed as one line on stderr
+// and, with --json, also as {"error": {"code", "message"}} on stdout, the code coming from an error that has an
+// ErrorCode method, such as the core's.
+func (k *Kernel) Run(ctx context.Context, args []string) int {
+	k.root.SetArgs(args)
+
+	err := k.root.ExecuteContext(ctx)
+	if err == nil {
+		return 0
+	}
+
+	_, _ = fmt.Fprintf(k.opts.Stderr, "lo: %v\n", err)
+
+	if k.asJSON {
+		_ = writeJSON(k.opts.Stdout, errorBody{Error: newErrorInfo(err)})
+	}
+
+	return 1
+}
+
+type errorBody struct {
+	Error errorInfo `json:"error"`
+}
+
+type errorInfo struct {
+	Code    string `json:"code,omitempty"`
+	Message string `json:"message"`
+}
+
+func newErrorInfo(err error) errorInfo {
+	info := errorInfo{Message: err.Error()}
+
+	var coded interface{ ErrorCode() string }
+	if errors.As(err, &coded) {
+		info.Code = coded.ErrorCode()
+	}
+
+	return info
+}
+
+func (k *Kernel) register(modules []Module) error {
+	seen := map[string]bool{}
+
+	for _, m := range modules {
+		name := m.Name()
+		if seen[name] {
+			return fmt.Errorf("module %s is registered twice", name)
+		}
+
+		seen[name] = true
+
+		reg := &Registrar{module: name, injector: k.injector}
+		if err := k.registerOne(m, reg); err != nil {
+			return err
+		}
+
+		k.modules = append(k.modules, &registered{name: name, reg: reg})
+	}
+
+	return nil
+}
+
+// registerOne runs m.Register, turning the injector's panic on a service provided twice into an error.
+func (k *Kernel) registerOne(m Module, reg *Registrar) (err error) {
+	k.current = m.Name()
+
+	defer func() {
+		k.current = ""
+
+		if r := recover(); r != nil {
+			err = fmt.Errorf("module %s: register: %v", m.Name(), r)
+		}
+	}()
+
+	if regErr := m.Register(reg); regErr != nil {
+		return fmt.Errorf("module %s: register: %w", m.Name(), regErr)
+	}
+
+	return nil
+}
+
+func (k *Kernel) recordService(_ *do.Scope, service string) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+
+	k.services[service] = k.current
+}
+
+// shutdown shuts down every service the command built, dependents first.
+func (k *Kernel) shutdown(ctx context.Context) error {
+	report := k.injector.ShutdownWithContext(ctx)
+	if report.Succeed {
+		return nil
+	}
+
+	return errors.New(report.Error())
+}
+
+// withShutdown makes c, and every subcommand, shut down the services it built after running, even when it fails
+// or ctx is cancelled.
+func (k *Kernel) withShutdown(c *cobra.Command) {
+	if run := runFunc(c); run != nil {
+		c.Run = nil
+		c.RunE = func(cmd *cobra.Command, args []string) error {
+			err := run(cmd, args)
+
+			return errors.Join(err, k.shutdown(context.WithoutCancel(cmd.Context())))
+		}
+	}
+
+	for _, sub := range c.Commands() {
+		k.withShutdown(sub)
+	}
+}
+
+func runFunc(c *cobra.Command) func(*cobra.Command, []string) error {
+	switch {
+	case c.RunE != nil:
+		return c.RunE
+	case c.Run != nil:
+		run := c.Run
+
+		return func(cmd *cobra.Command, args []string) error {
+			run(cmd, args)
+
+			return nil
+		}
+	default:
+		return nil
+	}
+}

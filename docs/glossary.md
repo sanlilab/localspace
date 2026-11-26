@@ -19,6 +19,7 @@
 | Isolation | How a resource is separated per workspace: `instance` (its own server, run like a service) or `database` (its own database on a shared server). The user's choice, pinned per workspace. |
 | Shared instance | One running copy of a service, at one ref, used by several workspaces that chose `--share`; its data belongs to it, not to any workspace. |
 | Kernel | The small center every part plugs into: module registry, command tree (the bare CLI), event bus, lifecycle. No business logic. |
+| Contract | `internal/contract`: the interfaces, data types and errors shared by the core, the modules, the CLI and the dashboard's API. Plain data with JSON tags, no formatting. |
 | Module | A Go package compiled into the binary that plugs into the kernel, provides services and may add CLI commands: `core`, `engine.docker`, `ui`, `pluginhost`. |
 | Core | The orchestration module: planner, orchestrator, reconciler, state, safety. Reaches everything else through the kernel. |
 | Engine | What runs a service: Docker or Podman for `run: container`, the built-in `native` supervisor or pm2 for `run: process`. Chosen per machine for each run kind, pinned per workspace. |

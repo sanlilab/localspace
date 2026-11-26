@@ -1,0 +1,309 @@
+package kernel
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"runtime"
+	"runtime/debug"
+	"slices"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/spf13/cobra"
+)
+
+const (
+	jsonFlag    = "json"
+	kernelOwner = "kernel"
+	tabPadding  = 2
+)
+
+// Handle turns fn, which returns data, into a command's RunE. Commands never format their results themselves: the
+// kernel prints what fn returns, as JSON with --json and through text otherwise, and prints errors the same way
+// (see Kernel.Run). The ui module's API returns the same values, so the CLI and the API cannot drift apart.
+func Handle[T any](
+	fn func(cmd *cobra.Command, args []string) (T, error),
+	text func(w io.Writer, v T) error,
+) func(*cobra.Command, []string) error {
+	return func(cmd *cobra.Command, args []string) error {
+		v, err := fn(cmd, args)
+		if err != nil {
+			return err
+		}
+
+		return printResult(cmd, v, func(w io.Writer) error { return text(w, v) })
+	}
+}
+
+// printResult writes v as indented JSON when --json is set and calls text otherwise.
+func printResult(cmd *cobra.Command, v any, text func(w io.Writer) error) error {
+	asJSON, err := cmd.Flags().GetBool(jsonFlag)
+	if err != nil {
+		return fmt.Errorf("read --%s: %w", jsonFlag, err)
+	}
+
+	if !asJSON {
+		return text(cmd.OutOrStdout())
+	}
+
+	return writeJSON(cmd.OutOrStdout(), v)
+}
+
+func writeJSON(w io.Writer, v any) error {
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+
+	if err := enc.Encode(v); err != nil {
+		return fmt.Errorf("encode JSON: %w", err)
+	}
+
+	return nil
+}
+
+func (k *Kernel) buildCommands() error {
+	k.root = &cobra.Command{
+		Use:           "lo",
+		Short:         "Isolated local environments for systems that span several repositories",
+		SilenceErrors: true,
+		SilenceUsage:  true,
+	}
+	k.root.SetOut(k.opts.Stdout)
+	k.root.SetErr(k.opts.Stderr)
+	k.root.PersistentFlags().BoolVar(&k.asJSON, jsonFlag, false, "print results, and errors, as JSON")
+
+	owners := map[string]string{}
+
+	for _, c := range []*cobra.Command{k.versionCommand(), k.moduleCommand(), k.doctorCommand()} {
+		if err := claim(owners, c, kernelOwner); err != nil {
+			return err
+		}
+
+		k.root.AddCommand(c)
+	}
+
+	for _, m := range k.modules {
+		for _, c := range m.reg.commands {
+			if err := claim(owners, c, m.name); err != nil {
+				return err
+			}
+
+			k.withShutdown(c)
+			k.root.AddCommand(c)
+		}
+	}
+
+	return nil
+}
+
+// claim records owner for the command's name and aliases, refusing any already claimed.
+func claim(owners map[string]string, c *cobra.Command, owner string) error {
+	for _, name := range append([]string{c.Name()}, c.Aliases...) {
+		if prev, ok := owners[name]; ok {
+			return fmt.Errorf("command %q is added by both %s and %s", name, prev, owner)
+		}
+
+		owners[name] = owner
+	}
+
+	return nil
+}
+
+type versionInfo struct {
+	Version string `json:"version"`
+	Commit  string `json:"commit,omitempty"`
+	Go      string `json:"go"`
+	OS      string `json:"os"`
+	Arch    string `json:"arch"`
+}
+
+func (k *Kernel) versionCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "version",
+		Short: "Print the version of lo",
+		Args:  cobra.NoArgs,
+		RunE: Handle(
+			func(*cobra.Command, []string) (versionInfo, error) { return buildVersion(k.opts.Version), nil },
+			func(w io.Writer, info versionInfo) error {
+				line := "localspace " + info.Version
+				if info.Commit != "" {
+					line += " (" + info.Commit + ")"
+				}
+
+				_, err := fmt.Fprintf(w, "%s %s %s/%s\n", line, info.Go, info.OS, info.Arch)
+
+				return err
+			},
+		),
+	}
+}
+
+func buildVersion(version string) versionInfo {
+	info := versionInfo{Version: version, Go: runtime.Version(), OS: runtime.GOOS, Arch: runtime.GOARCH}
+
+	if bi, ok := debug.ReadBuildInfo(); ok {
+		if info.Version == "" && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
+			info.Version = bi.Main.Version
+		}
+
+		dirty := false
+
+		for _, s := range bi.Settings {
+			switch s.Key {
+			case "vcs.revision":
+				info.Commit = s.Value
+			case "vcs.modified":
+				dirty = s.Value == "true"
+			}
+		}
+
+		if dirty && info.Commit != "" {
+			info.Commit += "-dirty"
+		}
+	}
+
+	if info.Version == "" {
+		info.Version = "dev"
+	}
+
+	return info
+}
+
+type moduleInfo struct {
+	Name     string   `json:"name"`
+	Provides []string `json:"provides"`
+	Commands []string `json:"commands"`
+	Checks   []string `json:"checks"`
+}
+
+func (k *Kernel) moduleCommand() *cobra.Command {
+	parent := &cobra.Command{Use: "module", Short: "Inspect the modules built into lo"}
+	parent.AddCommand(&cobra.Command{
+		Use:   "ls",
+		Short: "List modules, the services they provide, and the commands and checks they add",
+		Args:  cobra.NoArgs,
+		RunE: Handle(
+			func(*cobra.Command, []string) ([]moduleInfo, error) { return k.moduleInfos(), nil },
+			func(w io.Writer, infos []moduleInfo) error {
+				tw := tabwriter.NewWriter(w, 0, 0, tabPadding, ' ', 0)
+				_, _ = fmt.Fprintln(tw, "MODULE\tPROVIDES\tCOMMANDS\tCHECKS")
+
+				for _, m := range infos {
+					_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", m.Name,
+						dash(m.Provides), dash(m.Commands), dash(m.Checks))
+				}
+
+				return tw.Flush()
+			},
+		),
+	})
+
+	return parent
+}
+
+func (k *Kernel) moduleInfos() []moduleInfo {
+	byModule := map[string][]string{}
+
+	for service, module := range k.services {
+		byModule[module] = append(byModule[module], service)
+	}
+
+	infos := make([]moduleInfo, 0, len(k.modules))
+
+	for _, m := range k.modules {
+		info := moduleInfo{Name: m.name, Provides: slices.Sorted(slices.Values(byModule[m.name]))}
+		if info.Provides == nil {
+			info.Provides = []string{}
+		}
+
+		info.Commands = make([]string, 0, len(m.reg.commands))
+		for _, c := range m.reg.commands {
+			info.Commands = append(info.Commands, c.Name())
+		}
+
+		info.Checks = make([]string, 0, len(m.reg.checks))
+		for _, c := range m.reg.checks {
+			info.Checks = append(info.Checks, c.name)
+		}
+
+		infos = append(infos, info)
+	}
+
+	return infos
+}
+
+func dash(items []string) string {
+	if len(items) == 0 {
+		return "-"
+	}
+
+	return strings.Join(items, ", ")
+}
+
+type checkResult struct {
+	Module string `json:"module"`
+	Check  string `json:"check"`
+	OK     bool   `json:"ok"`
+	Error  string `json:"error,omitempty"`
+}
+
+func (k *Kernel) doctorCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "doctor",
+		Short: "Run every module's checks",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			results := k.runChecks(cmd.Context())
+			shutdownErr := k.shutdown(context.WithoutCancel(cmd.Context()))
+
+			failed := 0
+
+			for _, r := range results {
+				if !r.OK {
+					failed++
+				}
+			}
+
+			printErr := printResult(cmd, results, func(w io.Writer) error {
+				for _, r := range results {
+					if r.OK {
+						_, _ = fmt.Fprintf(w, "ok    %s: %s\n", r.Module, r.Check)
+					} else {
+						_, _ = fmt.Fprintf(w, "FAIL  %s: %s: %s\n", r.Module, r.Check, r.Error)
+					}
+				}
+
+				return nil
+			})
+
+			var failure error
+			if failed > 0 {
+				failure = fmt.Errorf("%d of %d checks failed", failed, len(results))
+			}
+
+			return errors.Join(printErr, shutdownErr, failure)
+		},
+	}
+}
+
+// runChecks runs every module's checks in registration order. A check that fails to build a service it invokes
+// fails like any other.
+func (k *Kernel) runChecks(ctx context.Context) []checkResult {
+	results := []checkResult{}
+
+	for _, m := range k.modules {
+		for _, c := range m.reg.checks {
+			r := checkResult{Module: m.name, Check: c.name, OK: true}
+			if err := c.run(ctx, k.injector); err != nil {
+				r.OK = false
+				r.Error = err.Error()
+			}
+
+			results = append(results, r)
+		}
+	}
+
+	return results
+}

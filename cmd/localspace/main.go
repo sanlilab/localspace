@@ -1,0 +1,35 @@
+// Command localspace runs isolated local environments for systems that span several repositories. It is installed
+// as both localspace and lo.
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/sanlilab/localspace/internal/kernel"
+)
+
+// version is set at release time with -ldflags "-X main.version=...".
+var version string
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	code := run(ctx)
+
+	stop()
+	os.Exit(code)
+}
+
+func run(ctx context.Context) int {
+	k, err := kernel.New(kernel.Options{Version: version, Stdout: os.Stdout, Stderr: os.Stderr})
+	if err != nil {
+		_, _ = fmt.Fprintf(os.Stderr, "lo: %v\n", err)
+
+		return 1
+	}
+
+	return k.Run(ctx, os.Args[1:])
+}
