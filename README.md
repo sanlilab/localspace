@@ -12,26 +12,32 @@ lo up shop-a          # worktrees, ports, databases, env, start
 lo ls                 # every workspace, its sources and URLs
 lo up                 # inside a git worktree of a repo with .localspace.yaml: that worktree's own environment
 lo rm shop-a          # refuses while a worktree it opened has uncommitted or unpushed work
+lo ui                 # the web dashboard: every workspace, live, with the same operations
 ```
 
-Status: M1–M3 and the agent skill (M4) work: workspaces from templates and worktrees, Postgres, Redis and volume
-resources in both isolations, shared services, `lo set`, `lo checkout`, public URLs through a Caddy container that
-`lo up` starts, and plugins over gRPC (`sdk/`). The web dashboard (`lo ui`) is not built yet.
+Status: M1–M4 work: workspaces from templates and worktrees, Postgres, Redis and volume resources in both
+isolations, shared services, `lo set`, `lo checkout`, public URLs through a Caddy container that `lo up` starts,
+plugins over gRPC (`sdk/`), the agent skill (`lo skill`) and the web dashboard (`lo ui`).
 
 ## Development
 
-Needs Go 1.27 and golangci-lint 2.15 (`brew install golangci-lint`); Docker (OrbStack, Docker Desktop or any
-`docker` CLI context) for containers and the integration tests; `sqlc` and `protoc` only to regenerate code.
+Needs Go 1.27 and golangci-lint 2.15 (`brew install golangci-lint`); Node 24 and pnpm for the dashboard (`web/`);
+Docker (OrbStack, Docker Desktop or any `docker` CLI context) for containers and the integration tests; `sqlc` and
+`protoc` only to regenerate code.
 
 ```bash
 make hooks             # once per clone: format and lint on commit, make check on push (lefthook)
-make build             # bin/localspace and bin/lo
-make fmt               # gofumpt, goimports, golines
-make check             # what CI runs: format check, lint, tests with -race, for both modules
+make build             # the dashboard (web/dist), then bin/localspace and bin/lo
+make fmt               # gofumpt, goimports, golines; prettier for web/
+make check             # what CI runs: format check, lint, type check, tests with -race
 make test-integration  # every test, including Docker and the acceptance suite
+make types             # the dashboard's TypeScript types of internal/contract (tygo)
 make generate          # typed state queries (sqlc)
 make proto             # plugin protocol code (protoc)
 ```
+
+Dashboard development: run `lo ui serve`, then `pnpm dev` in `web/` (hot reload, `/api` proxied to port 7090), and
+open `http://localhost:5173/#token=<the contents of ~/.localspace/ui.token>`.
 
 ## Documentation
 

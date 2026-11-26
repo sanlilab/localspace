@@ -10,6 +10,10 @@ pre-commit:
     - name: go lint
       glob: "*.go"
       run: golangci-lint run ./... && cd sdk && golangci-lint run ./...
+    - name: web
+      root: web/
+      glob: "*.{ts,tsx,js,css,json,html}"
+      run: pnpm format:check && pnpm lint && pnpm typecheck
 
 pre-push:
   jobs:
