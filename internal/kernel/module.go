@@ -15,6 +15,8 @@ type Module interface {
 	Name() string
 	// Register declares the module's services, commands and doctor checks. It runs for every module on every
 	// boot, so it must not do I/O: services are provided lazily and built the first time a command invokes them.
+	// The one exception is pluginhost, which must read the installed plugins' descriptions to declare their
+	// providers and commands before the command line is parsed; it caches them so a boot launches no plugin.
 	Register(r *Registrar) error
 }
 

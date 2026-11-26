@@ -1,0 +1,263 @@
+package pluginhost
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+
+	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/sdk"
+)
+
+// convert copies a contract value into its sdk mirror, or back: both have the same JSON.
+func convert[T any](from any) T {
+	var to T
+
+	if b, err := json.Marshal(from); err == nil {
+		_ = json.Unmarshal(b, &to)
+	}
+
+	return to
+}
+
+func unitArg(u contract.Unit) *sdk.Unit {
+	v := convert[sdk.Unit](u)
+
+	return &v
+}
+
+func handleArg(h contract.Handle) sdk.Handle { return sdk.Handle(h) }
+
+// remoteEngine is a plugin's engine.
+type remoteEngine struct {
+	p    *process
+	name string
+}
+
+func (e *remoteEngine) call(ctx context.Context, method string, a sdk.Args, out any) error {
+	return e.p.invoke(ctx, sdk.PointEngine, e.name, method, a, out)
+}
+
+// Shutdown stops the plugin's process after a command.
+func (e *remoteEngine) Shutdown(ctx context.Context) error { return e.p.Shutdown(ctx) }
+
+func (e *remoteEngine) Runs() []contract.RunKind {
+	var runs []contract.RunKind
+	_ = e.call(context.Background(), "Runs", sdk.Args{}, &runs)
+
+	return runs
+}
+
+func (e *remoteEngine) Endpoint(ctx context.Context) (string, error) {
+	var endpoint string
+	err := e.call(ctx, "Endpoint", sdk.Args{}, &endpoint)
+
+	return endpoint, err
+}
+
+func (e *remoteEngine) HostAlias() string {
+	var alias string
+	_ = e.call(context.Background(), "HostAlias", sdk.Args{}, &alias)
+
+	return alias
+}
+
+func (e *remoteEngine) Start(ctx context.Context, u contract.Unit) (contract.Handle, error) {
+	var h contract.Handle
+	err := e.call(ctx, "Start", sdk.Args{Unit: unitArg(u)}, &h)
+
+	return h, err
+}
+
+func (e *remoteEngine) Status(ctx context.Context, u contract.Unit, h contract.Handle) (string, error) {
+	var status string
+	err := e.call(ctx, "Status", sdk.Args{Unit: unitArg(u), Handle: handleArg(h)}, &status)
+
+	return status, err
+}
+
+func (e *remoteEngine) Stop(ctx context.Context, u contract.Unit, h contract.Handle) error {
+	return e.call(ctx, "Stop", sdk.Args{Unit: unitArg(u), Handle: handleArg(h)}, nil)
+}
+
+func (e *remoteEngine) Remove(ctx context.Context, u contract.Unit, h contract.Handle) error {
+	return e.call(ctx, "Remove", sdk.Args{Unit: unitArg(u), Handle: handleArg(h)}, nil)
+}
+
+func (e *remoteEngine) Logs(ctx context.Context, u contract.Unit, h contract.Handle, follow bool, w io.Writer) error {
+	return e.p.stream(ctx, sdk.PointEngine, e.name, "Logs",
+		sdk.Args{Unit: unitArg(u), Handle: handleArg(h), Follow: follow}, w)
+}
+
+func (e *remoteEngine) Exec(context.Context, contract.Unit, contract.Handle, []string, contract.Stdio) (int, error) {
+	return 0, contract.Errorf(contract.Unavailable, "engine %s is a plugin, which cannot run commands interactively",
+		e.name)
+}
+
+func (e *remoteEngine) RunOnce(context.Context, contract.Unit, []string, io.Reader) (string, error) {
+	return "", contract.Errorf(contract.Unavailable, "engine %s is a plugin, which cannot run one-off containers",
+		e.name)
+}
+
+func (e *remoteEngine) EnsureVolume(ctx context.Context, endpoint, owner, name string) (bool, error) {
+	var created bool
+	err := e.call(ctx, "EnsureVolume", sdk.Args{Endpoint: endpoint, Owner: owner, Name: name}, &created)
+
+	return created, err
+}
+
+func (e *remoteEngine) RemoveVolume(ctx context.Context, endpoint, owner, name string) error {
+	return e.call(ctx, "RemoveVolume", sdk.Args{Endpoint: endpoint, Owner: owner, Name: name}, nil)
+}
+
+func (e *remoteEngine) RemoveOwner(ctx context.Context, endpoint, owner string) error {
+	return e.call(ctx, "RemoveOwner", sdk.Args{Endpoint: endpoint, Owner: owner}, nil)
+}
+
+// remoteSecret is a plugin's secret store.
+type remoteSecret struct {
+	p    *process
+	name string
+}
+
+// Shutdown stops the plugin's process after a command.
+func (s *remoteSecret) Shutdown(ctx context.Context) error { return s.p.Shutdown(ctx) }
+
+func (s *remoteSecret) Resolve(ctx context.Context, path string) (string, error) {
+	var v string
+	err := s.p.invoke(ctx, sdk.PointSecret, s.name, "Resolve", sdk.Args{Path: path}, &v)
+
+	return v, err
+}
+
+func (s *remoteSecret) Set(ctx context.Context, path, value string) error {
+	return s.p.invoke(ctx, sdk.PointSecret, s.name, "Set", sdk.Args{Path: path, Value: value}, nil)
+}
+
+func (s *remoteSecret) List(ctx context.Context) ([]string, error) {
+	var paths []string
+	err := s.p.invoke(ctx, sdk.PointSecret, s.name, "List", sdk.Args{}, &paths)
+
+	return paths, err
+}
+
+// remoteProxy is a plugin's proxy.
+type remoteProxy struct {
+	p    *process
+	name string
+}
+
+// Shutdown stops the plugin's process after a command.
+func (x *remoteProxy) Shutdown(ctx context.Context) error { return x.p.Shutdown(ctx) }
+
+func (x *remoteProxy) Apply(ctx context.Context, routes []contract.Route) error {
+	return x.p.invoke(ctx, sdk.PointProxy, x.name, "Apply", sdk.Args{Routes: convert[[]sdk.Route](routes)}, nil)
+}
+
+func (x *remoteProxy) URL(host string, tls bool) string {
+	var url string
+	_ = x.p.invoke(context.Background(), sdk.PointProxy, x.name, "URL", sdk.Args{Host: host, TLS: tls}, &url)
+
+	return url
+}
+
+func (x *remoteProxy) Upstream(loopback string, hostPort int) contract.Address {
+	var a contract.Address
+	_ = x.p.invoke(context.Background(), sdk.PointProxy, x.name, "Upstream",
+		sdk.Args{Loopback: loopback, HostPort: hostPort}, &a)
+
+	return a
+}
+
+func (x *remoteProxy) TrustCA(ctx context.Context) (contract.CATrust, error) {
+	var t contract.CATrust
+	err := x.p.invoke(ctx, sdk.PointProxy, x.name, "TrustCA", sdk.Args{}, &t)
+
+	return t, err
+}
+
+// remoteResource is a plugin's resource kind.
+type remoteResource struct {
+	p    *process
+	name string
+}
+
+// Shutdown stops the plugin's process after a command.
+func (r *remoteResource) Shutdown(ctx context.Context) error { return r.p.Shutdown(ctx) }
+
+func (r *remoteResource) call(ctx context.Context, method string, a sdk.Args, out any) error {
+	return r.p.invoke(ctx, sdk.PointResource, r.name, method, a, out)
+}
+
+func specArg(s contract.ResourceSpec) *sdk.ResourceSpec {
+	v := convert[sdk.ResourceSpec](s)
+
+	return &v
+}
+
+func provisionArg(p contract.Provision) *sdk.Provision {
+	return &sdk.Provision{
+		Endpoint: p.Endpoint, Server: convert[sdk.Server](p.Server), Unit: convert[sdk.Unit](p.Unit),
+		Handle: sdk.Handle(p.Handle),
+	}
+}
+
+func (r *remoteResource) Isolations() []contract.Isolation {
+	var out []contract.Isolation
+	_ = r.call(context.Background(), "Isolations", sdk.Args{}, &out)
+
+	return out
+}
+
+func (r *remoteResource) DefaultPort() int {
+	var p int
+	_ = r.call(context.Background(), "DefaultPort", sdk.Args{}, &p)
+
+	return p
+}
+
+func (r *remoteResource) Instance(s contract.ResourceSpec, home string) (*contract.Unit, error) {
+	var u *contract.Unit
+	err := r.call(context.Background(), "Instance", sdk.Args{Spec: specArg(s), Home: home}, &u)
+
+	return u, err
+}
+
+func (r *remoteResource) SharedServer(version int) (*contract.Unit, error) {
+	var u *contract.Unit
+	err := r.call(context.Background(), "SharedServer", sdk.Args{Version: version}, &u)
+
+	return u, err
+}
+
+func (r *remoteResource) Provide(
+	ctx context.Context,
+	s contract.ResourceSpec,
+	p contract.Provision,
+) (map[string]string, error) {
+	var d map[string]string
+	err := r.call(ctx, "Provide", sdk.Args{Spec: specArg(s), Provision: provisionArg(p)}, &d)
+
+	return d, err
+}
+
+func (r *remoteResource) References(
+	s contract.ResourceSpec,
+	d map[string]string,
+	a contract.Address,
+) map[string]string {
+	var refs map[string]string
+	addr := convert[sdk.Address](a)
+	_ = r.call(context.Background(), "References", sdk.Args{Spec: specArg(s), Details: d, Address: &addr}, &refs)
+
+	return refs
+}
+
+func (r *remoteResource) Drop(
+	ctx context.Context,
+	s contract.ResourceSpec,
+	p contract.Provision,
+	d map[string]string,
+) error {
+	return r.call(ctx, "Drop", sdk.Args{Spec: specArg(s), Provision: provisionArg(p), Details: d}, nil)
+}

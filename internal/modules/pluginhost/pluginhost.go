@@ -1,0 +1,430 @@
+// Package pluginhost runs localspace's plugins: executables lo-plugin-* in ~/.localspace/plugins that provide
+// engines, resources, secret stores and proxies, and add commands, over the gRPC protocol of the sdk module.
+// A plugin's process starts when a command first needs it and stops when the command ends.
+package pluginhost
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/hashicorp/go-hclog"
+	"github.com/hashicorp/go-plugin"
+	"github.com/samber/do/v2"
+	"github.com/spf13/cobra"
+
+	"github.com/sanlilab/localspace/internal/config"
+	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/internal/kernel"
+	"github.com/sanlilab/localspace/sdk"
+	"github.com/sanlilab/localspace/sdk/pluginv1"
+)
+
+// ServiceName is the module's name.
+const ServiceName = "pluginhost"
+
+const (
+	filePrefix    = "lo-plugin-"
+	cacheFile     = ".describe-cache.json"
+	startTimeout  = 10 * time.Second
+	cacheFileMode = 0o600
+)
+
+// Module plugs the plugins into the kernel. It is registered after the built-in modules, so that a plugin claiming
+// a built-in's name is refused.
+type Module struct {
+	// Dir holds the plugins; empty means ~/.localspace/plugins.
+	Dir string
+	// Env is added to every plugin process's environment.
+	Env []string
+}
+
+// Name implements [kernel.Module].
+func (Module) Name() string { return ServiceName }
+
+// Register reads every plugin's description, launching a plugin only when it changed since the last time, and
+// provides what the plugins declare. Unlike other modules it does I/O while registering: commands must exist
+// before the command line is parsed.
+func (m Module) Register(r *kernel.Registrar) error {
+	dir := m.Dir
+	if dir == "" {
+		home, err := config.Home()
+		if err != nil {
+			return err
+		}
+
+		dir = filepath.Join(home, "plugins")
+	}
+
+	plugins, err := discover(dir, m.Env)
+	if err != nil {
+		return err
+	}
+
+	claimed := map[string]string{}
+	for _, s := range r.Injector().ListProvidedServices() {
+		claimed[s.Service] = "a built-in module"
+	}
+
+	for _, p := range plugins {
+		if err = p.provide(r, claimed); err != nil {
+			return err
+		}
+	}
+
+	r.Command(lsCommand(plugins))
+
+	return nil
+}
+
+// description is what a plugin said it provides, cached by the file's size and modification time.
+type description struct {
+	ModTime  time.Time     `json:"modTime"`
+	Size     int64         `json:"size"`
+	Provides []provided    `json:"provides"`
+	Commands []commandSpec `json:"commands"`
+}
+
+type commandSpec struct {
+	Use   string `json:"use"`
+	Short string `json:"short"`
+}
+
+type provided struct {
+	Point string `json:"point"`
+	Name  string `json:"name"`
+}
+
+// discover lists the plugins in dir with their descriptions.
+func discover(dir string, env []string) ([]*process, error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("read plugins in %s: %w", dir, err)
+	}
+
+	cache := map[string]description{}
+	if b, readErr := os.ReadFile(filepath.Join(dir, cacheFile)); readErr == nil {
+		_ = json.Unmarshal(b, &cache)
+	}
+
+	var plugins []*process
+
+	changed := false
+
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasPrefix(e.Name(), filePrefix) {
+			continue
+		}
+
+		info, infoErr := e.Info()
+		if infoErr != nil {
+			return nil, fmt.Errorf("read plugin %s: %w", e.Name(), infoErr)
+		}
+
+		p := &process{path: filepath.Join(dir, e.Name()), name: strings.TrimPrefix(e.Name(), filePrefix), env: env}
+
+		d, cached := cache[p.path]
+		if !cached || !d.ModTime.Equal(info.ModTime()) || d.Size != info.Size() {
+			if d, err = p.describe(); err != nil {
+				return nil, err
+			}
+
+			d.ModTime, d.Size = info.ModTime(), info.Size()
+			cache[p.path], changed = d, true
+		}
+
+		p.desc = d
+		plugins = append(plugins, p)
+	}
+
+	if changed {
+		if b, encErr := json.Marshal(cache); encErr == nil {
+			_ = os.WriteFile(filepath.Join(dir, cacheFile), b, cacheFileMode)
+		}
+	}
+
+	return plugins, nil
+}
+
+// process is one plugin executable and, once a command needed it, its running process.
+type process struct {
+	path string
+	name string
+	env  []string
+	desc description
+
+	mu     sync.Mutex
+	client *plugin.Client
+	rpc    pluginv1.PluginClient
+}
+
+func (p *process) start() (pluginv1.PluginClient, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if p.rpc != nil {
+		return p.rpc, nil
+	}
+
+	cmd := exec.Command(p.path) //nolint:gosec,noctx // G204: installing a plugin is trusting it; it outlives ctx.
+	cmd.Env = append(os.Environ(), p.env...)
+
+	client := plugin.NewClient(&plugin.ClientConfig{
+		HandshakeConfig:  sdk.Handshake(),
+		Plugins:          plugin.PluginSet{sdk.PluginName: &sdk.GRPCPlugin{}},
+		Cmd:              cmd,
+		AllowedProtocols: []plugin.Protocol{plugin.ProtocolGRPC},
+		StartTimeout:     startTimeout,
+		Logger:           hclog.NewNullLogger(),
+	})
+
+	rpc, err := client.Client()
+	if err != nil {
+		client.Kill()
+
+		return nil, contract.Errorf(contract.Unavailable, "plugin %s: %w", p.name, err)
+	}
+
+	raw, err := rpc.Dispense(sdk.PluginName)
+	if err != nil {
+		client.Kill()
+
+		return nil, contract.Errorf(contract.Unavailable, "plugin %s: %w", p.name, err)
+	}
+
+	pc, ok := raw.(pluginv1.PluginClient)
+	if !ok {
+		client.Kill()
+
+		return nil, contract.Errorf(contract.Unavailable, "plugin %s speaks another protocol", p.name)
+	}
+
+	p.client, p.rpc = client, pc
+
+	return pc, nil
+}
+
+// Shutdown stops the plugin's process; the kernel's injector calls it through every service the plugin backs.
+func (p *process) Shutdown(context.Context) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if p.client != nil {
+		p.client.Kill()
+		p.client, p.rpc = nil, nil
+	}
+
+	return nil
+}
+
+func (p *process) describe() (description, error) {
+	rpc, err := p.start()
+	if err != nil {
+		return description{}, err
+	}
+
+	defer func() { _ = p.Shutdown(context.Background()) }()
+
+	ctx, cancel := context.WithTimeout(context.Background(), startTimeout)
+	defer cancel()
+
+	resp, err := rpc.Describe(ctx, &pluginv1.DescribeRequest{})
+	if err != nil {
+		return description{}, contract.Errorf(contract.Unavailable, "plugin %s: describe: %w", p.name, err)
+	}
+
+	var d description
+
+	for _, pr := range resp.GetProvides() {
+		d.Provides = append(d.Provides, provided{Point: pr.GetPoint(), Name: pr.GetName()})
+	}
+
+	for _, c := range resp.GetCommands() {
+		d.Commands = append(d.Commands, commandSpec{Use: c.GetUse(), Short: c.GetShort()})
+	}
+
+	return d, nil
+}
+
+// invoke calls method of the provider point.name and decodes its result into out.
+func (p *process) invoke(ctx context.Context, point, name, method string, args sdk.Args, out any) error {
+	rpc, err := p.start()
+	if err != nil {
+		return err
+	}
+
+	payload, err := json.Marshal(args)
+	if err != nil {
+		return fmt.Errorf("plugin %s: encode %s: %w", p.name, method, err)
+	}
+
+	resp, err := rpc.Invoke(ctx, &pluginv1.InvokeRequest{Point: point, Name: name, Method: method, Payload: payload})
+	if err != nil {
+		return contract.Errorf(contract.Unavailable, "plugin %s: %w", p.name, err)
+	}
+
+	if err = remoteError(p.name, resp.GetErrorCode(), resp.GetErrorMessage()); err != nil {
+		return err
+	}
+
+	if out == nil || len(resp.GetPayload()) == 0 {
+		return nil
+	}
+
+	if err = json.Unmarshal(resp.GetPayload(), out); err != nil {
+		return fmt.Errorf("plugin %s: decode %s: %w", p.name, method, err)
+	}
+
+	return nil
+}
+
+// stream calls a streaming method and copies its output to w.
+func (p *process) stream(ctx context.Context, point, name, method string, args sdk.Args, w io.Writer) error {
+	rpc, err := p.start()
+	if err != nil {
+		return err
+	}
+
+	payload, err := json.Marshal(args)
+	if err != nil {
+		return fmt.Errorf("plugin %s: encode %s: %w", p.name, method, err)
+	}
+
+	s, err := rpc.Stream(ctx, &pluginv1.InvokeRequest{Point: point, Name: name, Method: method, Payload: payload})
+	if err != nil {
+		return contract.Errorf(contract.Unavailable, "plugin %s: %w", p.name, err)
+	}
+
+	for {
+		chunk, recvErr := s.Recv()
+		if errors.Is(recvErr, io.EOF) {
+			return nil
+		}
+
+		if recvErr != nil {
+			return contract.Errorf(contract.Unavailable, "plugin %s: %w", p.name, recvErr)
+		}
+
+		if err = remoteError(p.name, chunk.GetErrorCode(), chunk.GetErrorMessage()); err != nil {
+			return err
+		}
+
+		if _, err = w.Write(chunk.GetData()); err != nil {
+			return fmt.Errorf("write output of %s: %w", p.name, err)
+		}
+	}
+}
+
+func remoteError(plugin, code, message string) error {
+	switch {
+	case message == "":
+		return nil
+	case code != "":
+		return contract.Errorf(contract.Code(code), "%s", message)
+	default:
+		return fmt.Errorf("plugin %s: %s", plugin, message)
+	}
+}
+
+// provide declares the plugin's providers and commands, refusing a name something else already claimed.
+func (p *process) provide(r *kernel.Registrar, claimed map[string]string) error {
+	for _, pr := range p.desc.Provides {
+		service := pr.Point + "." + pr.Name
+		if other, taken := claimed[service]; taken {
+			return fmt.Errorf("%s is provided by both %s and plugin %s", service, other, p.path)
+		}
+
+		claimed[service] = "plugin " + p.path
+
+		switch pr.Point {
+		case sdk.PointEngine:
+			do.ProvideNamedValue[contract.Engine](r.Injector(), service, &remoteEngine{p: p, name: pr.Name})
+		case sdk.PointResource:
+			do.ProvideNamedValue[contract.Resource](r.Injector(), service, &remoteResource{p: p, name: pr.Name})
+		case sdk.PointSecret:
+			do.ProvideNamedValue[contract.Secret](r.Injector(), service, &remoteSecret{p: p, name: pr.Name})
+		case sdk.PointProxy:
+			do.ProvideNamedValue[contract.Proxy](r.Injector(), service, &remoteProxy{p: p, name: pr.Name})
+		default:
+			return fmt.Errorf("plugin %s provides %s, which is no extension point", p.path, service)
+		}
+	}
+
+	for _, c := range p.desc.Commands {
+		r.Command(&cobra.Command{
+			Use: c.Use, Short: c.Short + " (plugin " + p.name + ")", DisableFlagParsing: true,
+			RunE: func(cmd *cobra.Command, args []string) error {
+				defer func() { _ = p.Shutdown(context.WithoutCancel(cmd.Context())) }()
+
+				return p.stream(cmd.Context(), sdk.PointCommand, p.name, c.Use, sdk.Args{CommandArgs: args},
+					cmd.OutOrStdout())
+			},
+		})
+	}
+
+	return nil
+}
+
+// pluginInfo is what `lo plugin ls` reports about one plugin.
+type pluginInfo struct {
+	Path     string   `json:"path"`
+	Provides []string `json:"provides"`
+	Commands []string `json:"commands"`
+	Protocol int      `json:"protocol"`
+}
+
+func lsCommand(plugins []*process) *cobra.Command {
+	parent := &cobra.Command{Use: "plugin", Short: "Inspect installed plugins"}
+	parent.AddCommand(&cobra.Command{
+		Use:   "ls",
+		Short: "List installed plugins, what each provides and the commands it adds",
+		Args:  cobra.NoArgs,
+		RunE: kernel.Handle(
+			func(*cobra.Command, []string) ([]pluginInfo, error) {
+				infos := make([]pluginInfo, 0, len(plugins))
+
+				for _, p := range plugins {
+					info := pluginInfo{
+						Path: p.path, Provides: []string{}, Commands: []string{}, Protocol: sdk.ProtocolVersion,
+					}
+
+					for _, pr := range p.desc.Provides {
+						info.Provides = append(info.Provides, pr.Point+"."+pr.Name)
+					}
+
+					for _, c := range p.desc.Commands {
+						info.Commands = append(info.Commands, c.Use)
+					}
+
+					infos = append(infos, info)
+				}
+
+				return infos, nil
+			},
+			func(w io.Writer, infos []pluginInfo) error {
+				for _, info := range infos {
+					_, _ = fmt.Fprintf(w, "%s\n  provides: %s\n  commands: %s\n", info.Path,
+						strings.Join(info.Provides, ", "),
+						strings.Join(info.Commands, ", "))
+				}
+
+				return nil
+			},
+		),
+	})
+
+	return parent
+}

@@ -13,6 +13,7 @@ import (
 	"github.com/sanlilab/localspace/internal/kernel"
 	"github.com/sanlilab/localspace/internal/modules/engine/docker"
 	"github.com/sanlilab/localspace/internal/modules/engine/native"
+	"github.com/sanlilab/localspace/internal/modules/pluginhost"
 	"github.com/sanlilab/localspace/internal/modules/proxy/caddy"
 	"github.com/sanlilab/localspace/internal/modules/resource/postgres"
 	"github.com/sanlilab/localspace/internal/modules/resource/redis"
@@ -42,6 +43,7 @@ func run(ctx context.Context) int {
 		redis.Module{},
 		volume.Module{},
 		caddy.Module{},
+		pluginhost.Module{}, // last: a plugin may not claim a built-in's name
 	)
 	if err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "lo: %v\n", err)

@@ -1,0 +1,56 @@
+// The localspace plugin protocol. One generic service carries JSON payloads of the shared contract
+// types: methods are the names of the contract interfaces' methods, payloads are JSON objects of their arguments
+// and results, as the sdk package's types encode them.
+syntax = "proto3";
+
+package localspace.plugin.v1;
+
+option go_package = "github.com/sanlilab/localspace/sdk/pluginv1";
+
+service Plugin {
+  // Describe says what the plugin provides and which commands it adds.
+  rpc Describe(DescribeRequest) returns (Description);
+  // Invoke calls one method of a provider.
+  rpc Invoke(InvokeRequest) returns (InvokeResponse);
+  // Stream calls a method whose output is a stream: engine logs, and commands (point "command").
+  rpc Stream(InvokeRequest) returns (stream Chunk);
+}
+
+message DescribeRequest {}
+
+message Description {
+  repeated Provided provides = 1;
+  repeated CommandSpec commands = 2;
+}
+
+// Provided is one provider: point is engine, resource, secret or proxy.
+message Provided {
+  string point = 1;
+  string name = 2;
+}
+
+message CommandSpec {
+  string use = 1;
+  string short = 2;
+}
+
+message InvokeRequest {
+  string point = 1;
+  string name = 2;
+  string method = 3;
+  bytes payload = 4;
+}
+
+// InvokeResponse holds the result's JSON, or an error with a contract error code.
+message InvokeResponse {
+  bytes payload = 1;
+  string error_code = 2;
+  string error_message = 3;
+}
+
+// Chunk is a piece of a stream's output, or the error that ended it.
+message Chunk {
+  bytes data = 1;
+  string error_code = 2;
+  string error_message = 3;
+}
