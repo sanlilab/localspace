@@ -1,3 +1,4 @@
+import { ActivityIcon, ContainerIcon, CpuIcon, MemoryStickIcon, type LucideIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import { Skeleton } from "skullet/react"
 
@@ -6,37 +7,78 @@ import { sampleHost } from "@/api/samples"
 import { formatBytes, formatCPU, useUsage, type Series } from "@/api/usage"
 import { Sparkline, UsageBar } from "@/components/sparkline"
 import { Card, CardContent } from "@/components/ui/card"
+import { cn } from "@/lib/utils"
+
+/** Metrics give each measure its icon and color, the same on every card, chart and bar. */
+const metrics: Record<Metric, { icon: LucideIcon; text: string; chip: string; bar: string }> = {
+  cpu: {
+    icon: CpuIcon,
+    text: "text-sky-500",
+    chip: "bg-sky-500/10 text-sky-600 dark:text-sky-400",
+    bar: "bg-sky-500",
+  },
+  memory: {
+    icon: MemoryStickIcon,
+    text: "text-violet-500",
+    chip: "bg-violet-500/10 text-violet-600 dark:text-violet-400",
+    bar: "bg-violet-500",
+  },
+  vm: {
+    icon: ContainerIcon,
+    text: "text-blue-500",
+    chip: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
+    bar: "bg-blue-500",
+  },
+  running: {
+    icon: ActivityIcon,
+    text: "text-emerald-500",
+    chip: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+    bar: "bg-emerald-500",
+  },
+}
+
+export type Metric = "cpu" | "memory" | "vm" | "running"
 
 interface StatProps {
   label: string
+  metric: Metric
   value: ReactNode
   detail: ReactNode
   chart?: ReactNode
+  /** valueClass colors the number, such as a count of running units that falls short. */
+  valueClass?: string
 }
 
-/** Stat is one number with a line of context and an optional chart. */
-export function Stat({ label, value, detail, chart }: StatProps) {
+/** Stat is one number with a line of context and an optional chart, in its metric's icon and color. */
+export function Stat({ label, metric, value, detail, chart, valueClass }: StatProps) {
+  const m = metrics[metric]
+
   return (
     <Card size="sm">
       <CardContent className="flex flex-col gap-2">
-        <span className="text-xs text-muted-foreground">{label}</span>
+        <span className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span className={cn("flex size-6 items-center justify-center rounded-md", m.chip)}>
+            <m.icon className="size-3.5" />
+          </span>
+          {label}
+        </span>
         <div className="flex items-end justify-between gap-3">
           <div className="flex min-w-0 flex-col">
-            <span className="text-2xl font-semibold tabular-nums">{value}</span>
+            <span className={cn("text-2xl font-semibold tabular-nums", valueClass)}>{value}</span>
             <span className="truncate text-xs text-muted-foreground">{detail}</span>
           </div>
-          {chart}
+          <div className={m.text}>{chart}</div>
         </div>
       </CardContent>
     </Card>
   )
 }
 
-/** CPUCell and MemoryCell are the usage columns of a table row. */
+/** CPUCell and MemoryCell are the usage columns of a table row, in the metrics' colors. */
 export function CPUCell({ series }: { series: Series }) {
   return (
     <div className="flex items-center gap-2">
-      <Sparkline values={series.values} floor={cpuFloor} />
+      <Sparkline values={series.values} floor={cpuFloor} className={metrics.cpu.text} />
       <span className="w-12 text-xs text-muted-foreground tabular-nums">{formatCPU(series.latest)}</span>
     </div>
   )
@@ -48,10 +90,19 @@ const cpuFloor = 1
 export function MemoryCell({ series, max }: { series: Series; max: number }) {
   return (
     <div className="flex items-center gap-2">
-      <UsageBar value={series.latest} max={max} />
+      <UsageBar value={series.latest} max={max} tone={metrics.memory.bar} />
       <span className="text-xs text-muted-foreground tabular-nums">{formatBytes(series.latest)}</span>
     </div>
   )
+}
+
+/** runningClass colors a count of running units: green when all run, amber when some do not, red on a failure. */
+function runningClass(running: number, total: number, failed: number) {
+  if (failed > 0) {
+    return "text-red-600 dark:text-red-400"
+  }
+
+  return running === total ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"
 }
 
 const live = (s: string) => s === "running" || s === "ready"
@@ -74,18 +125,21 @@ export function UsageOverview({ workspaces, shared }: { workspaces: c.Workspace[
     })),
   ]
   const failed = units.filter((u) => u.status === "failed").length
+  const running = units.filter((u) => live(u.status)).length
 
   return (
     <Skeleton loading={loading} label="Measuring usage">
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat
           label="CPU, every workspace"
+          metric="cpu"
           value={formatCPU(cpu.latest)}
           detail={`of ${String(host.cpus)} cores · machine ${formatCPU(host.cpu)}`}
           chart={<Sparkline values={cpu.values} floor={cpuFloor} width={90} height={32} />}
         />
         <Stat
           label="Memory, every workspace"
+          metric="memory"
           value={formatBytes(memory.latest)}
           detail={`machine ${formatBytes(host.memory)} of ${formatBytes(host.memoryTotal)}`}
           chart={<Sparkline values={memory.values} width={90} height={32} />}
@@ -93,16 +147,19 @@ export function UsageOverview({ workspaces, shared }: { workspaces: c.Workspace[
         {vm ? (
           <Stat
             label="Container VM"
+            metric="vm"
             value={formatBytes(vm.memory)}
             detail={`of ${formatBytes(vm.capacity.memory)} · ${String(vm.capacity.cpus)} CPUs`}
-            chart={<UsageBar value={vm.memory} max={vm.capacity.memory} />}
+            chart={<UsageBar value={vm.memory} max={vm.capacity.memory} tone={metrics.vm.bar} />}
           />
         ) : (
-          <Stat label="Containers" value="—" detail="no container runs now" />
+          <Stat label="Containers" metric="vm" value="—" detail="no container runs now" />
         )}
         <Stat
           label="Running"
-          value={units.filter((u) => live(u.status)).length}
+          metric="running"
+          value={running}
+          valueClass={runningClass(running, units.length, failed)}
           detail={`of ${String(units.length)} services and resources${failed > 0 ? ` · ${String(failed)} failed` : ""}`}
         />
       </div>
@@ -117,17 +174,21 @@ export function WorkspaceUsage({ workspace: w }: { workspace: c.Workspace }) {
   const memory = usage.owners([w.id], "memory")
   const own = [...w.services.filter((s) => !s.shared), ...w.resources]
   const shared = w.services.filter((s) => s.shared).length
+  const running = own.filter((u) => live(u.status)).length
+  const failed = own.filter((u) => u.status === "failed").length
 
   return (
     <div className="grid grid-cols-3 gap-4">
       <Stat
         label="CPU"
+        metric="cpu"
         value={formatCPU(cpu.latest)}
         detail={shared > 0 ? "own units; shared instances not included" : "own units"}
         chart={<Sparkline values={cpu.values} floor={cpuFloor} width={110} height={32} />}
       />
       <Stat
         label="Memory"
+        metric="memory"
         value={formatBytes(memory.latest)}
         detail={
           usage.latest
@@ -138,7 +199,9 @@ export function WorkspaceUsage({ workspace: w }: { workspace: c.Workspace }) {
       />
       <Stat
         label="Running"
-        value={own.filter((u) => live(u.status)).length}
+        metric="running"
+        value={running}
+        valueClass={runningClass(running, own.length, failed)}
         detail={`of ${String(own.length)} services and resources${shared > 0 ? ` · ${String(shared)} shared` : ""}`}
       />
     </div>

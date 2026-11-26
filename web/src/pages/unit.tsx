@@ -322,12 +322,14 @@ function UnitUsage({ owner, unit }: { owner: string; unit: Unit }) {
     <div className="grid gap-4 md:grid-cols-2">
       <Stat
         label="CPU"
+        metric="cpu"
         value={formatCPU(cpu.latest)}
         detail={`average ${formatCPU(mean(cpu.values))} · peak ${formatCPU(peak(cpu.values))} · 100% is one core`}
         chart={<Sparkline values={cpu.values} floor={1} width={220} height={48} />}
       />
       <Stat
         label="Memory"
+        metric="memory"
         value={formatBytes(memory.latest)}
         detail={`peak ${formatBytes(peak(memory.values))}${limit === undefined ? "" : ` · limit ${formatBytes(limit)}`}`}
         chart={<Sparkline values={memory.values} width={220} height={48} />}

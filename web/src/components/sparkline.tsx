@@ -1,3 +1,5 @@
+import { useId } from "react"
+
 import { cn } from "@/lib/utils"
 
 interface SparklineProps {
@@ -9,8 +11,9 @@ interface SparklineProps {
   className?: string
 }
 
-/** Sparkline is a small area chart of the last samples, drawn in the current text color. */
+/** Sparkline is a small area chart of the last samples in the current text color, its area fading downwards. */
 export function Sparkline({ values, floor = 0.001, width = 80, height = 22, className }: SparklineProps) {
+  const fade = useId()
   const top = Math.max(...values, floor)
   const step = values.length > 1 ? width / (values.length - 1) : width
   const points = values.map(
@@ -26,13 +29,15 @@ export function Sparkline({ values, floor = 0.001, width = 80, height = 22, clas
       className={cn("shrink-0 overflow-visible", className)}
       aria-hidden
     >
+      <defs>
+        <linearGradient id={fade} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0%" stopColor="currentColor" stopOpacity={0.35} />
+          <stop offset="100%" stopColor="currentColor" stopOpacity={0.02} />
+        </linearGradient>
+      </defs>
       {line && (
         <>
-          <path
-            d={`${line}L${String(width)},${String(height)}L0,${String(height)}Z`}
-            fill="currentColor"
-            opacity={0.12}
-          />
+          <path d={`${line}L${String(width)},${String(height)}L0,${String(height)}Z`} fill={`url(#${fade})`} />
           <path d={line} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" />
         </>
       )}
@@ -40,16 +45,14 @@ export function Sparkline({ values, floor = 0.001, width = 80, height = 22, clas
   )
 }
 
-/** UsageBar is a thin bar of value against max, amber once it passes 80%. */
-export function UsageBar({ value, max }: { value: number; max: number }) {
+/** UsageBar is a thin bar of value against max in tone, amber past 80% and red past 95%. */
+export function UsageBar({ value, max, tone = "bg-violet-500" }: { value: number; max: number; tone?: string }) {
   const share = max > 0 ? Math.min(1, value / max) : 0
+  const fill = share > 0.95 ? "bg-red-500" : share > 0.8 ? "bg-amber-500" : tone
 
   return (
     <div className="h-1.5 w-20 shrink-0 overflow-hidden rounded-full bg-muted">
-      <div
-        className={cn("h-full rounded-full", share > 0.8 ? "bg-amber-500" : "bg-primary")}
-        style={{ width: `${String(share * 100)}%` }}
-      />
+      <div className={cn("h-full rounded-full", fill)} style={{ width: `${String(share * 100)}%` }} />
     </div>
   )
 }
