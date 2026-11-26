@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/sanlilab/localspace/internal/core"
 	"github.com/sanlilab/localspace/internal/kernel"
 )
 
@@ -24,7 +25,7 @@ func main() {
 }
 
 func run(ctx context.Context) int {
-	k, err := kernel.New(kernel.Options{Version: version, Stdout: os.Stdout, Stderr: os.Stderr})
+	k, err := kernel.New(kernel.Options{Version: version, Stdout: os.Stdout, Stderr: os.Stderr}, core.Module{})
 	if err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "lo: %v\n", err)
 

@@ -14,8 +14,8 @@ lo up                 # inside a git worktree of a repo with .localspace.yaml: t
 lo rm shop-a          # refuses while a worktree it opened has uncommitted or unpushed work
 ```
 
-Status: M1 in progress. The kernel and its bare CLI (`lo version`, `lo module ls`, `lo doctor`) exist; workspaces do
-not yet.
+Status: M1 in progress. The kernel's bare CLI (`lo version`, `lo module ls`, `lo doctor`) and
+`lo template validate` work; workspaces do not yet.
 
 ## Development
 

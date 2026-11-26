@@ -3,7 +3,6 @@ package kernel
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"runtime"
@@ -21,9 +20,21 @@ const (
 	tabPadding  = 2
 )
 
+// Failer is a result that can be a failure although it was produced, such as a validation report or doctor's checks:
+// the kernel prints it, then exits non-zero with its Failure.
+type Failer interface {
+	Failure() error
+}
+
+// reported marks an error whose result was already printed, so that --json output stays one JSON document.
+type reported struct{ error }
+
+func (r reported) Unwrap() error { return r.error }
+
 // Handle turns fn, which returns data, into a command's RunE. Commands never format their results themselves: the
 // kernel prints what fn returns, as JSON with --json and through text otherwise, and prints errors the same way
-// (see Kernel.Run). The ui module's API returns the same values, so the CLI and the API cannot drift apart.
+// (see Kernel.Run). The ui module's API returns the same values, so the CLI and the API cannot drift apart. A result
+// that is a [Failer] is printed and then fails the command.
 func Handle[T any](
 	fn func(cmd *cobra.Command, args []string) (T, error),
 	text func(w io.Writer, v T) error,
@@ -34,7 +45,17 @@ func Handle[T any](
 			return err
 		}
 
-		return printResult(cmd, v, func(w io.Writer) error { return text(w, v) })
+		if printErr := printResult(cmd, v, func(w io.Writer) error { return text(w, v) }); printErr != nil {
+			return printErr
+		}
+
+		if f, ok := any(v).(Failer); ok {
+			if failure := f.Failure(); failure != nil {
+				return reported{failure}
+			}
+		}
+
+		return nil
 	}
 }
 
@@ -81,6 +102,7 @@ func (k *Kernel) buildCommands() error {
 			return err
 		}
 
+		k.withShutdown(c)
 		k.root.AddCommand(c)
 	}
 
@@ -249,24 +271,33 @@ type checkResult struct {
 	Error  string `json:"error,omitempty"`
 }
 
+// checkResults is doctor's report; any failed check fails the command after the report is printed.
+type checkResults []checkResult
+
+func (rs checkResults) Failure() error {
+	failed := 0
+
+	for _, r := range rs {
+		if !r.OK {
+			failed++
+		}
+	}
+
+	if failed == 0 {
+		return nil
+	}
+
+	return fmt.Errorf("%d of %d checks failed", failed, len(rs))
+}
+
 func (k *Kernel) doctorCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "doctor",
 		Short: "Run every module's checks",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			results := k.runChecks(cmd.Context())
-			shutdownErr := k.shutdown(context.WithoutCancel(cmd.Context()))
-
-			failed := 0
-
-			for _, r := range results {
-				if !r.OK {
-					failed++
-				}
-			}
-
-			printErr := printResult(cmd, results, func(w io.Writer) error {
+		RunE: Handle(
+			func(cmd *cobra.Command, _ []string) (checkResults, error) { return k.runChecks(cmd.Context()), nil },
+			func(w io.Writer, results checkResults) error {
 				for _, r := range results {
 					if r.OK {
 						_, _ = fmt.Fprintf(w, "ok    %s: %s\n", r.Module, r.Check)
@@ -276,22 +307,15 @@ func (k *Kernel) doctorCommand() *cobra.Command {
 				}
 
 				return nil
-			})
-
-			var failure error
-			if failed > 0 {
-				failure = fmt.Errorf("%d of %d checks failed", failed, len(results))
-			}
-
-			return errors.Join(printErr, shutdownErr, failure)
-		},
+			},
+		),
 	}
 }
 
 // runChecks runs every module's checks in registration order. A check that fails to build a service it invokes
 // fails like any other.
-func (k *Kernel) runChecks(ctx context.Context) []checkResult {
-	results := []checkResult{}
+func (k *Kernel) runChecks(ctx context.Context) checkResults {
+	results := checkResults{}
 
 	for _, m := range k.modules {
 		for _, c := range m.reg.checks {

@@ -71,7 +71,7 @@ func New(opts Options, modules ...Module) (*Kernel, error) {
 
 // Run executes the command line args and returns the process exit code. An error is printed as one line on stderr
 // and, with --json, also as {"error": {"code", "message"}} on stdout, the code coming from an error that has an
-// ErrorCode method, such as the core's.
+// ErrorCode method, such as the core's; a failed result that was already printed (a [Failer]) is not repeated.
 func (k *Kernel) Run(ctx context.Context, args []string) int {
 	k.root.SetArgs(args)
 
@@ -82,7 +82,7 @@ func (k *Kernel) Run(ctx context.Context, args []string) int {
 
 	_, _ = fmt.Fprintf(k.opts.Stderr, "lo: %v\n", err)
 
-	if k.asJSON {
+	if _, printed := errors.AsType[reported](err); k.asJSON && !printed {
 		_ = writeJSON(k.opts.Stdout, errorBody{Error: newErrorInfo(err)})
 	}
 

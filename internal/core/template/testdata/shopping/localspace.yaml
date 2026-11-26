@@ -1,0 +1,64 @@
+# shopping/localspace.yaml
+defaults:
+  ref: develop
+
+repos:
+  booking-service: ~/code/booking-service
+  payment-service: ~/code/payment-service
+  customer-service: ~/code/customer-service
+  frontend: ~/code/frontend
+  strapi: ~/code/strapi
+
+services:
+  booking:
+    repo: booking-service
+    run: container           # container | process
+    port: 8080               # the port the service listens on
+    expose: true             # the frontend's browser code calls it (VITE_BOOKING_URL below)
+    env:
+      DATABASE_URL: ${booking-db.url}
+      PAYMENT_URL: ${payment.internal_url}
+      CUSTOMER_URL: ${customer.internal_url}
+
+  payment:
+    repo: payment-service
+    port: 8080
+    env:
+      BOOKING_URL: ${booking.internal_url}
+      BOOKING_DB_URL: ${booking-db.readonly_url}   # read-only access to booking's tables
+
+  customer:
+    repo: customer-service
+    port: 8080               # self-contained: can be shared between workspaces (7.3)
+    env:
+      DATABASE_URL: ${customer-db.url}
+
+  strapi:
+    repo: strapi
+    port: 1337
+    env:
+      DATABASE_URL: ${strapi-db.url}
+      APP_KEYS: ${secret:strapi/app_keys}
+      API_TOKEN_SALT: ${secret:strapi/api_token_salt}
+
+  frontend:
+    repo: frontend
+    port: 3000
+    expose: true             # reachable from the browser; gets a public port and URL
+    env:
+      VITE_BOOKING_URL: ${booking.public_url}   # read by the browser, so the public address
+      STRAPI_URL: ${strapi.internal_url}
+
+resources:
+  booking-db:
+    kind: postgres
+    version: 16
+    seed: seeds/booking.sql.gz
+    readonly_role: true      # provides ${booking-db.readonly_url}
+  customer-db:
+    kind: postgres
+    version: 16
+    seed: seeds/customer.sql.gz
+  strapi-db:
+    kind: postgres
+    seed: seeds/strapi.sql.gz

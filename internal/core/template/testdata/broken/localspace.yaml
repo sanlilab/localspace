@@ -1,0 +1,27 @@
+defaults:
+  ref: develop
+
+repos:
+  booking-service: ~/code/booking-service
+
+services:
+  booking:
+    repo: booking-service
+    port: 8080
+    exspose: true
+    env:
+      DATABASE_URL: ${booking-bd.url}
+  worker:
+    repo: booking-service
+    run: process
+  frontend:
+    repo: booking-service
+    port: 3000
+    env:
+      VITE_BOOKING_URL: ${booking.public_url}
+
+resources:
+  booking-db:
+    kind: postgres
+  search:
+    kind: mongodb

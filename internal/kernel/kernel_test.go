@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"strings"
 	"testing"
 
 	"github.com/samber/do/v2"
@@ -130,8 +129,10 @@ func TestCommandClaimedByTwoModulesIsRefused(t *testing.T) {
 	}
 }
 
-// Scripts and CI rely on `lo doctor` exiting non-zero when anything is wrong.
-func TestDoctorExitsNonZeroWhenACheckFails(t *testing.T) {
+// Scripts and CI rely on `lo doctor` exiting non-zero when anything is wrong, and agents on --json giving one JSON
+// document they can parse: the report, not the report followed by an error object. `lo template validate` works
+// the same way.
+func TestFailedReportExitsNonZeroWithOneJSONDocument(t *testing.T) {
 	t.Parallel()
 
 	docker := module{name: "engine.docker", register: func(r *kernel.Registrar) {
@@ -139,10 +140,17 @@ func TestDoctorExitsNonZeroWhenACheckFails(t *testing.T) {
 		r.Check("version", func(context.Context, do.Injector) error { return nil })
 	}}
 
-	code, stdout, stderr := run(t, []kernel.Module{docker}, "doctor")
+	code, stdout, stderr := run(t, []kernel.Module{docker}, "doctor", "--json")
 
-	if code != 1 || stderr != "lo: 1 of 2 checks failed\n" ||
-		!strings.Contains(stdout, "FAIL  engine.docker: daemon: not running") {
-		t.Errorf("got exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	var checks []struct {
+		OK bool `json:"ok"`
+	}
+
+	if err := json.Unmarshal([]byte(stdout), &checks); err != nil || len(checks) != 2 {
+		t.Errorf("stdout %q (%v)", stdout, err)
+	}
+
+	if code != 1 || stderr != "lo: 1 of 2 checks failed\n" {
+		t.Errorf("got exit %d, stderr %q", code, stderr)
 	}
 }

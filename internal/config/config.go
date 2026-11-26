@@ -1,0 +1,98 @@
+// Package config reads the machine settings: what runs a template on this machine.
+package config
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/sanlilab/localspace/internal/contract"
+)
+
+// Settings are ~/.config/localspace/config.yaml.
+type Settings struct {
+	Engines   Engines                     `yaml:"engines"`
+	Proxy     string                      `yaml:"proxy"`
+	Secrets   string                      `yaml:"secrets"`
+	Ports     string                      `yaml:"ports"`
+	Templates []string                    `yaml:"templates"`
+	Resources map[string]ResourceDefaults `yaml:"resources"`
+}
+
+// Engines choose what runs each kind of service.
+type Engines struct {
+	Container string `yaml:"container"`
+	Process   string `yaml:"process"`
+}
+
+// ResourceDefaults choose how a resource kind is isolated per workspace.
+type ResourceDefaults struct {
+	Isolation string `yaml:"isolation"`
+	Server    string `yaml:"server"`
+}
+
+// Dir is the configuration directory: $XDG_CONFIG_HOME/localspace, or ~/.config/localspace.
+func Dir() (string, error) {
+	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
+		return filepath.Join(xdg, "localspace"), nil
+	}
+
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("find the home directory: %w", err)
+	}
+
+	return filepath.Join(home, ".config", "localspace"), nil
+}
+
+// Load reads config.yaml from Dir. A missing file means the defaults; template directories default to
+// Dir/templates, and a leading ~/ in them is the home directory.
+func Load() (Settings, error) {
+	dir, err := Dir()
+	if err != nil {
+		return Settings{}, err
+	}
+
+	file := filepath.Join(dir, "config.yaml")
+
+	var s Settings
+
+	src, err := os.ReadFile(file)
+
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil:
+		return Settings{}, fmt.Errorf("read %s: %w", file, err)
+	default:
+		dec := yaml.NewDecoder(bytes.NewReader(src))
+		dec.KnownFields(true)
+
+		if decErr := dec.Decode(&s); decErr != nil && !errors.Is(decErr, io.EOF) {
+			return Settings{}, contract.Errorf(contract.Invalid, "%s: %w", file, decErr)
+		}
+	}
+
+	if len(s.Templates) == 0 {
+		s.Templates = []string{filepath.Join(dir, "templates")}
+	}
+
+	for i, t := range s.Templates {
+		if rest, ok := strings.CutPrefix(t, "~/"); ok {
+			home, homeErr := os.UserHomeDir()
+			if homeErr != nil {
+				return Settings{}, fmt.Errorf("find the home directory: %w", homeErr)
+			}
+
+			s.Templates[i] = filepath.Join(home, rest)
+		}
+	}
+
+	return s, nil
+}
