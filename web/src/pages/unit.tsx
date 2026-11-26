@@ -1,9 +1,11 @@
 import { useQuery } from "@tanstack/react-query"
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router"
 import { ArrowLeftIcon, ExternalLinkIcon, PlayIcon, RotateCcwIcon, RotateCwIcon, SquareIcon } from "lucide-react"
+import { Skeleton } from "skullet/react"
 
 import { api, keys } from "@/api/client"
 import type * as c from "@/api/contract"
+import { sampleWorkspace } from "@/api/samples"
 import { formatBytes, formatCPU, useUsage } from "@/api/usage"
 import { Confirm } from "@/components/confirm"
 import { FrameworkLogo, ServiceLogo, frameworkLabel } from "@/components/framework-logo"
@@ -13,7 +15,6 @@ import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Stat } from "@/components/usage-cards"
@@ -31,6 +32,9 @@ const route = getRouteApi("/workspaces/$name/units/$unit")
 
 /** A unit is a service or a resource of a workspace, with what the page shows for either. */
 type Unit = { kind: "service"; state: c.ServiceState } | { kind: "resource"; state: c.ResourceState }
+
+/** sampleUnit stands in for the unit while its workspace loads, for the skeleton's shape. */
+const sampleUnit: Unit = { kind: "service", state: sampleWorkspace.services[0] }
 
 function find(w: c.Workspace, name: string): Unit | undefined {
   const s = w.services.find((x) => x.name === name)
@@ -59,7 +63,12 @@ export function UnitPage() {
   }
 
   if (workspace.data === undefined) {
-    return <Skeleton className="h-64" />
+    return (
+      <Skeleton loading label={`Loading ${unitName}`}>
+        <Header workspace={sampleWorkspace} unit={sampleUnit} source={sampleWorkspace.sources[0]} />
+        <UnitUsage owner="" unit={sampleUnit} />
+      </Skeleton>
+    )
   }
 
   const w = workspace.data

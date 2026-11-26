@@ -1,10 +1,11 @@
 import type { ReactNode } from "react"
+import { Skeleton } from "skullet/react"
 
 import type * as c from "@/api/contract"
+import { sampleHost } from "@/api/samples"
 import { formatBytes, formatCPU, useUsage, type Series } from "@/api/usage"
 import { Sparkline, UsageBar } from "@/components/sparkline"
 import { Card, CardContent } from "@/components/ui/card"
-import { Skeleton } from "@/components/ui/skeleton"
 
 interface StatProps {
   label: string
@@ -61,7 +62,9 @@ export function UsageOverview({ workspaces, shared }: { workspaces: c.Workspace[
   const owners = [...workspaces.map((w) => w.id), ...shared.map((s) => s.id)]
   const cpu = usage.owners(owners, "cpu")
   const memory = usage.owners(owners, "memory")
-  const host = usage.latest?.host
+  // Until the first sample arrives, the cards render from a sample, unseen under the skeleton.
+  const loading = usage.latest === undefined
+  const host = usage.latest?.host ?? sampleHost
   const vm = usage.latest?.engines.find((e) => e.capacity.memory > 0)
 
   const units = [
@@ -72,46 +75,38 @@ export function UsageOverview({ workspaces, shared }: { workspaces: c.Workspace[
   ]
   const failed = units.filter((u) => u.status === "failed").length
 
-  if (host === undefined) {
-    return (
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} className="h-24" />
-        ))}
-      </div>
-    )
-  }
-
   return (
-    <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-      <Stat
-        label="CPU, every workspace"
-        value={formatCPU(cpu.latest)}
-        detail={`of ${String(host.cpus)} cores · machine ${formatCPU(host.cpu)}`}
-        chart={<Sparkline values={cpu.values} floor={cpuFloor} width={90} height={32} />}
-      />
-      <Stat
-        label="Memory, every workspace"
-        value={formatBytes(memory.latest)}
-        detail={`machine ${formatBytes(host.memory)} of ${formatBytes(host.memoryTotal)}`}
-        chart={<Sparkline values={memory.values} width={90} height={32} />}
-      />
-      {vm ? (
+    <Skeleton loading={loading} label="Measuring usage">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat
-          label="Container VM"
-          value={formatBytes(vm.memory)}
-          detail={`of ${formatBytes(vm.capacity.memory)} · ${String(vm.capacity.cpus)} CPUs`}
-          chart={<UsageBar value={vm.memory} max={vm.capacity.memory} />}
+          label="CPU, every workspace"
+          value={formatCPU(cpu.latest)}
+          detail={`of ${String(host.cpus)} cores · machine ${formatCPU(host.cpu)}`}
+          chart={<Sparkline values={cpu.values} floor={cpuFloor} width={90} height={32} />}
         />
-      ) : (
-        <Stat label="Containers" value="—" detail="no container runs now" />
-      )}
-      <Stat
-        label="Running"
-        value={units.filter((u) => live(u.status)).length}
-        detail={`of ${String(units.length)} services and resources${failed > 0 ? ` · ${String(failed)} failed` : ""}`}
-      />
-    </div>
+        <Stat
+          label="Memory, every workspace"
+          value={formatBytes(memory.latest)}
+          detail={`machine ${formatBytes(host.memory)} of ${formatBytes(host.memoryTotal)}`}
+          chart={<Sparkline values={memory.values} width={90} height={32} />}
+        />
+        {vm ? (
+          <Stat
+            label="Container VM"
+            value={formatBytes(vm.memory)}
+            detail={`of ${formatBytes(vm.capacity.memory)} · ${String(vm.capacity.cpus)} CPUs`}
+            chart={<UsageBar value={vm.memory} max={vm.capacity.memory} />}
+          />
+        ) : (
+          <Stat label="Containers" value="—" detail="no container runs now" />
+        )}
+        <Stat
+          label="Running"
+          value={units.filter((u) => live(u.status)).length}
+          detail={`of ${String(units.length)} services and resources${failed > 0 ? ` · ${String(failed)} failed` : ""}`}
+        />
+      </div>
+    </Skeleton>
   )
 }
 

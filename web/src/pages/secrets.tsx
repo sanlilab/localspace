@@ -3,15 +3,16 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { KeyRoundIcon } from "lucide-react"
 import { Controller, useForm } from "react-hook-form"
 import { toast } from "sonner"
+import { Skeleton } from "skullet/react"
 import { z } from "zod"
 
 import { api, keys } from "@/api/client"
+import { sampleSecrets } from "@/api/samples"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 
@@ -55,29 +56,31 @@ export function SecretsPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {secrets.data === undefined ? (
-            <Skeleton className="h-24" />
-          ) : secrets.data.length === 0 ? (
-            <Empty>
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <KeyRoundIcon />
-                </EmptyMedia>
-                <EmptyTitle>No secrets yet</EmptyTitle>
-                <EmptyDescription>Store one with the form.</EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          ) : (
-            <Table>
-              <TableBody>
-                {secrets.data.map((p) => (
-                  <TableRow key={p}>
-                    <TableCell className="font-mono text-xs">{p}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
+          <Skeleton data={secrets.data} sample={sampleSecrets} label="Loading secrets">
+            {(paths) =>
+              paths.length === 0 ? (
+                <Empty>
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <KeyRoundIcon />
+                    </EmptyMedia>
+                    <EmptyTitle>No secrets yet</EmptyTitle>
+                    <EmptyDescription>Store one with the form.</EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              ) : (
+                <Table>
+                  <TableBody>
+                    {paths.map((p) => (
+                      <TableRow key={p}>
+                        <TableCell className="font-mono text-xs">{p}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )
+            }
+          </Skeleton>
         </CardContent>
       </Card>
       <Card className="self-start">

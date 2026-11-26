@@ -2,8 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { DownloadIcon, EyeIcon, HistoryIcon, Trash2Icon } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
+import { Skeleton } from "skullet/react"
 
 import { api, keys } from "@/api/client"
+import { sampleLog, sampleRuns } from "@/api/samples"
 import type * as c from "@/api/contract"
 import { formatBytes } from "@/api/usage"
 import { Confirm } from "@/components/confirm"
@@ -12,7 +14,6 @@ import { LogView } from "@/components/log-view"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { formatDuration } from "@/lib/time"
 
@@ -27,11 +28,10 @@ export function HistoryTab({ workspace, unit }: { workspace: string; unit: strin
   })
   const [viewing, setViewing] = useState<c.LogRun | null>(null)
 
-  if (runs.data === undefined) {
-    return <Skeleton className="h-32" />
-  }
+  const loading = runs.data === undefined
+  const list = runs.data ?? sampleRuns
 
-  if (runs.data.length === 0) {
+  if (list.length === 0) {
     return (
       <Empty>
         <EmptyHeader>
@@ -48,63 +48,65 @@ export function HistoryTab({ workspace, unit }: { workspace: string; unit: strin
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <span className="text-sm text-muted-foreground">
-          {runs.data.length} earlier {runs.data.length === 1 ? "run" : "runs"}
-        </span>
-        <DeleteAllRuns workspace={workspace} unit={unit} />
-      </div>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Started</TableHead>
-            <TableHead>Ran for</TableHead>
-            <TableHead>Size</TableHead>
-            <TableHead className="w-0" />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {runs.data.map((r) => (
-            <TableRow
-              key={r.id}
-              className="cursor-pointer"
-              onClick={() => {
-                setViewing(r)
-              }}
-            >
-              <TableCell className="tabular-nums">{new Date(r.startedAt).toLocaleString()}</TableCell>
-              <TableCell className="text-muted-foreground tabular-nums">
-                {formatDuration(r.startedAt, r.endedAt)}
-              </TableCell>
-              <TableCell className="text-muted-foreground tabular-nums">{formatBytes(r.size)}</TableCell>
-              <TableCell
-                onClick={(e) => {
-                  e.stopPropagation()
+    <Skeleton loading={loading} label="Loading earlier runs">
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center justify-between">
+          <span className="text-sm text-muted-foreground">
+            {list.length} earlier {list.length === 1 ? "run" : "runs"}
+          </span>
+          <DeleteAllRuns workspace={workspace} unit={unit} />
+        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Started</TableHead>
+              <TableHead>Ran for</TableHead>
+              <TableHead>Size</TableHead>
+              <TableHead className="w-0" />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {list.map((r) => (
+              <TableRow
+                key={r.id}
+                className="cursor-pointer"
+                onClick={() => {
+                  setViewing(r)
                 }}
               >
-                <RunActions
-                  workspace={workspace}
-                  unit={unit}
-                  run={r}
-                  onRead={() => {
-                    setViewing(r)
+                <TableCell className="tabular-nums">{new Date(r.startedAt).toLocaleString()}</TableCell>
+                <TableCell className="text-muted-foreground tabular-nums">
+                  {formatDuration(r.startedAt, r.endedAt)}
+                </TableCell>
+                <TableCell className="text-muted-foreground tabular-nums">{formatBytes(r.size)}</TableCell>
+                <TableCell
+                  onClick={(e) => {
+                    e.stopPropagation()
                   }}
-                />
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-      <RunDialog
-        workspace={workspace}
-        unit={unit}
-        run={viewing}
-        onClose={() => {
-          setViewing(null)
-        }}
-      />
-    </div>
+                >
+                  <RunActions
+                    workspace={workspace}
+                    unit={unit}
+                    run={r}
+                    onRead={() => {
+                      setViewing(r)
+                    }}
+                  />
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+        <RunDialog
+          workspace={workspace}
+          unit={unit}
+          run={viewing}
+          onClose={() => {
+            setViewing(null)
+          }}
+        />
+      </div>
+    </Skeleton>
   )
 }
 
@@ -217,11 +219,9 @@ function RunDialog({
             {run ? `Ran for ${formatDuration(run.startedAt, run.endedAt)} · ${formatBytes(run.size)}` : ""}
           </DialogDescription>
         </DialogHeader>
-        {text.data === undefined ? (
-          <Skeleton className="h-96" />
-        ) : (
-          <LogView lines={toLines(unit, text.data)} showUnit={false} empty="The run wrote nothing." />
-        )}
+        <Skeleton data={text.data} sample={sampleLog} label="Loading the run's log">
+          {(log) => <LogView lines={toLines(unit, log)} showUnit={false} empty="The run wrote nothing." />}
+        </Skeleton>
       </DialogContent>
     </Dialog>
   )

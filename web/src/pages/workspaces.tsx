@@ -3,9 +3,11 @@ import { Link, useNavigate } from "@tanstack/react-router"
 import { stopRowClick } from "@/lib/rows"
 import { BoxesIcon, EllipsisIcon, PlayIcon, SquareIcon, Trash2Icon } from "lucide-react"
 import { useState } from "react"
+import { Skeleton } from "skullet/react"
 
 import { api, keys } from "@/api/client"
 import type * as c from "@/api/contract"
+import { sampleWorkspaces } from "@/api/samples"
 import { Confirm } from "@/components/confirm"
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
@@ -19,7 +21,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useAct } from "@/lib/act"
 import { cn } from "@/lib/utils"
@@ -47,13 +48,9 @@ export function WorkspacesPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {workspaces.data === undefined ? (
-            <Skeleton className="h-24" />
-          ) : workspaces.data.length === 0 ? (
-            <NoWorkspaces />
-          ) : (
-            <WorkspaceTable workspaces={workspaces.data} />
-          )}
+          <Skeleton data={workspaces.data} sample={sampleWorkspaces} label="Loading workspaces">
+            {(list) => (list.length === 0 ? <NoWorkspaces /> : <WorkspaceTable workspaces={list} />)}
+          </Skeleton>
         </CardContent>
       </Card>
       {shared.data !== undefined && shared.data.length > 0 && <SharedCard instances={shared.data} />}

@@ -2,8 +2,10 @@ import { useQuery } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { EyeIcon, EyeOffIcon, PlayIcon, RotateCwIcon, ScrollTextIcon, SquareIcon, VariableIcon } from "lucide-react"
 import { useState } from "react"
+import { Skeleton } from "skullet/react"
 
 import { api, keys } from "@/api/client"
+import { sampleEnv } from "@/api/samples"
 import type * as c from "@/api/contract"
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
@@ -16,7 +18,6 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useAct } from "@/lib/act"
@@ -268,22 +269,22 @@ export function EnvDialog({ workspace, service }: { workspace: string; service: 
           {reveal ? <EyeOffIcon data-icon="inline-start" /> : <EyeIcon data-icon="inline-start" />}
           {reveal ? "Mask secrets" : "Reveal secrets"}
         </Button>
-        {env.data === undefined ? (
-          <Skeleton className="h-40" />
-        ) : (
-          <ScrollArea className="max-h-96">
-            <Table>
-              <TableBody>
-                {env.data.map((v) => (
-                  <TableRow key={v.name}>
-                    <TableCell className="font-mono text-xs">{v.name}</TableCell>
-                    <TableCell className="font-mono text-xs break-all whitespace-normal">{v.value}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </ScrollArea>
-        )}
+        <Skeleton data={env.data} sample={sampleEnv} label="Loading the env">
+          {(vars) => (
+            <ScrollArea className="max-h-96">
+              <Table>
+                <TableBody>
+                  {vars.map((v) => (
+                    <TableRow key={v.name}>
+                      <TableCell className="font-mono text-xs">{v.name}</TableCell>
+                      <TableCell className="font-mono text-xs break-all whitespace-normal">{v.value}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </ScrollArea>
+          )}
+        </Skeleton>
       </DialogContent>
     </Dialog>
   )

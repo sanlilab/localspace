@@ -2,8 +2,10 @@ import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { FileWarningIcon, PlusIcon } from "lucide-react"
 import { useState } from "react"
+import { Skeleton } from "skullet/react"
 
 import { api, keys } from "@/api/client"
+import { sampleReport, sampleTemplates } from "@/api/samples"
 import type * as c from "@/api/contract"
 import { Badge } from "@/components/ui/badge"
 import { FrameworkLogo, ServiceLogo, frameworkLabel } from "@/components/framework-logo"
@@ -18,7 +20,6 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 
 export function TemplatesPage() {
@@ -27,11 +28,10 @@ export function TemplatesPage() {
     queryFn: api.templates,
   })
 
-  if (templates.data === undefined) {
-    return <Skeleton className="h-48" />
-  }
+  const loading = templates.data === undefined
+  const list = templates.data ?? sampleTemplates
 
-  if (templates.data.length === 0) {
+  if (list.length === 0) {
     return (
       <Empty>
         <EmptyHeader>
@@ -45,11 +45,13 @@ export function TemplatesPage() {
   }
 
   return (
-    <div className="grid gap-6 md:grid-cols-2">
-      {templates.data.map((t) => (
-        <TemplateCard key={t.name} template={t} />
-      ))}
-    </div>
+    <Skeleton loading={loading} label="Loading templates">
+      <div className="grid gap-6 md:grid-cols-2">
+        {list.map((t) => (
+          <TemplateCard key={t.name} template={t} />
+        ))}
+      </div>
+    </Skeleton>
   )
 }
 
@@ -154,24 +156,24 @@ function ProblemsDialog({ template, count }: { template: string; count: number }
           <DialogTitle>Problems in {template}</DialogTitle>
           <DialogDescription>{report.data?.file}</DialogDescription>
         </DialogHeader>
-        {report.data === undefined ? (
-          <Skeleton className="h-24" />
-        ) : (
-          <Table>
-            <TableBody>
-              {report.data.problems.map((p) => (
-                <TableRow key={`${String(p.line)}:${String(p.column ?? 0)}:${p.message}`}>
-                  <TableCell className="font-mono text-xs tabular-nums">
-                    {p.line}
-                    {p.column !== undefined && `:${String(p.column)}`}
-                  </TableCell>
-                  <TableCell className="font-mono text-xs">{p.path}</TableCell>
-                  <TableCell className="whitespace-normal">{p.message}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
+        <Skeleton data={report.data} sample={sampleReport} label="Loading the problems">
+          {(r) => (
+            <Table>
+              <TableBody>
+                {r.problems.map((p) => (
+                  <TableRow key={`${String(p.line)}:${String(p.column ?? 0)}:${p.message}`}>
+                    <TableCell className="font-mono text-xs tabular-nums">
+                      {p.line}
+                      {p.column !== undefined && `:${String(p.column)}`}
+                    </TableCell>
+                    <TableCell className="font-mono text-xs">{p.path}</TableCell>
+                    <TableCell className="whitespace-normal">{p.message}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </Skeleton>
       </DialogContent>
     </Dialog>
   )

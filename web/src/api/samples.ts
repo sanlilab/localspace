@@ -94,3 +94,14 @@ export const sampleEnv: c.EnvVar[] = ["DATABASE_URL", "PORT", "LOG_LEVEL", "API_
 
 /** sampleLog is a run's log, a screenful of lines. */
 export const sampleLog = Array.from({ length: 24 }, (_, i) => `line ${String(i)} of the run`).join("\n")
+
+export const sampleReport: c.TemplateReport = {
+  template: "template",
+  file: "~/.config/localspace/templates/template/localspace.yaml",
+  problems: [1, 2].map((i) => ({
+    line: 10 * i,
+    column: 5,
+    path: "services.booking.env.DATABASE_URL",
+    message: "the reference names nothing the template has",
+  })),
+}

@@ -2,8 +2,11 @@ import { useQuery } from "@tanstack/react-query"
 import { getRouteApi, useNavigate } from "@tanstack/react-router"
 import { ArrowRightLeftIcon, PlayIcon, SquareIcon, Trash2Icon } from "lucide-react"
 import { useState } from "react"
+import { Skeleton } from "skullet/react"
 
 import { api, keys } from "@/api/client"
+import type * as c from "@/api/contract"
+import { sampleWorkspace } from "@/api/samples"
 import { ActivityTab } from "@/pages/workspace/activity"
 import { LogsTab } from "@/pages/workspace/logs"
 import { ResourcesTab } from "@/pages/workspace/resources"
@@ -15,7 +18,6 @@ import { Button } from "@/components/ui/button"
 import { WorkspaceUsage } from "@/components/usage-cards"
 import { TabCard } from "@/components/tab-card"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useAct } from "@/lib/act"
@@ -44,7 +46,11 @@ export function WorkspacePage() {
   }
 
   if (workspace.data === undefined) {
-    return <Skeleton className="h-64" />
+    return (
+      <Skeleton loading label="Loading the workspace">
+        <WorkspaceHeader workspace={sampleWorkspace} />
+      </Skeleton>
+    )
   }
 
   const w = workspace.data
@@ -59,19 +65,7 @@ export function WorkspacePage() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-4">
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-3">
-            <h1 className="font-heading text-2xl font-semibold">{w.name}</h1>
-            <StatusBadge status={w.status} />
-          </div>
-          <p className="text-sm text-muted-foreground">
-            {w.template} · {w.mode} mode · id {w.id}
-          </p>
-        </div>
-        <WorkspaceActions name={name} />
-      </div>
-      <WorkspaceUsage workspace={w} />
+      <WorkspaceHeader workspace={w} />
       <Tabs
         value={tab}
         onValueChange={(t) => {
@@ -117,6 +111,27 @@ export function WorkspacePage() {
           </TabCard>
         </TabsContent>
       </Tabs>
+    </>
+  )
+}
+
+/** WorkspaceHeader is the workspace's name, status and actions over its usage. */
+function WorkspaceHeader({ workspace: w }: { workspace: c.Workspace }) {
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-4">
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-3">
+            <h1 className="font-heading text-2xl font-semibold">{w.name}</h1>
+            <StatusBadge status={w.status} />
+          </div>
+          <p className="text-sm text-muted-foreground">
+            {w.template} · {w.mode} mode · id {w.id}
+          </p>
+        </div>
+        <WorkspaceActions name={w.name} />
+      </div>
+      <WorkspaceUsage workspace={w} />
     </>
   )
 }
