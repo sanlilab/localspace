@@ -441,7 +441,7 @@ func (c *Core) stopShared(ctx context.Context, inst db.SharedInstance, consumer 
 
 	row := sharedRow(inst, consumer)
 	for _, u := range units {
-		if err = c.stopUnit(ctx, row, u, nil); err != nil {
+		if err = c.stopUnit(ctx, row, u); err != nil {
 			return err
 		}
 	}

@@ -79,6 +79,32 @@ func (s Service) RunKind() contract.RunKind {
 	return contract.RunContainer
 }
 
+// Switch actions: what `lo set` does to a service whose source changed.
+const (
+	SwitchRestart = "restart"
+	SwitchRebuild = "rebuild"
+	SwitchNone    = "none"
+)
+
+// SwitchAction is what `lo set` does to s when changed paths differ between its old and new source: rebuild when
+// one matches rebuild_on (a pattern, or a directory ending in /), else on_switch, restart by default.
+func (s Service) SwitchAction(changed []string) string {
+	for _, p := range changed {
+		for _, pattern := range s.RebuildOn {
+			if matched, _ := path.Match(pattern, p); matched ||
+				(strings.HasSuffix(pattern, "/") && strings.HasPrefix(p, pattern)) {
+				return SwitchRebuild
+			}
+		}
+	}
+
+	if s.OnSwitch == "" {
+		return SwitchRestart
+	}
+
+	return s.OnSwitch
+}
+
 // Resource is a stateful dependency created per workspace.
 type Resource struct {
 	Kind         string `yaml:"kind"`
@@ -320,7 +346,7 @@ func (c *checker) checkRun(at func(...string) []string, s Service) {
 	}
 
 	switch s.OnSwitch {
-	case "", "restart", "rebuild", "none":
+	case "", SwitchRestart, SwitchRebuild, SwitchNone:
 	default:
 		c.addf(at("on_switch"), "unknown on_switch %q; use restart, rebuild or none", s.OnSwitch)
 	}

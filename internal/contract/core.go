@@ -49,6 +49,24 @@ type Core interface {
 	// SharedRemove stops a shared instance named <service>@<ref>, drops its resources and removes its owned
 	// worktrees; it refuses while any workspace uses it.
 	SharedRemove(ctx context.Context, name string, force bool) (Removal, error)
+	// Set changes the sources of repos of a workspace, keeping its data, and restarts or rebuilds the services that
+	// were running from them as each one's on_switch and rebuild_on say.
+	Set(ctx context.Context, r SetRequest) (SetResult, error)
+}
+
+// SetRequest is `lo set`.
+type SetRequest struct {
+	Name string `json:"name"`
+	// Picks map a service or repo to a branch or a checkout path, as in NewRequest.
+	Picks map[string]string `json:"picks"`
+	// Force replaces an owned worktree even when it holds unsaved work.
+	Force bool `json:"force"`
+}
+
+// SetResult is the workspace after `lo set`, with warnings such as migrations that differ between the sources.
+type SetResult struct {
+	Workspace Workspace `json:"workspace"`
+	Warnings  []string  `json:"warnings"`
 }
 
 // NewRequest is `lo new`.

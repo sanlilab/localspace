@@ -357,3 +357,41 @@ func sharedCommand(i do.Injector) *cobra.Command {
 
 	return parent
 }
+
+func setCommand(i do.Injector) *cobra.Command {
+	var req contract.SetRequest
+
+	cmd := &cobra.Command{
+		Use:   "set <workspace> service=ref|repo=ref|service=<path> ...",
+		Short: "Switch the sources of a workspace's repos; data is kept",
+		Args:  cobra.MinimumNArgs(2), //nolint:mnd // a workspace and at least one pick
+		RunE: kernel.Handle(
+			func(cmd *cobra.Command, args []string) (contract.SetResult, error) {
+				req.Name = args[0]
+
+				var err error
+				if req.Picks, err = parsePairs(args[1:], "service=ref"); err != nil {
+					return contract.SetResult{}, err
+				}
+
+				c, err := invoke(i)
+				if err != nil {
+					return contract.SetResult{}, err
+				}
+
+				return c.Set(cmd.Context(), req)
+			},
+			func(w io.Writer, r contract.SetResult) error {
+				for _, warning := range r.Warnings {
+					_, _ = fmt.Fprintf(w, "warning: %s\n", warning)
+				}
+
+				return writeWorkspace(w, r.Workspace)
+			},
+		),
+	}
+
+	cmd.Flags().BoolVar(&req.Force, "force", false, "replace owned worktrees even with uncommitted or unpushed work")
+
+	return cmd
+}

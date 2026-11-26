@@ -42,6 +42,8 @@ type run struct {
 	flags  map[string]map[string]string
 	failed []string
 	causes map[string]error // unit → why it failed
+	// noCache names services whose images are rebuilt from scratch.
+	noCache map[string]bool
 }
 
 // Up implements [contract.Core].
@@ -571,6 +573,7 @@ func (c *Core) startService(ctx context.Context, ru *run, name string) {
 	}
 
 	u := c.unitOf(ru, name, vars)
+	u.NoCache = ru.noCache[name]
 	h := handleOf(unit)
 
 	if running(ctx, engine, u, h) {
@@ -768,7 +771,7 @@ func (c *Core) Down(ctx context.Context, name string, services []string) (contra
 			continue
 		}
 
-		if err = c.stopUnit(ctx, row, u, nil); err != nil {
+		if err = c.stopUnit(ctx, row, u); err != nil {
 			return contract.Workspace{}, err
 		}
 	}
@@ -815,7 +818,7 @@ func (c *Core) engineUnit(row db.Workspace, u db.Unit) contract.Unit {
 }
 
 // stopUnit stops a unit through its pinned engine and records it stopped.
-func (c *Core) stopUnit(ctx context.Context, row db.Workspace, u db.Unit, emit func(contract.Event)) error {
+func (c *Core) stopUnit(ctx context.Context, row db.Workspace, u db.Unit) error {
 	h := handleOf(u)
 	if h == nil {
 		return nil
@@ -830,7 +833,7 @@ func (c *Core) stopUnit(ctx context.Context, row db.Workspace, u db.Unit, emit f
 		return err
 	}
 
-	return c.change(ctx, emit, u.Owner, contract.EventUnitStopped, u.Name, "stopped "+u.Name,
+	return c.change(ctx, nil, u.Owner, contract.EventUnitStopped, u.Name, "stopped "+u.Name,
 		func(q *db.Queries) error {
 			if u.Kind == kindResource {
 				if resErr := q.SetResourceStatus(ctx, db.SetResourceStatusParams{

@@ -39,7 +39,7 @@ func (c *Core) reconcile(ctx context.Context, row db.Workspace) (db.Workspace, e
 
 	for _, u := range units {
 		if slices.Contains(goneServices, u.Name) {
-			if err = c.stopUnit(ctx, row, u, nil); err != nil {
+			if err = c.stopUnit(ctx, row, u); err != nil {
 				return row, err
 			}
 
