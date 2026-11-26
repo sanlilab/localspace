@@ -54,3 +54,6 @@ INSERT INTO events (at, owner, type, unit, message) VALUES (?, ?, ?, ?, ?) RETUR
 
 -- name: ListEventsAfter :many
 SELECT seq, at, owner, type, unit, message FROM events WHERE seq > ? ORDER BY seq LIMIT ?;
+
+-- name: ListRecentEvents :many
+SELECT seq, at, owner, type, unit, message FROM events ORDER BY seq DESC LIMIT ?;

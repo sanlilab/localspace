@@ -16,7 +16,18 @@ import (
 
 // Events implements [contract.Core].
 func (c *Core) Events(ctx context.Context, after int64, limit int) ([]contract.Event, error) {
-	rows, err := c.store.Q().ListEventsAfter(ctx, db.ListEventsAfterParams{Seq: after, Limit: int64(limit)})
+	var (
+		rows []db.Event
+		err  error
+	)
+
+	if after < 0 {
+		rows, err = c.store.Q().ListRecentEvents(ctx, int64(limit))
+		slices.Reverse(rows)
+	} else {
+		rows, err = c.store.Q().ListEventsAfter(ctx, db.ListEventsAfterParams{Seq: after, Limit: int64(limit)})
+	}
+
 	if err != nil {
 		return nil, fmt.Errorf("read events: %w", err)
 	}

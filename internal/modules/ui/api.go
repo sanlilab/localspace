@@ -1,0 +1,347 @@
+package ui
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/sanlilab/localspace/internal/contract"
+)
+
+const (
+	eventsPoll      = 250 * time.Millisecond
+	eventsBatch     = 500
+	eventsBacklog   = 50
+	heartbeatPeriod = 15 * time.Second
+)
+
+// api holds the handlers; each calls the core and writes what it returns.
+type api struct {
+	core contract.Core
+}
+
+func (a *api) routes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/workspaces", a.list)
+	mux.HandleFunc("POST /api/workspaces", a.create)
+	mux.HandleFunc("GET /api/workspaces/{ws}", a.get)
+	mux.HandleFunc("DELETE /api/workspaces/{ws}", a.remove)
+	mux.HandleFunc("POST /api/workspaces/{ws}/up", a.up)
+	mux.HandleFunc("POST /api/workspaces/{ws}/down", a.down)
+	mux.HandleFunc("POST /api/workspaces/{ws}/set", a.set)
+	mux.HandleFunc("POST /api/workspaces/{ws}/checkout", a.checkout)
+	mux.HandleFunc("POST /api/workspaces/{ws}/resources/{res}/reset", a.reset)
+	mux.HandleFunc("GET /api/workspaces/{ws}/services/{svc}/env", a.env)
+	mux.HandleFunc("GET /api/workspaces/{ws}/logs", a.logs)
+	mux.HandleFunc("GET /api/shared", a.sharedList)
+	mux.HandleFunc("DELETE /api/shared/{name}", a.sharedRemove)
+	mux.HandleFunc("GET /api/templates", a.templates)
+	mux.HandleFunc("GET /api/templates/{t}/validate", a.validate)
+	mux.HandleFunc("GET /api/secrets", a.secrets)
+	mux.HandleFunc("PUT /api/secrets/{path...}", a.setSecret)
+	mux.HandleFunc("GET /api/events", a.events)
+}
+
+// respond writes v, or the error with the status its code maps to.
+func respond(w http.ResponseWriter, v any, err error) {
+	if err != nil {
+		writeError(w, err, statusOf(err))
+
+		return
+	}
+
+	writeJSON(w, v)
+}
+
+// decode reads a JSON body into v; an empty body leaves v as it is.
+func decode(r *http.Request, v any) error {
+	err := json.NewDecoder(r.Body).Decode(v)
+	if err == nil || errors.Is(err, io.EOF) {
+		return nil
+	}
+
+	return contract.Errorf(contract.Invalid, "request body: %w", err)
+}
+
+// detached keeps a state change running when the browser goes away, so closing a tab never stops an up halfway.
+func detached(r *http.Request) context.Context {
+	return context.WithoutCancel(r.Context())
+}
+
+func flag(r *http.Request, name string) bool {
+	v, _ := strconv.ParseBool(r.URL.Query().Get(name))
+
+	return v
+}
+
+func (a *api) list(w http.ResponseWriter, r *http.Request) {
+	v, err := a.core.List(r.Context())
+	respond(w, v, err)
+}
+
+func (a *api) create(w http.ResponseWriter, r *http.Request) {
+	var req contract.NewRequest
+	if err := decode(r, &req); err != nil {
+		respond(w, nil, err)
+
+		return
+	}
+
+	v, err := a.core.New(detached(r), req)
+	respond(w, v, err)
+}
+
+func (a *api) get(w http.ResponseWriter, r *http.Request) {
+	v, err := a.core.Get(r.Context(), r.PathValue("ws"))
+	respond(w, v, err)
+}
+
+func (a *api) remove(w http.ResponseWriter, r *http.Request) {
+	v, err := a.core.Remove(detached(r), r.PathValue("ws"), flag(r, "force"))
+	respond(w, v, err)
+}
+
+// upRequest is the body of POST .../up.
+type upRequest struct {
+	Services []string                     `json:"services"`
+	Env      map[string]map[string]string `json:"env"`
+}
+
+func (a *api) up(w http.ResponseWriter, r *http.Request) {
+	var req upRequest
+	if err := decode(r, &req); err != nil {
+		respond(w, nil, err)
+
+		return
+	}
+
+	v, err := a.core.Up(detached(r), contract.UpRequest{Name: r.PathValue("ws"), Services: req.Services, Env: req.Env})
+	respond(w, v, err)
+}
+
+// downRequest is the body of POST .../down.
+type downRequest struct {
+	Services []string `json:"services"`
+}
+
+func (a *api) down(w http.ResponseWriter, r *http.Request) {
+	var req downRequest
+	if err := decode(r, &req); err != nil {
+		respond(w, nil, err)
+
+		return
+	}
+
+	v, err := a.core.Down(detached(r), r.PathValue("ws"), req.Services)
+	respond(w, v, err)
+}
+
+func (a *api) set(w http.ResponseWriter, r *http.Request) {
+	var req contract.SetRequest
+	if err := decode(r, &req); err != nil {
+		respond(w, nil, err)
+
+		return
+	}
+
+	req.Name = r.PathValue("ws")
+	v, err := a.core.Set(detached(r), req)
+	respond(w, v, err)
+}
+
+func (a *api) checkout(w http.ResponseWriter, r *http.Request) {
+	v, err := a.core.Checkout(detached(r), r.PathValue("ws"))
+	respond(w, v, err)
+}
+
+func (a *api) reset(w http.ResponseWriter, r *http.Request) {
+	v, err := a.core.DBReset(detached(r), r.PathValue("ws"), r.PathValue("res"))
+	respond(w, v, err)
+}
+
+func (a *api) env(w http.ResponseWriter, r *http.Request) {
+	v, err := a.core.Env(r.Context(), r.PathValue("ws"), r.PathValue("svc"), flag(r, "reveal"))
+	respond(w, v, err)
+}
+
+func (a *api) sharedList(w http.ResponseWriter, r *http.Request) {
+	v, err := a.core.SharedList(r.Context())
+	respond(w, v, err)
+}
+
+func (a *api) sharedRemove(w http.ResponseWriter, r *http.Request) {
+	v, err := a.core.SharedRemove(detached(r), r.PathValue("name"), flag(r, "force"))
+	respond(w, v, err)
+}
+
+func (a *api) templates(w http.ResponseWriter, r *http.Request) {
+	v, err := a.core.Templates(r.Context())
+	respond(w, v, err)
+}
+
+func (a *api) validate(w http.ResponseWriter, r *http.Request) {
+	v, err := a.core.ValidateTemplate(r.Context(), r.PathValue("t"))
+	respond(w, v, err)
+}
+
+func (a *api) secrets(w http.ResponseWriter, r *http.Request) {
+	v, err := a.core.Secrets(r.Context())
+	respond(w, v, err)
+}
+
+// secretRequest is the body of PUT /api/secrets/{path}.
+type secretRequest struct {
+	Value string `json:"value"`
+}
+
+// secretSet is what PUT /api/secrets/{path} returns; never the value.
+type secretSet struct {
+	Path string `json:"path"`
+}
+
+func (a *api) setSecret(w http.ResponseWriter, r *http.Request) {
+	var req secretRequest
+	if err := decode(r, &req); err != nil {
+		respond(w, nil, err)
+
+		return
+	}
+
+	path := r.PathValue("path")
+	respond(w, secretSet{Path: path}, a.core.SetSecret(r.Context(), path, req.Value))
+}
+
+// sse writes server-sent events.
+type sse struct {
+	w  http.ResponseWriter
+	rc *http.ResponseController
+}
+
+func startSSE(w http.ResponseWriter) *sse {
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.WriteHeader(http.StatusOK)
+
+	s := &sse{w: w, rc: http.NewResponseController(w)}
+	_ = s.rc.Flush()
+
+	return s
+}
+
+// send writes one event; id is omitted when empty.
+func (s *sse) send(id, event string, v any) error {
+	data, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Errorf("encode %s: %w", event, err)
+	}
+
+	if id != "" {
+		if _, err = fmt.Fprintf(s.w, "id: %s\n", id); err != nil {
+			return fmt.Errorf("write event: %w", err)
+		}
+	}
+
+	if _, err = fmt.Fprintf(s.w, "event: %s\ndata: %s\n\n", event, data); err != nil {
+		return fmt.Errorf("write event: %w", err)
+	}
+
+	if err = s.rc.Flush(); err != nil {
+		return fmt.Errorf("flush event: %w", err)
+	}
+
+	return nil
+}
+
+func (s *sse) heartbeat() error {
+	if _, err := io.WriteString(s.w, ": ping\n\n"); err != nil {
+		return fmt.Errorf("write heartbeat: %w", err)
+	}
+
+	if err := s.rc.Flush(); err != nil {
+		return fmt.Errorf("flush heartbeat: %w", err)
+	}
+
+	return nil
+}
+
+// logs streams log lines as `line` events, then `end`, or `error` when the core refuses.
+func (a *api) logs(w http.ResponseWriter, r *http.Request) {
+	s := startSSE(w)
+
+	err := a.core.Logs(r.Context(), r.PathValue("ws"), r.URL.Query()["unit"], flag(r, "follow"),
+		func(line contract.LogLine) error { return s.send("", "line", line) })
+	if err != nil && r.Context().Err() == nil {
+		_ = s.send("", "error", errorBody{Error: asContractError(err)})
+
+		return
+	}
+
+	_ = s.send("", "end", struct{}{})
+}
+
+func asContractError(err error) *contract.Error {
+	if e, ok := errors.AsType[*contract.Error](err); ok {
+		return e
+	}
+
+	return &contract.Error{Message: err.Error()}
+}
+
+// events streams every recorded event as it is written, by any lo process: the event's seq is its SSE id, so a
+// reconnecting browser sends Last-Event-ID and misses nothing. A new stream starts with the newest events.
+func (a *api) events(w http.ResponseWriter, r *http.Request) {
+	after := int64(-1)
+
+	for _, v := range []string{r.Header.Get("Last-Event-ID"), r.URL.Query().Get("after")} {
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil {
+			after = n
+
+			break
+		}
+	}
+
+	s := startSSE(w)
+	poll := time.NewTicker(eventsPoll)
+	beat := time.NewTicker(heartbeatPeriod)
+
+	defer poll.Stop()
+	defer beat.Stop()
+
+	for {
+		limit := eventsBatch
+		if after < 0 {
+			limit = eventsBacklog
+		}
+
+		events, err := a.core.Events(r.Context(), after, limit)
+		if err != nil {
+			return
+		}
+
+		for _, e := range events {
+			if err = s.send(strconv.FormatInt(e.Seq, 10), e.Type, e); err != nil {
+				return
+			}
+
+			after = e.Seq
+		}
+
+		if after < 0 {
+			after = 0
+		}
+
+		select {
+		case <-r.Context().Done():
+			return
+		case <-beat.C:
+			if s.heartbeat() != nil {
+				return
+			}
+		case <-poll.C:
+		}
+	}
+}

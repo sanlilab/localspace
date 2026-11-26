@@ -20,6 +20,7 @@ import (
 type Settings struct {
 	Engines   Engines                     `yaml:"engines"`
 	Proxy     ProxySettings               `yaml:"proxy"`
+	UI        UISettings                  `yaml:"ui"`
 	Secrets   string                      `yaml:"secrets"`
 	Ports     string                      `yaml:"ports"`
 	Templates []string                    `yaml:"templates"`
@@ -50,7 +51,13 @@ const (
 	DefaultProxy     = "caddy"
 	DefaultHTTPPort  = 7080
 	DefaultHTTPSPort = 7443
+	DefaultUIPort    = 7090
 )
+
+// UISettings choose where `lo ui serve` listens on 127.0.0.1.
+type UISettings struct {
+	Port int `yaml:"port"`
+}
 
 const homeMode = 0o700
 
@@ -129,6 +136,10 @@ func Load() (Settings, error) {
 
 	if s.Proxy.HTTPPort == 0 {
 		s.Proxy.HTTPPort = DefaultHTTPPort
+	}
+
+	if s.UI.Port == 0 {
+		s.UI.Port = DefaultUIPort
 	}
 
 	if s.Proxy.HTTPSPort == 0 {

@@ -19,6 +19,7 @@ import (
 	"github.com/sanlilab/localspace/internal/modules/resource/redis"
 	"github.com/sanlilab/localspace/internal/modules/resource/volume"
 	secretfile "github.com/sanlilab/localspace/internal/modules/secret/file"
+	"github.com/sanlilab/localspace/internal/modules/ui"
 )
 
 // version is set at release time with -ldflags "-X main.version=...".
@@ -43,6 +44,7 @@ func run(ctx context.Context) int {
 		redis.Module{},
 		volume.Module{},
 		caddy.Module{},
+		ui.Module{},
 		pluginhost.Module{}, // last: a plugin may not claim a built-in's name
 	)
 	if err != nil {

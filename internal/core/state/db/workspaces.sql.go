@@ -284,6 +284,40 @@ func (q *Queries) ListEventsAfter(ctx context.Context, arg ListEventsAfterParams
 	return items, nil
 }
 
+const listRecentEvents = `-- name: ListRecentEvents :many
+SELECT seq, at, owner, type, unit, message FROM events ORDER BY seq DESC LIMIT ?
+`
+
+func (q *Queries) ListRecentEvents(ctx context.Context, limit int64) ([]Event, error) {
+	rows, err := q.db.QueryContext(ctx, listRecentEvents, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Event
+	for rows.Next() {
+		var i Event
+		if err := rows.Scan(
+			&i.Seq,
+			&i.At,
+			&i.Owner,
+			&i.Type,
+			&i.Unit,
+			&i.Message,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSources = `-- name: ListSources :many
 SELECT owner, repo, services, ref, chosen_by, location, worktree, commit_sha, path, owned, repo_dir
 FROM sources WHERE owner = ? ORDER BY repo
