@@ -13,11 +13,13 @@ lo ls                 # every workspace, its sources and URLs
 lo up                 # inside a git worktree of a repo with .localspace.yaml: that worktree's own environment
 lo rm shop-a          # refuses while a worktree it opened has uncommitted or unpushed work
 lo ui                 # the web dashboard: every workspace, live, with the same operations
+lo stats              # CPU and memory of every running service, Docker's VM and the machine
 ```
 
 Status: M1–M4 work: workspaces from templates and worktrees, Postgres, Redis and volume resources in both
 isolations, shared services, `lo set`, `lo checkout`, public URLs through a Caddy container that `lo up` starts,
-plugins over gRPC (`sdk/`), the agent skill (`lo skill`) and the web dashboard (`lo ui`).
+plugins over gRPC (`sdk/`), the agent skill (`lo skill`), the web dashboard (`lo ui`) with live CPU and memory, and
+discovery of how a repository without a Dockerfile runs (NestJS, Vite, Next.js, Go, FastAPI, Rails, …).
 
 ## Development
 

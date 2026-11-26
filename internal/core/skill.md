@@ -28,6 +28,7 @@ Every command takes `--json`; read stdout as JSON. A refusal exits non-zero and 
   units that failed in `failed`.
 - `lo env <ws> <service> --json` prints a service's resolved env (secrets masked).
 - `lo logs <ws> [service ...] -f --json` streams log lines as one JSON object per line.
+- `lo stats <ws> --json` shows the CPU and memory each of its services and resources uses now.
 - `lo exec <ws> <service> -- <command> [args ...]` runs your tests in the service's directory with its env, or inside
   its container; lo exits with the command's exit code.
 - `lo db reset <ws> <resource> --yes` re-creates a database from its seed when your migrations need a clean start.
