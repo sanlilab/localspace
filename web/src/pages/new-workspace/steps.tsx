@@ -3,7 +3,7 @@ import { Controller, type Control } from "react-hook-form"
 
 import type * as c from "@/api/contract"
 import { BranchPicker } from "@/components/branch-picker"
-import { FrameworkLogo, ServiceLogo, frameworkLabel } from "@/components/framework-logo"
+import { FrameworkLogo, frameworkLabel } from "@/components/framework-logo"
 import { RepoAvatar } from "@/components/repo-avatar"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
@@ -89,43 +89,40 @@ interface ServicesStepProps {
 }
 
 /**
- * ServicesStep picks the code each service runs, a branch of its repo or a checkout on disk, as a table like the
- * workspace's services. When another workspace already runs a shareable service on the branch picked, its row offers
- * to share it.
+ * ServicesStep picks the code each repository runs, a branch or a checkout on disk; every service of a repository
+ * runs from it. When another workspace already runs a shareable service on the branch picked, its row offers to share
+ * it.
  */
 export function ServicesStep({ template, branches, sharable, control }: ServicesStepProps) {
   return (
-    <Table>
+    <Table className="w-auto">
       <TableHeader>
         <TableRow>
-          <TableHead>Service</TableHead>
-          <TableHead>Source</TableHead>
+          <TableHead className="pr-10">Source</TableHead>
           <TableHead>Branch</TableHead>
-          <TableHead>Sharing</TableHead>
+          <TableHead className="pl-10">Sharing</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
-        {template.services.map((s) => {
-          const repo = branches.find((b) => b.repo === s.repo)
+        {template.repos.map((name) => {
+          const repo = branches.find((b) => b.repo === name)
+          const services = template.services.filter((s) => s.repo === name)
 
           return (
-            <TableRow key={s.name} className="hover:bg-transparent">
-              <TableCell>
-                <ServiceCell htmlFor={`pick-${s.name}`} service={s} />
-              </TableCell>
-              <TableCell>
-                <div className="flex items-center gap-2">
-                  <RepoAvatar remote={repo?.remote} name={s.repo} />
-                  <span className="text-sm">{s.repo}</span>
-                </div>
+            <TableRow key={name} className="hover:bg-transparent">
+              <TableCell className="pr-10">
+                <label htmlFor={`pick-${name}`} className="flex items-center gap-2">
+                  <RepoAvatar remote={repo?.remote} name={name} />
+                  <span className="text-sm font-medium">{name}</span>
+                </label>
               </TableCell>
               <TableCell className="w-80">
                 <Controller
                   control={control}
-                  name={`picks.${s.repo}`}
+                  name={`picks.${name}`}
                   render={({ field }) => (
                     <BranchPicker
-                      id={`pick-${s.name}`}
+                      id={`pick-${name}`}
                       value={field.value ?? ""}
                       onChange={field.onChange}
                       branches={repo?.branches ?? []}
@@ -135,8 +132,18 @@ export function ServicesStep({ template, branches, sharable, control }: Services
                 />
                 {repo?.problem && <FieldError>{repo.problem}</FieldError>}
               </TableCell>
-              <TableCell className="w-80">
-                <ShareCell service={s} offer={sharable.find((o) => o.service.name === s.name)} control={control} />
+              <TableCell className="w-96 pl-10">
+                <div className="flex flex-col gap-2">
+                  {services.map((s) => (
+                    <ShareCell
+                      key={s.name}
+                      service={s}
+                      named={services.length > 1}
+                      offer={sharable.find((o) => o.service.name === s.name)}
+                      control={control}
+                    />
+                  ))}
+                </div>
               </TableCell>
             </TableRow>
           )
@@ -146,34 +153,18 @@ export function ServicesStep({ template, branches, sharable, control }: Services
   )
 }
 
-/** ServiceCell is a service as the services table shows it: its logo, its name, and what it runs as. */
-function ServiceCell({ htmlFor, service: s }: { htmlFor: string; service: c.TemplateService }) {
-  return (
-    <div className="flex items-center gap-2.5">
-      <ServiceLogo framework={s.framework} run={s.run} />
-      <div className="min-w-0">
-        <label htmlFor={htmlFor} className="font-medium">
-          {s.name}
-        </label>
-        <div className="text-xs text-muted-foreground">
-          {frameworkLabel(s.framework, s.run)}
-          {s.port === undefined ? "" : ` · :${String(s.port)}`}
-        </div>
-      </div>
-    </div>
-  )
-}
-
 interface ShareCellProps {
   service: c.TemplateService
+  /** named puts the service's name in the label, for a repository that runs several. */
+  named: boolean
   offer: Sharable | undefined
   control: Control<Form>
 }
 
 /** ShareCell offers to share a service another workspace runs on the picked branch; the rest get their own copy. */
-function ShareCell({ service: s, offer, control }: ShareCellProps) {
+function ShareCell({ service: s, named, offer, control }: ShareCellProps) {
   if (offer === undefined) {
-    return <span className="text-sm text-muted-foreground">Own copy</span>
+    return <span className="text-sm text-muted-foreground">Own copy{named ? ` of ${s.name}` : ""}</span>
   }
 
   return (
@@ -191,7 +182,7 @@ function ShareCell({ service: s, offer, control }: ShareCellProps) {
           />
           <div className="min-w-0">
             <label htmlFor={`shared-${s.name}`} className="flex items-center gap-1 text-sm font-medium">
-              Share
+              {named ? `Share ${s.name}` : "Share"}
               <Tooltip>
                 <TooltipTrigger asChild>
                   <InfoIcon className="size-3.5 text-muted-foreground" />
