@@ -1,0 +1,132 @@
+package ui
+
+import (
+	"context"
+	"encoding/json/v2"
+	"errors"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"strings"
+
+	"github.com/coder/websocket"
+	"github.com/creack/pty"
+
+	"github.com/sanlilab/localspace/internal/contract"
+)
+
+const (
+	// shellScript starts the user's shell where there is one (a process runs on the host), else bash, else sh.
+	shellScript = `if [ -n "$SHELL" ] && [ -x "$SHELL" ]; then exec "$SHELL" -l; ` +
+		`elif command -v bash >/dev/null 2>&1; then exec bash -l; else exec sh -l; fi`
+	shellBuffer    = 32 << 10
+	shellReadLimit = 1 << 20
+	shellCols      = 80
+	shellRows      = 24
+)
+
+// shellSize is the text message the page sends when its terminal resizes.
+type shellSize struct {
+	Cols uint16 `json:"cols"`
+	Rows uint16 `json:"rows"`
+}
+
+// shell is GET /api/workspaces/{ws}/services/{svc}/shell: a WebSocket to a shell in the service, inside its container
+// or in its directory with its env. It runs `lo exec <ws> <svc> -- sh` on a pseudo-terminal, so the shell is what the
+// CLI gives. Binary messages carry the terminal's bytes both ways; a text message resizes it.
+func (a *api) shell(w http.ResponseWriter, r *http.Request) {
+	ws, svc := r.PathValue("ws"), r.PathValue("svc")
+	// Names never start with a dash; one that does would reach lo exec as a flag.
+	if strings.HasPrefix(ws, "-") || strings.HasPrefix(svc, "-") {
+		writeError(w, contract.Errorf(contract.Invalid, "no workspace %s with a service %s", ws, svc),
+			http.StatusBadRequest)
+
+		return
+	}
+
+	self, err := os.Executable()
+	if err != nil {
+		writeError(w, err, http.StatusInternalServerError)
+
+		return
+	}
+
+	// Accept refuses a page from another origin, as the guard does for state changes.
+	conn, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		return
+	}
+
+	defer func() { _ = conn.CloseNow() }()
+
+	conn.SetReadLimit(shellReadLimit)
+
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+
+	argv := []string{"exec", ws, svc, "--", "/bin/sh", "-c", shellScript}
+	cmd := exec.CommandContext(ctx, self, argv...) //nolint:gosec // G204: lo runs itself, as lo ui serve does.
+	cmd.Env = append(os.Environ(), "TERM=xterm-256color")
+
+	ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: shellCols, Rows: shellRows})
+	if err != nil {
+		_ = conn.Close(websocket.StatusInternalError, "start the shell: "+err.Error())
+
+		return
+	}
+
+	defer func() { _ = ptmx.Close() }()
+
+	go func() {
+		defer cancel()
+
+		_ = copyToSocket(ctx, conn, ptmx)
+	}()
+
+	copyFromSocket(ctx, conn, ptmx)
+	cancel()
+	_ = cmd.Wait()
+	_ = conn.Close(websocket.StatusNormalClosure, "the shell ended")
+}
+
+// copyToSocket sends what the shell writes until it ends; a pseudo-terminal reports its end as an error.
+func copyToSocket(ctx context.Context, conn *websocket.Conn, ptmx io.Reader) error {
+	buf := make([]byte, shellBuffer)
+
+	for {
+		n, err := ptmx.Read(buf)
+		if n > 0 {
+			if writeErr := conn.Write(ctx, websocket.MessageBinary, buf[:n]); writeErr != nil {
+				return writeErr
+			}
+		}
+
+		if err != nil {
+			return err
+		}
+	}
+}
+
+// copyFromSocket types what the page sends into the shell and resizes it, until the page or the shell goes.
+func copyFromSocket(ctx context.Context, conn *websocket.Conn, ptmx *os.File) {
+	for {
+		typ, data, err := conn.Read(ctx)
+		if err != nil {
+			return
+		}
+
+		if typ == websocket.MessageText {
+			var size shellSize
+			if json.Unmarshal(data, &size) == nil && size.Cols > 0 && size.Rows > 0 {
+				_ = pty.Setsize(ptmx, &pty.Winsize{Cols: size.Cols, Rows: size.Rows})
+			}
+
+			continue
+		}
+
+		if _, err = ptmx.Write(data); err != nil && !errors.Is(err, os.ErrClosed) {
+			return
+		}
+	}
+}

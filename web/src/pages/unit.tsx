@@ -23,6 +23,7 @@ import { formatSince } from "@/lib/time"
 import { CommitsTab } from "@/pages/unit/commits"
 import { HistoryTab } from "@/pages/unit/history"
 import { LogStream } from "@/pages/workspace/logs"
+import { ShellView } from "@/components/shell-view"
 import { EnvDialog } from "@/pages/workspace/services"
 
 const route = getRouteApi("/workspaces/$name/units/$unit")
@@ -105,6 +106,7 @@ export function UnitPage() {
             <TabsTrigger value="logs">Logs</TabsTrigger>
             <TabsTrigger value="history">Earlier runs</TabsTrigger>
             {unit.kind === "service" && <TabsTrigger value="commits">Commits</TabsTrigger>}
+            {unit.kind === "service" && <TabsTrigger value="terminal">Terminal</TabsTrigger>}
           </TabsList>
           <TabsContent value="logs">
             <TabCard>
@@ -120,6 +122,13 @@ export function UnitPage() {
             <TabsContent value="commits">
               <TabCard>
                 <CommitsTab workspace={name} service={unitName} />
+              </TabCard>
+            </TabsContent>
+          )}
+          {unit.kind === "service" && (
+            <TabsContent value="terminal">
+              <TabCard>
+                <ShellView workspace={name} service={unitName} />
               </TabCard>
             </TabsContent>
           )}

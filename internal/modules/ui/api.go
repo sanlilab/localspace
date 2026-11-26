@@ -39,6 +39,7 @@ func (a *api) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/workspaces/{ws}/services/{svc}/env", a.env)
 	mux.HandleFunc("GET /api/workspaces/{ws}/services/{svc}/source", a.serviceSource)
 	mux.HandleFunc("POST /api/workspaces/{ws}/services/{svc}/restart", a.restart)
+	mux.HandleFunc("GET /api/workspaces/{ws}/services/{svc}/shell", a.shell)
 	mux.HandleFunc("GET /api/workspaces/{ws}/units/{unit}/runs", a.runs)
 	mux.HandleFunc("GET /api/workspaces/{ws}/units/{unit}/runs/{run}", a.run)
 	mux.HandleFunc("DELETE /api/workspaces/{ws}/units/{unit}/runs", a.removeRuns)

@@ -1,0 +1,107 @@
+import { RotateCwIcon } from "lucide-react"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
+
+import { openTerminal, terminalBackground } from "@/components/log-terminal"
+import { Button } from "@/components/ui/button"
+
+/** shellURL is the WebSocket of a shell in a service, on the server the page came from. */
+function shellURL(workspace: string, service: string) {
+  const scheme = location.protocol === "https:" ? "wss:" : "ws:"
+  const path = `/api/workspaces/${encodeURIComponent(workspace)}/services/${encodeURIComponent(service)}/shell`
+
+  return `${scheme}//${location.host}${path}`
+}
+
+/**
+ * ShellView is a terminal attached to a shell in a service: inside its container, or in its directory with its env
+ * for a process, as `lo exec <workspace> <service> -- sh` gives. The shell lives while the view is open.
+ */
+export function ShellView({ workspace, service }: { workspace: string; service: string }) {
+  const [session, setSession] = useState(0)
+  const [ended, setEnded] = useState(false)
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center gap-3">
+        <p className="text-sm text-muted-foreground">
+          A shell in {service}; closing the tab ends it. From a terminal:{" "}
+          <code>
+            lo exec {workspace} {service} -- sh
+          </code>
+        </p>
+        {ended && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="ml-auto"
+            onClick={() => {
+              setEnded(false)
+              setSession((s) => s + 1)
+            }}
+          >
+            <RotateCwIcon data-icon="inline-start" />
+            New shell
+          </Button>
+        )}
+      </div>
+      {/* A new key opens a new terminal and a new shell. */}
+      <Shell
+        key={session}
+        workspace={workspace}
+        service={service}
+        onEnd={() => {
+          setEnded(true)
+        }}
+      />
+    </div>
+  )
+}
+
+function Shell({ workspace, service, onEnd }: { workspace: string; service: string; onEnd: () => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  const ended = useEffectEvent(onEnd)
+
+  useEffect(() => {
+    const t = box.current === null ? null : openTerminal(box.current, { cursorBlink: true })
+    const socket = new WebSocket(shellURL(workspace, service))
+    socket.binaryType = "arraybuffer"
+    const encoder = new TextEncoder()
+
+    const sendSize = () => {
+      if (t && socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ cols: t.terminal.cols, rows: t.terminal.rows }))
+      }
+    }
+
+    socket.addEventListener("open", () => {
+      sendSize()
+      t?.terminal.focus()
+    })
+    socket.addEventListener("message", (e: MessageEvent<ArrayBuffer>) => {
+      t?.terminal.write(new Uint8Array(e.data))
+    })
+    socket.addEventListener("close", (e) => {
+      t?.terminal.write(`\r\n\u001B[2m[${e.reason || "disconnected"}]\u001B[0m\r\n`)
+      ended()
+    })
+    const typed = t?.terminal.onData((data) => {
+      if (socket.readyState === WebSocket.OPEN) {
+        socket.send(encoder.encode(data))
+      }
+    })
+    const resized = t?.terminal.onResize(sendSize)
+
+    return () => {
+      typed?.dispose()
+      resized?.dispose()
+      socket.close()
+      t?.dispose()
+    }
+  }, [workspace, service])
+
+  return (
+    <div className="h-[32rem] overflow-hidden rounded-lg border p-2" style={{ background: terminalBackground }}>
+      <div ref={box} className="size-full" />
+    </div>
+  )
+}
