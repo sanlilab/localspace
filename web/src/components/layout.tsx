@@ -12,6 +12,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { Separator } from "@/components/ui/separator"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Logo } from "@/components/logo"
+import { DisplaySettingsButton } from "@/components/display-settings"
 
 const links = [
   { to: "/", label: "Workspaces" },
@@ -60,6 +61,7 @@ export function Layout() {
             </nav>
             <div className="ml-auto flex items-center gap-3">
               <Connection />
+              <DisplaySettingsButton />
               <Button size="sm" asChild>
                 <Link to="/new">
                   <PlusIcon data-icon="inline-start" />

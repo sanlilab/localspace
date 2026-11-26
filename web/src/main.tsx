@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client"
 
 import "./index.css"
 import { startSession } from "@/api/session"
+import { applyTextSize } from "@/components/display-settings"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { router } from "@/router"
@@ -16,6 +17,9 @@ const queries = new QueryClient({
     queries: { staleTime: 30_000, retry: false },
   },
 })
+
+// The chosen text size applies before the first render, so the page never draws at another size first.
+applyTextSize()
 
 const root = document.querySelector("#root")
 if (root === null) {
