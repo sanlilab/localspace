@@ -54,6 +54,8 @@ type Core interface {
 	TrustCA(ctx context.Context) (CATrust, error)
 	// SharedList returns every shared instance and the workspaces using it.
 	SharedList(ctx context.Context) ([]SharedInstance, error)
+	// Graph is every workspace and shared instance with its services, resources and the references between them.
+	Graph(ctx context.Context) (Graph, error)
 	// SharedRemove stops a shared instance named <service>@<ref>, drops its resources and removes its owned
 	// worktrees; it refuses while any workspace uses it.
 	SharedRemove(ctx context.Context, name string, force bool) (Removal, error)

@@ -81,7 +81,8 @@ function refs(w: c.Workspace) {
   return chosen.size > 0 ? [...chosen].join(", ") : (w.sources[0]?.ref ?? "no sources")
 }
 
-function WorkspaceTable({ workspaces }: { workspaces: c.Workspace[] }) {
+/** WorkspaceTable is the table of workspaces with their services, status and usage, wherever they are listed. */
+export function WorkspaceTable({ workspaces }: { workspaces: c.Workspace[] }) {
   const usage = useUsage()
   const navigate = useNavigate()
   const memoryMax = usage.latest?.host.memoryTotal ?? 0

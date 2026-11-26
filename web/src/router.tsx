@@ -2,6 +2,7 @@ import { createRootRoute, createRoute, createRouter } from "@tanstack/react-rout
 import { z } from "zod"
 
 import { Layout } from "@/components/layout"
+import { FlowPage } from "@/pages/flow"
 import { NewWorkspacePage } from "@/pages/new-workspace"
 import { SecretsPage } from "@/pages/secrets"
 import { TemplatePage } from "@/pages/template"
@@ -17,6 +18,11 @@ const routes = [
     getParentRoute: () => root,
     path: "/",
     component: WorkspacesPage,
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: "/flow",
+    component: FlowPage,
   }),
   createRoute({
     getParentRoute: () => root,

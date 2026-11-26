@@ -90,6 +90,7 @@ export const api = {
   shared: () => request<c.SharedInstance[]>("GET", "/api/shared"),
   removeShared: (name: string, force: boolean) =>
     request<c.Removal>("DELETE", `/api/shared/${enc(name)}?force=${String(force)}`),
+  graph: () => request<c.Graph>("GET", "/api/graph"),
 
   templates: () => request<c.TemplateSummary[]>("GET", "/api/templates"),
   validate: (template: string) => request<c.TemplateReport>("GET", `/api/templates/${enc(template)}/validate`),
@@ -108,12 +109,13 @@ export const api = {
     ),
 }
 
-/** keys are the query keys; an event invalidates every key under workspaces and shared. */
+/** keys are the query keys; an event invalidates every key under workspaces, shared and graph. */
 export const keys = {
   workspaces: ["workspaces"] as const,
   workspace: (name: string) => ["workspaces", name] as const,
   env: (name: string, service: string, reveal: boolean) => ["workspaces", name, "env", service, reveal] as const,
   shared: ["shared"] as const,
+  graph: ["graph"] as const,
   templates: ["templates"] as const,
   branches: (template: string, match: string) => ["templates", template, "branches", match] as const,
   source: (name: string, service: string) => ["workspaces", name, "source", service] as const,

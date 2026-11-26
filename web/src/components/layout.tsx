@@ -13,6 +13,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 
 const links = [
   { to: "/", label: "Workspaces" },
+  { to: "/flow", label: "Flow" },
   { to: "/templates", label: "Templates" },
   { to: "/secrets", label: "Secrets" },
 ] as const

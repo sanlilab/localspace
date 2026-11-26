@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/samber/do/v2"
@@ -155,4 +156,51 @@ func editorsCommand(i do.Injector) *cobra.Command {
 			},
 		),
 	}
+}
+
+// graphCommand is `lo graph`: what runs where and what references what, the dashboard's flow page as text.
+func graphCommand(i do.Injector) *cobra.Command {
+	return &cobra.Command{
+		Use:   "graph",
+		Short: "Show every workspace and shared instance with what its services reference",
+		Args:  cobra.NoArgs,
+		RunE: kernel.Handle(
+			func(cmd *cobra.Command, _ []string) (contract.Graph, error) {
+				c, err := invoke(i)
+				if err != nil {
+					return contract.Graph{}, err
+				}
+
+				return c.Graph(cmd.Context())
+			},
+			writeGraph,
+		),
+	}
+}
+
+// writeGraph prints each group with its nodes, and under each node what it references.
+func writeGraph(w io.Writer, g contract.Graph) error {
+	uses := map[string][]string{}
+	for _, l := range g.Links {
+		uses[l.From] = append(uses[l.From], l.To)
+	}
+
+	for _, group := range g.Groups {
+		if _, err := fmt.Fprintf(w, "%s %s (%s)\n", group.Kind, group.Name, group.Status); err != nil {
+			return err
+		}
+
+		for _, n := range group.Nodes {
+			line := fmt.Sprintf("  %s %s", n.Name, n.Address)
+			if to := uses[n.ID]; len(to) > 0 {
+				line += " -> " + strings.Join(to, ", ")
+			}
+
+			if _, err := fmt.Fprintln(w, line); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
 }

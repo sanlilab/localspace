@@ -7,7 +7,6 @@ import {
   DatabaseIcon,
   FileWarningIcon,
   FolderGitIcon,
-  GitBranchIcon,
   GlobeIcon,
   LayoutTemplateIcon,
   PlusIcon,
@@ -23,7 +22,7 @@ import { sampleReport, sampleTemplates } from "@/api/samples"
 import type * as c from "@/api/contract"
 import { FrameworkLogo, ServiceLogo, frameworkLabel } from "@/components/framework-logo"
 import { RepoAvatar } from "@/components/repo-avatar"
-import { StatusBadge } from "@/components/status-badge"
+import { WorkspaceTable } from "@/pages/workspaces"
 import { Tag, toneClass, type Tone } from "@/components/tone-tag"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -84,26 +83,29 @@ export function TemplatePage() {
           </div>
           <Card>
             <CardHeader>
-              <CardTitle>Services and resources</CardTitle>
-              <CardDescription className="flex flex-wrap items-center gap-2">
-                {t.repos.map((r) => (
-                  <span key={r} className="flex items-center gap-1.5 rounded-md border px-1.5 py-1 text-xs">
-                    <RepoAvatar name={r} className="size-4 rounded" />
-                    {r}
-                  </span>
-                ))}
-                {t.defaultRef && (
-                  <span className="flex items-center gap-1 text-xs">
-                    <GitBranchIcon className="size-3.5" />
-                    {t.defaultRef} by default
-                  </span>
-                )}
+              <CardTitle>Services</CardTitle>
+              <CardDescription>
+                What every workspace of {t.name} runs, each from its repo, on{" "}
+                {t.defaultRef ? `${t.defaultRef} unless the workspace picks another branch` : "the branch it picks"}.
               </CardDescription>
             </CardHeader>
-            <CardContent className="px-0">
-              <TemplateUnits template={t} />
+            <CardContent>
+              <TemplateServices template={t} />
             </CardContent>
           </Card>
+          {t.resources.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Resources</CardTitle>
+                <CardDescription>
+                  What each workspace gets its own copy of, or a database on a shared server.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <TemplateResources template={t} />
+              </CardContent>
+            </Card>
+          )}
           <TemplateUsers workspaces={users} />
         </div>
       </Skeleton>
@@ -148,45 +150,33 @@ function TemplateHeader({ template: t }: { template: c.TemplateSummary }) {
   )
 }
 
-/** TemplateUsers lists the workspaces made from the template. */
+/** TemplateUsers lists the workspaces made from the template, as the workspaces page does. */
 function TemplateUsers({ workspaces }: { workspaces: c.Workspace[] }) {
   return (
     <Card>
       <CardHeader>
         <CardTitle>Workspaces</CardTitle>
-        <CardDescription>Copies of the template on this machine.</CardDescription>
+        <CardDescription>Copies of the template on this machine, with what they use now.</CardDescription>
       </CardHeader>
       <CardContent>
         {workspaces.length === 0 ? (
           <p className="text-sm text-muted-foreground">None yet.</p>
         ) : (
-          <div className="flex flex-wrap gap-2">
-            {workspaces.map((w) => (
-              <Link
-                key={w.id}
-                to="/workspaces/$name"
-                params={{ name: w.name }}
-                className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm hover:bg-muted"
-              >
-                <span className="font-medium">{w.name}</span>
-                <StatusBadge status={w.status} />
-              </Link>
-            ))}
-          </div>
+          <WorkspaceTable workspaces={workspaces} />
         )}
       </CardContent>
     </Card>
   )
 }
 
-/** TemplateUnits lists a template's services and resources with what each runs as and what it offers. */
-function TemplateUnits({ template: t }: { template: c.TemplateSummary }) {
+/** TemplateServices lists a template's services: their repo, what each runs as, and what it offers. */
+function TemplateServices({ template: t }: { template: c.TemplateSummary }) {
   return (
     <Table>
       <TableHeader>
         <TableRow>
           <TableHead>Service</TableHead>
-          <TableHead>Runs as</TableHead>
+          <TableHead>Source</TableHead>
           <TableHead>Port</TableHead>
           <TableHead />
         </TableRow>
@@ -195,12 +185,20 @@ function TemplateUnits({ template: t }: { template: c.TemplateSummary }) {
         {t.services.map((s) => (
           <TableRow key={s.name}>
             <TableCell>
-              <span className="flex items-center gap-2 font-medium">
-                <ServiceLogo framework={s.framework} run={s.run} className="size-4" />
-                {s.name}
+              <div className="flex items-center gap-2.5">
+                <ServiceLogo framework={s.framework} run={s.run} />
+                <div>
+                  <div className="font-medium">{s.name}</div>
+                  <div className="text-xs text-muted-foreground">{frameworkLabel(s.framework, s.run)}</div>
+                </div>
+              </div>
+            </TableCell>
+            <TableCell>
+              <span className="flex items-center gap-2">
+                <RepoAvatar name={s.repo} />
+                {s.repo}
               </span>
             </TableCell>
-            <TableCell className="text-muted-foreground">{frameworkLabel(s.framework, s.run)}</TableCell>
             <TableCell className="tabular-nums">{s.port === undefined ? "" : `:${String(s.port)}`}</TableCell>
             <TableCell>
               <div className="flex justify-end gap-1">
@@ -227,17 +225,31 @@ function TemplateUnits({ template: t }: { template: c.TemplateSummary }) {
             </TableCell>
           </TableRow>
         ))}
+      </TableBody>
+    </Table>
+  )
+}
+
+/** TemplateResources lists a template's resources and their kinds. */
+function TemplateResources({ template: t }: { template: c.TemplateSummary }) {
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Resource</TableHead>
+          <TableHead>Kind</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
         {t.resources.map((r) => (
           <TableRow key={r.name}>
             <TableCell>
-              <span className="flex items-center gap-2 font-medium">
-                <FrameworkLogo framework={r.kind} className="size-4" />
+              <span className="flex items-center gap-2.5 font-medium">
+                <FrameworkLogo framework={r.kind} />
                 {r.name}
               </span>
             </TableCell>
-            <TableCell className="text-muted-foreground">{frameworkLabel(r.kind)} resource</TableCell>
-            <TableCell />
-            <TableCell />
+            <TableCell className="text-muted-foreground">{frameworkLabel(r.kind)}</TableCell>
           </TableRow>
         ))}
       </TableBody>

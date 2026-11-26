@@ -1,0 +1,161 @@
+package core
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"maps"
+	"net/url"
+	"slices"
+	"strconv"
+
+	"github.com/sanlilab/localspace/internal/contract"
+)
+
+// Graph implements [contract.Core]: every workspace and shared instance as a group of its services and resources,
+// and a link for each reference a service makes in its env or mounts.
+func (c *Core) Graph(ctx context.Context) (contract.Graph, error) {
+	rows, err := c.store.Q().ListWorkspaces(ctx)
+	if err != nil {
+		return contract.Graph{}, fmt.Errorf("read workspaces: %w", err)
+	}
+
+	instances, err := c.SharedList(ctx)
+	if err != nil {
+		return contract.Graph{}, err
+	}
+
+	g := graphBuilder{groups: map[string]*contract.GraphGroup{}, links: map[contract.GraphLink]bool{}}
+	for _, inst := range instances {
+		id := sharedGroup(inst.Service + "@" + inst.Ref)
+		g.groups[id] = &contract.GraphGroup{
+			ID: id, Name: inst.Service + "@" + inst.Ref, Kind: contract.GroupShared, Status: inst.Status,
+			Nodes: []contract.GraphNode{},
+		}
+	}
+
+	for _, listed := range rows {
+		row, reconcileErr := c.reconcile(ctx, listed)
+		if reconcileErr != nil {
+			return contract.Graph{}, reconcileErr
+		}
+
+		ws, viewErr := c.view(ctx, row)
+		if viewErr != nil {
+			return contract.Graph{}, viewErr
+		}
+
+		t, loadErr := loadTemplate(row.TemplateDir, row.TemplateFile, modeOf(row))
+		if loadErr != nil {
+			return contract.Graph{}, loadErr
+		}
+
+		g.workspace(ws)
+
+		for _, name := range slices.Sorted(maps.Keys(t.Services)) {
+			s := t.Services[name]
+			targets := references(s)
+
+			for res := range s.Mounts {
+				targets[res] = true
+			}
+
+			for _, target := range slices.Sorted(maps.Keys(targets)) {
+				g.link(g.nodeOf(ws, name), g.nodeOf(ws, target))
+			}
+		}
+	}
+
+	return g.graph(), nil
+}
+
+func sharedGroup(instance string) string { return "shared:" + instance }
+
+// graphBuilder gathers nodes into groups and links, each once, however many workspaces name them.
+type graphBuilder struct {
+	groups map[string]*contract.GraphGroup
+	links  map[contract.GraphLink]bool
+	// where maps a workspace's unit to its node, in the workspace or in a shared instance.
+	where map[string]string
+}
+
+// workspace adds a workspace's group, and its shared units to their instances' groups.
+func (g *graphBuilder) workspace(ws contract.Workspace) {
+	if g.where == nil {
+		g.where = map[string]string{}
+	}
+
+	group := &contract.GraphGroup{
+		ID: ws.Name, Name: ws.Name, Kind: contract.GroupWorkspace, Status: ws.Status, Nodes: []contract.GraphNode{},
+	}
+	g.groups[group.ID] = group
+
+	for _, s := range ws.Services {
+		node := contract.GraphNode{
+			Name: s.Name, Kind: kindService, Framework: s.Framework, Run: s.Run, Status: s.Status,
+			Address: address(s.PublicURL, s.HostPort),
+		}
+		g.place(ws, group, s.Shared, node)
+	}
+
+	for _, r := range ws.Resources {
+		node := contract.GraphNode{
+			Name: r.Name, Kind: kindResource, Framework: r.Kind, Status: r.Status, Address: address("", r.HostPort),
+		}
+		g.place(ws, group, r.Shared, node)
+	}
+}
+
+// place puts a node in its workspace's group, or in its shared instance's group once.
+func (g *graphBuilder) place(ws contract.Workspace, own *contract.GraphGroup, shared string, node contract.GraphNode) {
+	group := own
+	if shared != "" {
+		if sg, ok := g.groups[sharedGroup(shared)]; ok {
+			group = sg
+		}
+	}
+
+	node.ID = group.ID + "/" + node.Name
+	g.where[ws.Name+"/"+node.Name] = node.ID
+
+	if !slices.ContainsFunc(group.Nodes, func(n contract.GraphNode) bool { return n.ID == node.ID }) {
+		group.Nodes = append(group.Nodes, node)
+	}
+}
+
+func (g *graphBuilder) nodeOf(ws contract.Workspace, name string) string {
+	return g.where[ws.Name+"/"+name]
+}
+
+func (g *graphBuilder) link(from, to string) {
+	if from != "" && to != "" && from != to {
+		g.links[contract.GraphLink{From: from, To: to}] = true
+	}
+}
+
+func (g *graphBuilder) graph() contract.Graph {
+	out := contract.Graph{Groups: []contract.GraphGroup{}, Links: []contract.GraphLink{}}
+
+	for _, id := range slices.Sorted(maps.Keys(g.groups)) {
+		out.Groups = append(out.Groups, *g.groups[id])
+	}
+
+	out.Links = slices.SortedFunc(maps.Keys(g.links), func(a, b contract.GraphLink) int {
+		return cmp.Or(cmp.Compare(a.From, b.From), cmp.Compare(a.To, b.To))
+	})
+
+	return out
+}
+
+// address is where a unit answers: its public URL's host, else its port on loopback.
+func address(publicURL string, hostPort int) string {
+	if u, err := url.Parse(publicURL); err == nil && u.Host != "" {
+		return u.Host
+	}
+
+	if hostPort > 0 {
+		return loopback4 + ":" + strconv.Itoa(hostPort)
+	}
+
+	return ""
+}

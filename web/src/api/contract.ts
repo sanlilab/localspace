@@ -275,6 +275,64 @@ export interface Error {
 }
 
 //////////
+// source: graph.go
+
+/**
+ * Graph is what runs on this machine as a picture: a group per workspace and per shared instance holding its
+ * services and resources, and a link for every reference from a service to what it uses.
+ */
+export interface Graph {
+  groups: GraphGroup[];
+  links: GraphLink[];
+}
+/**
+ * Kinds of graph groups.
+ */
+export const GroupWorkspace = "workspace";
+/**
+ * Kinds of graph groups.
+ */
+export const GroupShared = "shared";
+/**
+ * GraphGroup is a workspace or a shared instance and what it runs.
+ */
+export interface GraphGroup {
+  /**
+   * ID is the workspace's name, or "shared:<service>@<ref>" for a shared instance.
+   */
+  id: string;
+  name: string;
+  kind: string;
+  status: string;
+  nodes: GraphNode[];
+}
+/**
+ * GraphNode is one service or resource, with where it answers.
+ */
+export interface GraphNode {
+  /**
+   * ID is "<group ID>/<name>".
+   */
+  id: string;
+  name: string;
+  kind: string; // service or resource
+  framework?: string;
+  run?: RunKind;
+  status: string;
+  /**
+   * Address is its public URL's host, else 127.0.0.1:<port>; empty when it has neither.
+   */
+  address?: string;
+}
+/**
+ * GraphLink is a service referencing a service or resource, by node IDs.
+ */
+export interface GraphLink {
+  from: string;
+  to: string;
+}
+
+//////////
 // source: history.go
 
 /**

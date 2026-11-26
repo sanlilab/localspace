@@ -44,6 +44,7 @@ export function LiveEvents({ children }: { children: ReactNode }) {
       setLive((l) => ({ ...l, events: [...l.events.slice(1 - kept), event] }))
       void client.invalidateQueries({ queryKey: keys.workspaces })
       void client.invalidateQueries({ queryKey: keys.shared })
+      void client.invalidateQueries({ queryKey: keys.graph })
 
       if (Date.parse(event.at) >= opened - newsWindowMs) {
         void notify(client, event)

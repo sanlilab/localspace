@@ -49,6 +49,7 @@ func (a *api) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/workspaces/{ws}/logs", a.logs)
 	mux.HandleFunc("GET /api/shared", a.sharedList)
 	mux.HandleFunc("DELETE /api/shared/{name}", a.sharedRemove)
+	mux.HandleFunc("GET /api/graph", a.graph)
 	mux.HandleFunc("GET /api/templates", a.templates)
 	mux.HandleFunc("GET /api/templates/{t}/validate", a.validate)
 	mux.HandleFunc("GET /api/templates/{t}/branches", a.branches)
@@ -56,6 +57,11 @@ func (a *api) routes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/secrets/{path...}", a.setSecret)
 	mux.HandleFunc("GET /api/events", a.events)
 	mux.HandleFunc("GET /api/usage", a.usage)
+}
+
+func (a *api) graph(w http.ResponseWriter, r *http.Request) {
+	v, err := a.core.Graph(r.Context())
+	respond(w, v, err)
 }
 
 // respond writes v, or the error with the status its code maps to.
