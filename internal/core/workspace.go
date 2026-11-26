@@ -18,6 +18,7 @@ import (
 
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/source"
+	"github.com/sanlilab/localspace/internal/core/state"
 	"github.com/sanlilab/localspace/internal/core/state/db"
 	"github.com/sanlilab/localspace/internal/core/template"
 )
@@ -244,7 +245,9 @@ func (c *Core) record(ctx context.Context, q *db.Queries, cr creation, plan unit
 		return err
 	}
 
-	return insertEvent(ctx, q, id, contract.EventWorkspaceCreated, "", "workspace "+cr.name+" created")
+	_, err = insertEvent(ctx, q, id, contract.EventWorkspaceCreated, "", "workspace "+cr.name+" created")
+
+	return err
 }
 
 func insertOverrides(ctx context.Context, q *db.Queries, id string, env map[string]map[string]string) error {
@@ -466,14 +469,17 @@ func (c *Core) installed(prefix string) []string {
 }
 
 // insertEvent appends an event in the transaction of the change it describes.
-func insertEvent(ctx context.Context, q *db.Queries, owner, typ, unit, msg string) error {
-	if _, err := q.InsertEvent(ctx, db.InsertEventParams{
-		At: time.Now().UTC().Format(time.RFC3339Nano), Owner: owner, Type: typ, Unit: unit, Message: msg,
-	}); err != nil {
-		return fmt.Errorf("record event %s: %w", typ, err)
+func insertEvent(ctx context.Context, q *db.Queries, owner, typ, unit, msg string) (contract.Event, error) {
+	at := time.Now().UTC()
+
+	seq, err := q.InsertEvent(ctx, db.InsertEventParams{
+		At: at.Format(time.RFC3339Nano), Owner: owner, Type: typ, Unit: unit, Message: msg,
+	})
+	if err != nil {
+		return contract.Event{}, fmt.Errorf("record event %s: %w", typ, err)
 	}
 
-	return nil
+	return contract.Event{Seq: seq, At: at, Owner: owner, Type: typ, Unit: unit, Message: msg}, nil
 }
 
 // List implements [contract.Core].
@@ -591,11 +597,17 @@ func sourceOf(s db.Source) contract.Source {
 }
 
 // Remove implements [contract.Core].
-func (c *Core) Remove(ctx context.Context, name string, _ bool) (contract.Removal, error) {
+func (c *Core) Remove(ctx context.Context, name string, force bool) (contract.Removal, error) {
 	row, err := c.workspaceRow(ctx, c.store.Q(), name)
 	if err != nil {
 		return contract.Removal{}, err
 	}
+
+	unlock, err := state.Lock(ctx, c.home, row.ID)
+	if err != nil {
+		return contract.Removal{}, err
+	}
+	defer unlock()
 
 	switch row.Status {
 	case contract.StatusStarting, contract.StatusUp, contract.StatusPartial:
@@ -603,11 +615,23 @@ func (c *Core) Remove(ctx context.Context, name string, _ bool) (contract.Remova
 			name, row.Status)
 	}
 
+	if !force {
+		if err = c.checkUnsaved(ctx, row.ID, "workspace "+name); err != nil {
+			return contract.Removal{}, err
+		}
+	}
+
+	removal := contract.Removal{Workspace: name, RemovedWorktrees: []string{}, DroppedResources: []string{}}
+
+	if removal.RemovedWorktrees, err = c.removeWorktrees(ctx, row.ID, force); err != nil {
+		return removal, err
+	}
+
 	err = c.store.Tx(ctx, func(q *db.Queries) error {
 		return forget(ctx, q, row)
 	})
 
-	return contract.Removal{Workspace: name, RemovedWorktrees: []string{}, DroppedResources: []string{}}, err
+	return removal, err
 }
 
 // forget deletes every row of a workspace; its events stay as the audit log.
@@ -620,5 +644,7 @@ func forget(ctx context.Context, q *db.Queries, row db.Workspace) error {
 		}
 	}
 
-	return insertEvent(ctx, q, row.ID, contract.EventWorkspaceRemoved, "", "workspace "+row.Name+" removed")
+	_, err := insertEvent(ctx, q, row.ID, contract.EventWorkspaceRemoved, "", "workspace "+row.Name+" removed")
+
+	return err
 }

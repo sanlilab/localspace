@@ -85,7 +85,7 @@ func (g repoGit) hasRef(ctx context.Context, ref string) (bool, error) {
 
 // worktreeOf returns the path of the worktree that has branch checked out, or "".
 func (g repoGit) worktreeOf(ctx context.Context, branch string) (string, error) {
-	lines, err := g.lines(ctx, "worktree", "list", "--porcelain")
+	lines, err := g.lines(ctx, worktreeCmd, "list", "--porcelain")
 	if err != nil {
 		return "", err
 	}
