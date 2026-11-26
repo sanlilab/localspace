@@ -33,6 +33,9 @@ type Core interface {
 	Down(ctx context.Context, name string, services []string) (Workspace, error)
 	// Logs sends the lines of units' logs to emit, all units when none are named; follow keeps reading.
 	Logs(ctx context.Context, name string, units []string, follow bool, emit func(LogLine) error) error
+	// WorkspaceAt is the worktree-mode workspace of the git worktree that dir is in, recorded first when create
+	// is set and it does not exist yet.
+	WorkspaceAt(ctx context.Context, dir string, create bool) (string, error)
 }
 
 // NewRequest is `lo new`.

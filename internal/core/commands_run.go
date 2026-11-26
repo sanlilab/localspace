@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"io"
+	"os"
 
 	"github.com/samber/do/v2"
 	"github.com/spf13/cobra"
@@ -33,7 +34,7 @@ func upCommand(i do.Injector) *cobra.Command {
 					return contract.UpResult{}, err
 				}
 
-				name, err := workspaceArg(cmd, c, args)
+				name, err := workspaceArg(cmd, c, args, true)
 				if err != nil {
 					return contract.UpResult{}, err
 				}
@@ -65,14 +66,19 @@ func upCommand(i do.Injector) *cobra.Command {
 	return cmd
 }
 
-// workspaceArg is the workspace a command names, which is required until worktree mode resolves it from the
-// current directory.
-func workspaceArg(_ *cobra.Command, _ contract.Core, args []string) (string, error) {
-	if len(args) == 0 {
-		return "", contract.Errorf(contract.Invalid, "name a workspace")
+// workspaceArg is the workspace a command names or, without a name, the worktree-mode workspace of the current
+// directory, which up records when it is new.
+func workspaceArg(cmd *cobra.Command, c contract.Core, args []string, create bool) (string, error) {
+	if len(args) > 0 {
+		return args[0], nil
 	}
 
-	return args[0], nil
+	dir, err := os.Getwd()
+	if err != nil {
+		return "", fmt.Errorf("find the current directory: %w", err)
+	}
+
+	return c.WorkspaceAt(cmd.Context(), dir, create)
 }
 
 func downCommand(i do.Injector) *cobra.Command {
@@ -89,7 +95,7 @@ func downCommand(i do.Injector) *cobra.Command {
 					return contract.Workspace{}, err
 				}
 
-				name, err := workspaceArg(cmd, c, args)
+				name, err := workspaceArg(cmd, c, args, false)
 				if err != nil {
 					return contract.Workspace{}, err
 				}
