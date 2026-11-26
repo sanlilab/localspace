@@ -1,34 +1,48 @@
 import "@xyflow/react/dist/style.css"
 
 import { useQuery } from "@tanstack/react-query"
-import { useNavigate } from "@tanstack/react-router"
+import { Link } from "@tanstack/react-router"
 import {
   Background,
+  BaseEdge,
   Controls,
   Handle,
   MarkerType,
   MiniMap,
   Position,
   ReactFlow,
+  type Edge,
+  type EdgeProps,
   type Node,
   type NodeProps,
 } from "@xyflow/react"
-import { BoxesIcon, UsersIcon } from "lucide-react"
+import { ArrowUpRightIcon, BoxesIcon, UsersIcon } from "lucide-react"
 import { useTheme } from "next-themes"
 
 import { api, keys } from "@/api/client"
 import { FrameworkLogo, ServiceLogo } from "@/components/framework-logo"
 import { StatusBadge } from "@/components/status-badge"
+import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
-import { layout, live, unitHeight, unitWidth, type GroupData, type UnitData } from "@/pages/flow/layout"
+import {
+  layout,
+  live,
+  routePath,
+  unitHeight,
+  unitWidth,
+  type GroupData,
+  type LinkData,
+  type UnitData,
+} from "@/pages/flow/layout"
 
 // "box", not React Flow's built-in "group", which draws its own frame around ours.
 const nodeTypes = { box: GroupBox, unit: UnitCard }
+const edgeTypes = { routed: RoutedEdge }
 
 /** FlowPage draws what runs on this machine: each workspace and shared instance as a box, references as arrows. */
 export function FlowPage() {
-  const navigate = useNavigate()
   const { resolvedTheme } = useTheme()
   const graph = useQuery({ queryKey: keys.graph, queryFn: api.graph })
   const placed = useQuery({
@@ -59,20 +73,13 @@ export function FlowPage() {
           nodes={placed.data.nodes}
           edges={placed.data.edges}
           nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
           forceColorMode={resolvedTheme === "dark" ? "dark" : "light"}
-          defaultEdgeOptions={{ markerEnd: { type: MarkerType.ArrowClosed } }}
+          defaultEdgeOptions={{ markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16 } }}
           nodesConnectable={false}
           fitView
-          fitViewOptions={{ padding: 0.15 }}
+          fitViewOptions={{ padding: 0.1 }}
           minZoom={0.2}
-          onNodeClick={(_, node) => {
-            if (isUnit(node) && node.data.group.kind === "workspace") {
-              void navigate({
-                to: "/workspaces/$name/units/$unit",
-                params: { name: node.data.group.name, unit: node.data.node.name },
-              })
-            }
-          }}
         >
           <Background gap={20} />
           <Controls showInteractive={false} />
@@ -83,9 +90,9 @@ export function FlowPage() {
   )
 }
 
-/** isUnit tells a service's or resource's card from a group's box. */
-function isUnit(node: Node): node is Node<UnitData> {
-  return node.type === "unit"
+/** RoutedEdge draws a link along the route ELK found around the cards. */
+function RoutedEdge({ id, data, markerEnd, style }: EdgeProps<Edge<LinkData>>) {
+  return <BaseEdge id={id} path={routePath(data?.points ?? [])} markerEnd={markerEnd} style={style} />
 }
 
 /** GroupBox is a workspace's box, or a shared instance's, titled with its name and status. */
@@ -114,24 +121,28 @@ function GroupBox({ data }: NodeProps<Node<GroupData>>) {
         <span className="text-sm font-semibold">{group.name}</span>
         <span className="text-xs text-muted-foreground">{shared ? "shared instance" : "workspace"}</span>
         <StatusBadge status={group.status} />
+        {!shared && (
+          <OpenButton label={`Open ${group.name}`}>
+            <Link to="/workspaces/$name" params={{ name: group.name }}>
+              <ArrowUpRightIcon />
+            </Link>
+          </OpenButton>
+        )}
       </div>
     </div>
   )
 }
 
-/** UnitCard is a service or resource: its logo, its name and where it answers, nothing more. */
+/** UnitCard is a service or resource: its logo, its name and where it answers, and a button to its page. */
 function UnitCard({ data }: NodeProps<Node<UnitData>>) {
   const { node, group } = data
 
   return (
     <div
-      className={cn(
-        "flex items-center gap-2.5 rounded-lg border bg-card px-3 shadow-sm",
-        group.kind === "workspace" && "cursor-pointer hover:border-foreground/30"
-      )}
+      className="flex items-center gap-2.5 rounded-lg border bg-card pr-1 pl-3 shadow-sm"
       style={{ width: unitWidth, height: unitHeight }}
     >
-      <Handle type="target" position={Position.Left} className="opacity-0" />
+      <Handle type="target" position={Position.Top} className="opacity-0" />
       <span className="relative">
         {node.kind === "service" ? (
           <ServiceLogo framework={node.framework} run={node.run} />
@@ -145,11 +156,32 @@ function UnitCard({ data }: NodeProps<Node<UnitData>>) {
           )}
         />
       </span>
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-medium">{node.name}</div>
         <div className="truncate font-mono text-[11px] text-muted-foreground">{node.address ?? node.status}</div>
       </div>
-      <Handle type="source" position={Position.Right} className="opacity-0" />
+      {group.kind === "workspace" && (
+        <OpenButton label={`Open ${node.name}`}>
+          <Link to="/workspaces/$name/units/$unit" params={{ name: group.name, unit: node.name }}>
+            <ArrowUpRightIcon />
+          </Link>
+        </OpenButton>
+      )}
+      <Handle type="source" position={Position.Bottom} className="opacity-0" />
     </div>
+  )
+}
+
+/** OpenButton is a small icon link to a page, named in its tooltip. */
+function OpenButton({ label, children }: { label: string; children: React.ReactElement }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="ghost" size="icon-xs" aria-label={label} className="ml-auto text-muted-foreground" asChild>
+          {children}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   )
 }
