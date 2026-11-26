@@ -11,6 +11,9 @@ type Core interface {
 	// ValidateTemplate checks the named template statically, without starting anything. Problems in the template
 	// are data in the report; the error is for a template that cannot be found or read.
 	ValidateTemplate(ctx context.Context, name string) (TemplateReport, error)
+	// TemplateBranches lists each repository's branches for the named template and what an empty choice takes with
+	// match; it reads git as it is, without fetching.
+	TemplateBranches(ctx context.Context, name, match string) ([]RepoBranches, error)
 	// New resolves a workspace's sources and resources and records it, starting nothing.
 	New(ctx context.Context, r NewRequest) (Workspace, error)
 	// List returns every workspace.

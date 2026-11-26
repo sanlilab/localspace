@@ -1,119 +1,28 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { getRouteApi, useNavigate } from "@tanstack/react-router"
-import { Controller, useForm, useWatch, type Control } from "react-hook-form"
+import { useDeferredValue } from "react"
+import { useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
-import { z } from "zod"
 
 import { api, keys } from "@/api/client"
-import type * as c from "@/api/contract"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
-import { Checkbox } from "@/components/ui/checkbox"
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-  FieldLegend,
-  FieldSet,
-} from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
-import { Textarea } from "@/components/ui/textarea"
+import { ExtrasCard, IsolationCard, SharedCard, SourcesCard, WorkspaceCard } from "@/pages/new-workspace/cards"
+import { request, schema, type Form } from "@/pages/new-workspace/form"
+import { sharable } from "@/pages/new-workspace/sharing"
 
 const route = getRouteApi("/new")
 
-/** The template's own isolation choice, sent as no override. */
-const byTemplate = "template"
-const envLine = /^[^.=\s]+\.[^=\s]+=.*$/u
-
-const schema = z.object({
-  template: z.string().min(1, "Pick a template"),
-  // The core's workspace name rule (internal/core/workspace.go).
-  name: z
-    .string()
-    .regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/u, "Letters, digits, dots, dashes and underscores; up to 63"),
-  match: z.string(),
-  // Keyed by repo, resource and service; a field the user never touched has no entry.
-  picks: z.record(z.string(), z.string().optional()),
-  isolation: z.record(z.string(), z.string().optional()),
-  shared: z.record(z.string(), z.boolean().optional()),
-  env: z.string().refine((v) => lines(v).every((l) => envLine.test(l)), "One service.KEY=value per line"),
-  start: z.boolean(),
-})
-
-type Form = z.infer<typeof schema>
-
-function lines(text: string) {
-  return text
-    .split("\n")
-    .map((l) => l.trim())
-    .filter((l) => l !== "")
-}
-
-/**
- * request turns the form into `lo new`'s request for the chosen template: only what differs from the template is
- * sent, and choices left from another template are dropped.
- */
-function request(form: Form, template: c.TemplateSummary): c.NewRequest {
-  const env: Record<string, Record<string, string>> = {}
-  for (const line of lines(form.env)) {
-    const [target, value] = [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]
-    const [service, key] = [target.slice(0, target.indexOf(".")), target.slice(target.indexOf(".") + 1)]
-    env[service] = { ...env[service], [key]: value }
-  }
-
-  const picks: Record<string, string> = {}
-  for (const repo of template.repos) {
-    const ref = form.picks[repo]?.trim()
-    if (ref) {
-      picks[repo] = ref
-    }
-  }
-
-  const isolation: Record<string, c.Isolation> = {}
-  for (const r of template.resources) {
-    const choice = form.isolation[r.name]
-    if (choice !== undefined && choice !== byTemplate) {
-      isolation[r.name] = choice
-    }
-  }
-
-  const share: string[] = []
-  const own: string[] = []
-  for (const s of template.services) {
-    const shared = form.shared[s.name] ?? s.shared
-    if (shared && !s.shared) {
-      share.push(s.name)
-    } else if (!shared && s.shared) {
-      own.push(s.name)
-    }
-  }
-
-  return {
-    name: form.name,
-    template: form.template,
-    match: form.match.trim(),
-    picks,
-    isolation,
-    share,
-    own,
-    env,
-  }
-}
-
+/** NewWorkspacePage is `lo new` as a form: one card per decision, each saying what it changes. */
 export function NewWorkspacePage() {
   const search = route.useSearch()
   const navigate = useNavigate()
   const client = useQueryClient()
-  const templates = useQuery({
-    queryKey: keys.templates,
-    queryFn: api.templates,
-  })
+  const templates = useQuery({ queryKey: keys.templates, queryFn: api.templates })
+  const workspaces = useQuery({ queryKey: keys.workspaces, queryFn: api.workspaces })
+  const shared = useQuery({ queryKey: keys.shared, queryFn: api.shared })
   const usable = (templates.data ?? []).filter((t) => t.problems === 0)
 
   const form = useForm<Form>({
@@ -129,8 +38,26 @@ export function NewWorkspacePage() {
       start: true,
     },
   })
-  const chosen = useWatch({ control: form.control, name: "template" })
+  const [chosen, match, picks] = useWatch({ control: form.control, name: ["template", "match", "picks"] })
   const template = usable.find((t) => t.name === chosen)
+  // The branches follow the match word as it is typed, a step behind so typing stays quick.
+  const word = useDeferredValue(match.trim())
+  const branches = useQuery({
+    queryKey: keys.branches(chosen, word),
+    queryFn: () => api.branches(chosen, word),
+    enabled: template !== undefined,
+    placeholderData: (previous) => previous,
+  })
+
+  // The branch each repo takes: the one picked, else what an empty choice takes.
+  const refs = Object.fromEntries(
+    (branches.data ?? []).map((b) => {
+      const picked = picks[b.repo]?.trim() ?? ""
+
+      return [b.repo, picked === "" ? b.default : picked]
+    })
+  )
+  const offers = template ? sharable(template, refs, workspaces.data ?? [], shared.data ?? []) : []
 
   const create = useMutation({
     mutationFn: async (f: Form) => {
@@ -155,229 +82,44 @@ export function NewWorkspacePage() {
   })
 
   return (
-    <Card className="mx-auto w-full max-w-2xl">
-      <CardHeader>
-        <CardTitle>New workspace</CardTitle>
-        <CardDescription>A copy of a template with its own sources, ports and data, as `lo new`.</CardDescription>
-      </CardHeader>
-      <form
-        onSubmit={(e) => {
-          void form.handleSubmit((f) => {
-            create.mutate(f)
-          })(e)
-        }}
-      >
-        <CardContent className="flex flex-col gap-6">
-          <GeneralFields control={form.control} templates={usable} loading={templates.isPending} />
-          {template && <TemplateFields template={template} control={form.control} />}
-          <ExtraFields control={form.control} />
-          {create.error && (
-            <Alert variant="destructive">
-              <AlertTitle>Could not create the workspace</AlertTitle>
-              <AlertDescription>{create.error.message}</AlertDescription>
-            </Alert>
-          )}
-        </CardContent>
-        <CardFooter className="mt-6 justify-end">
-          <Button type="submit" disabled={create.isPending}>
-            {create.isPending && <Spinner data-icon="inline-start" />}
-            {create.isPending ? "Creating" : "Create"}
-          </Button>
-        </CardFooter>
-      </form>
-    </Card>
-  )
-}
-
-interface GeneralFieldsProps {
-  control: Control<Form>
-  templates: c.TemplateSummary[]
-  loading: boolean
-}
-
-/** GeneralFields are lo new's arguments: the template, the name and the branch word. */
-function GeneralFields({ control, templates, loading }: GeneralFieldsProps) {
-  return (
-    <FieldGroup>
-      <Controller
-        control={control}
-        name="template"
-        render={({ field, fieldState }) => (
-          <Field data-invalid={fieldState.invalid}>
-            <FieldLabel htmlFor="template">Template</FieldLabel>
-            <Select value={field.value} onValueChange={field.onChange}>
-              <SelectTrigger id="template" aria-invalid={fieldState.invalid}>
-                <SelectValue placeholder={loading ? "Loading templates" : "Pick a template"} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {templates.map((t) => (
-                    <SelectItem key={t.name} value={t.name}>
-                      {t.name}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-            {fieldState.error && <FieldError>{fieldState.error.message}</FieldError>}
-          </Field>
-        )}
-      />
-      <Controller
-        control={control}
-        name="name"
-        render={({ field, fieldState }) => (
-          <Field data-invalid={fieldState.invalid}>
-            <FieldLabel htmlFor="name">Name</FieldLabel>
-            <Input id="name" placeholder="shop-a" aria-invalid={fieldState.invalid} {...field} />
-            {fieldState.error && <FieldError>{fieldState.error.message}</FieldError>}
-          </Field>
-        )}
-      />
-      <Controller
-        control={control}
-        name="match"
-        render={({ field }) => (
-          <Field>
-            <FieldLabel htmlFor="match">Match branches</FieldLabel>
-            <Input id="match" placeholder="checkout-redesign" {...field} />
-            <FieldDescription>Takes each repo&apos;s only branch whose name contains this word.</FieldDescription>
-          </Field>
-        )}
-      />
-    </FieldGroup>
-  )
-}
-
-/** ExtraFields are the env overrides and whether to start the workspace right away. */
-function ExtraFields({ control }: { control: Control<Form> }) {
-  return (
-    <FieldGroup>
-      <Controller
-        control={control}
-        name="env"
-        render={({ field, fieldState }) => (
-          <Field data-invalid={fieldState.invalid}>
-            <FieldLabel htmlFor="env">Env overrides</FieldLabel>
-            <Textarea
-              id="env"
-              className="font-mono"
-              placeholder="booking.LOG_LEVEL=debug"
-              aria-invalid={fieldState.invalid}
-              {...field}
-            />
-            <FieldDescription>One service.KEY=value per line, overriding the template.</FieldDescription>
-            {fieldState.error && <FieldError>{fieldState.error.message}</FieldError>}
-          </Field>
-        )}
-      />
-      <Controller
-        control={control}
-        name="start"
-        render={({ field }) => (
-          <Field orientation="horizontal">
-            <Checkbox
-              id="start"
-              checked={field.value}
-              onCheckedChange={(v) => {
-                field.onChange(v === true)
-              }}
-            />
-            <FieldLabel htmlFor="start">Start it after creating it</FieldLabel>
-          </Field>
-        )}
-      />
-    </FieldGroup>
-  )
-}
-
-/** TemplateFields are the choices a template offers: each repo's source, sharing and resource isolation. */
-function TemplateFields({ template, control }: { template: c.TemplateSummary; control: Control<Form> }) {
-  return (
-    <>
-      <FieldSet>
-        <FieldLegend>Sources</FieldLegend>
-        <FieldDescription>
-          A branch or checkout path per repo; empty takes the match, then {template.defaultRef || "the default"}.
-        </FieldDescription>
-        <FieldGroup>
-          {template.repos.map((repo) => (
-            <Controller
-              key={repo}
-              control={control}
-              name={`picks.${repo}`}
-              render={({ field }) => (
-                <Field orientation="horizontal">
-                  <FieldLabel htmlFor={`pick-${repo}`} className="w-40">
-                    {repo}
-                  </FieldLabel>
-                  <Input id={`pick-${repo}`} placeholder={template.defaultRef} {...field} value={field.value ?? ""} />
-                </Field>
-              )}
-            />
-          ))}
-        </FieldGroup>
-      </FieldSet>
-      <FieldSet>
-        <FieldLegend>Shared instances</FieldLegend>
-        <FieldDescription>A shared service runs once per ref for every workspace that uses it.</FieldDescription>
-        <FieldGroup className="gap-3">
-          {template.services.map((s) => (
-            <Controller
-              key={s.name}
-              control={control}
-              name={`shared.${s.name}`}
-              render={({ field }) => (
-                <Field orientation="horizontal">
-                  <Checkbox
-                    id={`shared-${s.name}`}
-                    checked={field.value ?? s.shared}
-                    onCheckedChange={(v) => {
-                      field.onChange(v === true)
-                    }}
-                  />
-                  <FieldLabel htmlFor={`shared-${s.name}`}>
-                    {s.name} <span className="text-muted-foreground">({s.run})</span>
-                  </FieldLabel>
-                </Field>
-              )}
-            />
-          ))}
-        </FieldGroup>
-      </FieldSet>
-      {template.resources.length > 0 && (
-        <FieldSet>
-          <FieldLegend>Resource isolation</FieldLegend>
-          <FieldGroup>
-            {template.resources.map((r) => (
-              <Controller
-                key={r.name}
-                control={control}
-                name={`isolation.${r.name}`}
-                render={({ field }) => (
-                  <Field orientation="horizontal">
-                    <FieldLabel htmlFor={`isolation-${r.name}`} className="w-40">
-                      {r.name} <span className="text-muted-foreground">({r.kind})</span>
-                    </FieldLabel>
-                    <Select value={field.value ?? byTemplate} onValueChange={field.onChange}>
-                      <SelectTrigger id={`isolation-${r.name}`} className="w-56">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          <SelectItem value={byTemplate}>As the template says</SelectItem>
-                          <SelectItem value="instance">Own instance</SelectItem>
-                          <SelectItem value="database">Database on a shared server</SelectItem>
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                )}
-              />
-            ))}
-          </FieldGroup>
-        </FieldSet>
+    <form
+      className="flex flex-col gap-6"
+      onSubmit={(e) => {
+        void form.handleSubmit((f) => {
+          create.mutate(f)
+        })(e)
+      }}
+    >
+      <div className="flex flex-col gap-1">
+        <h1 className="font-heading text-2xl font-semibold">New workspace</h1>
+        <p className="text-sm text-muted-foreground">
+          The same as <code>lo new</code>: nothing starts until you say so, and every choice can be changed later with{" "}
+          <code>lo set</code>.
+        </p>
+      </div>
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <div className="flex flex-col gap-6">
+          <WorkspaceCard control={form.control} templates={usable} loading={templates.isPending} />
+          {template && <SourcesCard template={template} branches={branches.data ?? []} control={form.control} />}
+        </div>
+        <div className="flex flex-col gap-6">
+          {template && <SharedCard sharable={offers} control={form.control} />}
+          {template && template.resources.length > 0 && <IsolationCard template={template} control={form.control} />}
+          <ExtrasCard control={form.control} />
+        </div>
+      </div>
+      {create.error && (
+        <Alert variant="destructive">
+          <AlertTitle>Could not create the workspace</AlertTitle>
+          <AlertDescription>{create.error.message}</AlertDescription>
+        </Alert>
       )}
-    </>
+      <div className="flex justify-end">
+        <Button type="submit" size="lg" disabled={create.isPending}>
+          {create.isPending && <Spinner data-icon="inline-start" />}
+          {create.isPending ? "Creating" : "Create workspace"}
+        </Button>
+      </div>
+    </form>
   )
 }

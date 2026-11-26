@@ -53,6 +53,19 @@ type TemplateService struct {
 	Shared    bool    `json:"shared"`
 }
 
+// RepoBranches is what a workspace form offers for one repository of a template: its branches, read from git, and
+// the branch an empty choice takes. Git is the only source system.
+type RepoBranches struct {
+	Repo     string   `json:"repo"`
+	Services []string `json:"services"`
+	// Branches are the local branches and origin's, by name, without fetching first.
+	Branches []string `json:"branches"`
+	// Default is what an empty choice takes: the only branch the match finds, else the template's default ref.
+	Default string `json:"default"`
+	// Problem says why there is no default, such as a match that finds several branches; empty when there is one.
+	Problem string `json:"problem,omitempty"`
+}
+
 // TemplateResource is one resource of a template.
 type TemplateResource struct {
 	Name string `json:"name"`

@@ -89,6 +89,8 @@ export const api = {
 
   templates: () => request<c.TemplateSummary[]>("GET", "/api/templates"),
   validate: (template: string) => request<c.TemplateReport>("GET", `/api/templates/${enc(template)}/validate`),
+  branches: (template: string, match: string) =>
+    request<c.RepoBranches[]>("GET", `/api/templates/${enc(template)}/branches?match=${enc(match)}`),
 
   secrets: () => request<string[]>("GET", "/api/secrets"),
   setSecret: (path: string, value: string) =>
@@ -109,6 +111,7 @@ export const keys = {
   env: (name: string, service: string, reveal: boolean) => ["workspaces", name, "env", service, reveal] as const,
   shared: ["shared"] as const,
   templates: ["templates"] as const,
+  branches: (template: string, match: string) => ["templates", template, "branches", match] as const,
   source: (name: string, service: string) => ["workspaces", name, "source", service] as const,
   runs: (name: string, unit: string) => ["workspaces", name, "runs", unit] as const,
   secrets: ["secrets"] as const,

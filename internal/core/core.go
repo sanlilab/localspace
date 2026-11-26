@@ -16,6 +16,7 @@ import (
 
 	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/internal/core/source"
 	"github.com/sanlilab/localspace/internal/core/state"
 	"github.com/sanlilab/localspace/internal/core/template"
 	"github.com/sanlilab/localspace/internal/kernel"
@@ -95,6 +96,21 @@ func (c *Core) ValidateTemplate(_ context.Context, name string) (contract.Templa
 	}
 
 	return template.Validate(dir)
+}
+
+// TemplateBranches implements [contract.Core].
+func (c *Core) TemplateBranches(ctx context.Context, name, match string) ([]contract.RepoBranches, error) {
+	dir, err := c.findTemplate(name)
+	if err != nil {
+		return nil, err
+	}
+
+	t, _, err := template.Load(dir, filepath.Join(dir, template.FileName), template.TemplateMode)
+	if err != nil {
+		return nil, err
+	}
+
+	return source.Branches(ctx, t, match)
 }
 
 // findTemplate returns the directory of the template called name, refusing a name found in more than one template

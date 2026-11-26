@@ -524,6 +524,26 @@ export interface TemplateService {
   shared: boolean;
 }
 /**
+ * RepoBranches is what a workspace form offers for one repository of a template: its branches, read from git, and
+ * the branch an empty choice takes. Git is the only source system.
+ */
+export interface RepoBranches {
+  repo: string;
+  services: string[];
+  /**
+   * Branches are the local branches and origin's, by name, without fetching first.
+   */
+  branches: string[];
+  /**
+   * Default is what an empty choice takes: the only branch the match finds, else the template's default ref.
+   */
+  default: string;
+  /**
+   * Problem says why there is no default, such as a match that finds several branches; empty when there is one.
+   */
+  problem?: string;
+}
+/**
  * TemplateResource is one resource of a template.
  */
 export interface TemplateResource {

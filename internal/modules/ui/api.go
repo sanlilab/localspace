@@ -49,6 +49,7 @@ func (a *api) routes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/shared/{name}", a.sharedRemove)
 	mux.HandleFunc("GET /api/templates", a.templates)
 	mux.HandleFunc("GET /api/templates/{t}/validate", a.validate)
+	mux.HandleFunc("GET /api/templates/{t}/branches", a.branches)
 	mux.HandleFunc("GET /api/secrets", a.secrets)
 	mux.HandleFunc("PUT /api/secrets/{path...}", a.setSecret)
 	mux.HandleFunc("GET /api/events", a.events)
@@ -198,6 +199,11 @@ func (a *api) templates(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) validate(w http.ResponseWriter, r *http.Request) {
 	v, err := a.core.ValidateTemplate(r.Context(), r.PathValue("t"))
+	respond(w, v, err)
+}
+
+func (a *api) branches(w http.ResponseWriter, r *http.Request) {
+	v, err := a.core.TemplateBranches(r.Context(), r.PathValue("t"), r.URL.Query().Get("match"))
 	respond(w, v, err)
 }
 

@@ -164,8 +164,49 @@ func templateCommand(i do.Injector) *cobra.Command {
 			writeTemplateReport,
 		),
 	})
+	parent.AddCommand(templateBranchesCommand(i))
 
 	return parent
+}
+
+func templateBranchesCommand(i do.Injector) *cobra.Command {
+	var match string
+
+	cmd := &cobra.Command{
+		Use:   "branches <template>",
+		Short: "List each repo's branches and the one lo new would take",
+		Args:  cobra.ExactArgs(1),
+		RunE: kernel.Handle(
+			func(cmd *cobra.Command, args []string) ([]contract.RepoBranches, error) {
+				c, err := invoke(i)
+				if err != nil {
+					return nil, err
+				}
+
+				return c.TemplateBranches(cmd.Context(), args[0], match)
+			},
+			func(w io.Writer, list []contract.RepoBranches) error {
+				tw := tabwriter.NewWriter(w, 0, 0, tabPadding, ' ', 0)
+				_, _ = fmt.Fprintln(tw, "REPO\tSERVICES\tTAKES\tBRANCHES")
+
+				for _, b := range list {
+					takes := b.Default
+					if b.Problem != "" {
+						takes = b.Problem
+					}
+
+					_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", b.Repo, strings.Join(b.Services, ","), takes,
+						strings.Join(b.Branches, " "))
+				}
+
+				return tw.Flush()
+			},
+		),
+	}
+
+	cmd.Flags().StringVar(&match, "match", "", "the word lo new --match would get")
+
+	return cmd
 }
 
 // writeTemplateReport prints one problem per line as file:line:column: message, the form editors jump to.
