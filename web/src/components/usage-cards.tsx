@@ -87,11 +87,17 @@ export function CPUCell({ series }: { series: Series }) {
 /** CPU charts top out at no less than 1% of a core, so an idle service draws a flat line, not its noise. */
 const cpuFloor = 1
 
+/**
+ * MemoryCell charts memory over the last samples like CPU, its top a quarter above the peak so a steady service draws
+ * a level line below the top; the share of the host's memory is in the tooltip.
+ */
 export function MemoryCell({ series, max }: { series: Series; max: number }) {
+  const share = max > 0 ? `${((series.latest / max) * 100).toFixed(1)}% of ${formatBytes(max)}` : undefined
+
   return (
-    <div className="flex items-center gap-2">
-      <UsageBar value={series.latest} max={max} tone={metrics.memory.bar} />
-      <span className="text-xs text-muted-foreground tabular-nums">{formatBytes(series.latest)}</span>
+    <div className="flex items-center gap-2" title={share}>
+      <Sparkline values={series.values} floor={Math.max(...series.values, 1) * 1.25} className={metrics.memory.text} />
+      <span className="w-14 text-xs text-muted-foreground tabular-nums">{formatBytes(series.latest)}</span>
     </div>
   )
 }
