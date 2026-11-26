@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -19,15 +20,30 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/internal/core/ref"
 )
 
 // FileName is the template file inside a template's directory.
 const FileName = "localspace.yaml"
 
+// RepoFileName is the template file at the root of a repository in worktree mode.
+const RepoFileName = ".localspace.yaml"
+
+// Mode says how a template file is used.
+type Mode int
+
+const (
+	// TemplateMode is a template directory: every service names its repo.
+	TemplateMode Mode = iota
+	// WorktreeMode is a repository's .localspace.yaml: every service runs from the worktree holding it.
+	WorktreeMode
+)
+
 // Template is a template's localspace.yaml.
 type Template struct {
 	Defaults  Defaults            `yaml:"defaults"`
 	Repos     map[string]string   `yaml:"repos"`
+	HTTPS     bool                `yaml:"https"`
 	Services  map[string]Service  `yaml:"services"`
 	Resources map[string]Resource `yaml:"resources"`
 }
@@ -51,6 +67,16 @@ type Service struct {
 	OnSwitch  string            `yaml:"on_switch"`
 	RebuildOn []string          `yaml:"rebuild_on"`
 	Shared    bool              `yaml:"shared"`
+	Mounts    map[string]string `yaml:"mounts"`
+}
+
+// RunKind is the service's run kind, container when unset.
+func (s Service) RunKind() contract.RunKind {
+	if s.Run == runProcess {
+		return contract.RunProcess
+	}
+
+	return contract.RunContainer
 }
 
 // Resource is a stateful dependency created per workspace.
@@ -66,6 +92,8 @@ const (
 	runProcess   = "process"
 	maxPort      = 65535
 	attrName     = "name"
+	kindPostgres = "postgres"
+	kindVolume   = "volume"
 )
 
 var (
@@ -79,28 +107,51 @@ var (
 // Validate reads dir/localspace.yaml and returns every problem in it. The error is for a template that cannot be
 // found or read; problems in a template that can be read are in the report.
 func Validate(dir string) (contract.TemplateReport, error) {
-	file := filepath.Join(dir, FileName)
+	_, report, err := Load(dir, filepath.Join(dir, FileName), TemplateMode)
+
+	return report, err
+}
+
+// Load reads file, a template whose relative paths resolve against dir, and checks it for mode. The template is
+// usable only when the report has no problems. The error is for a file that cannot be found or read.
+func Load(dir, file string, mode Mode) (Template, contract.TemplateReport, error) {
 	report := contract.TemplateReport{Template: filepath.Base(dir), File: file, Problems: []contract.Problem{}}
 
 	src, err := os.ReadFile(file)
 	if errors.Is(err, fs.ErrNotExist) {
-		return report, contract.Errorf(contract.NotFound, "no %s in %s", FileName, dir)
+		return Template{}, report, contract.Errorf(contract.NotFound, "no %s in %s", filepath.Base(file), dir)
 	}
 
 	if err != nil {
-		return report, fmt.Errorf("read template: %w", err)
+		return Template{}, report, fmt.Errorf("read template: %w", err)
 	}
 
-	c := &checker{dir: dir, report: &report}
+	c := &checker{dir: dir, mode: mode, report: &report}
 	c.parse(src)
 
 	slices.SortStableFunc(report.Problems, func(a, b contract.Problem) int { return a.Line - b.Line })
 
-	return report, nil
+	return c.t, report, nil
+}
+
+// Path turns a template path into a file path: relative to the template's directory dir, or under ~/.
+func Path(dir, p string) string {
+	if rest, ok := strings.CutPrefix(p, "~/"); ok {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, rest)
+		}
+	}
+
+	if filepath.IsAbs(p) {
+		return p
+	}
+
+	return filepath.Join(dir, p)
 }
 
 type checker struct {
 	dir    string
+	mode   Mode
 	root   *yaml.Node
 	t      Template
 	report *contract.TemplateReport
@@ -137,6 +188,10 @@ func (c *checker) parse(src []byte) {
 		c.addDecodeError(err.Error())
 
 		return
+	}
+
+	if c.mode == WorktreeMode && len(c.t.Repos) > 0 {
+		c.addf([]string{"repos"}, "repos are not used in %s; every service runs from this worktree", RepoFileName)
 	}
 
 	c.checkServices()
@@ -220,6 +275,7 @@ func (c *checker) checkServices() {
 
 		c.checkSource(at, name, s)
 		c.checkRun(at, s)
+		c.checkMounts(at, s)
 
 		for _, key := range slices.Sorted(maps.Keys(s.Env)) {
 			c.checkValue(at("env", key), s.Env[key])
@@ -229,6 +285,10 @@ func (c *checker) checkServices() {
 
 func (c *checker) checkSource(at func(...string) []string, name string, s Service) {
 	switch {
+	case c.mode == WorktreeMode:
+		if s.Repo != "" {
+			c.addf(at("repo"), "repos are not used in %s; every service runs from this worktree", RepoFileName)
+		}
 	case s.Repo == "":
 		c.addf(at(), "service %q needs a repo", name)
 	case c.t.Repos[s.Repo] == "":
@@ -266,6 +326,22 @@ func (c *checker) checkRun(at func(...string) []string, s Service) {
 	}
 }
 
+func (c *checker) checkMounts(at func(...string) []string, s Service) {
+	if len(s.Mounts) > 0 && s.Run == runProcess {
+		c.addf(at("mounts"), "mounts are for run: container; a process uses the host's files")
+	}
+
+	for _, res := range slices.Sorted(maps.Keys(s.Mounts)) {
+		if r, ok := c.t.Resources[res]; !ok || r.Kind != kindVolume {
+			c.addf(at("mounts", res), "%q is not a volume resource; only volumes can be mounted", res)
+		}
+
+		if !path.IsAbs(s.Mounts[res]) {
+			c.addf(at("mounts", res), "mount path %q must be an absolute path in the container", s.Mounts[res])
+		}
+	}
+}
+
 func (c *checker) checkResources() {
 	for _, name := range slices.Sorted(maps.Keys(c.t.Resources)) {
 		at := func(field ...string) []string { return append([]string{"resources", name}, field...) }
@@ -281,15 +357,34 @@ func (c *checker) checkResources() {
 			}
 		}
 
-		if r.ReadonlyRole && r.Kind != "postgres" {
+		if r.ReadonlyRole && r.Kind != kindPostgres {
 			c.addf(at("readonly_role"), "readonly_role is only for postgres")
 		}
 
 		if r.Seed != "" {
-			if _, err := os.Stat(c.resolve(r.Seed)); err != nil {
-				c.addf(at("seed"), "seed %s does not exist", r.Seed)
-			}
+			c.checkSeed(at, r)
 		}
+	}
+}
+
+func (c *checker) checkSeed(at func(...string) []string, r Resource) {
+	switch r.Kind {
+	case kindPostgres:
+		if !strings.HasSuffix(r.Seed, ".sql") && !strings.HasSuffix(r.Seed, ".sql.gz") {
+			c.addf(at("seed"), "a postgres seed is a .sql or .sql.gz dump")
+		}
+	case kindVolume:
+		if !strings.HasSuffix(r.Seed, ".tar.gz") && !strings.HasSuffix(r.Seed, ".tgz") {
+			c.addf(at("seed"), "a volume seed is a .tar.gz or .tgz archive")
+		}
+	case "redis":
+		c.addf(at("seed"), "redis resources take no seed")
+
+		return
+	}
+
+	if _, err := os.Stat(Path(c.dir, r.Seed)); err != nil {
+		c.addf(at("seed"), "seed %s does not exist", r.Seed)
 	}
 }
 
@@ -299,86 +394,57 @@ func (c *checker) checkKey(path []string, name string) {
 	}
 }
 
-// resolve turns a template path into a file path: relative to the template's directory, or under ~/.
-func (c *checker) resolve(path string) string {
-	if rest, ok := strings.CutPrefix(path, "~/"); ok {
-		if home, err := os.UserHomeDir(); err == nil {
-			return filepath.Join(home, rest)
-		}
-	}
-
-	if filepath.IsAbs(path) {
-		return path
-	}
-
-	return filepath.Join(c.dir, path)
-}
-
-// checkValue checks every ${...} reference in an env value. A "$" not followed by "{" is literal.
+// checkValue checks every ${...} reference in an env value.
 func (c *checker) checkValue(path []string, value string) {
-	rest := value
+	refs, err := ref.Scan(value)
 
-	for {
-		start := strings.Index(rest, "${")
-		if start < 0 {
-			return
-		}
-
-		end := strings.IndexByte(rest[start:], '}')
-		if end < 0 {
-			c.addf(path, "%q has a ${ without its closing }", value)
-
-			return
-		}
-
-		if msg := c.checkReference(rest[start+2 : start+end]); msg != "" {
+	for _, r := range refs {
+		if msg := c.checkReference(r); msg != "" {
 			c.addf(path, "%s", msg)
 		}
+	}
 
-		rest = rest[start+end+1:]
+	if err != nil {
+		c.addf(path, "%s", err.Error())
 	}
 }
 
-// checkReference returns what is wrong with the reference ref, the text between ${ and }, or "".
-func (c *checker) checkReference(ref string) string {
-	if path, ok := strings.CutPrefix(ref, "secret:"); ok {
-		if path == "" {
+// checkReference returns what is wrong with r, or "".
+func (c *checker) checkReference(r ref.Ref) string {
+	switch r.Kind {
+	case ref.Secret:
+		if r.Path == "" {
 			return "${secret:} needs a path"
 		}
 
 		return ""
-	}
-
-	if name, ok := strings.CutPrefix(ref, "env:"); ok {
-		if name == "" {
+	case ref.Env:
+		if r.Name == "" {
 			return "${env:} needs a variable name"
 		}
 
 		return ""
-	}
-
-	name, attr, found := strings.Cut(ref, ".")
-	if !found {
-		return fmt.Sprintf("${%s} needs the form name.attribute", ref)
-	}
-
-	if name == "workspace" {
-		if !slices.Contains([]string{attrName, "slug"}, attr) {
-			return fmt.Sprintf("${%s}: workspace has name and slug", ref)
+	case ref.Workspace:
+		if !slices.Contains([]string{attrName, "slug"}, r.Attr) {
+			return fmt.Sprintf("%s: workspace has name and slug", r.Raw)
 		}
 
 		return ""
 	}
 
-	if s, isService := c.t.Services[name]; isService {
-		return checkServiceReference(name, attr, s)
+	if r.Attr == "" {
+		return fmt.Sprintf("%s needs the form name.attribute", r.Raw)
 	}
 
-	if r, isResource := c.t.Resources[name]; isResource {
-		return checkResourceReference(name, attr, r)
+	if s, isService := c.t.Services[r.Name]; isService {
+		return checkServiceReference(r.Name, r.Attr, s)
 	}
 
-	return fmt.Sprintf("unknown service or resource %q", name)
+	if res, isResource := c.t.Resources[r.Name]; isResource {
+		return checkResourceReference(r.Name, r.Attr, res)
+	}
+
+	return fmt.Sprintf("unknown service or resource %q", r.Name)
 }
 
 func checkServiceReference(name, attr string, s Service) string {
@@ -419,11 +485,11 @@ func checkResourceReference(name, attr string, r Resource) string {
 // resourceAttributes lists what references can read from a built-in resource kind.
 func resourceAttributes(kind string) ([]string, bool) {
 	switch kind {
-	case "postgres":
+	case kindPostgres:
 		return []string{"url", "readonly_url", "host", "port", attrName}, true
 	case "redis":
 		return []string{"url"}, true
-	case "volume":
+	case kindVolume:
 		return []string{attrName}, true
 	default:
 		return nil, false

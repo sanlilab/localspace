@@ -1,0 +1,115 @@
+package contract
+
+import "time"
+
+// Workspace is one copy of a template with its sources, services and resources.
+type Workspace struct {
+	// ID is 8 random lowercase hex characters, fixed at creation; engine entries are named after it.
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	Slug      string          `json:"slug"`
+	Template  string          `json:"template"`
+	Mode      string          `json:"mode"`
+	Status    string          `json:"status"`
+	Sources   []Source        `json:"sources"`
+	Services  []ServiceState  `json:"services"`
+	Resources []ResourceState `json:"resources"`
+}
+
+// Workspace modes.
+const (
+	ModeTemplate = "template"
+	ModeWorktree = "worktree"
+)
+
+// Workspace statuses.
+const (
+	StatusCreated  = "created"
+	StatusStarting = "starting"
+	StatusUp       = "up"
+	StatusPartial  = "partial"
+	StatusDown     = "down"
+	StatusBroken   = "broken"
+)
+
+// Unit statuses kept in state, besides the engine's running, exited and missing.
+const (
+	UnitStopped  = "stopped"
+	UnitStarting = "starting"
+	UnitFailed   = "failed"
+)
+
+// ServiceState is one service of a workspace.
+type ServiceState struct {
+	Name      string  `json:"name"`
+	Repo      string  `json:"repo"`
+	Run       RunKind `json:"run"`
+	Engine    string  `json:"engine"`
+	Status    string  `json:"status"`
+	HostPort  int     `json:"hostPort,omitempty"`
+	PublicURL string  `json:"publicUrl,omitempty"`
+	// Shared is "<service>@<ref>" when a shared instance serves it.
+	Shared string `json:"shared,omitempty"`
+}
+
+// ResourceState is one resource of a workspace.
+type ResourceState struct {
+	Name      string    `json:"name"`
+	Kind      string    `json:"kind"`
+	Isolation Isolation `json:"isolation"`
+	Status    string    `json:"status"`
+	HostPort  int       `json:"hostPort,omitempty"`
+	Shared    string    `json:"shared,omitempty"`
+}
+
+// Removal is what `lo rm` removed.
+type Removal struct {
+	Workspace        string   `json:"workspace"`
+	RemovedWorktrees []string `json:"removedWorktrees"`
+	DroppedResources []string `json:"droppedResources"`
+}
+
+// EnvVar is one variable of a service's resolved env.
+type EnvVar struct {
+	Name string `json:"name"`
+	// Value is "********" when Secret is set and the value was not revealed.
+	Value  string `json:"value"`
+	Secret bool   `json:"secret"`
+}
+
+// Masked replaces a secret's value in output.
+const Masked = "********"
+
+// LogLine is one line of a unit's log.
+type LogLine struct {
+	Unit string `json:"unit"`
+	Line string `json:"line"`
+}
+
+// Event is one state change, kept in the events table.
+type Event struct {
+	Seq int64     `json:"seq"`
+	At  time.Time `json:"at"`
+	// Owner is a workspace ID or a shared instance ID.
+	Owner   string `json:"owner"`
+	Type    string `json:"type"`
+	Unit    string `json:"unit,omitempty"`
+	Message string `json:"message"`
+}
+
+// Event types.
+const (
+	EventWorkspaceCreated    = "workspace.created"
+	EventSourceMaterialized  = "source.materialized"
+	EventUnitBuilding        = "unit.building"
+	EventUnitStarting        = "unit.starting"
+	EventUnitReady           = "unit.ready"
+	EventUnitFailed          = "unit.failed"
+	EventUnitStopped         = "unit.stopped"
+	EventUnitRemoved         = "unit.removed"
+	EventResourceProvisioned = "resource.provisioned"
+	EventResourceDropped     = "resource.dropped"
+	EventWorktreeRemoved     = "worktree.removed"
+	EventWorkspaceBroken     = "workspace.broken"
+	EventWorkspaceRemoved    = "workspace.removed"
+)
