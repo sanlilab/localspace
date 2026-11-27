@@ -1,6 +1,6 @@
 import { Badge } from "@/components/ui/badge"
 import { BusyIcon } from "@/components/ui/spinner"
-import * as c from "@/api/contract"
+import * as c from "@/types/api"
 import { cn } from "@/lib/utils"
 
 /** Tone is what a status means: working, on its way, in trouble, or at rest. */

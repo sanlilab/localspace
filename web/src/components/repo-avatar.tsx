@@ -1,6 +1,6 @@
 import { useState } from "react"
 
-import type * as c from "@/api/contract"
+import type * as c from "@/types/api"
 import { cn } from "@/lib/utils"
 
 /** Tile colors for repositories without a picture; the same name always gets the same one. */

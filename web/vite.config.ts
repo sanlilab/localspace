@@ -1,5 +1,6 @@
 import { resolve } from "node:path"
 import tailwindcss from "@tailwindcss/vite"
+import { tanstackRouter } from "@tanstack/router-plugin/vite"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 
@@ -8,7 +9,19 @@ import { defineConfig } from "vite"
 const server = "http://127.0.0.1:7090"
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    // File-based routes: every file under src/app/routes is a page; the plugin writes the typed route tree, and must
+    // run before react().
+    tanstackRouter({
+      target: "react",
+      routesDirectory: "./src/app/routes",
+      generatedRouteTree: "./src/app/route-tree.gen.ts",
+      // One bundle (build below): the binary embeds it and serves it from loopback, so lazy route chunks gain nothing.
+      autoCodeSplitting: false,
+    }),
+    react(),
+    tailwindcss(),
+  ],
   resolve: {
     alias: {
       "@": resolve(import.meta.dirname, "./src"),

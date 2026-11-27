@@ -1,4 +1,5 @@
 node_modules/
 dist/
 pnpm-lock.yaml
-src/api/contract.ts
+src/types/api.ts
+src/app/route-tree.gen.ts

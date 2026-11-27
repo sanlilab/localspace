@@ -15,7 +15,7 @@
     "builtin": true,
     "browser": true
   },
-  "ignorePatterns": ["dist", "src/components/ui", "src/api/contract.ts"],
+  "ignorePatterns": ["dist", "src/components/ui", "src/types/api.ts", "src/app/route-tree.gen.ts"],
   "rules": {
     // React props and library types (react-hook-form's Control, DOM events) cannot be deeply readonly.
     "typescript/prefer-readonly-parameter-types": "off",
@@ -240,6 +240,126 @@
       {
         "allow": ["**/*.css"]
       }
-    ]
-  }
+    ],
+    // Files are kebab-case (bulletproof-react); route files follow the router's own names, $name and __root.
+    "unicorn/filename-case": ["error", { "case": "kebabCase" }],
+    "import/no-cycle": "error"
+  },
+  // Code flows one way: shared (components, hooks, lib, stores, types, utils) -> features -> app. A feature never
+  // imports another feature; the app's routes compose them (bulletproof-react's project structure).
+  "overrides": [
+    {
+      "files": ["src/app/routes/**"],
+      "rules": { "unicorn/filename-case": "off" }
+    },
+    {
+      "files": ["src/components/**", "src/hooks/**", "src/lib/**", "src/stores/**", "src/types/**", "src/utils/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              { "group": ["@/features/**", "@/app/**"], "message": "Shared code imports no feature or app code." }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/features/flow/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/app/**", "@/features/**", "!@/features/flow/**"],
+                "message": "A feature imports only itself and shared code; compose features in app/routes."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/features/new-workspace/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/app/**", "@/features/**", "!@/features/new-workspace/**"],
+                "message": "A feature imports only itself and shared code; compose features in app/routes."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/features/secrets/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/app/**", "@/features/**", "!@/features/secrets/**"],
+                "message": "A feature imports only itself and shared code; compose features in app/routes."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/features/settings/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/app/**", "@/features/**", "!@/features/settings/**"],
+                "message": "A feature imports only itself and shared code; compose features in app/routes."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/features/templates/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/app/**", "@/features/**", "!@/features/templates/**"],
+                "message": "A feature imports only itself and shared code; compose features in app/routes."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/features/workspaces/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/app/**", "@/features/**", "!@/features/workspaces/**"],
+                "message": "A feature imports only itself and shared code; compose features in app/routes."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
 }
