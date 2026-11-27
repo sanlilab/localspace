@@ -23,19 +23,19 @@ lo stats              # CPU and memory of every running service, Docker's VM and
 
 Status: M1–M4 work: workspaces from templates and worktrees, Postgres, Redis, MongoDB, S3 and volume resources in both
 isolations, services from prebuilt images, shared services, `lo set`, `lo checkout`, public URLs through a Caddy
-container that `lo up` starts, plugins over gRPC (`sdk/`), the agent skill (`lo skill`), the web dashboard (`lo ui`)
-with live CPU and memory, and discovery of how a repository without a Dockerfile runs (NestJS, Vite, Next.js, Go,
-FastAPI, Rails, Laravel, …).
+container that `lo up` starts, plugins over gRPC (`sdk/`) with a pm2 engine plugin (`cmd/lo-plugin-pm2`), the agent
+skill (`lo skill`), the web dashboard (`lo ui`) with live CPU and memory, and discovery of how a repository without a
+Dockerfile runs (NestJS, Vite, Next.js, Go, FastAPI, Rails, Laravel, …).
 
 ## Development
 
 Needs Go 1.27 and golangci-lint 2.15 (`brew install golangci-lint`); Node 24 and pnpm for the dashboard (`web/`);
-Docker (OrbStack, Docker Desktop or any `docker` CLI context) for containers and the integration tests; `sqlc` and
-`protoc` only to regenerate code.
+Docker (OrbStack, Docker Desktop or any `docker` CLI context) for containers and the integration tests; pm2 for the pm2
+plugin's integration tests; `sqlc` and `protoc` only to regenerate code.
 
 ```bash
 make hooks             # once per clone: format and lint on commit, make check on push (lefthook)
-make build             # the dashboard (web/dist), then bin/localspace and bin/lo
+make build             # the dashboard (web/dist), then bin/localspace, bin/lo and the pm2 plugin bin/lo-plugin-pm2
 make fmt               # gofumpt, goimports, golines; prettier for web/
 make check             # what CI runs: format check, lint, type check, tests with -race
 make test-integration  # every test, including Docker and the acceptance suite
@@ -46,6 +46,10 @@ make proto             # plugin protocol code (protoc)
 
 Dashboard development: run `lo ui serve`, then `pnpm dev` in `web/` (hot reload, `/api` proxied to port 7090), and
 open `http://localhost:5173/#token=<the contents of ~/.localspace/ui.token>`.
+
+Process services under pm2 instead of the native supervisor: copy `bin/lo-plugin-pm2` to `~/.localspace/plugins/` and
+set `engines: {process: pm2}` in `~/.config/localspace/config.yaml`; new workspaces then run their process services as
+pm2 apps named `ls-<workspace id>-<service>`.
 
 ## Documentation
 

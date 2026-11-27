@@ -9,10 +9,11 @@ LDFLAGS := -X main.version=$(VERSION)
 help:
 	@grep -E '^## ' $(MAKEFILE_LIST) | sed 's/^## //'
 
-## build: build bin/localspace and its bin/lo link, with the dashboard
+## build: build bin/localspace and its bin/lo link, with the dashboard, and the pm2 engine plugin bin/lo-plugin-pm2
 build: web
 	go build -ldflags "$(LDFLAGS)" -o bin/localspace ./cmd/localspace
 	ln -sf localspace bin/lo
+	go build -o bin/lo-plugin-pm2 ./cmd/lo-plugin-pm2
 
 web/node_modules: web/package.json web/pnpm-lock.yaml
 	cd web && pnpm install --frozen-lockfile
@@ -32,7 +33,7 @@ test:
 	go test -race ./...
 	cd sdk && go test -race ./...
 
-## test-integration: run every test, including those that need Docker (start OrbStack or Docker first)
+## test-integration: run every test, including those that need Docker (start OrbStack or Docker first) or pm2 (skipped when pm2 is not on PATH)
 test-integration:
 	go test -race -tags integration -count=1 ./...
 
