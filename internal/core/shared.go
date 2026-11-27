@@ -364,6 +364,8 @@ func (c *Core) upOneShared(ctx context.Context, inst db.SharedInstance, consumer
 		return err
 	}
 
+	c.ensureCA(ctx, l)
+
 	c.runUnits(ctx, shared, ownServices(l, nil), ownResources(l))
 
 	for _, f := range shared.failed {

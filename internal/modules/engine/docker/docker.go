@@ -311,12 +311,22 @@ func (e Engine) ensureNetwork(ctx context.Context, endpoint, owner, name string)
 	return err
 }
 
+// hostFlags make the host reachable from the container: as hostAlias, and under every name in u.HostNames, so a
+// public URL of another service resolves to where the proxy answers.
+func hostFlags(u contract.Unit) []string {
+	args := []string{"--add-host", hostAlias + ":host-gateway"}
+
+	for _, n := range u.HostNames {
+		args = append(args, "--add-host", n+":host-gateway")
+	}
+
+	return args
+}
+
 // runFlags are the flags docker create and docker run share for u.
 func runFlags(u contract.Unit, name string) []string {
-	args := []string{
-		"--name", name, labelFlag, labelOwner + "=" + u.Owner, labelFlag, labelUnit + "=" + u.Name,
-		"--add-host", hostAlias + ":host-gateway",
-	}
+	args := []string{"--name", name, labelFlag, labelOwner + "=" + u.Owner, labelFlag, labelUnit + "=" + u.Name}
+	args = append(args, hostFlags(u)...)
 
 	if u.HostNetwork {
 		args = append(args, "--network", "host")
@@ -484,7 +494,7 @@ func (e Engine) RunOnce(ctx context.Context, u contract.Unit, argv []string, std
 		}
 	}
 
-	args := []string{"run", "--rm", "-i", "--add-host", hostAlias + ":host-gateway"}
+	args := append([]string{"run", "--rm", "-i"}, hostFlags(u)...)
 	if u.HostNetwork {
 		args = append(args, "--network", "host")
 	} else {

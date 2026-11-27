@@ -56,6 +56,7 @@ type Unit struct {
 	Port        int               `json:"port"`
 	HostPort    int               `json:"hostPort"`
 	BindHost    string            `json:"bindHost"`
+	HostNames   []string          `json:"hostNames"`
 	Publish     []int             `json:"publish"`
 	PublishUDP  []int             `json:"publishUdp"`
 	Mounts      []Mount           `json:"mounts"`

@@ -158,14 +158,21 @@ func (c *Core) routes(ctx context.Context, p contract.Proxy) ([]contract.Route, 
 			continue // a template that no longer loads has nothing running from this lo
 		}
 
-		routes = append(routes, routesOf(set, l, p, seen)...)
+		routes = append(routes, routesOf(set, l, p, seen, false)...)
 	}
 
 	return routes, nil
 }
 
-// routesOf are the routes of l's running exposed services whose host is not in seen yet; it adds them to seen.
-func routesOf(set config.ProxySettings, l *loaded, p contract.Proxy, seen map[string]bool) []contract.Route {
+// routesOf are the routes of l's exposed services whose host is not in seen yet, and adds them to seen: the running
+// ones, or with planned every one that has a host port, for services about to start.
+func routesOf(
+	set config.ProxySettings,
+	l *loaded,
+	p contract.Proxy,
+	seen map[string]bool,
+	planned bool,
+) []contract.Route {
 	var routes []contract.Route
 
 	for _, name := range slices.Sorted(maps.Keys(l.t.Services)) {
@@ -175,7 +182,8 @@ func routesOf(set config.ProxySettings, l *loaded, p contract.Proxy, seen map[st
 		}
 
 		h := hostOf(set, l, name)
-		if seen[h] || !l.t.Services[name].Expose || u.Status != contract.UnitRunning || !u.HostPort.Valid {
+		running := u.Status == contract.UnitRunning || planned
+		if seen[h] || !l.t.Services[name].Expose || !running || !u.HostPort.Valid {
 			continue
 		}
 

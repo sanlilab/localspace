@@ -49,6 +49,9 @@ type Unit struct {
 	HostPort int `json:"hostPort"`
 	// BindHost, when set, publishes HostPort on that address too (the machine's LAN address).
 	BindHost string `json:"bindHost"`
+	// HostNames are names a container resolves to the host, as it does host.docker.internal: the public hosts it may
+	// call, which the proxy answers for.
+	HostNames []string `json:"hostNames"`
 	// Publish lists extra ports published 1:1 on 127.0.0.1.
 	Publish []int `json:"publish"`
 	// PublishUDP lists extra UDP ports published 1:1 on 127.0.0.1.

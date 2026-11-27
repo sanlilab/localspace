@@ -21,6 +21,12 @@ const (
 	KindResource = "resource"
 )
 
+// CAFileVar names the built-in variable that holds the path of the proxy's local CA certificate.
+const (
+	CAFileVar = "LOCALSPACE_CA_FILE"
+	nodeCAVar = "NODE_EXTRA_CA_CERTS"
+)
+
 const (
 	loopback4 = "127.0.0.1"
 	loopback6 = "::1"
@@ -46,6 +52,9 @@ type Input struct {
 	// service's own in ip mode.
 	PublicURL  func(service string) string
 	PublicPort func(service string) int
+	// CAFile is the proxy's local CA certificate as the consumer sees it: a host path for a process, the mounted
+	// path for a container; "" when there is none.
+	CAFile string
 }
 
 // Workspace is what ${workspace.*} reads.
@@ -108,6 +117,16 @@ func Build(in Input) ([]contract.EnvVar, error) {
 
 	b.vars["LOCALSPACE_WORKSPACE"] = contract.EnvVar{Name: "LOCALSPACE_WORKSPACE", Value: in.Workspace.Name}
 	b.vars["LOCALSPACE_SERVICE"] = contract.EnvVar{Name: "LOCALSPACE_SERVICE", Value: in.Service}
+
+	if in.CAFile != "" {
+		b.vars[CAFileVar] = contract.EnvVar{Name: CAFileVar, Value: in.CAFile}
+
+		// Node adds this file to its built-in CAs; the variables other runtimes read replace their bundle, so
+		// those are left to the service to set from LOCALSPACE_CA_FILE.
+		if _, own := b.vars[nodeCAVar]; !own {
+			b.vars[nodeCAVar] = contract.EnvVar{Name: nodeCAVar, Value: in.CAFile}
+		}
+	}
 
 	out := make([]contract.EnvVar, 0, len(b.vars))
 	for _, name := range slices.Sorted(maps.Keys(b.vars)) {

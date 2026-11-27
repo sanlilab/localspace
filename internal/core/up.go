@@ -101,6 +101,7 @@ func (c *Core) Up(ctx context.Context, r contract.UpRequest) (contract.UpResult,
 		return contract.UpResult{}, err
 	}
 
+	c.ensureCA(ctx, l)
 	c.runUnits(ctx, ru, ownServices(l, services), filterOwn(resources, l.resources))
 
 	if err = c.applyRoutes(ctx); err != nil {
@@ -569,6 +570,10 @@ func (c *Core) unitOf(ru *run, name string, vars []contract.EnvVar) contract.Uni
 
 	for _, res := range slices.Sorted(maps.Keys(s.Mounts)) {
 		u.Mounts = append(u.Mounts, contract.Mount{Source: "ls-" + l.row.ID + "-" + res, Target: s.Mounts[res]})
+	}
+
+	if s.RunKind() == contract.RunContainer {
+		c.reachPublic(&u, l)
 	}
 
 	for target := range references(s) {

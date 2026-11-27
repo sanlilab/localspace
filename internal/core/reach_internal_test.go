@@ -1,0 +1,46 @@
+package core
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/sanlilab/localspace/internal/config"
+	"github.com/sanlilab/localspace/internal/core/state/db"
+	"github.com/sanlilab/localspace/internal/core/template"
+)
+
+// A container resolves a public host only when it is pointed at the host: the workspace's own exposed services and
+// the shared instances' it uses, but nothing under localhost (the container's own loopback) or in ip mode, where
+// there are no names; a missing entry shows as a connection error to the service's own callback.
+func TestContainerHostsCoverOwnAndSharedExposedServices(t *testing.T) {
+	t.Parallel()
+
+	l := &loaded{
+		row: db.Workspace{Slug: "shop-a"},
+		t: template.Template{Services: map[string]template.Service{
+			"booking":  {Expose: true},
+			"customer": {Expose: true},
+			"payment":  {},
+		}},
+		units:  map[string]db.Unit{"booking": {}, "payment": {}},
+		shared: map[string]sharedPart{"customer": {instance: db.SharedInstance{Ref: "develop"}}},
+	}
+
+	for _, tc := range []struct {
+		name string
+		set  config.ProxySettings
+		want []string
+	}{
+		{
+			"domain",
+			config.ProxySettings{Address: config.AddressDomain, Domain: "lo", Host: config.HostServiceFirst},
+			[]string{"booking.shop-a.lo", "customer-develop.shared.lo"},
+		},
+		{"localhost domain", config.ProxySettings{Address: config.AddressDomain, Domain: config.DomainLocalhost}, nil},
+		{"ip mode", config.ProxySettings{Address: config.AddressIP, Domain: "lo"}, nil},
+	} {
+		if got := containerHosts(tc.set, l); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

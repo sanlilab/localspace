@@ -56,3 +56,44 @@ func TestInternalURLDependsOnTheConsumer(t *testing.T) {
 		})
 	}
 }
+
+// The CA is added to Node's own list and offered to other runtimes as a path; setting SSL_CERT_FILE or
+// REQUESTS_CA_BUNDLE would replace the system bundle and break every other HTTPS call, and a service's own
+// NODE_EXTRA_CA_CERTS (a corporate CA) must not be overwritten.
+func TestCABuiltinsAreAdditive(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name, own, wantNode string
+	}{
+		{"default", "", "/ca.crt"},
+		{"service's own wins", "/corp.pem", "/corp.pem"},
+	} {
+		tmpl := template.Template{Services: map[string]template.Service{"web": {}}}
+		if tc.own != "" {
+			tmpl.Services["web"] = template.Service{Env: map[string]string{"NODE_EXTRA_CA_CERTS": tc.own}}
+		}
+
+		vars, err := env.Build(env.Input{
+			Template: tmpl, Service: "web", Consumer: contract.RunProcess, CAFile: "/ca.crt",
+			Targets: map[string]env.Target{"web": {Kind: env.KindService}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		got := map[string]string{}
+		for _, v := range vars {
+			got[v.Name] = v.Value
+		}
+
+		if got["NODE_EXTRA_CA_CERTS"] != tc.wantNode || got["LOCALSPACE_CA_FILE"] != "/ca.crt" {
+			t.Errorf("%s: NODE_EXTRA_CA_CERTS=%q LOCALSPACE_CA_FILE=%q", tc.name, got["NODE_EXTRA_CA_CERTS"],
+				got["LOCALSPACE_CA_FILE"])
+		}
+
+		if _, replaced := got["SSL_CERT_FILE"]; replaced {
+			t.Errorf("%s: SSL_CERT_FILE is set; it replaces the system bundle", tc.name)
+		}
+	}
+}

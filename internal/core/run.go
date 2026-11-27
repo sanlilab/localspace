@@ -294,7 +294,7 @@ func (c *Core) buildEnv(
 		Template: l.t, Service: svc, Consumer: consumer, HostAlias: hostAlias,
 		Workspace: env.Workspace{Name: l.row.Name, Slug: l.row.Slug}, Targets: targets,
 		Secret:    func(path string) (string, error) { return c.resolveSecret(ctx, path) },
-		Overrides: l.overrides[svc], Flags: flags,
+		Overrides: l.overrides[svc], Flags: flags, CAFile: c.caFor(consumer),
 		PublicURL:  func(name string) string { return c.publicURL(ctx, l, name) },
 		PublicPort: func(name string) int { return c.publicPort(ctx, l, name) },
 	})
