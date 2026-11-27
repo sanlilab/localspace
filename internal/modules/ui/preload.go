@@ -37,16 +37,19 @@ func load[T any](f func(ctx context.Context) (T, error)) func(ctx context.Contex
 	return func(ctx context.Context) (any, error) { return f(ctx) }
 }
 
-// workspacesPage is both the workspaces' path and the query key of their list.
-const workspacesPage = "workspaces"
+// The two pages whose path is also the query key of what the layout reads.
+const (
+	workspacesPage = "workspaces"
+	settingsPage   = "settings"
+)
 
-// loaders are the reads the page at path starts with: the layout's (workspaces, shared instances) and the page's
-// own. Settings are left out: reading them asks the engine for the DNS server's state and the keychain whether it
-// trusts the CA, which every page's first byte would wait for; the setup banner and the settings page load them.
+// loaders are the reads the page at path starts with: the layout's (workspaces, shared instances, settings for the
+// setup banner, which would otherwise push the page down when it lands) and the page's own.
 func (a *api) loaders(path string) []loader {
 	ls := []loader{
 		{[]string{workspacesPage}, load(a.core.List)},
 		{[]string{"shared"}, load(a.core.SharedList)},
+		{[]string{settingsPage}, load(a.core.Settings)},
 	}
 
 	first, rest, _ := strings.Cut(strings.Trim(path, "/"), "/")
@@ -63,9 +66,9 @@ func (a *api) loaders(path string) []loader {
 		ls = append(ls, loader{[]string{workspacesPage, second}, func(ctx context.Context) (any, error) {
 			return a.core.Get(ctx, second)
 		}})
-	case first == "settings" && second == "plugins":
+	case first == settingsPage && second == "plugins":
 		ls = append(ls, loader{[]string{"plugins"}, load(a.plugins.List)})
-	case first == "settings" && second == "about":
+	case first == settingsPage && second == "about":
 		ls = append(ls, loader{[]string{"about"}, func(ctx context.Context) (any, error) {
 			return a.core.About(ctx, false)
 		}})
