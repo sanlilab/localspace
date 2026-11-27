@@ -52,10 +52,9 @@ export function DNSSection({ dns }: { dns: c.DNSStatus }) {
 export function HTTPSSection({ ca }: { ca: c.CAStatus | undefined }) {
   if (ca === undefined) {
     return (
-      <Section title="HTTPS" description="Certificates for HTTPS URLs come from the proxy's own local CA.">
+      <Section title="Certificates" description="Certificates for HTTPS URLs come from the proxy's own local CA.">
         <p className="text-sm text-muted-foreground">
-          The proxy makes its CA when it first runs. Turn on HTTPS by default under Public URLs, or use a template with
-          https: true, and lo up a workspace.
+          The proxy makes its CA when it first runs: lo up a workspace, and this machine can trust it here.
         </p>
       </Section>
     )
@@ -63,7 +62,7 @@ export function HTTPSSection({ ca }: { ca: c.CAStatus | undefined }) {
 
   return (
     <Section
-      title="HTTPS"
+      title="Certificates"
       description="Certificates for HTTPS URLs come from the proxy's own local CA; browsers accept them once this machine trusts it."
     >
       <div className="flex flex-col gap-4">

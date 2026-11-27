@@ -223,7 +223,7 @@ function ServiceActions({ workspace, service: s }: { workspace: string; service:
         </Button>
       )}
       {!s.shared && <OpenIn workspace={workspace} service={s.name} labeled />}
-      <EnvDialog workspace={workspace} service={s.name} />
+      <EnvDialog workspace={workspace} service={s.name} labeled />
       {running ? (
         <>
           <Button

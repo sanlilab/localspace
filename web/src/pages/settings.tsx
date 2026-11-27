@@ -101,12 +101,29 @@ export function SettingsPage() {
         )}
         {section === "dns" && (
           <Skeleton data={settings.data} sample={sampleSettings} label="Loading the DNS status">
-            {(s) => <DNSSection dns={s.dns} />}
+            {(s) => (
+              <div className="flex flex-col gap-6">
+                <DNSSection dns={s.dns} />
+                <Section title="DNS server" description="Where localspace's DNS server listens on 127.0.0.1.">
+                  <ProxyForm settings={s} part="dns" />
+                </Section>
+              </div>
+            )}
           </Skeleton>
         )}
         {section === "https" && (
           <Skeleton data={settings.data} sample={sampleSettings} label="Loading the HTTPS status">
-            {(s) => <HTTPSSection ca={s.ca} />}
+            {(s) => (
+              <div className="flex flex-col gap-6">
+                <Section
+                  title="HTTPS"
+                  description="Whether public URLs are HTTPS, and the port the proxy serves them on."
+                >
+                  <ProxyForm settings={s} part="https" />
+                </Section>
+                <HTTPSSection ca={s.ca} />
+              </div>
+            )}
           </Skeleton>
         )}
         {section === "appearance" && (

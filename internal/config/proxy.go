@@ -26,7 +26,8 @@ type ProxySettings struct {
 	Domain string `yaml:"domain"`
 	// Host orders the service and the workspace in a host name: [HostServiceFirst] or [HostWorkspaceFirst].
 	Host string `yaml:"host"`
-	// HTTPS is the default scheme of public URLs; a template's https: overrides it for its own workspaces.
+	// HTTPS is the default scheme of public URLs, true unless the file says false; a template's https: overrides it
+	// for its own workspaces.
 	HTTPS bool `yaml:"https"`
 	// IP is the address of ip mode: loopback or lan.
 	IP string `yaml:"ip"`
@@ -41,6 +42,9 @@ const (
 	DefaultHTTPSPort = 7443
 	DefaultDomain    = "lo"
 	DefaultDNSPort   = 7053
+	// DefaultHTTPS makes public URLs HTTPS: a domain other than localhost is a secure context only over HTTPS, so
+	// service workers, crypto.subtle and Secure cookies work only then.
+	DefaultHTTPS = true
 
 	AddressDomain = "domain"
 	AddressIP     = "ip"

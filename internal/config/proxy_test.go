@@ -47,3 +47,26 @@ func TestSaveProxyKeepsTheRestOfTheFile(t *testing.T) {
 		t.Fatalf("comments lost:\n%s", text)
 	}
 }
+
+// HTTPS is the default only when config.yaml does not mention it: a file that says https: false keeps HTTP.
+func TestHTTPSDefaultsOnUnlessTheFileSaysOff(t *testing.T) {
+	cfg := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", cfg)
+
+	if s, err := config.Load(); err != nil || !s.Proxy.HTTPS {
+		t.Fatalf("no config.yaml: https=%v err=%v, want true", s.Proxy.HTTPS, err)
+	}
+
+	file := filepath.Join(cfg, "localspace", "config.yaml")
+	if err := os.MkdirAll(filepath.Dir(file), 0o750); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(file, []byte("proxy:\n  https: false\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if s, err := config.Load(); err != nil || s.Proxy.HTTPS {
+		t.Fatalf("https: false: https=%v err=%v, want false", s.Proxy.HTTPS, err)
+	}
+}

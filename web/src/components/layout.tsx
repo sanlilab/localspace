@@ -12,6 +12,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { Separator } from "@/components/ui/separator"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Logo } from "@/components/logo"
+import { SetupBanner } from "@/components/setup-banner"
 
 const links = [
   { to: "/", label: "Workspaces" },
@@ -79,6 +80,7 @@ export function Layout() {
             </div>
           </header>
           <Separator />
+          <SetupBanner />
           <main className="flex w-full flex-1 flex-col gap-6 p-6">
             <Outlet />
           </main>

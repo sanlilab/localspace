@@ -17,7 +17,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { ScrollArea } from "@/components/ui/scroll-area"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useAct } from "@/lib/act"
@@ -220,8 +219,19 @@ function ServiceActions({ workspace, service: s, onLogs }: ServiceActionsProps) 
   )
 }
 
-/** EnvDialog shows a service's resolved env, as `lo env`; secrets stay masked until revealed. */
-export function EnvDialog({ workspace, service }: { workspace: string; service: string }) {
+/**
+ * EnvDialog shows a service's resolved env, as `lo env`; secrets stay masked until revealed. labeled makes its button
+ * an outlined "Env" button, as in a page's header, rather than a row's icon.
+ */
+export function EnvDialog({
+  workspace,
+  service,
+  labeled = false,
+}: {
+  workspace: string
+  service: string
+  labeled?: boolean
+}) {
   const [open, setOpen] = useState(false)
   const [reveal, setReveal] = useState(false)
   const env = useQuery({
@@ -238,21 +248,31 @@ export function EnvDialog({ workspace, service }: { workspace: string; service: 
         setReveal(false)
       }}
     >
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DialogTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={`Env of ${service}`}
-              className={cn(tone.env, "hover:bg-muted")}
-            >
-              <VariableIcon />
-            </Button>
-          </DialogTrigger>
-        </TooltipTrigger>
-        <TooltipContent>Env of {service}</TooltipContent>
-      </Tooltip>
+      {labeled ? (
+        // In a page's header the button stands with Open in and Start, so it reads like them.
+        <DialogTrigger asChild>
+          <Button variant="outline">
+            <VariableIcon data-icon="inline-start" className={tone.env} />
+            Env
+          </Button>
+        </DialogTrigger>
+      ) : (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <DialogTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Env of ${service}`}
+                className={cn(tone.env, "hover:bg-muted")}
+              >
+                <VariableIcon />
+              </Button>
+            </DialogTrigger>
+          </TooltipTrigger>
+          <TooltipContent>Env of {service}</TooltipContent>
+        </Tooltip>
+      )}
       <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Env of {service}</DialogTitle>
@@ -271,7 +291,9 @@ export function EnvDialog({ workspace, service }: { workspace: string; service: 
         </Button>
         <Skeleton data={env.data} sample={sampleEnv} label="Loading the env">
           {(vars) => (
-            <ScrollArea className="max-h-96">
+            // A plain scrolling box: Radix's ScrollArea takes its height from its parent, which a dialog does not
+            // fix, so a long env ran past the dialog's bottom.
+            <div className="max-h-[60vh] overflow-y-auto rounded-md border">
               <Table>
                 <TableBody>
                   {vars.map((v) => (
@@ -282,7 +304,7 @@ export function EnvDialog({ workspace, service }: { workspace: string; service: 
                   ))}
                 </TableBody>
               </Table>
-            </ScrollArea>
+            </div>
           )}
         </Skeleton>
       </DialogContent>

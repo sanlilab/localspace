@@ -122,7 +122,8 @@ func Load() (Settings, error) {
 
 	file := filepath.Join(dir, "config.yaml")
 
-	var s Settings
+	// Decoding keeps what the file does not set, so the defaults that are not zero values go in first.
+	s := Settings{Proxy: ProxySettings{HTTPS: DefaultHTTPS}}
 
 	src, err := os.ReadFile(file)
 

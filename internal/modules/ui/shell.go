@@ -60,6 +60,12 @@ func (a *api) caTrust(w http.ResponseWriter, r *http.Request) {
 	a.serveTerminal(w, r, []string{"proxy", "trust"})
 }
 
+// setup is GET /api/settings/setup: a WebSocket to `lo setup` on a pseudo-terminal, the machine's one-time setup with
+// one password prompt.
+func (a *api) setup(w http.ResponseWriter, r *http.Request) {
+	a.serveTerminal(w, r, []string{"setup"})
+}
+
 // serveTerminal runs lo with argv on a pseudo-terminal behind a WebSocket: binary messages carry the terminal's bytes
 // both ways; a text message resizes it. The command ends when the page goes, and the socket closes when it ends.
 func (a *api) serveTerminal(w http.ResponseWriter, r *http.Request, argv []string) {

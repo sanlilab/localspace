@@ -53,8 +53,14 @@ export function example(p: Form, lanIp?: string) {
   return p.https ? `https://${host}.${domain}:${String(p.httpsPort)}` : `http://${host}.${domain}:${String(p.httpPort)}`
 }
 
-/** ProxyForm edits how public URLs reach services; saving rewrites the proxy section of config.yaml. */
-export function ProxyForm({ settings }: { settings: c.Settings }) {
+/**
+ * Part is the share of the proxy settings a settings section edits: naming (public URLs), the DNS server's port, or
+ * HTTPS. Every part saves the whole proxy section of config.yaml, so a save never loses another section's values.
+ */
+export type Part = "urls" | "dns" | "https"
+
+/** ProxyForm edits a part of how public URLs reach services; saving rewrites the proxy section of config.yaml. */
+export function ProxyForm({ settings, part = "urls" }: { settings: c.Settings; part?: Part }) {
   const client = useQueryClient()
   const form = useForm<Form>({ resolver: zodResolver(schema), defaultValues: settings.proxy })
   // What the form holds now, field by field over the saved settings, for the preview and the fields shown.
@@ -88,39 +94,15 @@ export function ProxyForm({ settings }: { settings: c.Settings }) {
       }}
     >
       <FieldGroup>
-        <Choice
-          control={form.control}
-          name="address"
-          label="Reach services by"
-          options={[
-            {
-              value: "domain",
-              label: "Domain names",
-              icon: <GlobeIcon />,
-              example: example({ ...values, address: "domain" }, settings.dns.lanIp),
-            },
-            {
-              value: "ip",
-              label: "IP and port",
-              icon: <NetworkIcon />,
-              example: example({ ...values, address: "ip" }, settings.dns.lanIp),
-            },
-          ]}
-          description={
-            values.address === "ip"
-              ? "No proxy: every service answers at its own port."
-              : "The proxy routes each name to its service, so every workspace gets its own URLs on one port."
-          }
-        />
-        {values.address === "ip" ? (
-          <IPFields control={form.control} values={values} lanIp={settings.dns.lanIp} />
-        ) : (
-          <DomainFields control={form.control} values={values} />
+        {part === "urls" && <URLFields control={form.control} values={values} lanIp={settings.dns.lanIp} />}
+        {part === "dns" && <PortField control={form.control} name="dnsPort" label="DNS port" />}
+        {part === "https" && <HTTPSFields control={form.control} />}
+        {part !== "dns" && (
+          <div className="rounded-lg bg-muted/50 px-3 py-2 text-sm">
+            <span className="text-muted-foreground">A service booking of shop-a: </span>
+            <code className="font-mono">{example(values, settings.dns.lanIp)}</code>
+          </div>
         )}
-        <div className="rounded-lg bg-muted/50 px-3 py-2 text-sm">
-          <span className="text-muted-foreground">A service booking of shop-a: </span>
-          <code className="font-mono">{example(values, settings.dns.lanIp)}</code>
-        </div>
       </FieldGroup>
       <div className="flex justify-end gap-2">
         <Button
@@ -139,6 +121,70 @@ export function ProxyForm({ settings }: { settings: c.Settings }) {
         </Button>
       </div>
     </form>
+  )
+}
+
+/** URLFields name public URLs: by domain or by IP and port, and for domains the suffix, the order and the port. */
+function URLFields({ control, values, lanIp }: { control: Control<Form>; values: Form; lanIp: string | undefined }) {
+  return (
+    <>
+      <Choice
+        control={control}
+        name="address"
+        label="Reach services by"
+        options={[
+          {
+            value: "domain",
+            label: "Domain names",
+            icon: <GlobeIcon />,
+            example: example({ ...values, address: "domain" }, lanIp),
+          },
+          {
+            value: "ip",
+            label: "IP and port",
+            icon: <NetworkIcon />,
+            example: example({ ...values, address: "ip" }, lanIp),
+          },
+        ]}
+        description={
+          values.address === "ip"
+            ? "No proxy: every service answers at its own port."
+            : "The proxy routes each name to its service, so every workspace gets its own URLs on one port."
+        }
+      />
+      {values.address === "ip" ? (
+        <IPFields control={control} values={values} lanIp={lanIp} />
+      ) : (
+        <DomainFields control={control} values={values} />
+      )}
+    </>
+  )
+}
+
+/** HTTPSFields choose whether public URLs are HTTPS by default and the port the proxy serves HTTPS on. */
+function HTTPSFields({ control }: { control: Control<Form> }) {
+  return (
+    <>
+      <Controller
+        control={control}
+        name="https"
+        render={({ field }) => (
+          <Field orientation="horizontal">
+            <Switch id="https" checked={field.value} onCheckedChange={field.onChange} />
+            <FieldContent>
+              <FieldLabel htmlFor="https">HTTPS by default</FieldLabel>
+              <FieldDescription>
+                On by default: a domain other than localhost is a secure context only over HTTPS, which service workers,
+                crypto and Secure cookies need. A template that sets https: decides for its own workspaces.
+              </FieldDescription>
+            </FieldContent>
+          </Field>
+        )}
+      />
+      <div className="grid gap-4 sm:grid-cols-3">
+        <PortField control={control} name="httpsPort" label="HTTPS port" />
+      </div>
+    </>
   )
 }
 
@@ -199,26 +245,8 @@ function DomainFields({ control, values }: { control: Control<Form>; values: For
         }))}
         description="The order of the service and the workspace in each name. Shared instances use the same order, with shared as their workspace."
       />
-      <Controller
-        control={control}
-        name="https"
-        render={({ field }) => (
-          <Field orientation="horizontal">
-            <Switch id="https" checked={field.value} onCheckedChange={field.onChange} />
-            <FieldContent>
-              <FieldLabel htmlFor="https">HTTPS by default</FieldLabel>
-              <FieldDescription>
-                Certificates come from the proxy&apos;s local CA (lo proxy trust). A template that sets https: decides
-                for its own workspaces.
-              </FieldDescription>
-            </FieldContent>
-          </Field>
-        )}
-      />
       <div className="grid gap-4 sm:grid-cols-3">
         <PortField control={control} name="httpPort" label="HTTP port" />
-        <PortField control={control} name="httpsPort" label="HTTPS port" />
-        <PortField control={control} name="dnsPort" label="DNS port" />
       </div>
     </>
   )

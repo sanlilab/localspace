@@ -176,6 +176,60 @@ func runSudo(cmd *cobra.Command, intro, line string) error {
 	return sh.Run()
 }
 
+// setupCmd does this machine's one-time setup in one go: the resolver file of the domain and the trust of the proxy's
+// local CA, as `lo proxy dns setup` and `lo proxy trust` would, in one shell so sudo asks for the password once.
+func setupCmd(i do.Injector) *cobra.Command {
+	return &cobra.Command{
+		Use:   "setup",
+		Short: "Set this machine up once: names under the domain and HTTPS certificates; asks for your password through sudo",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, err := invoke(i)
+			if err != nil {
+				return err
+			}
+
+			s, err := c.Settings(cmd.Context())
+			if err != nil {
+				return err
+			}
+
+			var lines []string
+
+			if s.DNS.Needed && !s.DNS.Resolver && s.DNS.Runs != "" {
+				lines = append(lines, s.DNS.Runs)
+			}
+
+			if s.CA != nil && !s.CA.Trusted && s.CA.Runs != "" {
+				lines = append(lines, s.CA.Runs)
+			}
+
+			out := cmd.OutOrStdout()
+
+			if s.CA == nil && s.Proxy.HTTPS {
+				if _, err = fmt.Fprintln(out, "HTTPS certificates: the proxy makes its CA when it first runs; "+
+					"lo up a workspace, then run lo setup again."); err != nil {
+					return err
+				}
+			}
+
+			if len(lines) == 0 {
+				_, err = fmt.Fprintln(out, "This machine is set up.")
+
+				return err
+			}
+
+			if err = runSudo(cmd, "Setting this machine up with sudo:", strings.Join(lines, " && ")); err != nil {
+				return contract.Errorf(contract.Unavailable, "the setup did not finish: %w", err)
+			}
+
+			_, err = fmt.Fprintln(out, "Done. Restart the browser if it still warns about certificates.")
+
+			return err
+		},
+	}
+}
+
 // trustCmd makes this machine trust the proxy's local CA, once, so browsers accept its HTTPS certificates; the
 // command that adds it to the system's trust store needs an administrator and runs with sudo.
 func trustCmd(i do.Injector) *cobra.Command {

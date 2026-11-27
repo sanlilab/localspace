@@ -61,6 +61,7 @@ func (a *api) routes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/settings/proxy", a.setProxy)
 	mux.HandleFunc("GET /api/settings/dns/setup", a.dnsSetup)
 	mux.HandleFunc("GET /api/settings/ca/trust", a.caTrust)
+	mux.HandleFunc("GET /api/settings/setup", a.setup)
 	mux.HandleFunc("GET /api/about", a.about)
 }
 
