@@ -68,6 +68,7 @@ func (a *api) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/about", a.about)
 	mux.HandleFunc("GET /api/plugins", a.pluginList)
 	mux.HandleFunc("POST /api/plugins", a.pluginInstall)
+	mux.HandleFunc("DELETE /api/plugins/{name}", a.pluginRemove)
 }
 
 func (a *api) graph(w http.ResponseWriter, r *http.Request) {
@@ -114,6 +115,12 @@ func (a *api) pluginInstall(w http.ResponseWriter, r *http.Request) {
 	}
 
 	v, err := a.plugins.Install(detached(r), req)
+	respond(w, v, err)
+}
+
+// pluginRemove is DELETE /api/plugins/{name}: `lo plugin rm`. What it provided stops being usable at once.
+func (a *api) pluginRemove(w http.ResponseWriter, r *http.Request) {
+	v, err := a.plugins.Remove(detached(r), r.PathValue("name"))
 	respond(w, v, err)
 }
 

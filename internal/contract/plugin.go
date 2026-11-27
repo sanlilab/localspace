@@ -25,9 +25,11 @@ type PluginInstall struct {
 	Release string `json:"release,omitempty"`
 }
 
-// Plugins lists and installs plugins. A plugin installed while lo runs, such as under `lo ui serve`, provides its
-// engines, resources, secret stores and proxies at once.
+// Plugins lists, installs and removes plugins. A plugin installed while lo runs, such as under `lo ui serve`,
+// provides its engines, resources, secret stores and proxies at once; one removed stops providing them at once.
 type Plugins interface {
 	List(ctx context.Context) ([]Plugin, error)
 	Install(ctx context.Context, req PluginInstall) (Plugin, error)
+	// Remove deletes plugin name and returns what it was.
+	Remove(ctx context.Context, name string) (Plugin, error)
 }

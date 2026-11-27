@@ -17,3 +17,13 @@ export function useInstallPlugin() {
     onSettled: () => client.invalidateQueries({ queryKey: keys.plugins }),
   })
 }
+
+/** useRemovePlugin is lo plugin rm; what the plugin provided stops being usable at once. */
+export function useRemovePlugin() {
+  const client = useQueryClient()
+
+  return useMutation({
+    mutationFn: (name: string) => api.removePlugin(name),
+    onSettled: () => client.invalidateQueries({ queryKey: keys.plugins }),
+  })
+}

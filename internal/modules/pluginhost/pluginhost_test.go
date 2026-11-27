@@ -323,7 +323,8 @@ func (helloModule) Register(r *kernel.Registrar) error {
 }
 
 // `lo ui serve` is one long command: a plugin installed from the dashboard, or by `lo plugin install` beside it,
-// must be usable by that running lo, not only after a restart.
+// must be usable by that running lo, not only after a restart, and one removed must stop being used at once rather
+// than run a binary that is gone.
 func TestAPluginInstalledWhileLoRunsIsUsableAtOnce(t *testing.T) {
 	t.Parallel()
 
@@ -332,16 +333,18 @@ func TestAPluginInstalledWhileLoRunsIsUsableAtOnce(t *testing.T) {
 
 	binary := filepath.Join(built, "lo-plugin-envsecret")
 	env := []string{"LOCALSPACE_SECRET_STRAPI_APP_KEYS=k1"}
+	install := func(ctx context.Context, p contract.Plugins, _ string) error {
+		_, err := p.Install(ctx, contract.PluginInstall{Source: binary})
+
+		return err
+	}
 
 	for _, tc := range []struct {
 		name    string
 		install func(ctx context.Context, plugins contract.Plugins, dir string) error
+		want    string
 	}{
-		{"installed through this lo, as the dashboard does", func(ctx context.Context, p contract.Plugins, _ string) error {
-			_, err := p.Install(ctx, contract.PluginInstall{Source: binary})
-
-			return err
-		}},
+		{"installed through this lo, as the dashboard does", install, "k1"},
 		{"installed by another lo process, then listed", func(ctx context.Context, p contract.Plugins, dir string) error {
 			if err := os.Link(binary, filepath.Join(dir, "lo-plugin-envsecret")); err != nil {
 				return err
@@ -350,7 +353,16 @@ func TestAPluginInstalledWhileLoRunsIsUsableAtOnce(t *testing.T) {
 			_, err := p.List(ctx)
 
 			return err
-		}},
+		}, "k1"},
+		{"installed, then removed", func(ctx context.Context, p contract.Plugins, dir string) error {
+			if err := install(ctx, p, dir); err != nil {
+				return err
+			}
+
+			_, err := p.Remove(ctx, "envsecret")
+
+			return err
+		}, "could not find service `secret.env`"},
 	} {
 		dir := t.TempDir()
 
@@ -362,8 +374,9 @@ func TestAPluginInstalledWhileLoRunsIsUsableAtOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if code := k.Run(t.Context(), []string{"live"}); code != 0 || out.String() != "k1" {
-			t.Errorf("%s: exit %d, %q", tc.name, code, out.String())
+		if code := k.Run(t.Context(), []string{"live"}); !strings.Contains(out.String(), tc.want) ||
+			(code == 0) != (tc.want == "k1") {
+			t.Errorf("%s: exit %d, %q; want %q", tc.name, code, out.String(), tc.want)
 		}
 	}
 }

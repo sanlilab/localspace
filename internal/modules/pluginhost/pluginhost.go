@@ -177,6 +177,8 @@ type process struct {
 	name string
 	env  []string
 	desc description
+	// bound is set once the plugin provides its providers: a plugin that collides is listed but provides nothing.
+	bound bool
 
 	mu     sync.Mutex
 	client *plugin.Client

@@ -79,7 +79,7 @@ func (h *host) sync() error {
 
 	for _, gone := range h.plugins {
 		if !slices.ContainsFunc(found, func(p *process) bool { return p.name == gone.name }) {
-			_ = gone.Shutdown(context.Background())
+			h.unbind(gone)
 		}
 	}
 
@@ -98,11 +98,10 @@ func (h *host) byName(name string) *process {
 	return nil
 }
 
-// activate provides p's providers in place of what old, an earlier copy of the plugin, provided, and stops old's
-// process.
+// activate provides p's providers in place of what old, an earlier copy of the plugin, provided.
 func (h *host) activate(p, old *process) {
 	if old != nil {
-		_ = old.Shutdown(context.Background())
+		h.unbind(old)
 	}
 
 	for _, pr := range p.desc.Provides {
@@ -110,8 +109,23 @@ func (h *host) activate(p, old *process) {
 	}
 }
 
+// unbind withdraws p's providers, if it provides them, and stops its process, so a command that needs one says it
+// is not installed.
+func (h *host) unbind(p *process) {
+	if p.bound {
+		for _, pr := range p.desc.Provides {
+			_ = do.ShutdownNamed(h.injector, pr.Point+"."+pr.Name)
+		}
+
+		p.bound = false
+	}
+
+	_ = p.Shutdown(context.Background())
+}
+
 // bind provides pr of plugin p, replacing an earlier binding of the same service.
 func bind(i do.Injector, p *process, pr provided) error {
+	p.bound = true
 	service := pr.Point + "." + pr.Name
 
 	switch pr.Point {
@@ -311,27 +325,33 @@ func commandName(use string) string {
 	return name
 }
 
-func (h *host) remove(name string) (string, error) {
+// Remove implements [contract.Plugins]: the binary is deleted and its providers are withdrawn.
+func (h *host) Remove(_ context.Context, name string) (contract.Plugin, error) {
 	if !pluginName.MatchString(name) {
-		return "", contract.Errorf(contract.Invalid, "%q is no plugin name", name)
+		return contract.Plugin{}, contract.Errorf(contract.Invalid, "%q is no plugin name", name)
 	}
 
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	p := filepath.Join(h.dir, filePrefix+name)
-	if err := os.Remove(p); errors.Is(err, os.ErrNotExist) {
-		return "", contract.Errorf(contract.NotFound, "no plugin %s in %s", name, h.dir)
-	} else if err != nil {
-		return "", fmt.Errorf("remove %s: %w", p, err)
+	// A plugin another lo process installed is known once the directory is read again.
+	if err := h.sync(); err != nil {
+		return contract.Plugin{}, err
 	}
 
-	if old := h.byName(name); old != nil {
-		_ = old.Shutdown(context.Background())
-		h.plugins = slices.DeleteFunc(h.plugins, func(q *process) bool { return q == old })
+	p := h.byName(name)
+	if p == nil {
+		return contract.Plugin{}, contract.Errorf(contract.NotFound, "no plugin %s in %s", name, h.dir)
 	}
 
-	return p, nil
+	if err := os.Remove(p.path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return contract.Plugin{}, fmt.Errorf("remove %s: %w", p.path, err)
+	}
+
+	h.unbind(p)
+	h.plugins = slices.DeleteFunc(h.plugins, func(q *process) bool { return q == p })
+
+	return infoOf(p), nil
 }
 
 func infoOf(p *process) contract.Plugin {
@@ -402,9 +422,11 @@ func (h *host) pluginCommand() *cobra.Command {
 		Short: "Remove an installed plugin",
 		Args:  cobra.ExactArgs(1),
 		RunE: kernel.Handle(
-			func(_ *cobra.Command, args []string) (string, error) { return h.remove(args[0]) },
-			func(w io.Writer, p string) error {
-				_, err := fmt.Fprintf(w, "removed %s\n", p)
+			func(cmd *cobra.Command, args []string) (contract.Plugin, error) {
+				return h.Remove(cmd.Context(), args[0])
+			},
+			func(w io.Writer, p contract.Plugin) error {
+				_, err := fmt.Fprintf(w, "removed %s\n", p.Path)
 
 				return err
 			},

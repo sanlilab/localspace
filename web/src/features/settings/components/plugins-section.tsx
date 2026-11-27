@@ -1,11 +1,12 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { PuzzleIcon } from "lucide-react"
+import { PuzzleIcon, Trash2Icon } from "lucide-react"
 import { Controller, useForm } from "react-hook-form"
 import { toast } from "sonner"
 import { Skeleton } from "skullet/react"
 import { z } from "zod"
 
-import { useInstallPlugin, usePlugins } from "@/features/settings/api/plugins"
+import { useInstallPlugin, usePlugins, useRemovePlugin } from "@/features/settings/api/plugins"
+import { Confirm } from "@/components/confirm-dialog"
 import { samplePlugins } from "@/lib/samples"
 import type * as c from "@/types/api"
 import { Badge } from "@/components/ui/badge"
@@ -17,9 +18,9 @@ import { BusyIcon } from "@/components/ui/spinner"
 import { Section } from "@/features/settings/components/section"
 
 /**
- * PluginsSection is `lo plugin ls` and `lo plugin install`: what each installed plugin provides and the commands it
- * adds, and a form that installs one. A plugin is chosen where it is used (config.yaml's engines, a template's
- * kind), not here.
+ * PluginsSection is `lo plugin ls`, `lo plugin install` and `lo plugin rm`: what each installed plugin provides and
+ * the commands it adds, a form that installs one, and a confirmed removal. A plugin is chosen where it is used
+ * (config.yaml's engines, a template's kind), not here.
  */
 export function PluginsSection() {
   const plugins = usePlugins()
@@ -66,6 +67,7 @@ function PluginList({ plugins }: { plugins: c.Plugin[] }) {
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <span className="font-medium">{p.name}</span>
             <span className="truncate font-mono text-xs text-muted-foreground">{p.path}</span>
+            <RemovePlugin plugin={p} />
           </div>
           <div className="flex flex-wrap gap-1.5">
             {p.provides.map((s) => (
@@ -82,6 +84,29 @@ function PluginList({ plugins }: { plugins: c.Plugin[] }) {
         </li>
       ))}
     </ul>
+  )
+}
+
+/** RemovePlugin is lo plugin rm, after the user confirms it. */
+function RemovePlugin({ plugin }: { plugin: c.Plugin }) {
+  const remove = useRemovePlugin()
+
+  return (
+    <Confirm
+      trigger={
+        <Button variant="ghost" size="icon-sm" aria-label={`Remove ${plugin.name}`} className="ml-auto self-center">
+          <Trash2Icon className="text-red-600" />
+        </Button>
+      }
+      title={`Remove ${plugin.name}?`}
+      description={`It deletes ${plugin.path}, and what it provides (${plugin.provides.join(", ") || "nothing"}) stops working at once: a workspace whose services run on it cannot start or stop them until it is installed again.`}
+      action="Remove"
+      run={async () => {
+        const p = await remove.mutateAsync(plugin.name)
+
+        return `${p.name} removed`
+      }}
+    />
   )
 }
 

@@ -104,6 +104,7 @@ export const api = {
   about: (check: boolean) => request<c.About>("GET", `/api/about${check ? "?check=true" : ""}`),
   plugins: () => request<c.Plugin[]>("GET", "/api/plugins"),
   installPlugin: (r: c.PluginInstall) => request<c.Plugin>("POST", "/api/plugins", r),
+  removePlugin: (name: string) => request<c.Plugin>("DELETE", `/api/plugins/${enc(name)}`),
 
   templates: () => request<c.TemplateSummary[]>("GET", "/api/templates"),
   validate: (template: string) => request<c.TemplateReport>("GET", `/api/templates/${enc(template)}/validate`),
