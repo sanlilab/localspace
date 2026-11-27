@@ -39,6 +39,19 @@ type Settings struct {
 	Proxy   ProxyConfig `json:"proxy"`
 	DNS     DNSStatus   `json:"dns"`
 	Example string      `json:"example"`
+	// CA is the proxy's local certificate authority, which HTTPS URLs are signed by; nil until the proxy has made it.
+	CA *CAStatus `json:"ca,omitempty"`
 	// Restart lists workspaces whose running services still carry the old public URLs in their env.
 	Restart []string `json:"restart,omitempty"`
+}
+
+// CAStatus says whether this machine trusts the proxy's local CA, so browsers accept its HTTPS certificates.
+type CAStatus struct {
+	// Path is the CA certificate, exported from the proxy.
+	Path    string `json:"path"`
+	Trusted bool   `json:"trusted"`
+	// Setup is the one-time command that trusts it, `lo proxy trust`; empty once trusted.
+	Setup string `json:"setup"`
+	// Runs is what Setup runs with sudo, shown so nobody types their password blind.
+	Runs string `json:"runs,omitempty"`
 }

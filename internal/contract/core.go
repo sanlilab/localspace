@@ -52,6 +52,8 @@ type Core interface {
 	OpenURL(ctx context.Context, name, service string) (string, error)
 	// TrustCA exports the proxy's local CA and the command that trusts it.
 	TrustCA(ctx context.Context) (CATrust, error)
+	// CA is the proxy's local CA and whether this machine trusts it; nil before the proxy has made one.
+	CA(ctx context.Context) (*CAStatus, error)
 	// SharedList returns every shared instance and the workspaces using it.
 	SharedList(ctx context.Context) ([]SharedInstance, error)
 	// Graph is every workspace and shared instance with its services, resources and the references between them.

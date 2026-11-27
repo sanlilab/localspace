@@ -1,0 +1,59 @@
+package core
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"runtime"
+
+	"github.com/sanlilab/localspace/internal/contract"
+)
+
+const (
+	// caTrustCommand is what someone runs, once, to make this machine trust the proxy's local CA.
+	caTrustCommand = "lo proxy trust"
+	// linuxCAPath is where update-ca-certificates picks the CA up, as the trust command copies it.
+	linuxCAPath = "/usr/local/share/ca-certificates/localspace.crt"
+)
+
+// CA implements [contract.Core]: the proxy's local CA, exported, and whether this machine trusts it; nil when the
+// proxy has not made one yet (it makes it on its first start).
+func (c *Core) CA(ctx context.Context) (*contract.CAStatus, error) {
+	t, err := c.TrustCA(ctx)
+	if err != nil {
+		if e, ok := errors.AsType[*contract.Error](err); ok && e.Code == contract.Conflict {
+			return nil, nil //nolint:nilnil // no CA yet is an answer, not a failure
+		}
+
+		return nil, err
+	}
+
+	status := &contract.CAStatus{Path: t.Path, Trusted: caTrusted(ctx, runtime.GOOS, t.Path)}
+	if !status.Trusted {
+		status.Setup, status.Runs = caTrustCommand, t.Command
+	}
+
+	return status, nil
+}
+
+// caTrusted reports whether the system trusts the CA certificate at path: on macOS the keychain verifies it, on Linux
+// the copy the trust command makes is the same certificate.
+func caTrusted(ctx context.Context, goos, path string) bool {
+	switch goos {
+	case goosDarwin:
+		return exec.CommandContext(ctx, "security", "verify-cert", "-c", path).Run() == nil
+	case goosLinux:
+		want, err := os.ReadFile(path)
+		if err != nil {
+			return false
+		}
+
+		have, err := os.ReadFile(linuxCAPath)
+
+		return err == nil && bytes.Equal(bytes.TrimSpace(have), bytes.TrimSpace(want))
+	default:
+		return false
+	}
+}

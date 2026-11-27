@@ -54,6 +54,12 @@ func (a *api) dnsSetup(w http.ResponseWriter, r *http.Request) {
 	a.serveTerminal(w, r, []string{"proxy", "dns", "setup"})
 }
 
+// caTrust is GET /api/settings/ca/trust: a WebSocket to `lo proxy trust` on a pseudo-terminal, where sudo asks for the
+// password that adds the proxy's local CA to the system's trust store.
+func (a *api) caTrust(w http.ResponseWriter, r *http.Request) {
+	a.serveTerminal(w, r, []string{"proxy", "trust"})
+}
+
 // serveTerminal runs lo with argv on a pseudo-terminal behind a WebSocket: binary messages carry the terminal's bytes
 // both ways; a text message resizes it. The command ends when the page goes, and the socket closes when it ends.
 func (a *api) serveTerminal(w http.ResponseWriter, r *http.Request, argv []string) {

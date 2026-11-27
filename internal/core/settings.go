@@ -37,7 +37,10 @@ func (c *Core) Settings(ctx context.Context) (contract.Settings, error) {
 		return contract.Settings{}, err
 	}
 
-	return contract.Settings{Proxy: proxyConfig(set), DNS: dns, Example: c.example(ctx, set)}, nil
+	// The CA is shown when there is one; not reaching it (Docker down) leaves the rest of the settings readable.
+	ca, _ := c.CA(ctx)
+
+	return contract.Settings{Proxy: proxyConfig(set), DNS: dns, Example: c.example(ctx, set), CA: ca}, nil
 }
 
 // SetProxy implements [contract.Core].

@@ -288,26 +288,7 @@ func openCommand(i do.Injector) *cobra.Command {
 
 func proxyCommand(i do.Injector) *cobra.Command {
 	parent := &cobra.Command{Use: "proxy", Short: "Work with the proxy that serves public URLs"}
-	parent.AddCommand(&cobra.Command{
-		Use:   "trust",
-		Short: "Export the proxy's local CA and print the command that makes this machine trust it",
-		Args:  cobra.NoArgs,
-		RunE: kernel.Handle(
-			func(cmd *cobra.Command, _ []string) (contract.CATrust, error) {
-				c, err := invoke(i)
-				if err != nil {
-					return contract.CATrust{}, err
-				}
-
-				return c.TrustCA(cmd.Context())
-			},
-			func(w io.Writer, t contract.CATrust) error {
-				_, err := fmt.Fprintf(w, "CA certificate: %s\nTrust it with:\n  %s\n", t.Path, t.Command)
-
-				return err
-			},
-		),
-	})
+	parent.AddCommand(trustCmd(i))
 	parent.AddCommand(dnsCommand(i))
 
 	return parent

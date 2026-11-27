@@ -137,20 +137,11 @@ func dnsSetupCmd(i do.Injector) *cobra.Command {
 					st.Domain)
 			}
 
-			if _, err = fmt.Fprintf(
-				out,
-				"Writing the resolver file for .%s with sudo:\n  %s\n",
-				st.Domain,
+			if err = runSudo(
+				cmd,
+				fmt.Sprintf("Writing the resolver file for .%s with sudo:", st.Domain),
 				st.Runs,
 			); err != nil {
-				return err
-			}
-
-			// G204: localspace builds Runs from the validated domain (one DNS label) and port, never from free text.
-			sh := exec.CommandContext(cmd.Context(), "/bin/sh", "-c", st.Runs) //nolint:gosec // see above
-			sh.Stdin, sh.Stdout, sh.Stderr = cmd.InOrStdin(), out, cmd.ErrOrStderr()
-
-			if err = sh.Run(); err != nil {
 				return contract.Errorf(contract.Unavailable, "the resolver setup did not finish: %w", err)
 			}
 
@@ -166,6 +157,72 @@ func dnsSetupCmd(i do.Injector) *cobra.Command {
 			}
 
 			_, err = fmt.Fprintf(out, "Done: names under .%s now reach localspace's DNS server.\n", st.Domain)
+
+			return err
+		},
+	}
+}
+
+// runSudo shows line under intro, then runs it in this terminal, where sudo asks for the password. Callers pass
+// lines localspace built from validated settings and paths, never free text.
+func runSudo(cmd *cobra.Command, intro, line string) error {
+	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%s\n  %s\n", intro, line); err != nil {
+		return err
+	}
+
+	sh := exec.CommandContext(cmd.Context(), "/bin/sh", "-c", line)
+	sh.Stdin, sh.Stdout, sh.Stderr = cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr()
+
+	return sh.Run()
+}
+
+// trustCmd makes this machine trust the proxy's local CA, once, so browsers accept its HTTPS certificates; the
+// command that adds it to the system's trust store needs an administrator and runs with sudo.
+func trustCmd(i do.Injector) *cobra.Command {
+	return &cobra.Command{
+		Use:   "trust",
+		Short: "Trust the proxy's local CA on this machine, once, for HTTPS URLs; asks for your password through sudo",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, err := invoke(i)
+			if err != nil {
+				return err
+			}
+
+			ca, err := c.CA(cmd.Context())
+			if err != nil {
+				return err
+			}
+
+			out := cmd.OutOrStdout()
+
+			switch {
+			case ca == nil:
+				return contract.Errorf(contract.Conflict,
+					"the proxy has no local CA yet; it makes one when it first serves an HTTPS URL")
+			case ca.Trusted:
+				_, err = fmt.Fprintf(out, "Already trusted: %s\n", ca.Path)
+
+				return err
+			}
+
+			if err = runSudo(
+				cmd,
+				"Adding the proxy's local CA to the system's trust store with sudo:",
+				ca.Runs,
+			); err != nil {
+				return contract.Errorf(contract.Unavailable, "trusting the CA did not finish: %w", err)
+			}
+
+			if ca, err = c.CA(cmd.Context()); err != nil || ca == nil || !ca.Trusted {
+				return contract.Errorf(contract.Unavailable, "the CA was added but this machine does not trust it yet")
+			}
+
+			_, err = fmt.Fprintln(
+				out,
+				"Done: browsers that use the system's trust store accept localspace's HTTPS URLs; "+
+					"restart the browser if it still warns. Firefox keeps its own store.",
+			)
 
 			return err
 		},

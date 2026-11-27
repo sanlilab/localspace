@@ -1,38 +1,32 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import { Link, useParams } from "@tanstack/react-router"
 import {
-  CheckIcon,
-  CopyIcon,
   GlobeIcon,
   InfoIcon,
+  LockIcon,
   NetworkIcon,
   PaletteIcon,
   RotateCwIcon,
   SquareTerminalIcon,
-  TriangleAlertIcon,
-  XIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useState, type ReactNode } from "react"
 import { Skeleton } from "skullet/react"
-import { toast } from "sonner"
 
 import { api, keys } from "@/api/client"
 import type * as c from "@/api/contract"
 import { sampleSettings } from "@/api/samples"
 import { TextSizeField, ThemeField } from "@/components/display-settings"
-import { TerminalSession } from "@/components/shell-view"
 import { TerminalFields } from "@/components/terminal-settings"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { FieldGroup } from "@/components/ui/field"
 import { cn } from "@/lib/utils"
 import { AboutSection } from "@/pages/settings/about"
+import { DNSSection, HTTPSSection } from "@/pages/settings/machine"
 import { ProxyForm } from "@/pages/settings/proxy-form"
+import { Section } from "@/pages/settings/section"
 
 /** The settings page's sections, in its menu's order; each is a path, /settings/<section>. */
-export const sections = ["public-urls", "dns", "appearance", "terminal", "about"] as const
+export const sections = ["public-urls", "dns", "https", "appearance", "terminal", "about"] as const
 
 export type SectionName = (typeof sections)[number]
 
@@ -41,6 +35,7 @@ const isSection = (s: string): s is SectionName => (sections as readonly string[
 const menu: Record<SectionName, { label: string; icon: LucideIcon; scope: string }> = {
   "public-urls": { label: "Public URLs", icon: GlobeIcon, scope: "This machine" },
   dns: { label: "DNS", icon: NetworkIcon, scope: "This machine" },
+  https: { label: "HTTPS", icon: LockIcon, scope: "This machine" },
   appearance: { label: "Appearance", icon: PaletteIcon, scope: "This browser" },
   terminal: { label: "Terminal", icon: SquareTerminalIcon, scope: "This browser" },
   about: { label: "About", icon: InfoIcon, scope: "localspace" },
@@ -81,7 +76,7 @@ export function SettingsPage() {
                   >
                     <Icon className="size-4 text-muted-foreground" />
                     {menu[s].label}
-                    {s === "dns" && settings.data?.dns.needed === true && !dnsReady(settings.data.dns) && (
+                    {settings.data && needsSetup(s, settings.data) && (
                       <span className="ml-auto size-2 rounded-full bg-amber-500" aria-label="needs setup" />
                     )}
                   </Link>
@@ -109,6 +104,11 @@ export function SettingsPage() {
             {(s) => <DNSSection dns={s.dns} />}
           </Skeleton>
         )}
+        {section === "https" && (
+          <Skeleton data={settings.data} sample={sampleSettings} label="Loading the HTTPS status">
+            {(s) => <HTTPSSection ca={s.ca} />}
+          </Skeleton>
+        )}
         {section === "appearance" && (
           <Section title="Appearance" description="How the dashboard looks, kept in this browser.">
             <FieldGroup>
@@ -131,19 +131,14 @@ export function SettingsPage() {
   )
 }
 
-function Section({ title, description, children }: { title: string; description: string; children: ReactNode }) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        <CardDescription>{description}</CardDescription>
-      </CardHeader>
-      <CardContent>{children}</CardContent>
-    </Card>
-  )
-}
+/** needsSetup is a section whose one-time setup is not done: DNS the system does not send, a CA it does not trust. */
+function needsSetup(section: SectionName, s: c.Settings) {
+  if (section === "dns") {
+    return s.dns.needed && !(s.dns.running && s.dns.resolver)
+  }
 
-const dnsReady = (dns: c.DNSStatus) => dns.running && dns.resolver
+  return section === "https" && s.ca !== undefined && !s.ca.trusted
+}
 
 /** Restart names the workspaces whose running services still have the old public URLs in their env. */
 function Restart({ workspaces }: { workspaces: string[] }) {
@@ -160,117 +155,5 @@ function Restart({ workspaces }: { workspaces: string[] }) {
         proxy already answers at the new ones.
       </AlertDescription>
     </Alert>
-  )
-}
-
-/** DNSSection says whether names under the domain reach this machine, and how to set the system up once. */
-function DNSSection({ dns }: { dns: c.DNSStatus }) {
-  if (!dns.needed) {
-    return (
-      <Section title="DNS" description="Names reach this machine without a DNS server of localspace's.">
-        <p className="text-sm text-muted-foreground">
-          .localhost resolves to this machine by itself, and IP and port needs no names. Pick another domain under
-          Public URLs to use localspace&apos;s DNS server.
-        </p>
-      </Section>
-    )
-  }
-
-  return (
-    <Section
-      title={`DNS for .${dns.domain}`}
-      description={`Names under .${dns.domain} reach this machine only when localspace's DNS server answers them and your system asks it.`}
-    >
-      <div className="flex flex-col gap-4">
-        <ul className="flex flex-col gap-2 text-sm">
-          <Check ok={dns.running} label="localspace's DNS server runs" />
-          <Check ok={dns.resolver} label={`Your system sends .${dns.domain} to it`} />
-        </ul>
-        {!dns.running && <p className="text-sm text-muted-foreground">It starts with the proxy, at the next lo up.</p>}
-        {!dns.resolver && dns.setup !== "" && <ResolverSetup dns={dns} />}
-      </div>
-    </Section>
-  )
-}
-
-/**
- * ResolverSetup runs `lo proxy dns setup` in a terminal on the page, where sudo asks for the password, or tells how to
- * run it from one's own terminal; the status refreshes when it ends.
- */
-function ResolverSetup({ dns }: { dns: c.DNSStatus }) {
-  const client = useQueryClient()
-  const [open, setOpen] = useState(false)
-
-  return (
-    <Alert>
-      <TriangleAlertIcon />
-      <AlertTitle>One-time setup</AlertTitle>
-      <AlertDescription className="flex flex-col gap-3">
-        <span>
-          Your system needs to send .{dns.domain} to localspace&apos;s DNS server. Writing that takes your password: set
-          it up here, where sudo asks for it in the terminal below, or run the command in your own terminal.
-        </span>
-        <Command text={dns.setup} />
-        {dns.runs !== undefined && <span className="font-mono text-xs break-all">It runs: {dns.runs}</span>}
-        {open ? null : (
-          <Button
-            className="self-start"
-            onClick={() => {
-              setOpen(true)
-            }}
-          >
-            <SquareTerminalIcon data-icon="inline-start" />
-            Set up here
-          </Button>
-        )}
-        {open && (
-          <TerminalSession
-            path="/api/settings/dns/setup"
-            command={dns.setup}
-            className="h-56 w-full"
-            onEnd={() => {
-              void client.invalidateQueries({ queryKey: keys.settings })
-            }}
-          />
-        )}
-      </AlertDescription>
-    </Alert>
-  )
-}
-
-function Check({ ok, label }: { ok: boolean; label: string }) {
-  return (
-    <li className="flex items-center gap-2">
-      <span
-        className={cn(
-          "flex size-5 items-center justify-center rounded-full",
-          ok ? "bg-emerald-500/15 text-emerald-600" : "bg-amber-500/15 text-amber-600"
-        )}
-      >
-        {ok ? <CheckIcon className="size-3.5" /> : <XIcon className="size-3.5" />}
-      </span>
-      {label}
-      <span className="sr-only">{ok ? "yes" : "no"}</span>
-    </li>
-  )
-}
-
-/** Command is a shell command to copy. */
-function Command({ text }: { text: string }) {
-  return (
-    <div className="flex items-start gap-2 rounded-md bg-muted px-3 py-2">
-      <pre className="min-w-0 flex-1 overflow-x-auto font-mono text-xs whitespace-pre-wrap">{text}</pre>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        aria-label="Copy the command"
-        onClick={() => {
-          void navigator.clipboard.writeText(text).then(() => toast.success("Copied"))
-        }}
-      >
-        <CopyIcon />
-      </Button>
-    </div>
   )
 }

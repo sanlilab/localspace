@@ -681,9 +681,31 @@ export interface Settings {
   dns: DNSStatus;
   example: string;
   /**
+   * CA is the proxy's local certificate authority, which HTTPS URLs are signed by; nil until the proxy has made it.
+   */
+  ca?: CAStatus;
+  /**
    * Restart lists workspaces whose running services still carry the old public URLs in their env.
    */
   restart?: string[];
+}
+/**
+ * CAStatus says whether this machine trusts the proxy's local CA, so browsers accept its HTTPS certificates.
+ */
+export interface CAStatus {
+  /**
+   * Path is the CA certificate, exported from the proxy.
+   */
+  path: string;
+  trusted: boolean;
+  /**
+   * Setup is the one-time command that trusts it, `lo proxy trust`; empty once trusted.
+   */
+  setup: string;
+  /**
+   * Runs is what Setup runs with sudo, shown so nobody types their password blind.
+   */
+  runs?: string;
 }
 
 //////////
@@ -1013,6 +1035,31 @@ export interface ServiceState {
    * StartedAt is when its current run started; its earlier runs' logs are kept.
    */
   startedAt?: string;
+  /**
+   * Uses are the resources the service reaches, through its env's references or a mount, by resource.
+   */
+  uses?: ResourceUse[];
+}
+/**
+ * ResourceUse is how one service reaches one resource.
+ */
+export interface ResourceUse {
+  resource: string;
+  /**
+   * Vars are the env variables whose values refer to the resource, with the attribute each reads.
+   */
+  vars?: UsedVar[];
+  /**
+   * Mount is where the service mounts the resource, a volume; empty when it does not.
+   */
+  mount?: string;
+}
+/**
+ * UsedVar is an env variable that reads an attribute of a resource, such as DB_URL reading url.
+ */
+export interface UsedVar {
+  name: string;
+  attr: string;
 }
 /**
  * ResourceState is one resource of a workspace.
