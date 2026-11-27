@@ -82,6 +82,9 @@ export function frameworkLabel(framework: string | undefined, run?: string) {
   if (framework && framework in icons) {
     return icons[framework].label
   }
+  if (framework === "volume") {
+    return "Volume"
+  }
 
   return run === "process" ? "Process" : "Container"
 }
