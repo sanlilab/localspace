@@ -26,6 +26,8 @@ export function UnitTabs({ workspace: w, unit, tab, onTab }: UnitTabsProps) {
   const name = unit.state.name
   // An image service has no code, and a shared service's code is its shared instance's: neither has commits here.
   const commits = unit.kind === "service" && !unit.state.image && !unit.state.shared
+  // lo exec runs in the workspace's own units; a shared service runs outside it.
+  const terminal = unit.kind === "service" && !unit.state.shared
 
   return (
     <Tabs value={tab} onValueChange={onTab}>
@@ -35,7 +37,7 @@ export function UnitTabs({ workspace: w, unit, tab, onTab }: UnitTabsProps) {
         {unit.kind === "resource" && <TabsTrigger value="used-by">Used by</TabsTrigger>}
         <TabsTrigger value="history">Earlier runs</TabsTrigger>
         {commits && <TabsTrigger value="commits">Commits</TabsTrigger>}
-        {unit.kind === "service" && (
+        {terminal && (
           <TabsTrigger value="terminal">
             {unit.state.run === "container" ? "Container terminal" : "Terminal"}
           </TabsTrigger>
@@ -71,7 +73,7 @@ export function UnitTabs({ workspace: w, unit, tab, onTab }: UnitTabsProps) {
           </TabCard>
         </TabsContent>
       )}
-      {unit.kind === "service" && (
+      {terminal && (
         <TabsContent value="terminal">
           <TabCard>
             <ShellView workspace={w.name} service={name} container={unit.state.run === "container"} />

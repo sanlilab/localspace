@@ -1,3 +1,4 @@
+import { useNavigate } from "@tanstack/react-router"
 import { Trash2Icon } from "lucide-react"
 
 import { Confirm } from "@/components/confirm-dialog"
@@ -10,10 +11,15 @@ import { UsageCell } from "@/features/workspaces/components/usage-cell"
 import { removeSharedInstance } from "@/features/workspaces/api/workspaces"
 import { useUsage } from "@/lib/usage"
 import type * as c from "@/types/api"
+import { stopRowClick } from "@/utils/rows"
 
-/** SharedCard lists the shared instances: each with its logo, who uses it, its status and usage, and Remove. */
+/**
+ * SharedCard lists the shared instances: each with its logo, who uses it, its status and usage, and Remove; a row opens
+ * the service's page in the first workspace that uses it.
+ */
 export function SharedCard({ instances }: { instances: c.SharedInstance[] }) {
   const usage = useUsage()
+  const navigate = useNavigate()
 
   return (
     <Card>
@@ -36,9 +42,19 @@ export function SharedCard({ instances }: { instances: c.SharedInstance[] }) {
           <TableBody>
             {instances.map((s) => {
               const name = `${s.service}@${s.ref}`
+              // An instance has no page of its own: it opens as the service of the first workspace that uses it.
+              const user = s.users.at(0)
 
               return (
-                <TableRow key={s.id}>
+                <TableRow
+                  key={s.id}
+                  className={user === undefined ? undefined : "cursor-pointer"}
+                  onClick={() => {
+                    if (user !== undefined) {
+                      void navigate({ to: "/workspaces/$name/units/$unit", params: { name: user, unit: s.service } })
+                    }
+                  }}
+                >
                   <TableCell>
                     <div className="flex items-center gap-2.5">
                       <ServiceLogo framework={s.framework} run={s.run} />
@@ -62,7 +78,7 @@ export function SharedCard({ instances }: { instances: c.SharedInstance[] }) {
                   <TableCell>
                     <UsageCell series={usage.owners([s.id], "memory")} />
                   </TableCell>
-                  <TableCell>
+                  <TableCell onClick={stopRowClick}>
                     <Confirm
                       title={`Remove ${name}?`}
                       description="It stops the instance, drops its resources and removes the worktrees it owns."

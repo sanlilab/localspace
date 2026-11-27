@@ -1060,22 +1060,23 @@ func (c *Core) Logs(
 		return err
 	}
 
-	all, err := c.store.Q().ListUnits(ctx, row.ID)
+	all, err := c.reachableUnits(ctx, row)
 	if err != nil {
-		return fmt.Errorf("read units: %w", err)
+		return err
 	}
 
-	var selected []db.Unit
+	selected := all
 
-	for _, u := range all {
-		if len(units) == 0 || slices.Contains(units, u.Name) {
-			selected = append(selected, u)
-		}
-	}
+	if len(units) > 0 {
+		selected = nil
 
-	for _, n := range units {
-		if !slices.ContainsFunc(selected, func(u db.Unit) bool { return u.Name == n }) {
-			return contract.Errorf(contract.NotFound, "workspace %s has no unit %s", name, n)
+		for _, n := range units {
+			ou, found := findUnit(all, n)
+			if !found {
+				return contract.Errorf(contract.NotFound, "workspace %s has no unit %s", name, n)
+			}
+
+			selected = append(selected, ou)
 		}
 	}
 
@@ -1088,14 +1089,14 @@ func (c *Core) Logs(
 		return emit(line)
 	}
 
-	read := func(u db.Unit) error {
-		engine, engErr := c.engine(u.Engine)
+	read := func(ou ownedUnit) error {
+		engine, engErr := c.engine(ou.unit.Engine)
 		if engErr != nil {
 			return engErr
 		}
 
-		w := &lineWriter{unit: u.Name, emit: locked}
-		logErr := engine.Logs(ctx, c.engineUnit(row, u), handleOf(u), follow, w)
+		w := &lineWriter{unit: ou.unit.Name, emit: locked}
+		logErr := engine.Logs(ctx, c.engineUnit(ou.row, ou.unit), handleOf(ou.unit), follow, w)
 
 		return errors.Join(logErr, w.flush())
 	}
@@ -1103,15 +1104,73 @@ func (c *Core) Logs(
 	return eachUnit(selected, follow, read)
 }
 
-// eachUnit runs read for every unit: one after the other, or all at once when following.
-func eachUnit(units []db.Unit, parallel bool, read func(db.Unit) error) error {
-	if !parallel {
+// ownedUnit is a unit with the row it runs under: its workspace's, or that of the shared instance that runs it.
+type ownedUnit struct {
+	row  db.Workspace
+	unit db.Unit
+}
+
+// reachableUnits are the units a workspace shows logs of: its own, then those of the shared instances it uses, which
+// run outside it but serve it.
+func (c *Core) reachableUnits(ctx context.Context, row db.Workspace) ([]ownedUnit, error) {
+	q := c.store.Q()
+
+	own, err := q.ListUnits(ctx, row.ID)
+	if err != nil {
+		return nil, fmt.Errorf("read units: %w", err)
+	}
+
+	out := make([]ownedUnit, 0, len(own))
+	for _, u := range own {
+		out = append(out, ownedUnit{row: row, unit: u})
+	}
+
+	instances, err := q.ListSharedOf(ctx, row.ID)
+	if err != nil {
+		return nil, fmt.Errorf("read shared instances: %w", err)
+	}
+
+	for _, inst := range instances {
+		units, unitsErr := q.ListUnits(ctx, inst.ID)
+		if unitsErr != nil {
+			return nil, fmt.Errorf("read units of %s@%s: %w", inst.Service, inst.Ref, unitsErr)
+		}
+
 		for _, u := range units {
-			if u.Kind == kindResource && !u.Handle.Valid {
+			out = append(out, ownedUnit{row: sharedRow(inst, row), unit: u})
+		}
+	}
+
+	return out, nil
+}
+
+// findUnit finds unit name among units: by its name, or as <service>@<ref>/<unit> for a shared instance's unit, the
+// name lo up prints for one that failed. Unit names are unique within a template, so a shared instance's unit has no
+// namesake in the workspace.
+func findUnit(units []ownedUnit, name string) (ownedUnit, bool) {
+	instance, unit, qualified := strings.Cut(name, "/")
+	if !qualified {
+		unit = name
+	}
+
+	for _, ou := range units {
+		if ou.unit.Name == unit && (!qualified || ou.row.Name == instance) {
+			return ou, true
+		}
+	}
+
+	return ownedUnit{}, false
+}
+
+// eachUnit runs read for every unit: one after the other, or all at once when following.
+func eachUnit(units []ownedUnit, parallel bool, read func(ownedUnit) error) error {
+	if !parallel {
+		for _, ou := range units {
+			if ou.unit.Kind == kindResource && !ou.unit.Handle.Valid {
 				continue
 			}
 
-			if err := read(u); err != nil {
+			if err := read(ou); err != nil {
 				return err
 			}
 		}
@@ -1123,12 +1182,12 @@ func eachUnit(units []db.Unit, parallel bool, read func(db.Unit) error) error {
 
 	var wg sync.WaitGroup
 
-	for i, u := range units {
-		if u.Kind == kindResource && !u.Handle.Valid {
+	for i, ou := range units {
+		if ou.unit.Kind == kindResource && !ou.unit.Handle.Valid {
 			continue
 		}
 
-		wg.Go(func() { errs[i] = read(u) })
+		wg.Go(func() { errs[i] = read(ou) })
 	}
 
 	wg.Wait()

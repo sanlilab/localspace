@@ -73,16 +73,15 @@ export function UnitPage({ name, unit: unitName, tab, onTab }: UnitPageProps) {
       </Link>
       <UnitHeader workspace={w} unit={unit} source={source} />
       <UnitUsage owner={owner} unit={unit} />
-      {sharedName ? (
+      {sharedName && (
         <Alert>
           <AlertDescription>
-            {unitName} runs in the shared instance {sharedName}, which several workspaces use; its logs and source
-            belong to that instance.
+            {unitName} runs in the shared instance {sharedName}, which several workspaces use: its logs and runs are the
+            instance&apos;s, and it stops when no workspace that uses it is up.
           </AlertDescription>
         </Alert>
-      ) : (
-        <UnitTabs workspace={w} unit={unit} tab={tab} onTab={onTab} />
       )}
+      <UnitTabs workspace={w} unit={unit} tab={tab} onTab={onTab} />
     </>
   )
 }

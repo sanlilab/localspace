@@ -3,8 +3,6 @@ package core
 import (
 	"bufio"
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -59,25 +57,24 @@ func (c *Core) newRun(
 	})
 }
 
-// unitRow is a workspace and one of its own units, refusing a name the workspace does not run itself.
+// unitRow is one unit a workspace shows, its own or a shared instance's it uses, with the row it runs under.
 func (c *Core) unitRow(ctx context.Context, name, unit string) (db.Workspace, db.Unit, error) {
-	q := c.store.Q()
-
-	row, err := c.workspaceRow(ctx, q, name)
+	row, err := c.workspaceRow(ctx, c.store.Q(), name)
 	if err != nil {
 		return row, db.Unit{}, err
 	}
 
-	u, err := q.GetUnit(ctx, db.GetUnitParams{Owner: row.ID, Name: unit})
-	if errors.Is(err, sql.ErrNoRows) {
-		return row, u, contract.Errorf(contract.NotFound, "workspace %s runs no unit %s itself", name, unit)
-	}
-
+	all, err := c.reachableUnits(ctx, row)
 	if err != nil {
-		return row, u, fmt.Errorf("read unit %s: %w", unit, err)
+		return row, db.Unit{}, err
 	}
 
-	return row, u, nil
+	ou, found := findUnit(all, unit)
+	if !found {
+		return row, db.Unit{}, contract.Errorf(contract.NotFound, "workspace %s has no unit %s", name, unit)
+	}
+
+	return ou.row, ou.unit, nil
 }
 
 // LogRuns implements [contract.Core].
