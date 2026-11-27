@@ -68,8 +68,6 @@ func (pageCore) List(context.Context) ([]contract.Workspace, error) {
 
 func (pageCore) SharedList(context.Context) ([]contract.SharedInstance, error) { return nil, nil }
 
-func (pageCore) Settings(context.Context) (contract.Settings, error) { return contract.Settings{}, nil }
-
 // index.html carries the page's data only for a signed-in browser, or any local page could read the workspaces by
 // loading it; and a value in that data must not end its script element, or a workspace name could run a script.
 func TestPageCarriesDataOnlyWithASession(t *testing.T) {
