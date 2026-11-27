@@ -3,8 +3,6 @@ import { PlayIcon, RotateCwIcon, ScrollTextIcon, SquareIcon } from "lucide-react
 
 import { useSharedInstances } from "@/api/workspaces"
 import { ServiceLogo, frameworkLabel } from "@/components/framework-logo"
-import { ImageSource } from "@/components/image-source"
-import { RepoAvatar } from "@/components/repo-avatar"
 import { RowAction, tone } from "@/components/row-action"
 import { StatusBadge } from "@/components/status-badge"
 import { BusyIcon } from "@/components/ui/spinner"
@@ -41,7 +39,6 @@ export function ServicesTab({ workspace }: { workspace: c.Workspace }) {
       <TableHeader>
         <TableRow>
           <TableHead>Service</TableHead>
-          <TableHead>Source</TableHead>
           <TableHead>Status</TableHead>
           <TableHead>CPU</TableHead>
           <TableHead>Memory</TableHead>
@@ -60,9 +57,6 @@ export function ServicesTab({ workspace }: { workspace: c.Workspace }) {
           >
             <TableCell>
               <ServiceName service={s} />
-            </TableCell>
-            <TableCell>
-              <SourceCell service={s} source={workspace.sources.find((src) => src.services.includes(s.name))} />
             </TableCell>
             <TableCell>
               <StatusBadge status={s.status} />
@@ -102,29 +96,8 @@ function ServiceName({ service: s }: { service: c.ServiceState }) {
           {frameworkLabel(s.framework, s.run)}
           {s.hostPort === undefined ? "" : ` · :${String(s.hostPort)}`}
           {s.command && s.run === "process" ? ` · ${s.command}` : ""}
+          {s.shared ? ` · shared ${s.shared}` : ""}
         </div>
-      </div>
-    </div>
-  )
-}
-
-function SourceCell({ service: s, source }: { service: c.ServiceState; source: c.Source | undefined }) {
-  if (s.shared) {
-    return <span className="text-xs text-muted-foreground">shared {s.shared}</span>
-  }
-  if (s.image) {
-    return <ImageSource image={s.image} />
-  }
-  if (!source) {
-    return null
-  }
-
-  return (
-    <div className="flex items-center gap-2">
-      <RepoAvatar remote={source.remote} name={source.repo} />
-      <div className="min-w-0">
-        <div className="max-w-40 truncate text-sm">{source.repo}</div>
-        <div className="max-w-40 truncate text-xs text-muted-foreground">{source.ref}</div>
       </div>
     </div>
   )

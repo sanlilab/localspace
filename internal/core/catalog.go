@@ -47,7 +47,7 @@ func (c *Core) Events(ctx context.Context, after int64, limit int) ([]contract.E
 }
 
 // Templates implements [contract.Core].
-func (c *Core) Templates(context.Context) ([]contract.TemplateSummary, error) {
+func (c *Core) Templates(ctx context.Context) ([]contract.TemplateSummary, error) {
 	out := []contract.TemplateSummary{}
 
 	for _, dir := range c.settings.Templates {
@@ -69,14 +69,19 @@ func (c *Core) Templates(context.Context) ([]contract.TemplateSummary, error) {
 				return nil, loadErr
 			}
 
-			out = append(out, summarize(e.Name(), tdir, t, len(report.Problems)))
+			out = append(out, c.summarize(ctx, e.Name(), tdir, t, len(report.Problems)))
 		}
 	}
 
 	return out, nil
 }
 
-func summarize(name, dir string, t template.Template, problems int) contract.TemplateSummary {
+func (c *Core) summarize(
+	ctx context.Context,
+	name, dir string,
+	t template.Template,
+	problems int,
+) contract.TemplateSummary {
 	s := contract.TemplateSummary{
 		Name: name, Dir: dir, DefaultRef: t.Defaults.Ref, Repos: slices.Sorted(maps.Keys(t.Repos)),
 		Services: []contract.TemplateService{}, Resources: []contract.TemplateResource{}, Problems: problems,
@@ -98,16 +103,56 @@ func summarize(name, dir string, t template.Template, problems int) contract.Tem
 			}
 		}
 
+		var remote contract.Remote
+		if svc.FromSource() {
+			remote = c.remote(ctx, source.ExpandHome(t.Repos[svc.Repo]))
+		}
+
 		s.Services = append(s.Services, contract.TemplateService{
-			Name: n, Repo: svc.Repo, Image: svc.Image, Run: run, Framework: found.Framework, Port: svc.Port,
-			Expose: svc.Expose,
-			Shared: svc.Shared, Shareable: svc.CanShare(),
+			Name: n, Repo: svc.Repo, Remote: remote, Image: svc.Image, Run: run, Framework: found.Framework,
+			Port: svc.Port, Expose: svc.Expose, Shared: svc.Shared, Shareable: svc.CanShare(),
 		})
 	}
 
 	for _, n := range slices.Sorted(maps.Keys(t.Resources)) {
-		s.Resources = append(s.Resources, contract.TemplateResource{Name: n, Kind: t.Resources[n].Kind})
+		r := t.Resources[n]
+		users := usersOf(t, n)
+		s.Resources = append(s.Resources, contract.TemplateResource{
+			Name: n, Kind: r.Kind, Version: r.Version, UsedBy: users,
+			Seeded: r.Seed.File != "" || r.Seed.Run != "", ReadonlyRole: r.ReadonlyRole,
+			Isolation: c.defaultIsolation(r.Kind), Shareable: c.canIsolate(r.Kind, contract.Database),
+			Shared: len(users) > 0 && !slices.ContainsFunc(users, func(u string) bool { return !t.Services[u].Shared }),
+		})
 	}
 
 	return s
+}
+
+// usersOf lists, by name, the services of t that refer to resource res in their env or mount it.
+func usersOf(t template.Template, res string) []string {
+	users := []string{}
+
+	for _, name := range slices.Sorted(maps.Keys(t.Services)) {
+		if slices.ContainsFunc(resourceUses(t, name), func(u contract.ResourceUse) bool { return u.Resource == res }) {
+			users = append(users, name)
+		}
+	}
+
+	return users
+}
+
+// defaultIsolation is what a resource of kind gets when lo new names none: this machine's default, else instance.
+func (c *Core) defaultIsolation(kind string) contract.Isolation {
+	if iso := contract.Isolation(c.settings.Resources[kind].Isolation); iso != "" {
+		return iso
+	}
+
+	return contract.Instance
+}
+
+// canIsolate says the provider of kind supports iso; false when no provider is installed for it.
+func (c *Core) canIsolate(kind string, iso contract.Isolation) bool {
+	provider, err := c.resource(kind)
+
+	return err == nil && slices.Contains(provider.Isolations(), iso)
 }

@@ -46,6 +46,8 @@ type TemplateSummary struct {
 type TemplateService struct {
 	Name string `json:"name"`
 	Repo string `json:"repo"`
+	// Remote is where the repo's origin points, for its avatar, host and link; empty for an image service.
+	Remote Remote `json:"remote,omitzero"`
 	// Image is the prebuilt image an image service runs, which has no repo.
 	Image     string  `json:"image,omitempty"`
 	Run       RunKind `json:"run"`
@@ -76,4 +78,17 @@ type RepoBranches struct {
 type TemplateResource struct {
 	Name string `json:"name"`
 	Kind string `json:"kind"`
+	// Version is the major version the template asks for; 0 when it leaves it to the provider.
+	Version int `json:"version,omitzero"`
+	// UsedBy are the services that refer to the resource in their env or mount it.
+	UsedBy []string `json:"usedBy"`
+	// Seeded says the template fills it from a file or a command when it is made.
+	Seeded       bool `json:"seeded,omitempty"`
+	ReadonlyRole bool `json:"readonlyRole,omitempty"`
+	// Isolation is what a new workspace gets without --isolation: this machine's default for the kind, else instance.
+	Isolation Isolation `json:"isolation"`
+	// Shareable says the kind can live as a database on a shared server (lo new --isolation <name>=database).
+	Shareable bool `json:"shareable"`
+	// Shared says only shared services use it, so it lives with their shared instance rather than per workspace.
+	Shared bool `json:"shared"`
 }

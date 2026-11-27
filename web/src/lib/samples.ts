@@ -61,7 +61,16 @@ export const sampleTemplates: c.TemplateSummary[] = [
       shared: false,
       shareable: false,
     })),
-    resources: [{ name: "booking-db", kind: "postgres" }],
+    resources: [
+      {
+        name: "booking-db",
+        kind: "postgres",
+        usedBy: ["booking"],
+        isolation: "instance",
+        shareable: true,
+        shared: false,
+      },
+    ],
     problems: 0,
   },
 ]

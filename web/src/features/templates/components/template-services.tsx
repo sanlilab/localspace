@@ -3,19 +3,20 @@ import { GlobeIcon, UsersIcon } from "lucide-react"
 import type * as c from "@/types/api"
 import { ServiceLogo, frameworkLabel } from "@/components/framework-logo"
 import { ImageSource } from "@/components/image-source"
-import { RepoAvatar } from "@/components/repo-avatar"
+import { RepoSource } from "@/components/repo-source"
 import { Tag } from "@/components/tone-tag"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { columns } from "@/features/templates/components/template-columns"
 
-/** TemplateServices lists a template's services: their repo, what each runs as, and what it offers. */
+/** TemplateServices lists a template's services: where their code comes from, their port, and what each offers. */
 export function TemplateServices({ template: t }: { template: c.TemplateSummary }) {
   return (
-    <Table>
+    <Table className="table-fixed">
       <TableHeader>
         <TableRow>
-          <TableHead>Service</TableHead>
-          <TableHead>Source</TableHead>
-          <TableHead>Port</TableHead>
+          <TableHead className={columns.name}>Service</TableHead>
+          <TableHead className={columns.source}>Source</TableHead>
+          <TableHead className={columns.detail}>Port</TableHead>
           <TableHead />
         </TableRow>
       </TableHeader>
@@ -25,25 +26,18 @@ export function TemplateServices({ template: t }: { template: c.TemplateSummary 
             <TableCell>
               <div className="flex items-center gap-2.5">
                 <ServiceLogo framework={s.framework} run={s.run} />
-                <div>
-                  <div className="font-medium">{s.name}</div>
-                  <div className="text-xs text-muted-foreground">{frameworkLabel(s.framework, s.run)}</div>
+                <div className="min-w-0">
+                  <div className="truncate font-medium">{s.name}</div>
+                  <div className="truncate text-xs text-muted-foreground">{frameworkLabel(s.framework, s.run)}</div>
                 </div>
               </div>
             </TableCell>
             <TableCell>
-              {s.image ? (
-                <ImageSource image={s.image} />
-              ) : (
-                <span className="flex items-center gap-2">
-                  <RepoAvatar name={s.repo} />
-                  {s.repo}
-                </span>
-              )}
+              {s.image ? <ImageSource image={s.image} /> : <RepoSource repo={s.repo} remote={s.remote} />}
             </TableCell>
             <TableCell className="tabular-nums">{s.port === undefined ? "" : `:${String(s.port)}`}</TableCell>
             <TableCell>
-              <div className="flex justify-end gap-1">
+              <div className="flex flex-wrap justify-end gap-1">
                 {s.expose && (
                   <Tag tone="sky">
                     <GlobeIcon />

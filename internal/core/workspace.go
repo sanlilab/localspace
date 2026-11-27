@@ -430,14 +430,8 @@ func (c *Core) planResource(
 		return err
 	}
 
-	defaults := c.settings.Resources[r.Kind]
-
 	if iso == "" {
-		iso = contract.Isolation(defaults.Isolation)
-	}
-
-	if iso == "" {
-		iso = contract.Instance
+		iso = c.defaultIsolation(r.Kind)
 	}
 
 	if !slices.Contains(provider.Isolations(), iso) {
@@ -446,7 +440,7 @@ func (c *Core) planResource(
 
 	server := ""
 	if iso == contract.Database {
-		server = defaults.Server
+		server = c.settings.Resources[r.Kind].Server
 	}
 
 	plan.resources = append(plan.resources, db.InsertResourceParams{

@@ -831,6 +831,10 @@ export interface TemplateService {
   name: string;
   repo: string;
   /**
+   * Remote is where the repo's origin points, for its avatar, host and link; empty for an image service.
+   */
+  remote?: Remote;
+  /**
    * Image is the prebuilt image an image service runs, which has no repo.
    */
   image?: string;
@@ -874,6 +878,31 @@ export interface RepoBranches {
 export interface TemplateResource {
   name: string;
   kind: string;
+  /**
+   * Version is the major version the template asks for; 0 when it leaves it to the provider.
+   */
+  version?: number /* int */;
+  /**
+   * UsedBy are the services that refer to the resource in their env or mount it.
+   */
+  usedBy: string[];
+  /**
+   * Seeded says the template fills it from a file or a command when it is made.
+   */
+  seeded?: boolean;
+  readonlyRole?: boolean;
+  /**
+   * Isolation is what a new workspace gets without --isolation: this machine's default for the kind, else instance.
+   */
+  isolation: Isolation;
+  /**
+   * Shareable says the kind can live as a database on a shared server (lo new --isolation <name>=database).
+   */
+  shareable: boolean;
+  /**
+   * Shared says only shared services use it, so it lives with their shared instance rather than per workspace.
+   */
+  shared: boolean;
 }
 
 //////////

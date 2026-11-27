@@ -28,6 +28,9 @@ import {
   siStrapi,
   siSvelte,
   siVite,
+  siGithub,
+  siGitlab,
+  siBitbucket,
   type SimpleIcon,
 } from "simple-icons"
 
@@ -62,6 +65,9 @@ const icons: Record<string, { icon: SimpleIcon; label: string }> = {
   redis: { icon: siRedis, label: "Redis" },
   mongo: { icon: siMongodb, label: "MongoDB" },
   docker: { icon: siDocker, label: "Docker" },
+  github: { icon: siGithub, label: "GitHub" },
+  gitlab: { icon: siGitlab, label: "GitLab" },
+  bitbucket: { icon: siBitbucket, label: "Bitbucket" },
 }
 
 /** Logos whose brand color is black would vanish on a dark background; they take the text color. */
@@ -69,6 +75,7 @@ const dark: Record<string, true> = {
   "000000": true,
   "0A0A0A": true,
   "092E20": true,
+  "181717": true,
 }
 
 /** frameworkLabel names what a service is built with, or how it runs when discovery recognized nothing. */

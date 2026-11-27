@@ -4,6 +4,7 @@ import type * as c from "@/types/api"
 import { Confirm } from "@/components/confirm-dialog"
 import { FrameworkLogo, ServiceLogo, frameworkLabel } from "@/components/framework-logo"
 import { RepoAvatar } from "@/components/repo-avatar"
+import { RemoteHost } from "@/components/repo-source"
 import { ImageSource } from "@/components/image-source"
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
@@ -61,8 +62,9 @@ export function UnitHeader({
               <span className="font-medium">{source.repo}</span>
             )}
             <span className="text-muted-foreground">
-              @ {source.ref} · {source.commit.slice(0, 7)}
+              @ {source.ref} · {source.commit.slice(0, 7)} ·
             </span>
+            <RemoteHost remote={source.remote} className="flex items-center gap-1 text-muted-foreground" />
           </div>
         )}
       </div>
