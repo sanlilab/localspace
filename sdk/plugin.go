@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"os"
 	"slices"
+	"sync"
 
 	"github.com/hashicorp/go-plugin"
 	"google.golang.org/grpc"
@@ -25,7 +27,7 @@ const (
 	PointCommand = "command"
 )
 
-// Engine runs units; see localspace's Engine contract. Plugins do not implement Exec and RunOnce.
+// Engine runs units; see localspace's Engine contract. Plugins do not implement RunOnce.
 type Engine interface {
 	Runs() []RunKind
 	Endpoint(ctx context.Context) (string, error)
@@ -35,9 +37,28 @@ type Engine interface {
 	Stop(ctx context.Context, u Unit, h Handle) error
 	Remove(ctx context.Context, u Unit, h Handle) error
 	Logs(ctx context.Context, u Unit, h Handle, follow bool, w io.Writer) error
+	// Exec runs argv in the unit and returns its exit code. Stdin is not a terminal.
+	Exec(ctx context.Context, u Unit, h Handle, argv []string, stdio Stdio) (int, error)
 	EnsureVolume(ctx context.Context, endpoint, owner, name string) (bool, error)
 	RemoveVolume(ctx context.Context, endpoint, owner, name string) error
 	RemoveOwner(ctx context.Context, endpoint, owner string) error
+}
+
+// Stater is an engine that measures what its units use; see localspace's Stater contract. An engine that is not one
+// shows no usage.
+type Stater interface {
+	// Stats measures the units of handles that run, keyed by their index in handles.
+	Stats(ctx context.Context, endpoint string, handles []Handle) (map[int]Stats, error)
+	// Capacity is what the engine's units at endpoint can use; zero when they share the host's.
+	Capacity(ctx context.Context, endpoint string) (Capacity, error)
+}
+
+// Stdio connects a command an engine's Exec runs. In is an [*os.File], so a command can read it directly and an
+// [exec.Cmd] does not wait for stdin to end once the command exits.
+type Stdio struct {
+	In  io.Reader
+	Out io.Writer
+	Err io.Writer
 }
 
 // Secret resolves ${secret:path}.
@@ -241,9 +262,24 @@ func engineCall(ctx context.Context, e Engine, method string, a Args) (any, erro
 		return nil, e.RemoveVolume(ctx, a.Endpoint, a.Owner, a.Name)
 	case "RemoveOwner":
 		return nil, e.RemoveOwner(ctx, a.Endpoint, a.Owner)
+	case "Stats", "Capacity":
+		return staterCall(ctx, e, method, a)
 	default:
 		return nil, unknown(PointEngine, "", method)
 	}
+}
+
+func staterCall(ctx context.Context, e Engine, method string, a Args) (any, error) {
+	s, ok := e.(Stater)
+	if !ok {
+		return nil, &Error{Code: Unavailable, Message: "the engine does not measure its units"}
+	}
+
+	if method == "Stats" {
+		return s.Stats(ctx, a.Endpoint, a.Handles)
+	}
+
+	return s.Capacity(ctx, a.Endpoint)
 }
 
 func spec(a Args) ResourceSpec {
@@ -359,4 +395,107 @@ func (s *server) Stream(req *pluginv1.InvokeRequest, stream grpc.ServerStreaming
 	}
 
 	return nil
+}
+
+// Exec runs an engine's Exec with the stream as its stdio.
+func (s *server) Exec(stream grpc.BidiStreamingServer[pluginv1.ExecInput, pluginv1.ExecOutput]) error {
+	first, err := stream.Recv()
+	if err != nil {
+		return fmt.Errorf("receive the call: %w", err)
+	}
+
+	out := &execOutput{stream: stream}
+	call := first.GetCall()
+
+	e := s.p.Engines[call.GetName()]
+	if call.GetPoint() != PointEngine || call.GetMethod() != "Exec" || e == nil {
+		return out.done(0, unknown(call.GetPoint(), call.GetName(), call.GetMethod()))
+	}
+
+	var a Args
+	if len(call.GetPayload()) > 0 {
+		if err = json.Unmarshal(call.GetPayload(), &a); err != nil {
+			return out.done(0, &Error{Code: Invalid, Message: err.Error()})
+		}
+	}
+
+	// An OS pipe rather than an io.Pipe: see [Stdio].
+	stdin, feed, err := os.Pipe()
+	if err != nil {
+		return out.done(0, fmt.Errorf("create stdin: %w", err))
+	}
+
+	// Closing stdin also ends feedStdin when it waits to write what the command never reads.
+	defer func() { _ = stdin.Close() }()
+
+	go feedStdin(stream, feed)
+
+	code, err := e.Exec(stream.Context(), unit(a), a.Handle, a.Argv, Stdio{
+		In: stdin, Out: execWriter{o: out}, Err: execWriter{o: out, stderr: true},
+	})
+
+	return out.done(code, err)
+}
+
+// feedStdin writes the stdin the stream carries to feed, and closes feed when stdin or the stream ends.
+func feedStdin(stream grpc.BidiStreamingServer[pluginv1.ExecInput, pluginv1.ExecOutput], feed *os.File) {
+	defer func() { _ = feed.Close() }()
+
+	for {
+		in, err := stream.Recv()
+		if err != nil || in.GetStdinClosed() {
+			return
+		}
+
+		if _, err = feed.Write(in.GetStdin()); err != nil {
+			return
+		}
+	}
+}
+
+// execOutput sends a command's output; an engine may write stdout and stderr from two goroutines.
+type execOutput struct {
+	mu     sync.Mutex
+	stream grpc.BidiStreamingServer[pluginv1.ExecInput, pluginv1.ExecOutput]
+}
+
+func (o *execOutput) send(m *pluginv1.ExecOutput) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+
+	if err := o.stream.Send(m); err != nil {
+		return fmt.Errorf("send output: %w", err)
+	}
+
+	return nil
+}
+
+// done sends the command's exit code, or the error that kept it from running.
+func (o *execOutput) done(code int, err error) error {
+	m := &pluginv1.ExecOutput{Done: true, ExitCode: int32(code)} //nolint:gosec // G115: exit codes fit in int32.
+	if err != nil {
+		resp := failed(err)
+		m.ErrorCode, m.ErrorMessage = resp.GetErrorCode(), resp.GetErrorMessage()
+	}
+
+	return o.send(m)
+}
+
+// execWriter sends what is written as the command's stdout or stderr.
+type execWriter struct {
+	o      *execOutput
+	stderr bool
+}
+
+func (w execWriter) Write(p []byte) (int, error) {
+	m := &pluginv1.ExecOutput{Stdout: slices.Clone(p)}
+	if w.stderr {
+		m = &pluginv1.ExecOutput{Stderr: slices.Clone(p)}
+	}
+
+	if err := w.o.send(m); err != nil {
+		return 0, err
+	}
+
+	return len(p), nil
 }

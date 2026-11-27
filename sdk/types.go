@@ -69,6 +69,19 @@ type Unit struct {
 // Handle identifies a unit an engine started.
 type Handle map[string]string
 
+// Stats is what a running unit uses: CPU in percent of one core, memory in bytes.
+type Stats struct {
+	CPU         float64 `json:"cpu"`
+	Memory      uint64  `json:"memory"`
+	MemoryLimit uint64  `json:"memoryLimit,omitzero"`
+}
+
+// Capacity is the CPUs and memory available to an engine's units.
+type Capacity struct {
+	CPUs   int    `json:"cpus"`
+	Memory uint64 `json:"memory"`
+}
+
 // Unit statuses an engine reports.
 const (
 	UnitRunning = "running"
@@ -167,6 +180,10 @@ type Args struct {
 	Provision *Provision        `json:"provision,omitempty"`
 	Details   map[string]string `json:"details,omitempty"`
 	Address   *Address          `json:"address,omitempty"`
+	// Handles are the units an engine measures.
+	Handles []Handle `json:"handles,omitempty"`
+	// Argv is the command an engine's Exec runs.
+	Argv []string `json:"argv,omitempty"`
 	// CommandArgs are a command's arguments.
 	CommandArgs []string `json:"args,omitempty"`
 }

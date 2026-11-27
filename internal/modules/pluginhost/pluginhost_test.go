@@ -2,12 +2,15 @@ package pluginhost_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/samber/do/v2"
 	"github.com/spf13/cobra"
@@ -51,15 +54,21 @@ func TestSDKTypesCarryContractJSONUnchanged(t *testing.T) {
 	}
 }
 
-func buildExample(t *testing.T, dir, name string) {
+// buildPlugin builds the plugin pkg of the module in moduleDir as dir/name.
+func buildPlugin(t *testing.T, dir, name, moduleDir, pkg string) {
 	t.Helper()
 
-	cmd := exec.CommandContext(t.Context(), "go", "build", "-o", filepath.Join(dir, name), "./examples/envsecret")
-	cmd.Dir = filepath.Join("..", "..", "..", "sdk")
+	cmd := exec.CommandContext(t.Context(), "go", "build", "-o", filepath.Join(dir, name), pkg)
+	cmd.Dir = moduleDir
 
 	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build the example plugin: %v\n%s", err, out)
+		t.Fatalf("build plugin %s: %v\n%s", pkg, err, out)
 	}
+}
+
+func buildExample(t *testing.T, dir, name string) {
+	t.Helper()
+	buildPlugin(t, dir, name, filepath.Join("..", "..", "..", "sdk"), "./examples/envsecret")
 }
 
 // A plugin must reach lo as a provider the core invokes by name and as a command; two plugins claiming the same
@@ -122,6 +131,78 @@ func (probe) Register(r *kernel.Registrar) error {
 		_, err = cmd.OutOrStdout().Write([]byte(v))
 
 		return err
+	}})
+
+	return nil
+}
+
+// An engine plugin's exec must carry stdin and keep stdout, stderr and the exit code apart, and must return when the
+// command ignores a stdin that never ends, as a terminal's does not. Its stats must reach the core as a Stater's: the
+// usage sample drops units that fail to measure without saying so.
+func TestPluginEngineExecsAndMeasures(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	buildPlugin(t, dir, "lo-plugin-testengine", ".", "./testdata/testengine")
+
+	run := func(ctx context.Context, e contract.Engine) {
+		var stdout, stderr bytes.Buffer
+
+		code, err := e.Exec(ctx, contract.Unit{}, nil, []string{"sh", "-c", "cat; echo oops >&2; exit 3"},
+			contract.Stdio{In: strings.NewReader("in"), Out: &stdout, Err: &stderr})
+		if err != nil || code != 3 || stdout.String() != "in" || stderr.String() != "oops\n" {
+			t.Errorf("exec: code %d, err %v, stdout %q, stderr %q", code, err, stdout.String(), stderr.String())
+		}
+
+		never, _ := io.Pipe()
+
+		waitCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+
+		if code, err = e.Exec(waitCtx, contract.Unit{}, nil, []string{"true"}, contract.Stdio{In: never}); err != nil {
+			t.Errorf("exec with an endless stdin: code %d, err %v", code, err)
+		}
+
+		stater, ok := e.(contract.Stater)
+		if !ok {
+			t.Fatal("a plugin's engine is no contract.Stater")
+		}
+
+		stats, err := stater.Stats(ctx, "", []contract.Handle{{"pid": "1"}})
+		if want := (contract.Stats{CPU: 12.5, Memory: 1 << 20}); err != nil || stats[0] != want {
+			t.Errorf("stats: %v, %v; want %v", stats, err, want)
+		}
+	}
+
+	var out bytes.Buffer
+
+	k, err := kernel.New(kernel.Options{Stdout: &out, Stderr: &out}, pluginhost.Module{Dir: dir}, engineProbe{run: run})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if code := k.Run(t.Context(), []string{"engineprobe"}); code != 0 {
+		t.Fatalf("engineprobe: exit %d, %s", code, out.String())
+	}
+}
+
+// engineProbe runs a check against the plugin's engine.test, as the core invokes an engine.
+type engineProbe struct {
+	run func(context.Context, contract.Engine)
+}
+
+func (engineProbe) Name() string { return "engineprobe" }
+
+func (p engineProbe) Register(r *kernel.Registrar) error {
+	r.Command(&cobra.Command{Use: "engineprobe", RunE: func(cmd *cobra.Command, _ []string) error {
+		e, err := do.InvokeNamed[contract.Engine](r.Injector(), "engine.test")
+		if err != nil {
+			return err
+		}
+
+		p.run(cmd.Context(), e)
+
+		return nil
 	}})
 
 	return nil

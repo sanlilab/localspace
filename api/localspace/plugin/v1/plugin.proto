@@ -14,6 +14,9 @@ service Plugin {
   rpc Invoke(InvokeRequest) returns (InvokeResponse);
   // Stream calls a method whose output is a stream: engine logs, and commands (point "command").
   rpc Stream(InvokeRequest) returns (stream Chunk);
+  // Exec runs a command in an engine's unit: the first input is the call, later ones carry the command's stdin; the
+  // outputs carry its stdout and stderr, and the last one its exit code or error.
+  rpc Exec(stream ExecInput) returns (stream ExecOutput);
 }
 
 message DescribeRequest {}
@@ -53,4 +56,21 @@ message Chunk {
   bytes data = 1;
   string error_code = 2;
   string error_message = 3;
+}
+
+// ExecInput is the call (first message only), a piece of stdin, or the end of stdin.
+message ExecInput {
+  InvokeRequest call = 1;
+  bytes stdin = 2;
+  bool stdin_closed = 3;
+}
+
+// ExecOutput is a piece of the command's output; the last one has done set, with the exit code or the error.
+message ExecOutput {
+  bytes stdout = 1;
+  bytes stderr = 2;
+  bool done = 3;
+  int32 exit_code = 4;
+  string error_code = 5;
+  string error_message = 6;
 }

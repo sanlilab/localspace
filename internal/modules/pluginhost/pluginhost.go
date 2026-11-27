@@ -328,6 +328,91 @@ func (p *process) stream(ctx context.Context, point, name, method string, args s
 	}
 }
 
+// exec runs the Exec of the engine called name: stdio.In becomes the command's stdin, its output goes to stdio.Out
+// and stdio.Err.
+func (p *process) exec(ctx context.Context, name string, args sdk.Args, stdio contract.Stdio) (int, error) {
+	rpc, err := p.start()
+	if err != nil {
+		return 0, err
+	}
+
+	payload, err := json.Marshal(args)
+	if err != nil {
+		return 0, fmt.Errorf("plugin %s: encode Exec: %w", p.name, err)
+	}
+
+	// Ending the stream also ends sendStdin when it still waits to send.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	s, err := rpc.Exec(ctx)
+	if err == nil {
+		call := &pluginv1.InvokeRequest{Point: sdk.PointEngine, Name: name, Method: "Exec", Payload: payload}
+		err = s.Send(&pluginv1.ExecInput{Call: call})
+	}
+
+	if err != nil {
+		return 0, contract.Errorf(contract.Unavailable, "plugin %s: %w", p.name, err)
+	}
+
+	go sendStdin(s, stdio.In)
+
+	for {
+		out, recvErr := s.Recv()
+		if errors.Is(recvErr, io.EOF) {
+			return 0, contract.Errorf(contract.Unavailable, "plugin %s: exec ended without an exit code", p.name)
+		}
+
+		if recvErr != nil {
+			return 0, contract.Errorf(contract.Unavailable, "plugin %s: %w", p.name, recvErr)
+		}
+
+		if out.GetDone() {
+			return int(out.GetExitCode()), remoteError(p.name, out.GetErrorCode(), out.GetErrorMessage())
+		}
+
+		if err = writeOutput(stdio.Out, out.GetStdout()); err == nil {
+			err = writeOutput(stdio.Err, out.GetStderr())
+		}
+
+		if err != nil {
+			return 0, fmt.Errorf("write output of %s: %w", p.name, err)
+		}
+	}
+}
+
+// sendStdin sends in as the command's stdin, then its end. A read that never returns, as from a terminal, outlives
+// the command; the stream it sends on has ended by then.
+func sendStdin(s pluginv1.Plugin_ExecClient, in io.Reader) {
+	if in != nil {
+		_, _ = io.Copy(stdinWriter{s: s}, in)
+	}
+
+	_ = s.Send(&pluginv1.ExecInput{StdinClosed: true})
+}
+
+type stdinWriter struct {
+	s pluginv1.Plugin_ExecClient
+}
+
+func (w stdinWriter) Write(b []byte) (int, error) {
+	if err := w.s.Send(&pluginv1.ExecInput{Stdin: b}); err != nil {
+		return 0, fmt.Errorf("send stdin: %w", err)
+	}
+
+	return len(b), nil
+}
+
+func writeOutput(w io.Writer, b []byte) error {
+	if w == nil || len(b) == 0 {
+		return nil
+	}
+
+	_, err := w.Write(b)
+
+	return err
+}
+
 func remoteError(plugin, code, message string) error {
 	switch {
 	case message == "":

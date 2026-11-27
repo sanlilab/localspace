@@ -26,6 +26,7 @@ const (
 	Plugin_Describe_FullMethodName = "/localspace.plugin.v1.Plugin/Describe"
 	Plugin_Invoke_FullMethodName   = "/localspace.plugin.v1.Plugin/Invoke"
 	Plugin_Stream_FullMethodName   = "/localspace.plugin.v1.Plugin/Stream"
+	Plugin_Exec_FullMethodName     = "/localspace.plugin.v1.Plugin/Exec"
 )
 
 // PluginClient is the client API for Plugin service.
@@ -38,6 +39,9 @@ type PluginClient interface {
 	Invoke(ctx context.Context, in *InvokeRequest, opts ...grpc.CallOption) (*InvokeResponse, error)
 	// Stream calls a method whose output is a stream: engine logs, and commands (point "command").
 	Stream(ctx context.Context, in *InvokeRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[Chunk], error)
+	// Exec runs a command in an engine's unit: the first input is the call, later ones carry the command's stdin; the
+	// outputs carry its stdout and stderr, and the last one its exit code or error.
+	Exec(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[ExecInput, ExecOutput], error)
 }
 
 type pluginClient struct {
@@ -87,6 +91,19 @@ func (c *pluginClient) Stream(ctx context.Context, in *InvokeRequest, opts ...gr
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type Plugin_StreamClient = grpc.ServerStreamingClient[Chunk]
 
+func (c *pluginClient) Exec(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[ExecInput, ExecOutput], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &Plugin_ServiceDesc.Streams[1], Plugin_Exec_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[ExecInput, ExecOutput]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Plugin_ExecClient = grpc.BidiStreamingClient[ExecInput, ExecOutput]
+
 // PluginServer is the server API for Plugin service.
 // All implementations must embed UnimplementedPluginServer
 // for forward compatibility.
@@ -97,6 +114,9 @@ type PluginServer interface {
 	Invoke(context.Context, *InvokeRequest) (*InvokeResponse, error)
 	// Stream calls a method whose output is a stream: engine logs, and commands (point "command").
 	Stream(*InvokeRequest, grpc.ServerStreamingServer[Chunk]) error
+	// Exec runs a command in an engine's unit: the first input is the call, later ones carry the command's stdin; the
+	// outputs carry its stdout and stderr, and the last one its exit code or error.
+	Exec(grpc.BidiStreamingServer[ExecInput, ExecOutput]) error
 	mustEmbedUnimplementedPluginServer()
 }
 
@@ -115,6 +135,9 @@ func (UnimplementedPluginServer) Invoke(context.Context, *InvokeRequest) (*Invok
 }
 func (UnimplementedPluginServer) Stream(*InvokeRequest, grpc.ServerStreamingServer[Chunk]) error {
 	return status.Errorf(codes.Unimplemented, "method Stream not implemented")
+}
+func (UnimplementedPluginServer) Exec(grpc.BidiStreamingServer[ExecInput, ExecOutput]) error {
+	return status.Errorf(codes.Unimplemented, "method Exec not implemented")
 }
 func (UnimplementedPluginServer) mustEmbedUnimplementedPluginServer() {}
 func (UnimplementedPluginServer) testEmbeddedByValue()                {}
@@ -184,6 +207,13 @@ func _Plugin_Stream_Handler(srv interface{}, stream grpc.ServerStream) error {
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type Plugin_StreamServer = grpc.ServerStreamingServer[Chunk]
 
+func _Plugin_Exec_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(PluginServer).Exec(&grpc.GenericServerStream[ExecInput, ExecOutput]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Plugin_ExecServer = grpc.BidiStreamingServer[ExecInput, ExecOutput]
+
 // Plugin_ServiceDesc is the grpc.ServiceDesc for Plugin service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -205,6 +235,12 @@ var Plugin_ServiceDesc = grpc.ServiceDesc{
 			StreamName:    "Stream",
 			Handler:       _Plugin_Stream_Handler,
 			ServerStreams: true,
+		},
+		{
+			StreamName:    "Exec",
+			Handler:       _Plugin_Exec_Handler,
+			ServerStreams: true,
+			ClientStreams: true,
 		},
 	},
 	Metadata: "api/localspace/plugin/v1/plugin.proto",

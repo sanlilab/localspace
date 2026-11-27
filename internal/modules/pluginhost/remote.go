@@ -89,9 +89,40 @@ func (e *remoteEngine) Logs(ctx context.Context, u contract.Unit, h contract.Han
 		sdk.Args{Unit: unitArg(u), Handle: handleArg(h), Follow: follow}, w)
 }
 
-func (e *remoteEngine) Exec(context.Context, contract.Unit, contract.Handle, []string, contract.Stdio) (int, error) {
-	return 0, contract.Errorf(contract.Unavailable, "engine %s is a plugin, which cannot run commands interactively",
-		e.name)
+func (e *remoteEngine) Exec(
+	ctx context.Context,
+	u contract.Unit,
+	h contract.Handle,
+	argv []string,
+	stdio contract.Stdio,
+) (int, error) {
+	return e.p.exec(ctx, e.name, sdk.Args{Unit: unitArg(u), Handle: handleArg(h), Argv: argv}, stdio)
+}
+
+// Stats implements [contract.Stater]. A plugin's engine that does not measure answers unavailable, which leaves its
+// units without usage.
+func (e *remoteEngine) Stats(
+	ctx context.Context,
+	endpoint string,
+	handles []contract.Handle,
+) (map[int]contract.Stats, error) {
+	hs := make([]sdk.Handle, len(handles))
+	for i, h := range handles {
+		hs[i] = handleArg(h)
+	}
+
+	var out map[int]contract.Stats
+	err := e.call(ctx, "Stats", sdk.Args{Endpoint: endpoint, Handles: hs}, &out)
+
+	return out, err
+}
+
+// Capacity implements [contract.Stater].
+func (e *remoteEngine) Capacity(ctx context.Context, endpoint string) (contract.Capacity, error) {
+	var out contract.Capacity
+	err := e.call(ctx, "Capacity", sdk.Args{Endpoint: endpoint}, &out)
+
+	return out, err
 }
 
 func (e *remoteEngine) RunOnce(context.Context, contract.Unit, []string, io.Reader) (string, error) {
