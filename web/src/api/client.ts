@@ -73,6 +73,12 @@ export const api = {
     request<c.SourceHistory>("GET", `${ws(name)}/services/${enc(service)}/source`),
   restart: (name: string, service: string) =>
     request<c.UpResult>("POST", `${ws(name)}/services/${enc(service)}/restart`),
+  /** restartSome restarts these services in one down and one up. */
+  restartSome: (name: string, services: string[]) =>
+    request<c.UpResult>(
+      "POST",
+      `${ws(name)}/restart?${new URLSearchParams(services.map((s) => ["service", s])).toString()}`
+    ),
   runs: (name: string, unit: string) => request<c.LogRun[]>("GET", `${ws(name)}/units/${enc(unit)}/runs`),
   /** runURL is one kept run's log as plain text, to read or save. */
   runURL: (name: string, unit: string, id: string) => `${ws(name)}/units/${enc(unit)}/runs/${enc(id)}`,

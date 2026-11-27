@@ -44,12 +44,17 @@ type ServiceState struct {
 	Name string `json:"name"`
 	Repo string `json:"repo"`
 	// Image is the prebuilt image an image service runs, which has no repo.
-	Image     string  `json:"image,omitempty"`
-	Run       RunKind `json:"run"`
-	Engine    string  `json:"engine"`
-	Status    string  `json:"status"`
-	HostPort  int     `json:"hostPort,omitzero"`
-	PublicURL string  `json:"publicUrl,omitempty"`
+	Image    string  `json:"image,omitempty"`
+	Run      RunKind `json:"run"`
+	Engine   string  `json:"engine"`
+	Status   string  `json:"status"`
+	HostPort int     `json:"hostPort,omitzero"`
+	// PublicURL is the address the service was started with while it runs, and the one it gets on its next start
+	// otherwise.
+	PublicURL string `json:"publicUrl,omitempty"`
+	// NextURL is the address a restart gives a running service when the settings changed since it started; empty
+	// when they did not.
+	NextURL string `json:"nextUrl,omitempty"`
 	// Shared is "<service>@<ref>" when a shared instance serves it.
 	Shared string `json:"shared,omitempty"`
 	// Framework is what discovery recognized in its source (nestjs, vite, go, …); Command is what
@@ -118,6 +123,8 @@ type SharedInstance struct {
 	Users     []string `json:"users"`
 	HostPort  int      `json:"hostPort,omitzero"`
 	PublicURL string   `json:"publicUrl,omitempty"`
+	// NextURL is what a restart gives the instance's service when the settings changed since it started.
+	NextURL string `json:"nextUrl,omitempty"`
 }
 
 // EnvVar is one variable of a service's resolved env.

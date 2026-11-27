@@ -41,7 +41,8 @@ type Settings struct {
 	Example string      `json:"example"`
 	// CA is the proxy's local certificate authority, which HTTPS URLs are signed by; nil until the proxy has made it.
 	CA *CAStatus `json:"ca,omitempty"`
-	// Restart lists workspaces whose running services still carry the old public URLs in their env.
+	// Restart lists workspaces with a running service whose public URL a restart would change: it still runs with
+	// the one it started with.
 	Restart []string `json:"restart,omitempty"`
 }
 

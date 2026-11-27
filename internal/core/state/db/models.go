@@ -93,6 +93,7 @@ type Unit struct {
 	Setup     string
 	Framework string
 	StartedAt string
+	PublicUrl string
 }
 
 type Workspace struct {

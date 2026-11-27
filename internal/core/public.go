@@ -108,13 +108,18 @@ func (c *Core) urlOf(ctx context.Context, set config.ProxySettings, host string,
 	return p.URL(host, tls, c.proxyPorts(ctx))
 }
 
-// hostPortOf is the host port of service name as l sees it, in a shared instance or its own.
-func hostPortOf(l *loaded, name string) int {
+// unitOfService is the unit that runs service name as l sees it, in a shared instance or its own.
+func unitOfService(l *loaded, name string) db.Unit {
 	if p, ok := l.shared[name]; ok && p.hasUnit {
-		return int(p.unit.HostPort.Int64)
+		return p.unit
 	}
 
-	return int(l.units[name].HostPort.Int64)
+	return l.units[name]
+}
+
+// hostPortOf is the host port of service name as l sees it, in a shared instance or its own.
+func hostPortOf(l *loaded, name string) int {
+	return int(unitOfService(l, name).HostPort.Int64)
 }
 
 // publicURL is the address the browser uses for service name of l.
@@ -139,27 +144,53 @@ func (c *Core) publicPort(ctx context.Context, l *loaded, name string) int {
 	return ports.HTTP
 }
 
-// publicURLs are the public URLs of the exposed services a workspace runs itself, as its template says them now.
-func (c *Core) publicURLs(ctx context.Context, l *loaded) map[string]string {
-	urls := map[string]string{}
+// publicAddr is the public URL of a service as a view shows it: Public is the one a running service
+// was started with, else the one it gets when it starts; Next is the one a restart gives a running service whose
+// settings changed since it started.
+type publicAddr struct {
+	Public, Next string
+}
+
+// served is the address of unit u given now, the URL the current settings make for it. Units started before URLs
+// were recorded have none, and show now.
+func served(u db.Unit, now string) publicAddr {
+	if u.Status != contract.UnitRunning || u.PublicUrl == "" {
+		return publicAddr{Public: now}
+	}
+
+	if now == "" || now == u.PublicUrl {
+		return publicAddr{Public: u.PublicUrl}
+	}
+
+	return publicAddr{Public: u.PublicUrl, Next: now}
+}
+
+// addresses are the addresses of the exposed services of l, its own and those of the shared instances it uses.
+func (c *Core) addresses(ctx context.Context, l *loaded) map[string]publicAddr {
+	out := map[string]publicAddr{}
 
 	for name, s := range l.t.Services {
 		if s.Expose {
-			urls[name] = c.publicURL(ctx, l, name)
+			out[name] = served(unitOfService(l, name), c.publicURL(ctx, l, name))
 		}
 	}
 
-	return urls
+	return out
 }
 
-// rowURLs are the public URLs of a workspace's exposed services given its template t and units.
-func (c *Core) rowURLs(ctx context.Context, row db.Workspace, t template.Template, units []db.Unit) map[string]string {
+// rowAddresses are the addresses of a workspace's exposed services given its template t and units.
+func (c *Core) rowAddresses(
+	ctx context.Context,
+	row db.Workspace,
+	t template.Template,
+	units []db.Unit,
+) map[string]publicAddr {
 	l := &loaded{row: row, t: t, units: make(map[string]db.Unit, len(units))}
 	for _, u := range units {
 		l.units[u.Name] = u
 	}
 
-	return c.publicURLs(ctx, l)
+	return c.addresses(ctx, l)
 }
 
 // example is a public URL as the settings make it, for the settings page.

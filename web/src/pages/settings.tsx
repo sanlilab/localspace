@@ -86,18 +86,16 @@ export function SettingsPage() {
         ))}
       </nav>
       <div className="flex max-w-3xl min-w-0 flex-col gap-6">
+        {settings.data && <Restart workspaces={settings.data.restart ?? []} />}
         {section === "public-urls" && (
-          <>
-            {settings.data && <Restart workspaces={settings.data.restart ?? []} />}
-            <Section
-              title="Public URLs"
-              description="How browsers reach a workspace's services. A change applies to the proxy at once; running services get the new URLs in their env when they restart."
-            >
-              <Skeleton data={settings.data} sample={sampleSettings} label="Loading the settings">
-                {(s) => <ProxyForm settings={s} />}
-              </Skeleton>
-            </Section>
-          </>
+          <Section
+            title="Public URLs"
+            description="How browsers reach a workspace's services. Running services keep the addresses they started with, which keep working, until they restart."
+          >
+            <Skeleton data={settings.data} sample={sampleSettings} label="Loading the settings">
+              {(s) => <ProxyForm settings={s} />}
+            </Skeleton>
+          </Section>
         )}
         {section === "dns" && (
           <Skeleton data={settings.data} sample={sampleSettings} label="Loading the DNS status">
@@ -157,19 +155,29 @@ function needsSetup(section: SectionName, s: c.Settings) {
   return section === "https" && s.ca !== undefined && !s.ca.trusted
 }
 
-/** Restart names the workspaces whose running services still have the old public URLs in their env. */
+/** Restart names the workspaces whose running services still answer at the public URLs they started with. */
 function Restart({ workspaces }: { workspaces: string[] }) {
   if (workspaces.length === 0) {
     return null
   }
 
   return (
-    <Alert>
+    <Alert className="border-amber-500/40 bg-amber-50 dark:bg-amber-500/10">
       <RotateCwIcon />
-      <AlertTitle>Restart to use the new URLs</AlertTitle>
+      <AlertTitle>Restart to move to the new URLs</AlertTitle>
       <AlertDescription>
-        {workspaces.join(", ")} {workspaces.length === 1 ? "runs" : "run"} with the old public URLs in the env; the
-        proxy already answers at the new ones.
+        <p>
+          {workspaces.map((w, i) => (
+            <span key={w}>
+              {i > 0 && ", "}
+              <Link to="/workspaces/$name" params={{ name: w }} className="font-medium underline underline-offset-2">
+                {w}
+              </Link>
+            </span>
+          ))}{" "}
+          {workspaces.length === 1 ? "runs" : "run"} at the addresses {workspaces.length === 1 ? "it" : "they"} started
+          with, and those keep working. Restart from the workspace&apos;s page to move to the new URLs.
+        </p>
       </AlertDescription>
     </Alert>
   )

@@ -29,6 +29,7 @@ import { ImageSource } from "@/components/image-source"
 import { UsageCell } from "@/components/usage-cell"
 import { RowAction, tone } from "@/components/row-action"
 import { OpenIn } from "@/components/open-in"
+import { PublicURL } from "@/components/public-url"
 
 export function ServicesTab({ workspace }: { workspace: c.Workspace }) {
   const name = workspace.name
@@ -85,17 +86,7 @@ export function ServicesTab({ workspace }: { workspace: c.Workspace }) {
               <UsageCell series={usage.unit(ownerOf(s), s.name, "memory")} />
             </TableCell>
             <TableCell onClick={stopRowClick}>
-              {s.publicUrl && (
-                <a
-                  href={s.publicUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  title={s.publicUrl}
-                  className="block max-w-72 truncate text-sm hover:underline"
-                >
-                  {s.publicUrl.replace(/^https?:\/\//u, "")}
-                </a>
-              )}
+              {s.publicUrl && <PublicURL url={s.publicUrl} next={s.nextUrl} className="max-w-72" />}
             </TableCell>
             <TableCell onClick={stopRowClick}>
               <ServiceActions

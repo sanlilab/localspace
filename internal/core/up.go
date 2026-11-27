@@ -687,6 +687,12 @@ func (c *Core) startService(ctx context.Context, ru *run, name string) {
 		return
 	}
 
+	if err = c.recordPublicURL(ctx, l, name); err != nil {
+		c.fail(ctx, ru, name, false, err)
+
+		return
+	}
+
 	s := l.t.Services[name]
 
 	loopback, err := ready.Wait(ctx, ready.Check{Port: u.HostPort, Ready: s.Ready, Dir: u.Dir, Env: u.Env})
@@ -704,6 +710,22 @@ func (c *Core) startService(ctx context.Context, ru *run, name string) {
 	if err = c.started(ctx, ru, name, h, u.HostPort, loopback, contract.EventUnitReady, msg); err != nil {
 		c.fail(ctx, ru, name, false, err)
 	}
+}
+
+// recordPublicURL records the public URL service name of l was started with, the one in its env, which stays its
+// address while it runs, whatever the settings become. A service that is not exposed has none.
+func (c *Core) recordPublicURL(ctx context.Context, l *loaded, name string) error {
+	url := ""
+	if l.t.Services[name].Expose {
+		url = c.publicURL(ctx, l, name)
+	}
+
+	err := c.store.Q().SetUnitPublicURL(ctx, db.SetUnitPublicURLParams{PublicUrl: url, Owner: l.row.ID, Name: name})
+	if err != nil {
+		return fmt.Errorf("record public URL of %s: %w", name, err)
+	}
+
+	return nil
 }
 
 func hostPortString(loopback string, p int) string {

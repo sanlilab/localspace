@@ -513,8 +513,9 @@ func (c *Core) sharedStates(
 				Command: u.Command, StartedAt: startedAt(u), Uses: resourceUses(t, u.Name),
 			}
 			if t.Services[u.Name].Expose {
-				s.PublicURL = c.urlOf(ctx, set, sharedHost(set, u.Name, inst.Ref), t.TLS(set.HTTPS),
-					int(u.HostPort.Int64))
+				a := served(u, c.urlOf(ctx, set, sharedHost(set, u.Name, inst.Ref), t.TLS(set.HTTPS),
+					int(u.HostPort.Int64)))
+				s.PublicURL, s.NextURL = a.Public, a.Next
 			}
 
 			services = append(services, s)
@@ -562,10 +563,36 @@ func (c *Core) SharedList(ctx context.Context) ([]contract.SharedInstance, error
 			si.HostPort = int(u.HostPort.Int64)
 		}
 
+		if len(users) > 0 {
+			si.PublicURL, si.NextURL = c.sharedAddress(ctx, users[0].Name, inst)
+		}
+
 		out = append(out, si)
 	}
 
 	return out, nil
+}
+
+// sharedAddress is the public URL and next URL of the service of shared instance inst, as user, a workspace that
+// uses it, shows them.
+func (c *Core) sharedAddress(ctx context.Context, user string, inst db.SharedInstance) (string, string) {
+	row, err := c.workspaceRow(ctx, c.store.Q(), user)
+	if err != nil {
+		return "", ""
+	}
+
+	services, _, err := c.sharedStates(ctx, row)
+	if err != nil {
+		return "", ""
+	}
+
+	for _, s := range services {
+		if s.Shared == inst.Service+"@"+inst.Ref && s.Name == inst.Service {
+			return s.PublicURL, s.NextURL
+		}
+	}
+
+	return "", ""
 }
 
 // SharedRemove implements [contract.Core].

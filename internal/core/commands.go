@@ -305,16 +305,20 @@ func lsCommand(i do.Injector) *cobra.Command {
 				_, _ = fmt.Fprintln(tw, "NAME\tTEMPLATE\tSTATUS\tSERVICES")
 
 				for _, ws := range list {
-					running := 0
+					running, restart := 0, ""
 
 					for _, s := range ws.Services {
 						if s.Status == contract.UnitRunning {
 							running++
 						}
+
+						if s.NextURL != "" {
+							restart = " (restart for new URLs)"
+						}
 					}
 
-					_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%d/%d running\n", ws.Name, ws.Template, ws.Status,
-						running, len(ws.Services))
+					_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%d/%d running%s\n", ws.Name, ws.Template, ws.Status,
+						running, len(ws.Services), restart)
 				}
 
 				return tw.Flush()
@@ -378,6 +382,10 @@ func writeWorkspace(w io.Writer, ws contract.Workspace) error {
 		addr := s.PublicURL
 		if addr == "" && s.HostPort > 0 {
 			addr = fmt.Sprintf("127.0.0.1:%d", s.HostPort)
+		}
+
+		if s.NextURL != "" {
+			addr += " (restart for " + s.NextURL + ")"
 		}
 
 		if s.Shared != "" {

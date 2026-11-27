@@ -44,7 +44,7 @@ func (q *Queries) DeleteUnits(ctx context.Context, owner string) error {
 
 const getUnit = `-- name: GetUnit :one
 SELECT owner, name, kind, run, engine, endpoint, host_port, loopback, handle, status, shared_id, command, setup,
-  framework, started_at
+  framework, started_at, public_url
 FROM units WHERE owner = ? AND name = ?
 `
 
@@ -72,6 +72,7 @@ func (q *Queries) GetUnit(ctx context.Context, arg GetUnitParams) (Unit, error) 
 		&i.Setup,
 		&i.Framework,
 		&i.StartedAt,
+		&i.PublicUrl,
 	)
 	return i, err
 }
@@ -227,7 +228,7 @@ func (q *Queries) ListResourcesOnServer(ctx context.Context, arg ListResourcesOn
 
 const listRunningUnits = `-- name: ListRunningUnits :many
 SELECT owner, name, kind, run, engine, endpoint, host_port, loopback, handle, status, shared_id, command, setup,
-  framework, started_at
+  framework, started_at, public_url
 FROM units WHERE status = 'running' AND handle IS NOT NULL ORDER BY owner, name
 `
 
@@ -256,6 +257,7 @@ func (q *Queries) ListRunningUnits(ctx context.Context) ([]Unit, error) {
 			&i.Setup,
 			&i.Framework,
 			&i.StartedAt,
+			&i.PublicUrl,
 		); err != nil {
 			return nil, err
 		}
@@ -272,7 +274,7 @@ func (q *Queries) ListRunningUnits(ctx context.Context) ([]Unit, error) {
 
 const listUnits = `-- name: ListUnits :many
 SELECT owner, name, kind, run, engine, endpoint, host_port, loopback, handle, status, shared_id, command, setup,
-  framework, started_at
+  framework, started_at, public_url
 FROM units WHERE owner = ? ORDER BY kind DESC, name
 `
 
@@ -301,6 +303,7 @@ func (q *Queries) ListUnits(ctx context.Context, owner string) ([]Unit, error) {
 			&i.Setup,
 			&i.Framework,
 			&i.StartedAt,
+			&i.PublicUrl,
 		); err != nil {
 			return nil, err
 		}
@@ -408,6 +411,21 @@ type SetUnitHostPortParams struct {
 
 func (q *Queries) SetUnitHostPort(ctx context.Context, arg SetUnitHostPortParams) error {
 	_, err := q.db.ExecContext(ctx, setUnitHostPort, arg.HostPort, arg.Owner, arg.Name)
+	return err
+}
+
+const setUnitPublicURL = `-- name: SetUnitPublicURL :exec
+UPDATE units SET public_url = ? WHERE owner = ? AND name = ?
+`
+
+type SetUnitPublicURLParams struct {
+	PublicUrl string
+	Owner     string
+	Name      string
+}
+
+func (q *Queries) SetUnitPublicURL(ctx context.Context, arg SetUnitPublicURLParams) error {
+	_, err := q.db.ExecContext(ctx, setUnitPublicURL, arg.PublicUrl, arg.Owner, arg.Name)
 	return err
 }
 

@@ -227,6 +227,7 @@ function ServiceActions({ workspace, service: s }: { workspace: string; service:
       {running ? (
         <>
           <Button
+            title={s.nextUrl && `A restart moves it to ${s.nextUrl}, as the settings now say`}
             variant="outline"
             disabled={busy || Boolean(s.shared)}
             onClick={() => {
@@ -238,7 +239,7 @@ function ServiceActions({ workspace, service: s }: { workspace: string; service:
             ) : (
               <RotateCwIcon data-icon="inline-start" className="text-amber-600" />
             )}
-            Restart
+            {s.nextUrl ? "Restart to the new URL" : "Restart"}
           </Button>
           <Button
             variant="outline"

@@ -235,6 +235,11 @@ export interface Unit {
    */
   bindHost: string;
   /**
+   * HostNames are names a container resolves to the host, as it does host.docker.internal: the public hosts it may
+   * call, which the proxy answers for.
+   */
+  hostNames: string[];
+  /**
    * Publish lists extra ports published 1:1 on 127.0.0.1.
    */
   publish: number /* int */[];
@@ -403,6 +408,10 @@ export interface GraphNode {
    * Address is its public URL's host, else 127.0.0.1:<port>; empty when it has neither.
    */
   address?: string;
+  /**
+   * NextAddress is the address a restart gives a running service when the settings changed since it started.
+   */
+  nextAddress?: string;
   /**
    * Public is a service with a public URL, which the proxy routes to.
    */
@@ -685,7 +694,8 @@ export interface Settings {
    */
   ca?: CAStatus;
   /**
-   * Restart lists workspaces whose running services still carry the old public URLs in their env.
+   * Restart lists workspaces with a running service whose public URL a restart would change: it still runs with
+   * the one it started with.
    */
   restart?: string[];
 }
@@ -1020,7 +1030,16 @@ export interface ServiceState {
   engine: string;
   status: string;
   hostPort?: number /* int */;
+  /**
+   * PublicURL is the address the service was started with while it runs, and the one it gets on its next start
+   * otherwise.
+   */
   publicUrl?: string;
+  /**
+   * NextURL is the address a restart gives a running service when the settings changed since it started; empty
+   * when they did not.
+   */
+  nextUrl?: string;
   /**
    * Shared is "<service>@<ref>" when a shared instance serves it.
    */
@@ -1115,6 +1134,10 @@ export interface SharedInstance {
   users: string[];
   hostPort?: number /* int */;
   publicUrl?: string;
+  /**
+   * NextURL is what a restart gives the instance's service when the settings changed since it started.
+   */
+  nextUrl?: string;
 }
 /**
  * EnvVar is one variable of a service's resolved env.

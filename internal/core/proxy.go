@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -49,6 +51,9 @@ func (c *Core) proxy() (contract.Proxy, error) {
 	return p, nil
 }
 
+// httpsName names the proxy's HTTPS port in state, and the https scheme.
+const httpsName = "https"
+
 // proxyOwner owns the proxy's ports in state, and the proxy's scope in Docker.
 const proxyOwner = "proxy"
 
@@ -62,7 +67,7 @@ func (c *Core) proxyPorts(ctx context.Context) contract.ProxyPorts {
 		ports.HTTP = int(p)
 	}
 
-	if p, err := c.store.Q().GetPort(ctx, db.GetPortParams{Owner: proxyOwner, Name: "https"}); err == nil {
+	if p, err := c.store.Q().GetPort(ctx, db.GetPortParams{Owner: proxyOwner, Name: httpsName}); err == nil {
 		ports.HTTPS = int(p)
 	}
 
@@ -165,7 +170,9 @@ func (c *Core) routes(ctx context.Context, p contract.Proxy) ([]contract.Route, 
 }
 
 // routesOf are the routes of l's exposed services whose host is not in seen yet, and adds them to seen: the running
-// ones, or with planned every one that has a host port, for services about to start.
+// ones, or with planned every one that has a host port, for services about to start. A running service whose
+// recorded host is not the current one is routed from both, so the address it started with keeps working until it
+// restarts.
 func routesOf(
 	set config.ProxySettings,
 	l *loaded,
@@ -176,33 +183,71 @@ func routesOf(
 	var routes []contract.Route
 
 	for _, name := range slices.Sorted(maps.Keys(l.t.Services)) {
-		u, ok := l.units[name]
-		if part, shared := l.shared[name]; !ok && shared {
-			u = part.unit
-		}
+		u := unitOfService(l, name)
+		live := u.Status == contract.UnitRunning || planned
 
-		h := hostOf(set, l, name)
-		running := u.Status == contract.UnitRunning || planned
-		if seen[h] || !l.t.Services[name].Expose || !running || !u.HostPort.Valid {
+		if !l.t.Services[name].Expose || !live || !u.HostPort.Valid {
 			continue
 		}
-
-		seen[h] = true
 
 		loopback := u.Loopback.String
 		if loopback == "" {
 			loopback = loopback4
 		}
 
-		r := contract.Route{Host: h, TLS: l.t.TLS(set.HTTPS)}
-		if p != nil {
-			r.Upstream = p.Upstream(loopback, int(u.HostPort.Int64))
-		}
+		for _, h := range routeHosts(set, l, name, u) {
+			if seen[h.host] {
+				continue
+			}
 
-		routes = append(routes, r)
+			seen[h.host] = true
+
+			r := contract.Route{Host: h.host, TLS: h.tls}
+			if p != nil {
+				r.Upstream = p.Upstream(loopback, int(u.HostPort.Int64))
+			}
+
+			routes = append(routes, r)
+		}
 	}
 
 	return routes
+}
+
+// routeHosts are the hosts that route to service name of l, run by unit u: the current one and, for a running unit
+// that started with another, that one too.
+func routeHosts(set config.ProxySettings, l *loaded, name string, u db.Unit) []routeHost {
+	hosts := []routeHost{{host: hostOf(set, l, name), tls: l.t.TLS(set.HTTPS)}}
+
+	old, ok := recordedHost(u)
+	if !ok || u.Status != contract.UnitRunning {
+		return hosts
+	}
+
+	if old.host == hosts[0].host {
+		hosts[0].tls = hosts[0].tls || old.tls // the scheme changed: the host answers both
+
+		return hosts
+	}
+
+	return append(hosts, old)
+}
+
+// routeHost is a proxy host and whether it is served over TLS.
+type routeHost struct {
+	host string
+	tls  bool
+}
+
+// recordedHost is the proxy host the URL u was started with names; false when it has none or it is an address, as
+// ip mode makes, which the proxy does not route.
+func recordedHost(u db.Unit) (routeHost, bool) {
+	parsed, err := url.Parse(u.PublicUrl)
+	if err != nil || parsed.Hostname() == "" || net.ParseIP(parsed.Hostname()) != nil {
+		return routeHost{}, false
+	}
+
+	return routeHost{host: parsed.Hostname(), tls: parsed.Scheme == httpsName}, true
 }
 
 // applyOpts tell [Core.apply] what changed: movePorts that the settings moved the proxy's or the DNS server's
@@ -281,7 +326,8 @@ func (c *Core) portsForApply(ctx context.Context, p contract.Proxy, routes, move
 	return status.Ports, nil
 }
 
-// OpenURL implements [contract.Core]: the public URL of a workspace's service, or of its only exposed service.
+// OpenURL implements [contract.Core]: the public URL of a workspace's service, or of its only exposed service: the
+// one a running service started with.
 func (c *Core) OpenURL(ctx context.Context, name, svc string) (string, error) {
 	row, err := c.workspaceRow(ctx, c.store.Q(), name)
 	if err != nil {
@@ -319,7 +365,7 @@ func (c *Core) OpenURL(ctx context.Context, name, svc string) (string, error) {
 		return "", contract.Errorf(contract.NotFound, "workspace %s has no exposed service %s", name, svc)
 	}
 
-	return c.publicURL(ctx, l, svc), nil
+	return served(unitOfService(l, svc), c.publicURL(ctx, l, svc)).Public, nil
 }
 
 // TrustCA implements [contract.Core].

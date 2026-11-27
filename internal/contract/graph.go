@@ -54,6 +54,8 @@ type GraphNode struct {
 	Status    string  `json:"status"`
 	// Address is its public URL's host, else 127.0.0.1:<port>; empty when it has neither.
 	Address string `json:"address,omitempty"`
+	// NextAddress is the address a restart gives a running service when the settings changed since it started.
+	NextAddress string `json:"nextAddress,omitempty"`
 	// Public is a service with a public URL, which the proxy routes to.
 	Public bool `json:"public,omitempty"`
 	// Server is the server a resource lives on.

@@ -13,6 +13,7 @@ import { ResourcesTab } from "@/pages/workspace/resources"
 import { ServicesTab } from "@/pages/workspace/services"
 import { SourcesTab } from "@/pages/workspace/sources"
 import { RemoveWorkspace } from "@/pages/workspaces"
+import { MovedNotice } from "@/components/public-url"
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import { WorkspaceUsage } from "@/components/usage-cards"
@@ -131,6 +132,7 @@ function WorkspaceHeader({ workspace: w }: { workspace: c.Workspace }) {
         </div>
         <WorkspaceActions name={w.name} />
       </div>
+      <MovedNotice workspace={w} />
       <WorkspaceUsage workspace={w} />
     </>
   )

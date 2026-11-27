@@ -136,6 +136,10 @@ func (g *graphBuilder) workspace(ws contract.Workspace) {
 			Name: s.Name, Kind: kindService, Framework: s.Framework, Run: s.Run, Status: s.Status,
 			Address: address(s.PublicURL, s.HostPort), Public: s.PublicURL != "",
 		}
+		if s.NextURL != "" {
+			node.NextAddress = address(s.NextURL, s.HostPort)
+		}
+
 		if id := g.place(ws, group, s.Shared, node); node.Public {
 			g.link(contract.GraphProxyID, id)
 		}

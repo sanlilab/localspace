@@ -1,9 +1,14 @@
 package core
 
 import (
+	"database/sql"
+	"slices"
 	"testing"
 
 	"github.com/sanlilab/localspace/internal/config"
+	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/internal/core/state/db"
+	"github.com/sanlilab/localspace/internal/core/template"
 )
 
 // Host names are what browsers and the proxy's routes must agree on: the pattern and the domain decide the order and
@@ -62,5 +67,48 @@ func TestResolverFileMustPointAtTheDNSServer(t *testing.T) {
 		if got := resolverMatches(tc.goos, "lo", tc.port, tc.content); got != tc.want {
 			t.Errorf("%s: got %t, want %t", tc.name, got, tc.want)
 		}
+	}
+}
+
+// A running service was started with the public URL in its env, so changing the domain must not move it under its
+// feet: it keeps its recorded URL and learns the new one as nextUrl, and the proxy answers on both hosts until it
+// restarts, or the callbacks configured with the old URL break.
+func TestRunningServiceKeepsRecordedURLAndRoutesBothHosts(t *testing.T) {
+	t.Parallel()
+
+	set := config.ProxySettings{Host: config.HostServiceFirst, Domain: "test"}
+	l := &loaded{
+		row: db.Workspace{Slug: "shop-a"},
+		t:   template.Template{Services: map[string]template.Service{"booking": {Expose: true}}},
+		units: map[string]db.Unit{"booking": {
+			Name: "booking", Status: contract.UnitRunning, HostPort: sql.NullInt64{Int64: 20000, Valid: true},
+			PublicUrl: "http://booking.shop-a.lo:7080",
+		}},
+	}
+
+	got := served(l.units["booking"], "http://booking.shop-a.test:7080")
+	if got.Public != "http://booking.shop-a.lo:7080" || got.Next != "http://booking.shop-a.test:7080" {
+		t.Errorf("running: got %+v", got)
+	}
+
+	var hosts []string
+	for _, r := range routesOf(set, l, nil, map[string]bool{}, false) {
+		hosts = append(hosts, r.Host)
+	}
+
+	if !slices.Equal(hosts, []string{"booking.shop-a.test", "booking.shop-a.lo"}) {
+		t.Errorf("routes of a running service: got %v", hosts)
+	}
+
+	stopped := l.units["booking"]
+	stopped.Status = contract.UnitStopped
+	l.units["booking"] = stopped
+
+	if got = served(
+		stopped,
+		"http://booking.shop-a.test:7080",
+	); got.Public != "http://booking.shop-a.test:7080" ||
+		got.Next != "" {
+		t.Errorf("stopped: got %+v", got)
 	}
 }

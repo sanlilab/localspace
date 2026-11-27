@@ -26,7 +26,24 @@ func (a *api) serviceSource(w http.ResponseWriter, r *http.Request) {
 
 // restart stops a service and starts it again, `lo restart --service`.
 func (a *api) restart(w http.ResponseWriter, r *http.Request) {
-	ctx, name, services := detached(r), r.PathValue("ws"), []string{r.PathValue("svc")}
+	a.restartServices(w, r, []string{r.PathValue("svc")})
+}
+
+// restartSome is POST /api/workspaces/{ws}/restart?service=a&service=b: those services stop and start again in one
+// down and one up, as the dashboard restarts the services still at their old public URLs.
+func (a *api) restartSome(w http.ResponseWriter, r *http.Request) {
+	services := r.URL.Query()["service"]
+	if len(services) == 0 {
+		respond(w, nil, contract.Errorf(contract.Invalid, "name the services to restart"))
+
+		return
+	}
+
+	a.restartServices(w, r, services)
+}
+
+func (a *api) restartServices(w http.ResponseWriter, r *http.Request, services []string) {
+	ctx, name := detached(r), r.PathValue("ws")
 
 	if _, err := a.core.Down(ctx, name, services); err != nil {
 		respond(w, nil, err)

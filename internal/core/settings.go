@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 
@@ -40,7 +39,14 @@ func (c *Core) Settings(ctx context.Context) (contract.Settings, error) {
 	// The CA is shown when there is one; not reaching it (Docker down) leaves the rest of the settings readable.
 	ca, _ := c.CA(ctx)
 
-	return contract.Settings{Proxy: proxyConfig(set), DNS: dns, Example: c.example(ctx, set), CA: ca}, nil
+	restart, err := c.restartNeeded(ctx)
+	if err != nil {
+		return contract.Settings{}, err
+	}
+
+	return contract.Settings{
+		Proxy: proxyConfig(set), DNS: dns, Example: c.example(ctx, set), CA: ca, Restart: restart,
+	}, nil
 }
 
 // SetProxy implements [contract.Core].
@@ -56,12 +62,8 @@ func (c *Core) SetProxy(ctx context.Context, in contract.ProxyConfig) (contract.
 		return contract.Settings{}, err
 	}
 
-	before, err := c.runningURLs(ctx)
+	err := config.SaveProxy(next)
 	if err != nil {
-		return contract.Settings{}, err
-	}
-
-	if err = config.SaveProxy(next); err != nil {
 		return contract.Settings{}, err
 	}
 
@@ -83,19 +85,7 @@ func (c *Core) SetProxy(ctx context.Context, in contract.ProxyConfig) (contract.
 		)
 	}
 
-	after, err := c.runningURLs(ctx)
-	if err != nil {
-		return contract.Settings{}, err
-	}
-
-	out, err := c.Settings(ctx)
-	if err != nil {
-		return contract.Settings{}, err
-	}
-
-	out.Restart = restartNeeded(before, after)
-
-	return out, nil
+	return c.Settings(ctx)
 }
 
 // validateProxy checks next the way the settings file is checked, plus what only a running machine can tell: the
@@ -122,7 +112,7 @@ func (c *Core) validateProxy(next config.ProxySettings) error {
 // forgetProxyPorts drops the recorded port of each proxy port whose setting changed.
 func (c *Core) forgetProxyPorts(ctx context.Context, old, next config.ProxySettings) error {
 	for name, changed := range map[string]bool{
-		"http": next.HTTPPort != old.HTTPPort, "https": next.HTTPSPort != old.HTTPSPort,
+		"http": next.HTTPPort != old.HTTPPort, httpsName: next.HTTPSPort != old.HTTPSPort,
 	} {
 		if !changed {
 			continue
@@ -137,14 +127,15 @@ func (c *Core) forgetProxyPorts(ctx context.Context, old, next config.ProxySetti
 	return nil
 }
 
-// runningURLs are the public URLs of the exposed services of every workspace that has a running unit, by workspace.
-func (c *Core) runningURLs(ctx context.Context) (map[string]map[string]string, error) {
+// restartNeeded are the workspaces with a running service whose public URL a restart would change: it runs with the
+// URL it started with, which the settings no longer make.
+func (c *Core) restartNeeded(ctx context.Context) ([]string, error) {
 	rows, err := c.store.Q().ListWorkspaces(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("read workspaces: %w", err)
 	}
 
-	out := map[string]map[string]string{}
+	var names []string
 
 	for _, row := range rows {
 		l, loadErr := c.load(ctx, row)
@@ -152,32 +143,14 @@ func (c *Core) runningURLs(ctx context.Context) (map[string]map[string]string, e
 			continue
 		}
 
-		running := false
+		for _, a := range c.addresses(ctx, l) {
+			if a.Next != "" {
+				names = append(names, row.Name)
 
-		for _, u := range l.units {
-			running = running || u.Status == contract.UnitRunning
-		}
-
-		if running {
-			out[row.Name] = c.publicURLs(ctx, l)
+				break
+			}
 		}
 	}
 
-	return out, nil
-}
-
-// restartNeeded are the workspaces whose public URLs differ between before and after: their running services were
-// started with the old ones in their env.
-func restartNeeded(before, after map[string]map[string]string) []string {
-	var names []string
-
-	for name, urls := range before {
-		if !maps.Equal(urls, after[name]) {
-			names = append(names, name)
-		}
-	}
-
-	slices.Sort(names)
-
-	return names
+	return names, nil
 }

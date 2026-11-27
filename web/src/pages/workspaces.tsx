@@ -28,6 +28,7 @@ import { UnitAvatar, frameworkLabel } from "@/components/framework-logo"
 import { UsageOverview } from "@/components/usage-cards"
 import { UsageCell } from "@/components/usage-cell"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { PublicURL } from "@/components/public-url"
 
 export function WorkspacesPage() {
   const workspaces = useQuery({
@@ -280,13 +281,7 @@ function SharedCard({ instances }: { instances: c.SharedInstance[] }) {
                     <StatusBadge status={s.status} />
                   </TableCell>
                   <TableCell>{s.users.join(", ") || "nobody"}</TableCell>
-                  <TableCell>
-                    {s.publicUrl ? (
-                      <a href={s.publicUrl} target="_blank" rel="noreferrer" className="hover:underline">
-                        {s.publicUrl}
-                      </a>
-                    ) : null}
-                  </TableCell>
+                  <TableCell>{s.publicUrl ? <PublicURL url={s.publicUrl} next={s.nextUrl} /> : null}</TableCell>
                   <TableCell>
                     <Confirm
                       title={`Remove ${name}?`}

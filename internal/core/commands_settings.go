@@ -304,8 +304,11 @@ example   %s
 	}
 
 	if len(s.Restart) > 0 {
-		_, err = fmt.Fprintf(w, "restart   %s still carry the old public URLs; lo restart them\n",
-			strings.Join(s.Restart, ", "))
+		_, err = fmt.Fprintf(
+			w,
+			"restart   %s run with the old public URLs, which keep working; lo restart them to use the new ones\n",
+			strings.Join(s.Restart, ", "),
+		)
 	}
 
 	return err
