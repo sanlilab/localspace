@@ -279,8 +279,45 @@ func TestPluginInstallChecksAndRefusesCollisions(t *testing.T) {
 		t.Fatalf("the installed plugin's command: exit %d, %q", code, out)
 	}
 
+	if code, out := lo("plugin", "install", "envsecret"); code != 0 {
+		t.Fatalf("installing a plugin again, over its own command: exit %d, %s", code, out)
+	}
+
 	if code, out := lo("plugin", "install", filepath.Join(assets, asset), "--name", "other"); code == 0 ||
 		!strings.Contains(out, "secret.env") {
 		t.Fatalf("a second provider of secret.env: exit %d, %s", code, out)
 	}
+
+	// A module of lo has the command hello: a plugin adding it too would keep lo from starting.
+	fresh := filepath.Join(t.TempDir(), "plugins")
+	modules := func() []kernel.Module {
+		return []kernel.Module{helloModule{}, pluginhost.Module{Dir: fresh, Releases: srv.URL}}
+	}
+
+	var out bytes.Buffer
+
+	k, err := kernel.New(kernel.Options{Stdout: &out, Stderr: &out}, modules()...)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if code := k.Run(t.Context(), []string{"plugin", "install", filepath.Join(assets, asset)}); code == 0 ||
+		!strings.Contains(out.String(), `"hello"`) {
+		t.Fatalf("a plugin adding lo's command hello: exit %d, %s", code, out.String())
+	}
+
+	if _, err = kernel.New(kernel.Options{}, modules()...); err != nil {
+		t.Fatalf("lo no longer starts: %v", err)
+	}
+}
+
+// helloModule adds the command hello, which the envsecret example plugin adds too.
+type helloModule struct{}
+
+func (helloModule) Name() string { return "hello" }
+
+func (helloModule) Register(r *kernel.Registrar) error {
+	r.Command(&cobra.Command{Use: "hello", RunE: func(*cobra.Command, []string) error { return nil }})
+
+	return nil
 }

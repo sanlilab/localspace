@@ -78,7 +78,7 @@ func (in *installer) commands(i do.Injector) []*cobra.Command {
 		Args: cobra.ExactArgs(1),
 		RunE: kernel.Handle(
 			func(cmd *cobra.Command, args []string) (pluginInfo, error) {
-				return in.install(cmd.Context(), i, args[0], f)
+				return in.install(cmd.Context(), i, cmd.Root(), args[0], f)
 			},
 			func(w io.Writer, info pluginInfo) error {
 				_, err := fmt.Fprintf(w, "installed %s\n  provides: %s\n  commands: %s\n", info.Path,
@@ -111,7 +111,13 @@ func (in *installer) commands(i do.Injector) []*cobra.Command {
 	return []*cobra.Command{install, rm}
 }
 
-func (in *installer) install(ctx context.Context, i do.Injector, arg string, f installFlags) (pluginInfo, error) {
+func (in *installer) install(
+	ctx context.Context,
+	i do.Injector,
+	root *cobra.Command,
+	arg string,
+	f installFlags,
+) (pluginInfo, error) {
 	var (
 		name, sum string
 		body      io.ReadCloser
@@ -146,7 +152,7 @@ func (in *installer) install(ctx context.Context, i do.Injector, arg string, f i
 			"cannot tell the plugin's name from %s; give it with --name, such as --name pm2", arg)
 	}
 
-	return in.put(name, body, sum)
+	return in.put(name, body, sum, root)
 }
 
 // nameOf is the plugin name of a file called lo-plugin-<name>[_<os>_<arch>], unless the user gave one.
@@ -168,7 +174,7 @@ func nameOf(base, given string) string {
 // put writes the binary into the plugins directory as lo-plugin-<name> once it checks out: its sha256 matches sum
 // (when given), it answers localspace's handshake, and nothing else provides what it provides. The binary replaces
 // an earlier one by rename, so a running copy of the old one, such as the pm2 plugin's shim, keeps its file.
-func (in *installer) put(name string, body io.Reader, sum string) (pluginInfo, error) {
+func (in *installer) put(name string, body io.Reader, sum string, root *cobra.Command) (pluginInfo, error) {
 	if err := os.MkdirAll(in.dir, dirMode); err != nil {
 		return pluginInfo{}, fmt.Errorf("create %s: %w", in.dir, err)
 	}
@@ -212,7 +218,7 @@ func (in *installer) put(name string, body io.Reader, sum string) (pluginInfo, e
 		)
 	}
 
-	if err = in.collides(name, d); err != nil {
+	if err = in.collides(name, d, root); err != nil {
 		return pluginInfo{}, err
 	}
 
@@ -226,9 +232,9 @@ func (in *installer) put(name string, body io.Reader, sum string) (pluginInfo, e
 	return infoOf(p), nil
 }
 
-// collides refuses a plugin whose providers a built-in or another installed plugin already provides: lo would not
-// start with both.
-func (in *installer) collides(name string, d description) error {
+// collides refuses a plugin that provides what a built-in or another installed plugin provides, or that adds a
+// command lo already has: lo would not start with both, so not even to remove the plugin.
+func (in *installer) collides(name string, d description, root *cobra.Command) error {
 	for _, pr := range d.Provides {
 		service := pr.Point + "." + pr.Name
 		if in.builtins[service] {
@@ -249,7 +255,45 @@ func (in *installer) collides(name string, d description) error {
 		}
 	}
 
+	taken := in.commandsBesides(name, root)
+
+	for _, c := range d.Commands {
+		if use := commandName(c.Use); taken[use] {
+			return contract.Errorf(contract.Conflict,
+				"plugin %s adds the command %q, which lo already has; nothing was installed", name, use)
+		}
+	}
+
 	return nil
+}
+
+// commandsBesides is every command name and alias of lo but those of the installed plugin name, which the new one
+// replaces.
+func (in *installer) commandsBesides(name string, root *cobra.Command) map[string]bool {
+	taken := map[string]bool{}
+
+	for _, c := range root.Commands() {
+		for _, n := range append([]string{c.Name()}, c.Aliases...) {
+			taken[n] = true
+		}
+	}
+
+	for _, p := range in.plugins {
+		if p.name == name {
+			for _, c := range p.desc.Commands {
+				delete(taken, commandName(c.Use))
+			}
+		}
+	}
+
+	return taken
+}
+
+// commandName is the name a command's use line gives it, as cobra reads it.
+func commandName(use string) string {
+	name, _, _ := strings.Cut(use, " ")
+
+	return name
 }
 
 func (in *installer) remove(name string) (string, error) {
