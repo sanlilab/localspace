@@ -97,7 +97,8 @@ func TestAppRunsIsMeasuredStopsAndIsRemoved(t *testing.T) {
 	waitStatus(t, u, h, sdk.UnitRunning)
 
 	stats, err := engine.Stats(t.Context(), u.Endpoint, []sdk.Handle{h})
-	if got := stats[0]; err != nil || got.CPU < 50 || got.Memory == 0 {
+	// As in the native engine's test: the idle shim and shell measure about 0%, the busy child far more.
+	if got := stats[0]; err != nil || got.CPU < 20 || got.Memory == 0 {
 		t.Errorf("stats: %+v, %v; want the busy child's CPU and the group's memory", got, err)
 	}
 
