@@ -40,7 +40,10 @@ export const sampleWorkspace: c.Workspace = {
   })),
 }
 
-export const sampleWorkspaces: c.Workspace[] = [sampleWorkspace, { ...sampleWorkspace, name: "workspace-b" }]
+export const sampleWorkspaces: c.Workspace[] = [
+  sampleWorkspace,
+  { ...sampleWorkspace, id: "00000001", name: "workspace-b" },
+]
 
 export const sampleTemplates: c.TemplateSummary[] = [
   {
