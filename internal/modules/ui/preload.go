@@ -41,8 +41,8 @@ func load[T any](f func(ctx context.Context) (T, error)) func(ctx context.Contex
 const workspacesPage = "workspaces"
 
 // loaders are the reads the page at path starts with: the layout's (workspaces, shared instances) and the page's
-// own. Settings are left out: reading them takes over 100 ms (the CA check, the DNS server's state), which every
-// page's first byte would wait for; the setup banner and the settings page load them themselves.
+// own. Settings are left out: reading them asks the engine for the DNS server's state and the keychain whether it
+// trusts the CA, which every page's first byte would wait for; the setup banner and the settings page load them.
 func (a *api) loaders(path string) []loader {
 	ls := []loader{
 		{[]string{workspacesPage}, load(a.core.List)},

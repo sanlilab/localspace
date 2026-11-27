@@ -10,11 +10,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"sync"
 
 	"github.com/samber/do/v2"
 
@@ -87,6 +89,18 @@ type Proxy struct {
 	dir    string
 	home   string
 	legacy contract.ProxyPorts
+
+	// mu guards ca.
+	mu sync.Mutex
+	// ca is the CA TrustCA last exported, from the container of handle; reading it again takes an exec into the
+	// container, about 80 ms.
+	ca *exportedCA
+}
+
+// exportedCA is the CA TrustCA exported from the container of handle.
+type exportedCA struct {
+	handle contract.Handle
+	trust  contract.CATrust
 }
 
 // URL implements [contract.Proxy].
@@ -333,6 +347,17 @@ func (p *Proxy) TrustCA(ctx context.Context) (contract.CATrust, error) {
 			"the proxy has not run yet; lo up a workspace from a template with https: true first")
 	}
 
+	// The CA lives in the data volume, which outlives containers but not the one using it: while the same container
+	// runs and the exported copy is there, the CA is the one already exported.
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if p.ca != nil && maps.Equal(p.ca.handle, h) {
+		if _, err := os.Stat(p.ca.trust.Path); err == nil {
+			return p.ca.trust, nil
+		}
+	}
+
 	u, err := p.unit(ctx, p.portsOf(h))
 	if err != nil {
 		return contract.CATrust{}, err
@@ -366,5 +391,7 @@ func (p *Proxy) TrustCA(ctx context.Context) (contract.CATrust, error) {
 		command = "sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain " + path
 	}
 
-	return contract.CATrust{Path: path, Command: command}, nil
+	p.ca = &exportedCA{handle: h, trust: contract.CATrust{Path: path, Command: command}}
+
+	return p.ca.trust, nil
 }
