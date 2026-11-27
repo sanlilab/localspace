@@ -672,7 +672,7 @@ func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, 
 	for _, r := range resources {
 		rs := contract.ResourceState{
 			Name: r.Name, Kind: r.Kind, Isolation: contract.Isolation(r.Isolation), Status: r.Status,
-			Version: int(r.Version), Server: r.Server,
+			Version: int(r.Version), Server: r.Server, MountedBy: mountsOf(t, r.Name),
 		}
 		if u, ok := unitByName[r.Name]; ok {
 			rs.HostPort, rs.StartedAt = int(u.HostPort.Int64), startedAt(u)
@@ -757,4 +757,17 @@ func forget(ctx context.Context, q *db.Queries, row db.Workspace) error {
 	_, err := insertEvent(ctx, q, row.ID, contract.EventWorkspaceRemoved, "", "workspace "+row.Name+" removed")
 
 	return err
+}
+
+// mountsOf lists the services of t that mount resource res, sorted by service; nil for anything but a volume.
+func mountsOf(t template.Template, res string) []contract.VolumeMount {
+	var out []contract.VolumeMount
+
+	for _, name := range slices.Sorted(maps.Keys(t.Services)) {
+		if p, ok := t.Services[name].Mounts[res]; ok {
+			out = append(out, contract.VolumeMount{Service: name, Path: p})
+		}
+	}
+
+	return out
 }

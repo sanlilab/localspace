@@ -73,6 +73,14 @@ type ResourceState struct {
 	HostPort  int       `json:"hostPort,omitzero"`
 	Shared    string    `json:"shared,omitempty"`
 	StartedAt time.Time `json:"startedAt,omitzero"`
+	// MountedBy are the services a volume is mounted into, and where; volumes run nothing themselves.
+	MountedBy []VolumeMount `json:"mountedBy,omitempty"`
+}
+
+// VolumeMount is where a service mounts a volume resource.
+type VolumeMount struct {
+	Service string `json:"service"`
+	Path    string `json:"path"`
 }
 
 // Removal is what `lo rm` removed.

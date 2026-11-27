@@ -1033,6 +1033,17 @@ export interface ResourceState {
   hostPort?: number /* int */;
   shared?: string;
   startedAt?: string;
+  /**
+   * MountedBy are the services a volume is mounted into, and where; volumes run nothing themselves.
+   */
+  mountedBy?: VolumeMount[];
+}
+/**
+ * VolumeMount is where a service mounts a volume resource.
+ */
+export interface VolumeMount {
+  service: string;
+  path: string;
 }
 /**
  * Removal is what `lo rm` removed.

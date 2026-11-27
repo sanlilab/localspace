@@ -68,7 +68,11 @@ export function UsageOverview({ workspaces, shared }: { workspaces: c.Workspace[
   const vm = usage.latest?.engines.find((e) => e.capacity.memory > 0)
 
   const units = [
-    ...workspaces.flatMap((w) => [...w.services.filter((s) => !s.shared), ...w.resources]),
+    // Volumes hold data and run nothing, so the Running counts leave them out.
+    ...workspaces.flatMap((w) => [
+      ...w.services.filter((s) => !s.shared),
+      ...w.resources.filter((r) => r.kind !== "volume"),
+    ]),
     ...shared.map((s) => ({
       status: s.status === "up" ? "running" : s.status,
     })),
@@ -121,7 +125,7 @@ export function WorkspaceUsage({ workspace: w }: { workspace: c.Workspace }) {
   const usage = useUsage()
   const cpu = usage.owners([w.id], "cpu")
   const memory = usage.owners([w.id], "memory")
-  const own = [...w.services.filter((s) => !s.shared), ...w.resources]
+  const own = [...w.services.filter((s) => !s.shared), ...w.resources.filter((r) => r.kind !== "volume")]
   const shared = w.services.filter((s) => s.shared).length
   const running = own.filter((u) => live(u.status)).length
   const failed = own.filter((u) => u.status === "failed").length

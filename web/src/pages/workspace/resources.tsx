@@ -39,56 +39,64 @@ export function ResourcesTab({ workspace }: { workspace: c.Workspace }) {
     })
   }
 
+  // Volumes hold data and run nothing: no status, usage or logs, so they get a table of their own.
+  const servers = workspace.resources.filter((r) => r.kind !== "volume")
+  const volumes = workspace.resources.filter((r) => r.kind === "volume")
+  const resettingVolume = volumes.some((v) => v.name === resetting)
+
   return (
     <>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Resource</TableHead>
-            <TableHead>Isolation</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead>CPU</TableHead>
-            <TableHead>Memory</TableHead>
-            <TableHead className="w-0" />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {workspace.resources.map((r) => (
-            <TableRow
-              key={r.name}
-              className="cursor-pointer"
-              onClick={() => {
-                open(r.name)
-              }}
-            >
-              <TableCell>
-                <ResourceName resource={r} />
-              </TableCell>
-              <TableCell className="text-muted-foreground">{isolationLabel(r)}</TableCell>
-              <TableCell>
-                <StatusBadge status={r.status} />
-              </TableCell>
-              <TableCell>
-                <UsageCell series={usage.unit(ownerOf(r), r.name, "cpu")} />
-              </TableCell>
-              <TableCell>
-                <UsageCell series={usage.unit(ownerOf(r), r.name, "memory")} />
-              </TableCell>
-              <TableCell onClick={stopRowClick}>
-                <ResourceActions
-                  resource={r}
-                  onReset={() => {
-                    setResetting(r.name)
-                  }}
-                  onOpen={(tab) => {
-                    open(r.name, tab)
-                  }}
-                />
-              </TableCell>
+      {(servers.length > 0 || volumes.length === 0) && (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Resource</TableHead>
+              <TableHead>Isolation</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>CPU</TableHead>
+              <TableHead>Memory</TableHead>
+              <TableHead className="w-0" />
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+          </TableHeader>
+          <TableBody>
+            {servers.map((r) => (
+              <TableRow
+                key={r.name}
+                className="cursor-pointer"
+                onClick={() => {
+                  open(r.name)
+                }}
+              >
+                <TableCell>
+                  <ResourceName resource={r} />
+                </TableCell>
+                <TableCell className="text-muted-foreground">{isolationLabel(r)}</TableCell>
+                <TableCell>
+                  <StatusBadge status={r.status} />
+                </TableCell>
+                <TableCell>
+                  <UsageCell series={usage.unit(ownerOf(r), r.name, "cpu")} />
+                </TableCell>
+                <TableCell>
+                  <UsageCell series={usage.unit(ownerOf(r), r.name, "memory")} />
+                </TableCell>
+                <TableCell onClick={stopRowClick}>
+                  <ResourceActions
+                    resource={r}
+                    onReset={() => {
+                      setResetting(r.name)
+                    }}
+                    onOpen={(tab) => {
+                      open(r.name, tab)
+                    }}
+                  />
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+      {volumes.length > 0 && <VolumesTable volumes={volumes} onReset={setResetting} />}
       <Confirm
         open={resetting !== null}
         onOpenChange={(o) => {
@@ -97,7 +105,11 @@ export function ResourcesTab({ workspace }: { workspace: c.Workspace }) {
           }
         }}
         title={`Reset ${resetting ?? ""}?`}
-        description="It re-creates the resource from its seed; everything written to it is lost."
+        description={
+          resettingVolume
+            ? "It empties the volume and unpacks its seed archive again, if it has one; everything written to it is lost."
+            : "It re-creates the resource from its seed; everything written to it is lost."
+        }
         action="Reset"
         run={async () => {
           const name = resetting ?? ""
@@ -107,6 +119,56 @@ export function ResourcesTab({ workspace }: { workspace: c.Workspace }) {
         }}
       />
     </>
+  )
+}
+
+/** VolumesTable lists volumes as storage: where they are mounted and how long their data lasts. */
+function VolumesTable({ volumes, onReset }: { volumes: c.ResourceState[]; onReset: (name: string) => void }) {
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Volume</TableHead>
+          <TableHead>Mounted in</TableHead>
+          <TableHead>Data</TableHead>
+          <TableHead className="w-0" />
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {volumes.map((v) => (
+          <TableRow key={v.name}>
+            <TableCell>
+              <ResourceName resource={v} />
+            </TableCell>
+            <TableCell>
+              {v.mountedBy?.map((m) => (
+                <div key={m.service} className="flex items-baseline gap-2">
+                  <span className="font-medium">{m.service}</span>
+                  <span className="font-mono text-xs text-muted-foreground">{m.path}</span>
+                </div>
+              )) ?? <span className="text-muted-foreground">no service</span>}
+            </TableCell>
+            <TableCell className="text-muted-foreground">
+              {v.shared ? `shared with ${v.shared}` : "kept across down, removed with the workspace"}
+            </TableCell>
+            <TableCell>
+              <div className="flex justify-end">
+                <RowAction
+                  label={`Reset ${v.name}`}
+                  tone={tone.reset}
+                  disabled={Boolean(v.shared)}
+                  onClick={() => {
+                    onReset(v.name)
+                  }}
+                >
+                  <RotateCcwIcon />
+                </RowAction>
+              </div>
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   )
 }
 

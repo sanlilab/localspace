@@ -522,6 +522,7 @@ func (c *Core) sharedStates(
 			resources = append(resources, contract.ResourceState{
 				Name: r.Name, Kind: r.Kind, Isolation: contract.Isolation(r.Isolation), Status: r.Status,
 				Version: int(r.Version), Server: r.Server, HostPort: hostPorts[r.Name], Shared: name,
+				MountedBy: mountsOf(t, r.Name),
 			})
 		}
 	}
