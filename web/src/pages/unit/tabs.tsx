@@ -1,0 +1,74 @@
+import { api } from "@/api/client"
+import type * as c from "@/api/contract"
+import { ShellView } from "@/components/shell-view"
+import { TabCard } from "@/components/tab-card"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { CommitsTab } from "@/pages/unit/commits"
+import { HistoryTab } from "@/pages/unit/history"
+import { UsesTab } from "@/pages/unit/resources"
+import { LogStream } from "@/pages/workspace/logs"
+
+/** A unit is a service or a resource of a workspace, with what the page shows for either. */
+export type Unit = { kind: "service"; state: c.ServiceState } | { kind: "resource"; state: c.ResourceState }
+
+interface UnitTabsProps {
+  workspace: c.Workspace
+  unit: Unit
+  tab: string
+  onTab: (tab: string) => void
+}
+
+/**
+ * UnitTabs are a unit's logs and earlier runs, and for a service also the resources it is connected to, its commits
+ * and a terminal in it.
+ */
+export function UnitTabs({ workspace: w, unit, tab, onTab }: UnitTabsProps) {
+  const name = unit.state.name
+
+  return (
+    <Tabs value={tab} onValueChange={onTab}>
+      <TabsList>
+        <TabsTrigger value="logs">Logs</TabsTrigger>
+        {unit.kind === "service" && <TabsTrigger value="resources">Resources</TabsTrigger>}
+        <TabsTrigger value="history">Earlier runs</TabsTrigger>
+        {unit.kind === "service" && <TabsTrigger value="commits">Commits</TabsTrigger>}
+        {unit.kind === "service" && (
+          <TabsTrigger value="terminal">
+            {unit.state.run === "container" ? "Container terminal" : "Terminal"}
+          </TabsTrigger>
+        )}
+      </TabsList>
+      <TabsContent value="logs">
+        <TabCard>
+          <LogStream key={name} url={api.logsURL(w.name, [name], true)} showUnit={false} />
+        </TabCard>
+      </TabsContent>
+      {unit.kind === "service" && (
+        <TabsContent value="resources">
+          <TabCard flush>
+            <UsesTab workspace={w} service={unit.state} />
+          </TabCard>
+        </TabsContent>
+      )}
+      <TabsContent value="history">
+        <TabCard flush>
+          <HistoryTab workspace={w.name} unit={name} />
+        </TabCard>
+      </TabsContent>
+      {unit.kind === "service" && (
+        <TabsContent value="commits">
+          <TabCard flush>
+            <CommitsTab workspace={w.name} service={name} />
+          </TabCard>
+        </TabsContent>
+      )}
+      {unit.kind === "service" && (
+        <TabsContent value="terminal">
+          <TabCard>
+            <ShellView workspace={w.name} service={name} container={unit.state.run === "container"} />
+          </TabCard>
+        </TabsContent>
+      )}
+    </Tabs>
+  )
+}

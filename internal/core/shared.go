@@ -508,7 +508,7 @@ func (c *Core) sharedStates(
 				Name: u.Name, Repo: t.Services[u.Name].Repo, Image: t.Services[u.Name].Image,
 				Run: contract.RunKind(u.Run), Engine: u.Engine,
 				Status: u.Status, HostPort: int(u.HostPort.Int64), Shared: name, Framework: u.Framework,
-				Command: u.Command, StartedAt: startedAt(u),
+				Command: u.Command, StartedAt: startedAt(u), Uses: resourceUses(t, u.Name),
 			}
 			if t.Services[u.Name].Expose {
 				s.PublicURL = c.urlOf(ctx, set, sharedHost(set, u.Name, inst.Ref), t.TLS(set.HTTPS),

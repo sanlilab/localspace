@@ -17,23 +17,15 @@ import { Button } from "@/components/ui/button"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Spinner } from "@/components/ui/spinner"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Stat } from "@/components/usage-cards"
 import { chartTop } from "@/components/usage-cell"
-import { TabCard } from "@/components/tab-card"
 import { useAct } from "@/lib/act"
 import { formatSince } from "@/lib/time"
-import { CommitsTab } from "@/pages/unit/commits"
-import { HistoryTab } from "@/pages/unit/history"
-import { LogStream } from "@/pages/workspace/logs"
-import { ShellView } from "@/components/shell-view"
+import { UnitTabs, type Unit } from "@/pages/unit/tabs"
 import { EnvDialog } from "@/pages/workspace/services"
 import { OpenIn } from "@/components/open-in"
 
 const route = getRouteApi("/workspaces/$name/units/$unit")
-
-/** A unit is a service or a resource of a workspace, with what the page shows for either. */
-type Unit = { kind: "service"; state: c.ServiceState } | { kind: "resource"; state: c.ResourceState }
 
 /** sampleUnit stands in for the unit while its workspace loads, for the skeleton's shape. */
 const sampleUnit: Unit = { kind: "service", state: sampleWorkspace.services[0] }
@@ -103,9 +95,11 @@ export function UnitPage() {
           </AlertDescription>
         </Alert>
       ) : (
-        <Tabs
-          value={tab}
-          onValueChange={(t) => {
+        <UnitTabs
+          workspace={w}
+          unit={unit}
+          tab={tab}
+          onTab={(t) => {
             void navigate({
               to: "/workspaces/$name/units/$unit",
               params: { name, unit: unitName },
@@ -113,42 +107,7 @@ export function UnitPage() {
               replace: true,
             })
           }}
-        >
-          <TabsList>
-            <TabsTrigger value="logs">Logs</TabsTrigger>
-            <TabsTrigger value="history">Earlier runs</TabsTrigger>
-            {unit.kind === "service" && <TabsTrigger value="commits">Commits</TabsTrigger>}
-            {unit.kind === "service" && (
-              <TabsTrigger value="terminal">
-                {unit.state.run === "container" ? "Container terminal" : "Terminal"}
-              </TabsTrigger>
-            )}
-          </TabsList>
-          <TabsContent value="logs">
-            <TabCard>
-              <LogStream key={unitName} url={api.logsURL(name, [unitName], true)} showUnit={false} />
-            </TabCard>
-          </TabsContent>
-          <TabsContent value="history">
-            <TabCard flush>
-              <HistoryTab workspace={name} unit={unitName} />
-            </TabCard>
-          </TabsContent>
-          {unit.kind === "service" && (
-            <TabsContent value="commits">
-              <TabCard flush>
-                <CommitsTab workspace={name} service={unitName} />
-              </TabCard>
-            </TabsContent>
-          )}
-          {unit.kind === "service" && (
-            <TabsContent value="terminal">
-              <TabCard>
-                <ShellView workspace={name} service={unitName} container={unit.state.run === "container"} />
-              </TabCard>
-            </TabsContent>
-          )}
-        </Tabs>
+        />
       )}
     </>
   )

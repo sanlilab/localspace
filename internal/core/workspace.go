@@ -17,6 +17,7 @@ import (
 	"github.com/samber/do/v2"
 
 	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/internal/core/ref"
 	"github.com/sanlilab/localspace/internal/core/source"
 	"github.com/sanlilab/localspace/internal/core/state"
 	"github.com/sanlilab/localspace/internal/core/state/db"
@@ -660,7 +661,7 @@ func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, 
 			Name: u.Name, Repo: repoOf[u.Name], Image: t.Services[u.Name].Image, Run: contract.RunKind(u.Run),
 			Engine: u.Engine, Status: u.Status,
 			HostPort: int(u.HostPort.Int64), PublicURL: urls[u.Name], Framework: u.Framework, Command: u.Command,
-			StartedAt: startedAt(u),
+			StartedAt: startedAt(u), Uses: resourceUses(t, u.Name),
 		})
 	}
 
@@ -767,6 +768,41 @@ func mountsOf(t template.Template, res string) []contract.VolumeMount {
 		if p, ok := t.Services[name].Mounts[res]; ok {
 			out = append(out, contract.VolumeMount{Service: name, Path: p})
 		}
+	}
+
+	return out
+}
+
+// resourceUses lists the resources of t that service name reaches, by resource: the env variables whose values
+// refer to each, and where it mounts a volume. A value that does not scan was reported when the template loaded.
+func resourceUses(t template.Template, name string) []contract.ResourceUse {
+	s := t.Services[name]
+	byRes := map[string]*contract.ResourceUse{}
+	use := func(res string) *contract.ResourceUse {
+		if byRes[res] == nil {
+			byRes[res] = &contract.ResourceUse{Resource: res}
+		}
+
+		return byRes[res]
+	}
+
+	for _, key := range slices.Sorted(maps.Keys(s.Env)) {
+		refs, _ := ref.Scan(s.Env[key])
+		for _, r := range refs {
+			if _, isResource := t.Resources[r.Name]; r.Kind == ref.Attr && isResource {
+				u := use(r.Name)
+				u.Vars = append(u.Vars, contract.UsedVar{Name: key, Attr: r.Attr})
+			}
+		}
+	}
+
+	for res, p := range s.Mounts {
+		use(res).Mount = p
+	}
+
+	out := make([]contract.ResourceUse, 0, len(byRes))
+	for _, res := range slices.Sorted(maps.Keys(byRes)) {
+		out = append(out, *byRes[res])
 	}
 
 	return out

@@ -58,6 +58,23 @@ type ServiceState struct {
 	Command   string `json:"command,omitempty"`
 	// StartedAt is when its current run started; its earlier runs' logs are kept.
 	StartedAt time.Time `json:"startedAt,omitzero"`
+	// Uses are the resources the service reaches, through its env's references or a mount, by resource.
+	Uses []ResourceUse `json:"uses,omitempty"`
+}
+
+// ResourceUse is how one service reaches one resource.
+type ResourceUse struct {
+	Resource string `json:"resource"`
+	// Vars are the env variables whose values refer to the resource, with the attribute each reads.
+	Vars []UsedVar `json:"vars,omitempty"`
+	// Mount is where the service mounts the resource, a volume; empty when it does not.
+	Mount string `json:"mount,omitempty"`
+}
+
+// UsedVar is an env variable that reads an attribute of a resource, such as DB_URL reading url.
+type UsedVar struct {
+	Name string `json:"name"`
+	Attr string `json:"attr"`
 }
 
 // ResourceState is one resource of a workspace.
