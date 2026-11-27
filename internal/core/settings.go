@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
@@ -28,19 +29,26 @@ func settingsOf(p contract.ProxyConfig) config.ProxySettings {
 }
 
 // Settings implements [contract.Core].
+// The DNS server's state and the CA's trust are each a docker or keychain command (~20 and ~10 ms), so they are
+// read in parallel.
 func (c *Core) Settings(ctx context.Context) (contract.Settings, error) {
 	set := c.proxySettings()
 
-	dns, err := c.DNS(ctx)
-	if err != nil {
-		return contract.Settings{}, err
-	}
+	var (
+		wg                 sync.WaitGroup
+		dns                contract.DNSStatus
+		ca                 *contract.CAStatus
+		restart            []string
+		dnsErr, restartErr error
+	)
 
+	wg.Go(func() { dns, dnsErr = c.DNS(ctx) })
 	// The CA is shown when there is one; not reaching it (Docker down) leaves the rest of the settings readable.
-	ca, _ := c.CA(ctx)
+	wg.Go(func() { ca, _ = c.CA(ctx) })
+	wg.Go(func() { restart, restartErr = c.restartNeeded(ctx) })
+	wg.Wait()
 
-	restart, err := c.restartNeeded(ctx)
-	if err != nil {
+	if err := errors.Join(dnsErr, restartErr); err != nil {
 		return contract.Settings{}, err
 	}
 
