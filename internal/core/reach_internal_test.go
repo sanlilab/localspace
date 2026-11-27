@@ -10,8 +10,8 @@ import (
 )
 
 // A container resolves a public host only when it is pointed at the host: the workspace's own exposed services and
-// the shared instances' it uses, but nothing under localhost (the container's own loopback) or in ip mode, where
-// there are no names; a missing entry shows as a connection error to the service's own callback.
+// the shared instances' it uses, under localhost too (otherwise the container's own loopback), but nothing in ip
+// mode, where there are no names; a missing entry shows as a connection error to the service's own callback.
 func TestContainerHostsCoverOwnAndSharedExposedServices(t *testing.T) {
 	t.Parallel()
 
@@ -36,7 +36,13 @@ func TestContainerHostsCoverOwnAndSharedExposedServices(t *testing.T) {
 			config.ProxySettings{Address: config.AddressDomain, Domain: "lo", Host: config.HostServiceFirst},
 			[]string{"booking.shop-a.lo", "customer-develop.shared.lo"},
 		},
-		{"localhost domain", config.ProxySettings{Address: config.AddressDomain, Domain: config.DomainLocalhost}, nil},
+		{
+			"localhost domain",
+			config.ProxySettings{
+				Address: config.AddressDomain, Domain: config.DomainLocalhost, Host: config.HostServiceFirst,
+			},
+			[]string{"booking.shop-a.localhost", "customer-develop.shared.localhost"},
+		},
 		{"ip mode", config.ProxySettings{Address: config.AddressIP, Domain: "lo"}, nil},
 	} {
 		if got := containerHosts(tc.set, l); !slices.Equal(got, tc.want) {

@@ -46,9 +46,10 @@ func (c *Core) caFor(kind contract.RunKind) string {
 // containerHosts are the public hosts a container of l may call: those of l's exposed services, its own and the
 // shared instances' it uses. A container cannot resolve them through the system resolver, which the host uses, and
 // localhost inside a container is the container, so each is pointed at the host, where the proxy answers (decision
-// 0016). Nothing is needed without names under a domain localspace runs DNS for.
+// 0016); under the localhost domain too, whose names would otherwise reach the container itself. Ip mode has no
+// names.
 func containerHosts(set config.ProxySettings, l *loaded) []string {
-	if !set.NeedsDNS() {
+	if set.Address != config.AddressDomain {
 		return nil
 	}
 
