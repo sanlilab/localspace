@@ -10,6 +10,7 @@ import { StatusBadge } from "@/components/status-badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ResourceActions, ResourceName } from "@/features/workspaces/components/resource-actions"
 import { UsageCell } from "@/features/workspaces/components/usage-cell"
+import { Through } from "@/features/workspaces/components/resource-through"
 import { VolumesTable } from "@/features/workspaces/components/volumes-table"
 import { stopRowClick } from "@/utils/rows"
 
@@ -22,7 +23,16 @@ function isolationLabel(r: c.ResourceState) {
   return r.isolation === "database" ? "database on a shared server" : "own container"
 }
 
-export function ResourcesTab({ workspace }: { workspace: c.Workspace }) {
+interface ResourcesTabProps {
+  workspace: c.Workspace
+  /** resources are the ones listed; every resource of the workspace when omitted. */
+  resources?: c.ResourceState[]
+  /** uses, on a service's page, add how that service reaches each resource. */
+  uses?: c.ResourceUse[]
+}
+
+/** ResourcesTab is a workspace's resources, or a service's: servers with status and usage, then volumes. */
+export function ResourcesTab({ workspace, resources = workspace.resources, uses }: ResourcesTabProps) {
   const usage = useUsage()
   const navigate = useNavigate()
   const shared = useSharedInstances()
@@ -39,8 +49,9 @@ export function ResourcesTab({ workspace }: { workspace: c.Workspace }) {
   }
 
   // Volumes hold data and run nothing: no status, usage or logs, so they get a table of their own.
-  const servers = workspace.resources.filter((r) => r.kind !== "volume")
-  const volumes = workspace.resources.filter((r) => r.kind === "volume")
+  const servers = resources.filter((r) => r.kind !== "volume")
+  const volumes = resources.filter((r) => r.kind === "volume")
+  const use = (r: c.ResourceState) => uses?.find((u) => u.resource === r.name)
   const resettingVolume = volumes.some((v) => v.name === resetting)
 
   return (
@@ -50,6 +61,7 @@ export function ResourcesTab({ workspace }: { workspace: c.Workspace }) {
           <TableHeader>
             <TableRow>
               <TableHead>Resource</TableHead>
+              {uses && <TableHead>Through</TableHead>}
               <TableHead>Isolation</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>CPU</TableHead>
@@ -69,6 +81,12 @@ export function ResourcesTab({ workspace }: { workspace: c.Workspace }) {
                 <TableCell>
                   <ResourceName resource={r} />
                 </TableCell>
+                {uses && (
+                  <TableCell>
+                    {/* A resource without a use lists nothing: Through of no variables and no mount. */}
+                    <Through use={use(r) ?? { resource: r.name }} />
+                  </TableCell>
+                )}
                 <TableCell className="text-muted-foreground">{isolationLabel(r)}</TableCell>
                 <TableCell>
                   <StatusBadge status={r.status} />
