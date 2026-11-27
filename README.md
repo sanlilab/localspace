@@ -56,10 +56,11 @@ lo plugin install ./bin/lo-plugin-pm2    # or one you built: go build -o bin/lo-
 ```
 
 New workspaces then run their process services as pm2 apps named `ls-<workspace id>-<service>`. `make release-plugins` builds the
-release assets.
+release assets. Writing one: [docs/plugins.md](docs/plugins.md).
 
 ## Documentation
 
 | Document | What it holds |
 | --- | --- |
+| [Writing a plugin](docs/plugins.md) | Plugin entry point, extension points, ownership checks, errors, install and release |
 | [Glossary](docs/glossary.md) | The terms used everywhere else |
