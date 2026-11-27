@@ -105,3 +105,20 @@ export const sampleReport: c.TemplateReport = {
     message: "the reference names nothing the template has",
   })),
 }
+
+/** sampleSettings are the default proxy settings. */
+export const sampleSettings: c.Settings = {
+  proxy: {
+    provider: "caddy",
+    httpPort: 7080,
+    httpsPort: 7443,
+    address: "domain",
+    domain: "lo",
+    host: "{service}.{workspace}",
+    https: false,
+    ip: "loopback",
+    dnsPort: 7053,
+  },
+  dns: { needed: true, domain: "lo", running: true, resolver: true, setup: "" },
+  example: "http://booking.shop-a.lo:7080",
+}

@@ -13,7 +13,7 @@
 | Template mode | `lo new --template`: a workspace whose services come from several repos and sources. |
 | Reference | A `${...}` placeholder in a template, resolved per workspace (`${booking.internal_url}`). |
 | Internal URL | How one service reaches another: by service name between containers, by `127.0.0.1:<port>` from host processes. |
-| Public URL | How the browser reaches an exposed service: a public port or a `*.localhost` proxy URL. |
+| Public URL | How the browser reaches an exposed service: a proxy host name under the configured domain (`booking.shop-a.lo`) or, in ip mode, an address and the service's own host port. |
 | Canonical ports | The ports a template's services use when there is only one copy (3000, 5432); bound by `lo checkout`. |
 | Seed | Data a resource starts from: a dump file or a template database. |
 | Isolation | How a resource is separated per workspace: `instance` (its own server, run like a service) or `database` (its own database on a shared server). The user's choice, pinned per workspace. |

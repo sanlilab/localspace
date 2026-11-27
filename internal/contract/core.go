@@ -56,6 +56,13 @@ type Core interface {
 	SharedList(ctx context.Context) ([]SharedInstance, error)
 	// Graph is every workspace and shared instance with its services, resources and the references between them.
 	Graph(ctx context.Context) (Graph, error)
+	// Settings is the machine settings the settings page edits, with whether the domain's names reach this machine.
+	Settings(ctx context.Context) (Settings, error)
+	// SetProxy validates and saves the proxy settings, applies them (routes, the DNS server) and reports the
+	// workspaces that must restart to get the new public URLs in their env.
+	SetProxy(ctx context.Context, p ProxyConfig) (Settings, error)
+	// DNS says whether names under the domain reach this machine, and the command that makes them.
+	DNS(ctx context.Context) (DNSStatus, error)
 	// SharedRemove stops a shared instance named <service>@<ref>, drops its resources and removes its owned
 	// worktrees; it refuses while any workspace uses it.
 	SharedRemove(ctx context.Context, name string, force bool) (Removal, error)

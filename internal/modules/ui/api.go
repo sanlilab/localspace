@@ -57,10 +57,29 @@ func (a *api) routes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/secrets/{path...}", a.setSecret)
 	mux.HandleFunc("GET /api/events", a.events)
 	mux.HandleFunc("GET /api/usage", a.usage)
+	mux.HandleFunc("GET /api/settings", a.settings)
+	mux.HandleFunc("PUT /api/settings/proxy", a.setProxy)
 }
 
 func (a *api) graph(w http.ResponseWriter, r *http.Request) {
 	v, err := a.core.Graph(r.Context())
+	respond(w, v, err)
+}
+
+func (a *api) settings(w http.ResponseWriter, r *http.Request) {
+	v, err := a.core.Settings(r.Context())
+	respond(w, v, err)
+}
+
+func (a *api) setProxy(w http.ResponseWriter, r *http.Request) {
+	var req contract.ProxyConfig
+	if err := decode(r, &req); err != nil {
+		respond(w, nil, err)
+
+		return
+	}
+
+	v, err := a.core.SetProxy(detached(r), req)
 	respond(w, v, err)
 }
 

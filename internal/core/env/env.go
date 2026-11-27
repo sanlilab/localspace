@@ -42,9 +42,10 @@ type Input struct {
 	// Overrides are the workspace's recorded overrides; Flags are this run's --env flags.
 	Overrides map[string]string
 	Flags     map[string]string
-	// PublicURL is a service's public URL; PublicPort is the proxy's port.
+	// PublicURL is a service's public URL; PublicPort is its public port: the proxy's in domain mode, the
+	// service's own in ip mode.
 	PublicURL  func(service string) string
-	PublicPort int
+	PublicPort func(service string) int
 }
 
 // Workspace is what ${workspace.*} reads.
@@ -193,7 +194,11 @@ func (b *builder) resolve(r ref.Ref) (string, error) {
 
 		return b.in.PublicURL(r.Name), nil
 	case "public_port":
-		return strconv.Itoa(b.in.PublicPort), nil
+		if b.in.PublicPort == nil {
+			return "", contract.Errorf(contract.Unavailable, "%s: no proxy gives public ports", r.Raw)
+		}
+
+		return strconv.Itoa(b.in.PublicPort(r.Name)), nil
 	default:
 		return "", contract.Errorf(contract.Invalid, "%s: service %s has no %s", r.Raw, r.Name, r.Attr)
 	}

@@ -308,6 +308,7 @@ func proxyCommand(i do.Injector) *cobra.Command {
 			},
 		),
 	})
+	parent.AddCommand(dnsCommand(i))
 
 	return parent
 }

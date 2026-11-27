@@ -1,6 +1,6 @@
 import { useIsMutating, useQuery } from "@tanstack/react-query"
 import { Link, Outlet } from "@tanstack/react-router"
-import { PlusIcon, TerminalIcon } from "lucide-react"
+import { PlusIcon, Settings2Icon, TerminalIcon } from "lucide-react"
 
 import { ApiError, api, keys } from "@/api/client"
 import * as c from "@/api/contract"
@@ -12,7 +12,6 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { Separator } from "@/components/ui/separator"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Logo } from "@/components/logo"
-import { DisplaySettingsButton } from "@/components/display-settings"
 
 const links = [
   { to: "/", label: "Workspaces" },
@@ -61,7 +60,16 @@ export function Layout() {
             </nav>
             <div className="ml-auto flex items-center gap-3">
               <Connection />
-              <DisplaySettingsButton />
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button variant="ghost" size="icon-sm" asChild>
+                    <Link to="/settings" aria-label="Settings" activeProps={{ "aria-current": "page" }}>
+                      <Settings2Icon />
+                    </Link>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Settings</TooltipContent>
+              </Tooltip>
               <Button size="sm" asChild>
                 <Link to="/new">
                   <PlusIcon data-icon="inline-start" />

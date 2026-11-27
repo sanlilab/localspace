@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
 )
 
@@ -69,13 +70,20 @@ func (c *Core) Graph(ctx context.Context) (contract.Graph, error) {
 	out := g.graph()
 	out.Proxy = c.graphProxy(ctx)
 
+	if out.Proxy.Unused {
+		out.Links = slices.DeleteFunc(
+			out.Links,
+			func(l contract.GraphLink) bool { return l.From == contract.GraphProxyID },
+		)
+	}
+
 	return out, nil
 }
 
 // graphProxy is the proxy as it is now: what its container does (running, stopped, or missing when it never started
 // or was removed) and the ports it listens on, or will listen on.
 func (c *Core) graphProxy(ctx context.Context) contract.GraphProxy {
-	p := contract.GraphProxy{Name: cmp.Or(c.settings.Proxy.Provider, "caddy"), Status: contract.UnitMissing}
+	p := contract.GraphProxy{Name: cmp.Or(c.proxySettings().Provider, "caddy"), Status: contract.UnitMissing}
 	ports := c.proxyPorts(ctx)
 
 	if proxy, err := c.proxy(); err == nil {
@@ -91,7 +99,13 @@ func (c *Core) graphProxy(ctx context.Context) contract.GraphProxy {
 		}
 	}
 
-	p.Address = fmt.Sprintf("*.localhost:%d · :%d https", ports.HTTP, ports.HTTPS)
+	set := c.proxySettings()
+
+	p.Address = fmt.Sprintf("*.%s:%d · :%d https", set.Domain, ports.HTTP, ports.HTTPS)
+
+	if set.Address == config.AddressIP {
+		p.Unused, p.Address = true, "not used: ip mode"
+	}
 
 	return p
 }

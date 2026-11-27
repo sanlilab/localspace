@@ -1,0 +1,42 @@
+package contract
+
+// ProxyConfig is the proxy part of the machine settings, as the settings page edits it.
+type ProxyConfig struct {
+	Provider  string `json:"provider"`
+	HTTPPort  int    `json:"httpPort"`
+	HTTPSPort int    `json:"httpsPort"`
+	// Address is domain (host names through the proxy) or ip (each service at its own host port, no proxy).
+	Address string `json:"address"`
+	// Domain is the suffix of host names in domain mode, such as lo.
+	Domain string `json:"domain"`
+	// Host is {service}.{workspace} or {workspace}.{service}.
+	Host string `json:"host"`
+	// HTTPS is the default scheme; a template's own https: overrides it for its workspaces.
+	HTTPS bool `json:"https"`
+	// IP is loopback or lan, for ip mode.
+	IP      string `json:"ip"`
+	DNSPort int    `json:"dnsPort"`
+}
+
+// DNSStatus says whether names under the domain reach this machine.
+type DNSStatus struct {
+	// Needed is false for the domain localhost and for ip mode.
+	Needed bool   `json:"needed"`
+	Domain string `json:"domain"`
+	// Running says the DNS container runs.
+	Running bool `json:"running"`
+	// Resolver says the operating system sends the domain's queries to it.
+	Resolver bool `json:"resolver"`
+	// Setup is the one-time command that sets the resolver up; empty when not needed or done.
+	Setup string `json:"setup"`
+	LANIP string `json:"lanIp,omitempty"`
+}
+
+// Settings is what the settings page shows.
+type Settings struct {
+	Proxy   ProxyConfig `json:"proxy"`
+	DNS     DNSStatus   `json:"dns"`
+	Example string      `json:"example"`
+	// Restart lists workspaces whose running services still carry the old public URLs in their env.
+	Restart []string `json:"restart,omitempty"`
+}

@@ -56,8 +56,10 @@ func newEnv(t *testing.T) *env {
 	// Nothing here is pinned to the ports or Docker names of a localspace running on the same machine: the proxy
 	// takes a free port from the range when 7080 is busy, and this home's Docker objects carry its own suffix.
 	t.Cleanup(func() {
-		name := "ls-" + config.Scope(e.home, "proxy") + "-caddy"
-		_ = exec.CommandContext(context.WithoutCancel(t.Context()), "docker", "rm", "-f", name).Run()
+		for _, unit := range []string{"caddy", "dns"} {
+			name := "ls-" + config.Scope(e.home, "proxy") + "-" + unit
+			_ = exec.CommandContext(context.WithoutCancel(t.Context()), "docker", "rm", "-f", name).Run()
+		}
 	})
 
 	return e

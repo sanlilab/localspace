@@ -47,9 +47,13 @@ type Unit struct {
 	Port int `json:"port"`
 	// HostPort is published on 127.0.0.1 for a container, and is $PORT for a process.
 	HostPort int `json:"hostPort"`
+	// BindHost, when set, publishes HostPort on that address too (the machine's LAN address).
+	BindHost string `json:"bindHost"`
 	// Publish lists extra ports published 1:1 on 127.0.0.1.
-	Publish []int   `json:"publish"`
-	Mounts  []Mount `json:"mounts"`
+	Publish []int `json:"publish"`
+	// PublishUDP lists extra UDP ports published 1:1 on 127.0.0.1.
+	PublishUDP []int   `json:"publishUdp"`
+	Mounts     []Mount `json:"mounts"`
 	// Networks are extra networks joined without aliases.
 	Networks    []string `json:"networks"`
 	HostNetwork bool     `json:"hostNetwork"`

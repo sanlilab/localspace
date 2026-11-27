@@ -64,9 +64,11 @@ func (Module) Register(r *kernel.Registrar) error {
 // Core implements [contract.Core].
 type Core struct {
 	settings config.Settings
-	home     string
-	store    *state.Store
-	i        do.Injector
+	// proxyMu guards settings.Proxy, which SetProxy replaces; read it through proxySettings.
+	proxyMu sync.RWMutex
+	home    string
+	store   *state.Store
+	i       do.Injector
 	// capacities caches each engine endpoint's capacity ("engine endpoint" → contract.Capacity).
 	capacities sync.Map
 	// remotes caches each repository's origin remote (repository directory → contract.Remote).

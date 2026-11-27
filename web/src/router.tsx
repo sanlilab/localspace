@@ -10,6 +10,7 @@ import { TemplatesPage } from "@/pages/templates"
 import { WorkspacePage } from "@/pages/workspace"
 import { UnitPage } from "@/pages/unit"
 import { WorkspacesPage } from "@/pages/workspaces"
+import { SettingsPage } from "@/pages/settings"
 
 const root = createRootRoute({ component: Layout })
 
@@ -59,6 +60,11 @@ const routes = [
     getParentRoute: () => root,
     path: "/secrets",
     component: SecretsPage,
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: "/settings",
+    component: SettingsPage,
   }),
 ]
 

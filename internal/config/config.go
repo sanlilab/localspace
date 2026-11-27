@@ -40,19 +40,9 @@ type ResourceDefaults struct {
 	Server    string `yaml:"server"`
 }
 
-// ProxySettings choose the proxy that serves public URLs and the ports it listens on.
-type ProxySettings struct {
-	Provider  string `yaml:"provider"`
-	HTTPPort  int    `yaml:"http_port"`
-	HTTPSPort int    `yaml:"https_port"`
-}
-
-// Proxy defaults.
+// Defaults of settings that are not the proxy's (see proxy.go for those).
 const (
-	DefaultProxy     = "caddy"
-	DefaultHTTPPort  = 7080
-	DefaultHTTPSPort = 7443
-	DefaultUIPort    = 7090
+	DefaultUIPort = 7090
 	// DefaultLogRuns is how many earlier runs of each unit keep their log.
 	DefaultLogRuns = 20
 )
@@ -149,14 +139,6 @@ func Load() (Settings, error) {
 		}
 	}
 
-	if s.Proxy.Provider == "" {
-		s.Proxy.Provider = DefaultProxy
-	}
-
-	if s.Proxy.HTTPPort == 0 {
-		s.Proxy.HTTPPort = DefaultHTTPPort
-	}
-
 	if s.UI.Port == 0 {
 		s.UI.Port = DefaultUIPort
 	}
@@ -165,8 +147,10 @@ func Load() (Settings, error) {
 		s.Logs.Keep = DefaultLogRuns
 	}
 
-	if s.Proxy.HTTPSPort == 0 {
-		s.Proxy.HTTPSPort = DefaultHTTPSPort
+	s.Proxy = s.Proxy.WithDefaults()
+
+	if err = s.Proxy.Validate(); err != nil {
+		return Settings{}, contract.Errorf(contract.Invalid, "%s: %w", file, err)
 	}
 
 	if len(s.Templates) == 0 {

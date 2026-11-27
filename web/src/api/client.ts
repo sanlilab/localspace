@@ -91,6 +91,8 @@ export const api = {
   removeShared: (name: string, force: boolean) =>
     request<c.Removal>("DELETE", `/api/shared/${enc(name)}?force=${String(force)}`),
   graph: () => request<c.Graph>("GET", "/api/graph"),
+  settings: () => request<c.Settings>("GET", "/api/settings"),
+  saveProxy: (p: c.ProxyConfig) => request<c.Settings>("PUT", "/api/settings/proxy", p),
 
   templates: () => request<c.TemplateSummary[]>("GET", "/api/templates"),
   validate: (template: string) => request<c.TemplateReport>("GET", `/api/templates/${enc(template)}/validate`),
@@ -116,6 +118,8 @@ export const keys = {
   env: (name: string, service: string, reveal: boolean) => ["workspaces", name, "env", service, reveal] as const,
   shared: ["shared"] as const,
   graph: ["graph"] as const,
+  // A change of the proxy settings changes every public URL: saving it invalidates workspaces too.
+  settings: ["settings"] as const,
   templates: ["templates"] as const,
   branches: (template: string, match: string) => ["templates", template, "branches", match] as const,
   source: (name: string, service: string) => ["workspaces", name, "source", service] as const,

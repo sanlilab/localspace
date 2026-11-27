@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/ref"
 	"github.com/sanlilab/localspace/internal/core/state"
@@ -34,22 +35,23 @@ func refSlug(ref string) string {
 	return s
 }
 
-// sharedHost is the proxy host of a shared instance's service: <service>-<ref>.shared.localhost.
-func sharedHost(service, ref string) string {
-	return service + "-" + refSlug(ref) + "." + reservedSlug + ".localhost"
+// sharedHost is the proxy host of a shared instance's service: the service and ref as the service part, shared as
+// the workspace part.
+func sharedHost(set config.ProxySettings, service, ref string) string {
+	return hostName(set, service+"-"+refSlug(ref), reservedSlug)
 }
 
 // hostOf is the proxy host of service name as l sees it.
-func hostOf(l *loaded, name string) string {
+func hostOf(set config.ProxySettings, l *loaded, name string) string {
 	if p, ok := l.shared[name]; ok {
-		return sharedHost(name, p.instance.Ref)
+		return sharedHost(set, name, p.instance.Ref)
 	}
 
 	if l.instance != nil {
-		return sharedHost(name, l.instance.Ref)
+		return sharedHost(set, name, l.instance.Ref)
 	}
 
-	return host(name, l.row.Slug)
+	return hostName(set, name, l.row.Slug)
 }
 
 // sharingSet is the services a new workspace shares: those named by --share, which the template must mark
@@ -470,7 +472,7 @@ func (c *Core) sharedStates(
 	}
 
 	t, _ := loadTemplate(row.TemplateDir, row.TemplateFile, modeOf(row))
-	p, proxyErr := c.proxy()
+	set := c.proxySettings()
 
 	var (
 		services  []contract.ServiceState
@@ -503,8 +505,9 @@ func (c *Core) sharedStates(
 				Status: u.Status, HostPort: int(u.HostPort.Int64), Shared: name, Framework: u.Framework,
 				Command: u.Command, StartedAt: startedAt(u),
 			}
-			if proxyErr == nil && t.Services[u.Name].Expose {
-				s.PublicURL = p.URL(sharedHost(u.Name, inst.Ref), t.HTTPS, c.proxyPorts(ctx))
+			if t.Services[u.Name].Expose {
+				s.PublicURL = c.urlOf(ctx, set, sharedHost(set, u.Name, inst.Ref), t.TLS(set.HTTPS),
+					int(u.HostPort.Int64))
 			}
 
 			services = append(services, s)

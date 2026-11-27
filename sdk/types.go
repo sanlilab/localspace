@@ -55,7 +55,9 @@ type Unit struct {
 	Env         map[string]string `json:"env"`
 	Port        int               `json:"port"`
 	HostPort    int               `json:"hostPort"`
+	BindHost    string            `json:"bindHost"`
 	Publish     []int             `json:"publish"`
+	PublishUDP  []int             `json:"publishUdp"`
 	Mounts      []Mount           `json:"mounts"`
 	Networks    []string          `json:"networks"`
 	HostNetwork bool              `json:"hostNetwork"`

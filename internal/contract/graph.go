@@ -16,10 +16,13 @@ const GraphProxyID = "proxy"
 type GraphProxy struct {
 	// Name is the proxy's provider, such as caddy.
 	Name string `json:"name"`
-	// Address is where it listens, such as *.localhost:7080.
+	// Address is where it listens, such as *.lo:7080.
 	Address string `json:"address"`
 	// Status is the proxy container's state: running, stopped, or missing when it never started or was removed.
 	Status string `json:"status"`
+	// Unused is set in ip mode, where services are reached at their own host ports and nothing routes through the
+	// proxy.
+	Unused bool `json:"unused,omitempty"`
 }
 
 // Kinds of graph groups.

@@ -560,6 +560,10 @@ func (c *Core) unitOf(ru *run, name string, vars []contract.EnvVar) contract.Uni
 		LogFile: c.logFile(l.row.Slug, name),
 	}
 
+	if s.Expose && s.RunKind() == contract.RunContainer {
+		u.BindHost = bindHost(c.proxySettings())
+	}
+
 	for _, res := range slices.Sorted(maps.Keys(s.Mounts)) {
 		u.Mounts = append(u.Mounts, contract.Mount{Source: "ls-" + l.row.ID + "-" + res, Target: s.Mounts[res]})
 	}

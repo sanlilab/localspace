@@ -325,10 +325,18 @@ func runFlags(u contract.Unit, name string) []string {
 
 		if u.HostPort > 0 && u.Port > 0 {
 			args = append(args, "-p", fmt.Sprintf("127.0.0.1:%d:%d", u.HostPort, u.Port))
+
+			if u.BindHost != "" {
+				args = append(args, "-p", fmt.Sprintf("%s:%d:%d", u.BindHost, u.HostPort, u.Port))
+			}
 		}
 
 		for _, p := range u.Publish {
 			args = append(args, "-p", fmt.Sprintf("127.0.0.1:%d:%d", p, p))
+		}
+
+		for _, p := range u.PublishUDP {
+			args = append(args, "-p", fmt.Sprintf("127.0.0.1:%d:%d/udp", p, p))
 		}
 	}
 

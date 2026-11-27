@@ -1,10 +1,7 @@
-import { Settings2Icon } from "lucide-react"
 import { useTheme } from "next-themes"
 import { useSyncExternalStore } from "react"
 
-import { Button } from "@/components/ui/button"
-import { Label } from "@/components/ui/label"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
 /**
@@ -69,67 +66,62 @@ const themes = [
   { value: "dark", label: "Dark" },
 ]
 
-/** DisplaySettingsButton opens the dashboard's display settings, which this browser keeps: theme and text size. */
-export function DisplaySettingsButton() {
-  const size = useSyncExternalStore(subscribe, () => current)
+/** ThemeField picks the dashboard's theme; this browser keeps it. */
+export function ThemeField() {
   const { theme, setTheme } = useTheme()
 
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label="Display settings">
-          <Settings2Icon />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="flex w-80 flex-col gap-4">
-        <div className="flex flex-col gap-2">
-          <Label id="theme">Theme</Label>
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
-            aria-labelledby="theme"
-            value={theme ?? "system"}
-            onValueChange={(v) => {
-              // A click on the chosen item unselects it; keep the theme instead.
-              if (v !== "") {
-                setTheme(v)
-              }
-            }}
-          >
-            {themes.map((t) => (
-              <ToggleGroupItem key={t.value} value={t.value}>
-                {t.label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </div>
-        <div className="flex flex-col gap-2">
-          <Label id="text-size">Text size</Label>
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
-            aria-labelledby="text-size"
-            value={size}
-            onValueChange={(v) => {
-              const picked = sizes.find((s) => s.value === v)
-              if (picked) {
-                update(picked.value)
-              }
-            }}
-          >
-            {sizes.map((s) => (
-              <ToggleGroupItem key={s.value} value={s.value}>
-                {s.label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-          <p className="text-xs text-muted-foreground">
-            Scales all text and spacing, on top of your browser&apos;s font size.
-          </p>
-        </div>
-      </PopoverContent>
-    </Popover>
+    <Field>
+      <FieldLabel id="theme">Theme</FieldLabel>
+      <ToggleGroup
+        type="single"
+        variant="outline"
+        aria-labelledby="theme"
+        value={theme ?? "system"}
+        onValueChange={(v) => {
+          // A click on the chosen item unselects it; keep the theme instead.
+          if (v !== "") {
+            setTheme(v)
+          }
+        }}
+      >
+        {themes.map((t) => (
+          <ToggleGroupItem key={t.value} value={t.value}>
+            {t.label}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      <FieldDescription>System follows your computer&apos;s light or dark appearance.</FieldDescription>
+    </Field>
+  )
+}
+
+/** TextSizeField picks the dashboard's text size; this browser keeps it. */
+export function TextSizeField() {
+  const size = useSyncExternalStore(subscribe, () => current)
+
+  return (
+    <Field>
+      <FieldLabel id="text-size">Text size</FieldLabel>
+      <ToggleGroup
+        type="single"
+        variant="outline"
+        aria-labelledby="text-size"
+        value={size}
+        onValueChange={(v) => {
+          const picked = sizes.find((s) => s.value === v)
+          if (picked) {
+            update(picked.value)
+          }
+        }}
+      >
+        {sizes.map((s) => (
+          <ToggleGroupItem key={s.value} value={s.value}>
+            {s.label}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      <FieldDescription>Scales all text and spacing, on top of your browser&apos;s font size.</FieldDescription>
+    </Field>
   )
 }

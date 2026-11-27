@@ -191,9 +191,17 @@ export interface Unit {
    */
   hostPort: number /* int */;
   /**
+   * BindHost, when set, publishes HostPort on that address too (the machine's LAN address).
+   */
+  bindHost: string;
+  /**
    * Publish lists extra ports published 1:1 on 127.0.0.1.
    */
   publish: number /* int */[];
+  /**
+   * PublishUDP lists extra UDP ports published 1:1 on 127.0.0.1.
+   */
+  publishUdp: number /* int */[];
   mounts: Mount[];
   /**
    * Networks are extra networks joined without aliases.
@@ -300,13 +308,18 @@ export interface GraphProxy {
    */
   name: string;
   /**
-   * Address is where it listens, such as *.localhost:7080.
+   * Address is where it listens, such as *.lo:7080.
    */
   address: string;
   /**
    * Status is the proxy container's state: running, stopped, or missing when it never started or was removed.
    */
   status: string;
+  /**
+   * Unused is set in ip mode, where services are reached at their own host ports and nothing routes through the
+   * proxy.
+   */
+  unused?: boolean;
 }
 /**
  * Kinds of graph groups.
@@ -559,6 +572,74 @@ export type Proxy = any;
 export interface CATrust {
   path: string;
   command: string;
+}
+
+//////////
+// source: settings.go
+
+/**
+ * ProxyConfig is the proxy part of the machine settings, as the settings page edits it.
+ */
+export interface ProxyConfig {
+  provider: string;
+  httpPort: number /* int */;
+  httpsPort: number /* int */;
+  /**
+   * Address is domain (host names through the proxy) or ip (each service at its own host port, no proxy).
+   */
+  address: string;
+  /**
+   * Domain is the suffix of host names in domain mode, such as lo.
+   */
+  domain: string;
+  /**
+   * Host is {service}.{workspace} or {workspace}.{service}.
+   */
+  host: string;
+  /**
+   * HTTPS is the default scheme; a template's own https: overrides it for its workspaces.
+   */
+  https: boolean;
+  /**
+   * IP is loopback or lan, for ip mode.
+   */
+  ip: string;
+  dnsPort: number /* int */;
+}
+/**
+ * DNSStatus says whether names under the domain reach this machine.
+ */
+export interface DNSStatus {
+  /**
+   * Needed is false for the domain localhost and for ip mode.
+   */
+  needed: boolean;
+  domain: string;
+  /**
+   * Running says the DNS container runs.
+   */
+  running: boolean;
+  /**
+   * Resolver says the operating system sends the domain's queries to it.
+   */
+  resolver: boolean;
+  /**
+   * Setup is the one-time command that sets the resolver up; empty when not needed or done.
+   */
+  setup: string;
+  lanIp?: string;
+}
+/**
+ * Settings is what the settings page shows.
+ */
+export interface Settings {
+  proxy: ProxyConfig;
+  dns: DNSStatus;
+  example: string;
+  /**
+   * Restart lists workspaces whose running services still carry the old public URLs in their env.
+   */
+  restart?: string[];
 }
 
 //////////

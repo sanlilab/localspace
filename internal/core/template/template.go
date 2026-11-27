@@ -41,11 +41,22 @@ const (
 
 // Template is a template's localspace.yaml.
 type Template struct {
-	Defaults  Defaults            `yaml:"defaults"`
-	Repos     map[string]string   `yaml:"repos"`
-	HTTPS     bool                `yaml:"https"`
+	Defaults Defaults          `yaml:"defaults"`
+	Repos    map[string]string `yaml:"repos"`
+	// HTTPS is nil when the template does not say, which leaves the scheme to the machine settings.
+	HTTPS     *bool               `yaml:"https"`
 	Services  map[string]Service  `yaml:"services"`
 	Resources map[string]Resource `yaml:"resources"`
+}
+
+// TLS reports whether the template's public URLs are HTTPS: what the template says, else machine, the machine
+// settings' default.
+func (t Template) TLS(machine bool) bool {
+	if t.HTTPS != nil {
+		return *t.HTTPS
+	}
+
+	return machine
 }
 
 // Defaults apply to every service unless a workspace chooses otherwise.
