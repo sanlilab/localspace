@@ -43,7 +43,7 @@ func NewHandler(o Options) http.Handler {
 	mux.HandleFunc("POST /api/session", func(w http.ResponseWriter, r *http.Request) { session(w, r, o.Token) })
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, health{OK: true}) })
 	a.routes(mux)
-	mux.Handle("/", frontend(o.Dist))
+	mux.Handle("/", frontend(o.Dist, a, o.Token))
 
 	return guard(o, mux)
 }
@@ -118,8 +118,8 @@ const notBuilt = `<!doctype html><meta charset="utf-8"><title>localspace</title>
 <p>This lo was built without the dashboard. Build it with <code>make build</code>, which needs Node and pnpm.</p>`
 
 // frontend serves the built single-page app: files that exist, and index.html for every other path so that the
-// app's own routes load.
-func frontend(dist fs.FS) http.Handler {
+// app's own routes load. With a session, index.html carries the page's data (preload).
+func frontend(dist fs.FS, a *api, token string) http.Handler {
 	files := http.FileServerFS(dist)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -144,7 +144,27 @@ func frontend(dist fs.FS) http.Handler {
 		}
 
 		w.Header().Set("Cache-Control", "no-cache")
-		http.ServeFileFS(w, r, dist, "index.html")
+
+		// Without a session the API refuses these reads too; the page signs in, then loads them itself.
+		if !validSession(r, token) {
+			http.ServeFileFS(w, r, dist, "index.html")
+
+			return
+		}
+
+		page, err := fs.ReadFile(dist, "index.html")
+		if err == nil {
+			page, err = withPreload(page, a.preload(r.Context(), r.URL.Path))
+		}
+
+		if err != nil {
+			writeError(w, err, http.StatusInternalServerError)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write(page)
 	})
 }
 

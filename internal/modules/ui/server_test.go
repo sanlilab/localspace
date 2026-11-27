@@ -1,12 +1,14 @@
 package ui_test
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"testing/fstest"
 
+	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/modules/ui"
 )
 
@@ -52,5 +54,56 @@ func TestAPIRefusesRequestsFromOtherPages(t *testing.T) {
 				t.Fatalf("got %d, want %d: %s", rec.Code, tc.want, rec.Body)
 			}
 		})
+	}
+}
+
+// pageCore holds one workspace whose name could end a script element; only the layout's reads are called.
+type pageCore struct {
+	eventsCore
+}
+
+func (pageCore) List(context.Context) ([]contract.Workspace, error) {
+	return []contract.Workspace{{Name: "</script><script>alert(1)</script>"}}, nil
+}
+
+func (pageCore) SharedList(context.Context) ([]contract.SharedInstance, error) { return nil, nil }
+
+func (pageCore) Settings(context.Context) (contract.Settings, error) { return contract.Settings{}, nil }
+
+// index.html carries the page's data only for a signed-in browser, or any local page could read the workspaces by
+// loading it; and a value in that data must not end its script element, or a workspace name could run a script.
+func TestPageCarriesDataOnlyWithASession(t *testing.T) {
+	t.Parallel()
+
+	h := ui.NewHandler(ui.Options{
+		Core: pageCore{}, Port: 7090, Token: "secret",
+		Dist: fstest.MapFS{"index.html": {Data: []byte("<html><head></head><body></body></html>")}},
+	})
+
+	get := func(cookie bool) string {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+		req.Host = "127.0.0.1:7090"
+
+		if cookie {
+			req.AddCookie(&http.Cookie{Name: "lo_session", Value: "secret"})
+		}
+
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+
+		return rec.Body.String()
+	}
+
+	if page := get(false); strings.Contains(page, "lo-preload") {
+		t.Fatalf("page without a session carries data: %s", page)
+	}
+
+	page := get(true)
+	if !strings.Contains(page, `\u003c/script\u003e\u003cscript\u003ealert(1)`) {
+		t.Fatalf("page lacks its data: %s", page)
+	}
+
+	if strings.Count(page, "</script>") != 1 {
+		t.Fatalf("a value ends the script element: %s", page)
 	}
 }
