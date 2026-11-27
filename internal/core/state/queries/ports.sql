@@ -9,3 +9,6 @@ INSERT INTO ports (port, owner, name) VALUES (?, ?, ?);
 
 -- name: DeletePortsByOwner :exec
 DELETE FROM ports WHERE owner = ?;
+
+-- name: DeletePort :exec
+DELETE FROM ports WHERE owner = ? AND name = ?;

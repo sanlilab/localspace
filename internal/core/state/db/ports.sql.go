@@ -9,6 +9,20 @@ import (
 	"context"
 )
 
+const deletePort = `-- name: DeletePort :exec
+DELETE FROM ports WHERE owner = ? AND name = ?
+`
+
+type DeletePortParams struct {
+	Owner string
+	Name  string
+}
+
+func (q *Queries) DeletePort(ctx context.Context, arg DeletePortParams) error {
+	_, err := q.db.ExecContext(ctx, deletePort, arg.Owner, arg.Name)
+	return err
+}
+
 const deletePortsByOwner = `-- name: DeletePortsByOwner :exec
 DELETE FROM ports WHERE owner = ?
 `

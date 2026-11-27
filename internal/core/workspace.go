@@ -641,7 +641,7 @@ func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, 
 	}
 
 	unitByName := map[string]db.Unit{}
-	urls := c.publicURLs(row)
+	urls := c.publicURLs(ctx, row)
 
 	for _, u := range units {
 		unitByName[u.Name] = u

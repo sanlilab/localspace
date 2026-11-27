@@ -123,6 +123,19 @@ type Route struct {
 	TLS      bool    `json:"tls"`
 }
 
+// ProxyPorts are the host ports a proxy listens on; localspace chooses them and tells the proxy.
+type ProxyPorts struct {
+	HTTP  int `json:"http"`
+	HTTPS int `json:"https"`
+}
+
+// ProxyStatus is what a proxy is doing now: State is running, stopped or missing; Ports are where a running proxy
+// listens.
+type ProxyStatus struct {
+	State string     `json:"state"`
+	Ports ProxyPorts `json:"ports"`
+}
+
 // CATrust is a proxy's local CA certificate and how to trust it.
 type CATrust struct {
 	Path    string `json:"path"`
@@ -140,6 +153,7 @@ type Args struct {
 	Path      string            `json:"path,omitempty"`
 	Value     string            `json:"value,omitempty"`
 	Routes    []Route           `json:"routes,omitempty"`
+	Ports     ProxyPorts        `json:"ports,omitzero"`
 	Host      string            `json:"host,omitempty"`
 	TLS       bool              `json:"tls,omitempty"`
 	Loopback  string            `json:"loopback,omitempty"`

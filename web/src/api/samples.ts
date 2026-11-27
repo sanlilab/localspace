@@ -105,36 +105,3 @@ export const sampleReport: c.TemplateReport = {
     message: "the reference names nothing the template has",
   })),
 }
-
-const graphNode = (group: string, name: string, kind: string, framework: string, port: number): c.GraphNode => ({
-  id: `${group}/${name}`,
-  name,
-  kind,
-  framework,
-  run: kind === "service" ? "container" : undefined,
-  status: kind === "service" ? "running" : "ready",
-  address: `127.0.0.1:${String(port)}`,
-  public: name === "frontend" ? true : undefined,
-  server: kind === "resource" ? { name: "postgres 16 · own instance" } : undefined,
-})
-
-/** sampleGraph is two workspaces of a frontend, a service and its database, behind the proxy. */
-export const sampleGraph: c.Graph = {
-  proxy: { name: "caddy", address: "*.localhost:7080 · :7443 https", status: "running" },
-  groups: ["workspace-a", "workspace-b"].map((id, i) => ({
-    id,
-    name: id,
-    kind: "workspace",
-    status: "up",
-    nodes: [
-      graphNode(id, "frontend", "service", "express", 20_000 + i * 10),
-      graphNode(id, "booking", "service", "docker", 20_001 + i * 10),
-      graphNode(id, "booking-db", "resource", "postgres", 20_002 + i * 10),
-    ],
-  })),
-  links: ["workspace-a", "workspace-b"].flatMap((id) => [
-    { from: "proxy", to: `${id}/frontend` },
-    { from: `${id}/frontend`, to: `${id}/booking` },
-    { from: `${id}/booking`, to: `${id}/booking-db` },
-  ]),
-}

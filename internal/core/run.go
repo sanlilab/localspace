@@ -295,18 +295,18 @@ func (c *Core) buildEnv(
 		Workspace: env.Workspace{Name: l.row.Name, Slug: l.row.Slug}, Targets: targets,
 		Secret:    func(path string) (string, error) { return c.resolveSecret(ctx, path) },
 		Overrides: l.overrides[svc], Flags: flags,
-		PublicURL: func(name string) string { return c.publicURL(l, name) }, PublicPort: c.publicPort(l.t),
+		PublicURL: func(name string) string { return c.publicURL(ctx, l, name) }, PublicPort: c.publicPort(ctx, l.t),
 	})
 }
 
 // publicURL is the address the browser uses for service name of l: its host on the proxy.
-func (c *Core) publicURL(l *loaded, name string) string {
+func (c *Core) publicURL(ctx context.Context, l *loaded, name string) string {
 	p, err := c.proxy()
 	if err != nil {
 		return ""
 	}
 
-	return p.URL(hostOf(l, name), l.t.HTTPS)
+	return p.URL(hostOf(l, name), l.t.HTTPS, c.proxyPorts(ctx))
 }
 
 // resolveSecret reads a secret from the store the machine settings name.

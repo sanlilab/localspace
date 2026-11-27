@@ -7,7 +7,6 @@ import {
   BaseEdge,
   Controls,
   Handle,
-  MiniMap,
   Position,
   ReactFlow,
   type Edge,
@@ -25,20 +24,21 @@ import {
   UsersIcon,
 } from "lucide-react"
 import { useTheme } from "next-themes"
-import { Skeleton } from "skullet/react"
 
 import { api, keys } from "@/api/client"
-import { sampleGraph } from "@/api/samples"
 import { UnitAvatar } from "@/components/framework-logo"
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
+import { useRootScale } from "@/components/display-settings"
 import {
   layout,
+  live,
   linkColors,
   proxyWidth,
+  rem,
   routePath,
   unitHeight,
   unitWidth,
@@ -57,12 +57,12 @@ const edgeTypes = { routed: RoutedEdge }
 /** FlowPage draws what runs on this machine: each workspace and shared instance as a box, references as arrows. */
 export function FlowPage() {
   const { resolvedTheme } = useTheme()
+  const scale = useRootScale()
   const graph = useQuery({ queryKey: keys.graph, queryFn: api.graph })
-  // Until the graph arrives, a sample one is laid out and drawn as a skeleton, so the page has its shape at once.
-  const shown = graph.data ?? sampleGraph
   const placed = useQuery({
-    queryKey: [...keys.graph, "layout", shown],
-    queryFn: async () => ({ ...(await layout(shown)), sample: shown === sampleGraph }),
+    queryKey: [...keys.graph, "layout", graph.data, scale],
+    queryFn: () => (graph.data ? layout(graph.data, scale) : null),
+    enabled: graph.data !== undefined,
     placeholderData: (previous) => previous,
   })
 
@@ -81,43 +81,43 @@ export function FlowPage() {
   }
 
   return (
-    <div className="-m-6">
+    <div className="-m-6 h-[calc(100svh-3.5rem-1px)]">
       {placed.data && (
-        <Skeleton loading={placed.data.sample} label="Drawing the flow">
-          {/* The height sits inside the skeleton: its wrappers do not pass a parent's height on. */}
-          <div className="h-[calc(100svh-3.5rem-1px)]">
-            <ReactFlow
-              // A new mount when the real graph's layout replaces the sample's, so the view fits what is really there.
-              key={placed.data.sample ? "sample" : "graph"}
-              nodes={placed.data.nodes}
-              edges={placed.data.edges}
-              nodeTypes={nodeTypes}
-              edgeTypes={edgeTypes}
-              forceColorMode={resolvedTheme === "dark" ? "dark" : "light"}
-              nodesConnectable={false}
-              fitView
-              fitViewOptions={{ padding: 0.1 }}
-              minZoom={0.2}
-            >
-              <Background gap={20} />
-              <Controls showInteractive={false} />
-              <MiniMap pannable zoomable className="rounded-lg border" />
-            </ReactFlow>
-          </div>
-        </Skeleton>
+        <ReactFlow
+          // A new text size remounts the flow, so the view fits the larger or smaller cards.
+          key={scale}
+          nodes={placed.data.nodes}
+          edges={placed.data.edges}
+          nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
+          forceColorMode={resolvedTheme === "dark" ? "dark" : "light"}
+          nodesConnectable={false}
+          fitView
+          fitViewOptions={{ padding: 0.1 }}
+          minZoom={0.2}
+        >
+          <Background gap={20} />
+          <Controls showInteractive={false} />
+        </ReactFlow>
       )}
     </div>
   )
 }
 
 /** RoutedEdge draws a link along the route ELK found, in its tone, with a dot running along it while both ends answer. */
-function RoutedEdge({ id, data, markerEnd }: EdgeProps<Edge<LinkData>>) {
+function RoutedEdge({ id, data, markerStart, markerEnd }: EdgeProps<Edge<LinkData>>) {
   const path = routePath(data?.points ?? [])
   const color = linkColors[data?.tone ?? "call"]
 
   return (
     <>
-      <BaseEdge id={id} path={path} markerEnd={markerEnd} style={{ stroke: color, strokeWidth: 1.75 }} />
+      <BaseEdge
+        id={id}
+        path={path}
+        markerStart={markerStart}
+        markerEnd={markerEnd}
+        style={{ stroke: color, strokeWidth: 1.75 }}
+      />
       {data?.flowing === true && (
         <circle r={3.5} fill={color}>
           <animateMotion dur="2.4s" repeatCount="indefinite" path={path} />
@@ -170,7 +170,7 @@ function ProxyCard({ data }: NodeProps<Node<ProxyData>>) {
   return (
     <div
       className="flex items-center gap-2.5 rounded-lg border-2 border-amber-500/50 bg-amber-50 px-3 shadow-sm dark:bg-amber-500/10"
-      style={{ width: proxyWidth, height: unitHeight }}
+      style={{ width: rem(proxyWidth), height: rem(unitHeight) }}
     >
       <span className="relative flex size-7 items-center justify-center rounded-md bg-amber-500/15 text-amber-600">
         <GlobeIcon className="size-4" />
@@ -179,7 +179,9 @@ function ProxyCard({ data }: NodeProps<Node<ProxyData>>) {
             "absolute -right-0.5 -bottom-0.5 size-2 rounded-full ring-2 ring-amber-50 dark:ring-transparent",
             proxy.status === "running" ? "bg-emerald-500" : "bg-zinc-400"
           )}
-        />
+        >
+          <span className="sr-only">{proxy.status}</span>
+        </span>
       </span>
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-medium">
@@ -242,13 +244,16 @@ function UnitCard({ data }: NodeProps<Node<UnitData>>) {
   return (
     <div
       className="flex items-center gap-2.5 rounded-lg border bg-card pr-1 pl-3 shadow-sm"
-      style={{ width: unitWidth, height: unitHeight }}
+      style={{ width: rem(unitWidth), height: rem(unitHeight) }}
     >
       <Handle type="target" position={Position.Top} className="opacity-0" />
       <UnitAvatar framework={node.framework} run={node.run} status={node.status} />
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-medium">{node.name}</div>
-        <div className="truncate font-mono text-[11px] text-muted-foreground">{node.address ?? node.status}</div>
+        {/* A unit that does not answer says so in words too, not only by its dot's color. */}
+        <div className="truncate font-mono text-[11px] text-muted-foreground">
+          {live(node.status) ? node.address : [node.status, node.address].filter(Boolean).join(" · ")}
+        </div>
       </div>
       {group.kind === "workspace" && (
         <OpenButton label={`Open ${node.name}`}>

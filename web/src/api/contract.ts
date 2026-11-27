@@ -304,7 +304,7 @@ export interface GraphProxy {
    */
   address: string;
   /**
-   * Status is running while it routes to a running service, else stopped.
+   * Status is the proxy container's state: running, stopped, or missing when it never started or was removed.
    */
   status: string;
 }
@@ -528,7 +528,29 @@ export interface Route {
   tls: boolean;
 }
 /**
- * Proxy serves localspace's routes.
+ * ProxyPorts are the host ports a proxy listens on: the configured ones when they are free, else ones localspace
+ * picked from its port range and keeps.
+ */
+export interface ProxyPorts {
+  http: number /* int */;
+  https: number /* int */;
+}
+/**
+ * ProxyStatus is what a proxy is doing now.
+ */
+export interface ProxyStatus {
+  /**
+   * State is running, stopped (its container exists but does not run) or missing (it never started or was removed).
+   */
+  state: string;
+  /**
+   * Ports are the ports a running proxy listens on; zero when it does not run.
+   */
+  ports: ProxyPorts;
+}
+/**
+ * Proxy serves localspace's routes. localspace chooses the ports and tells the proxy; it never assumes
+ * the configured ones.
  */
 export type Proxy = any;
 /**

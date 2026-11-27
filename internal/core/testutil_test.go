@@ -50,6 +50,15 @@ func newRepo(t *testing.T, root, name string) string {
 func newCore(t *testing.T, i do.Injector, name, yaml string) *core.Core {
 	t.Helper()
 
+	c, _ := newCoreAt(t, i, name, yaml)
+
+	return c
+}
+
+// newCoreAt is [newCore] that also returns the core's home directory.
+func newCoreAt(t *testing.T, i do.Injector, name, yaml string) (*core.Core, string) {
+	t.Helper()
+
 	home, templates := t.TempDir(), t.TempDir()
 
 	if err := os.MkdirAll(filepath.Join(templates, name), 0o750); err != nil {
@@ -68,7 +77,7 @@ func newCore(t *testing.T, i do.Injector, name, yaml string) *core.Core {
 	c := core.New(config.Settings{Templates: []string{templates}}, home, store, i)
 	t.Cleanup(func() { _ = c.Shutdown(t.Context()) })
 
-	return c
+	return c, home
 }
 
 // processEngine stands in for engine.native where a test starts nothing.

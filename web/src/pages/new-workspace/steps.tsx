@@ -233,7 +233,9 @@ export function ResourcesStep({ template, control }: { template: c.TemplateSumma
                 </div>
               </div>
             </TableCell>
-            <TableCell className="w-80">
+            {/* Radix puts a hidden native select after the trigger; pinned to the top here, it no longer hangs below
+                the last row and gives the table a scrollbar. */}
+            <TableCell className="relative w-80 [&>select]:top-0">
               <Controller
                 control={control}
                 name={`isolation.${r.name}`}

@@ -96,6 +96,10 @@ func Home() (string, error) {
 		return home, nil
 	}
 
+	return defaultHome()
+}
+
+func defaultHome() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", fmt.Errorf("find the home directory: %w", err)

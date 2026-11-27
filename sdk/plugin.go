@@ -47,11 +47,12 @@ type Secret interface {
 	List(ctx context.Context) ([]string, error)
 }
 
-// Proxy serves localspace's routes.
+// Proxy serves localspace's routes on the ports localspace chooses.
 type Proxy interface {
-	Apply(ctx context.Context, routes []Route) error
-	URL(host string, tls bool) string
+	Apply(ctx context.Context, routes []Route, ports ProxyPorts) error
+	URL(host string, tls bool, ports ProxyPorts) string
 	Upstream(loopback string, hostPort int) Address
+	Status(ctx context.Context) (ProxyStatus, error)
 	TrustCA(ctx context.Context) (CATrust, error)
 }
 
@@ -303,11 +304,13 @@ func secretCall(ctx context.Context, s Secret, method string, a Args) (any, erro
 func proxyCall(ctx context.Context, p Proxy, method string, a Args) (any, error) {
 	switch method {
 	case "Apply":
-		return nil, p.Apply(ctx, a.Routes)
+		return nil, p.Apply(ctx, a.Routes, a.Ports)
 	case "URL":
-		return p.URL(a.Host, a.TLS), nil
+		return p.URL(a.Host, a.TLS, a.Ports), nil
 	case "Upstream":
 		return p.Upstream(a.Loopback, a.HostPort), nil
+	case "Status":
+		return p.Status(ctx)
 	case "TrustCA":
 		return p.TrustCA(ctx)
 	default:

@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 
+	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/env"
 	"github.com/sanlilab/localspace/internal/core/port"
@@ -22,6 +23,30 @@ const serverOwner = "server"
 const serverNetwork = "localspace-servers"
 
 const loopback4 = "127.0.0.1"
+
+// scoped is the Docker name of a machine-wide object of this home (see [config.Scope]).
+func (c *Core) scoped(name string) string { return config.Scope(c.home, name) }
+
+// sharedServer is provider's shared server with the Docker names that belong to this home: its owner label, network
+// and volumes. Another home on the machine runs its own server of the same kind under other names. State keeps the
+// unscoped owner; only what Docker sees is scoped.
+func (c *Core) sharedServer(provider contract.Resource, version int) (*contract.Unit, error) {
+	u, err := provider.SharedServer(version)
+	if err != nil || u == nil {
+		return u, err
+	}
+
+	u.Owner = c.scoped(u.Owner)
+	u.Network = c.scoped(u.Network)
+
+	for i, m := range u.Mounts {
+		if !m.Bind {
+			u.Mounts[i].Source = c.scoped(m.Source)
+		}
+	}
+
+	return u, nil
+}
 
 // userServer reads a server: setting from machine settings, such as postgres://postgres@127.0.0.1:5432.
 func userServer(raw string, defaultPort int) (contract.Server, error) {
@@ -68,7 +93,7 @@ func (c *Core) ensureServer(
 	provider contract.Resource,
 	version int,
 ) (contract.Provision, error) {
-	u, err := provider.SharedServer(version)
+	u, err := c.sharedServer(provider, version)
 	if err != nil {
 		return contract.Provision{}, err
 	}
@@ -160,7 +185,7 @@ func (c *Core) serverTarget(ctx context.Context, r db.Resource, provider contrac
 		return &env.Server{Host: s.Host, HostPort: s.Port}, nil
 	}
 
-	u, err := provider.SharedServer(int(r.Version))
+	u, err := c.sharedServer(provider, int(r.Version))
 	if err != nil || u == nil {
 		return nil, err
 	}

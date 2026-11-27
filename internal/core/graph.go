@@ -67,27 +67,31 @@ func (c *Core) Graph(ctx context.Context) (contract.Graph, error) {
 	}
 
 	out := g.graph()
-	out.Proxy = c.graphProxy(out)
+	out.Proxy = c.graphProxy(ctx)
 
 	return out, nil
 }
 
-// graphProxy is the proxy as the graph shows it: running while any public service runs, since that is when localspace
-// gives it routes.
-func (c *Core) graphProxy(g contract.Graph) contract.GraphProxy {
-	p := contract.GraphProxy{
-		Name:    cmp.Or(c.settings.Proxy.Provider, "caddy"),
-		Address: fmt.Sprintf("*.localhost:%d · :%d https", c.settings.Proxy.HTTPPort, c.settings.Proxy.HTTPSPort),
-		Status:  contract.UnitStopped,
-	}
+// graphProxy is the proxy as it is now: what its container does (running, stopped, or missing when it never started
+// or was removed) and the ports it listens on, or will listen on.
+func (c *Core) graphProxy(ctx context.Context) contract.GraphProxy {
+	p := contract.GraphProxy{Name: cmp.Or(c.settings.Proxy.Provider, "caddy"), Status: contract.UnitMissing}
+	ports := c.proxyPorts(ctx)
 
-	for _, group := range g.Groups {
-		if slices.ContainsFunc(group.Nodes, func(n contract.GraphNode) bool {
-			return n.Public && n.Status == contract.UnitRunning
-		}) {
-			p.Status = contract.UnitRunning
+	if proxy, err := c.proxy(); err == nil {
+		status, statusErr := proxy.Status(ctx)
+
+		switch {
+		case statusErr != nil:
+			p.Status = contract.UnitStopped
+		case status.State == contract.UnitRunning:
+			p.Status, ports = contract.UnitRunning, status.Ports
+		default:
+			p.Status = status.State
 		}
 	}
+
+	p.Address = fmt.Sprintf("*.localhost:%d · :%d https", ports.HTTP, ports.HTTPS)
 
 	return p
 }

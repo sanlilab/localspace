@@ -150,15 +150,24 @@ type remoteProxy struct {
 // Shutdown stops the plugin's process after a command.
 func (x *remoteProxy) Shutdown(ctx context.Context) error { return x.p.Shutdown(ctx) }
 
-func (x *remoteProxy) Apply(ctx context.Context, routes []contract.Route) error {
-	return x.p.invoke(ctx, sdk.PointProxy, x.name, "Apply", sdk.Args{Routes: convert[[]sdk.Route](routes)}, nil)
+func (x *remoteProxy) Apply(ctx context.Context, routes []contract.Route, ports contract.ProxyPorts) error {
+	return x.p.invoke(ctx, sdk.PointProxy, x.name, "Apply",
+		sdk.Args{Routes: convert[[]sdk.Route](routes), Ports: convert[sdk.ProxyPorts](ports)}, nil)
 }
 
-func (x *remoteProxy) URL(host string, tls bool) string {
+func (x *remoteProxy) URL(host string, tls bool, ports contract.ProxyPorts) string {
 	var url string
-	_ = x.p.invoke(context.Background(), sdk.PointProxy, x.name, "URL", sdk.Args{Host: host, TLS: tls}, &url)
+	_ = x.p.invoke(context.Background(), sdk.PointProxy, x.name, "URL",
+		sdk.Args{Host: host, TLS: tls, Ports: convert[sdk.ProxyPorts](ports)}, &url)
 
 	return url
+}
+
+func (x *remoteProxy) Status(ctx context.Context) (contract.ProxyStatus, error) {
+	var s contract.ProxyStatus
+	err := x.p.invoke(ctx, sdk.PointProxy, x.name, "Status", sdk.Args{}, &s)
+
+	return s, err
 }
 
 func (x *remoteProxy) Upstream(loopback string, hostPort int) contract.Address {

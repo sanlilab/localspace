@@ -88,7 +88,7 @@ func (c *Core) Checkout(ctx context.Context, name string) (contract.CheckoutResu
 		}
 
 		up := proxy.Upstream(p.loopback, p.hostPort)
-		u := forwarderUnit(p.port, endpoint, fmt.Sprintf("TCP:%s:%d", up.Host, up.Port))
+		u := forwarderUnit(c.scoped(checkoutOwner), p.port, endpoint, fmt.Sprintf("TCP:%s:%d", up.Host, up.Port))
 
 		h, startErr := engine.Start(ctx, u)
 		if startErr != nil {
@@ -112,9 +112,9 @@ func (c *Core) Checkout(ctx context.Context, name string) (contract.CheckoutResu
 	return result, nil
 }
 
-func forwarderUnit(p int, endpoint, upstream string) contract.Unit {
+func forwarderUnit(owner string, p int, endpoint, upstream string) contract.Unit {
 	u := contract.Unit{
-		Owner: checkoutOwner, Name: "p" + strconv.Itoa(p), Endpoint: endpoint, Image: socatImage,
+		Owner: owner, Name: "p" + strconv.Itoa(p), Endpoint: endpoint, Image: socatImage,
 		Args: []string{"TCP-LISTEN:" + strconv.Itoa(p) + ",fork,reuseaddr", upstream},
 	}
 
@@ -206,7 +206,7 @@ func (c *Core) dropForwarder(ctx context.Context, p int) error {
 		return err
 	}
 
-	u := contract.Unit{Owner: checkoutOwner, Name: "p" + strconv.Itoa(p), Endpoint: f.Endpoint}
+	u := contract.Unit{Owner: c.scoped(checkoutOwner), Name: "p" + strconv.Itoa(p), Endpoint: f.Endpoint}
 	if err = engine.Remove(ctx, u, f.Handle); err != nil {
 		return err
 	}

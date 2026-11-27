@@ -504,7 +504,7 @@ func (c *Core) sharedStates(
 				Command: u.Command, StartedAt: startedAt(u),
 			}
 			if proxyErr == nil && t.Services[u.Name].Expose {
-				s.PublicURL = p.URL(sharedHost(u.Name, inst.Ref), t.HTTPS)
+				s.PublicURL = p.URL(sharedHost(u.Name, inst.Ref), t.HTTPS, c.proxyPorts(ctx))
 			}
 
 			services = append(services, s)

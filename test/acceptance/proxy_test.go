@@ -11,7 +11,7 @@ import (
 // A dev server that binds "localhost" may listen on ::1 only; its public URL must still answer through the proxy,
 // which dials the address readiness found.
 //
-//nolint:paralleltest // the proxy container is one per machine, shared with the M1 suite
+//nolint:paralleltest // each test home has its own proxy container
 func TestPublicURLReachesAServerOnIPv6Only(t *testing.T) {
 	e := newEnv(t)
 
@@ -41,7 +41,7 @@ services:
 	e.must("new", "v6", "--template", "site")
 	e.must("up", "v6")
 
-	if got := viaProxy(t, "web.v6.localhost", "/index.html"); !strings.Contains(got, "hello from ::1") {
+	if got := e.viaProxy("v6", "web", "/index.html"); !strings.Contains(got, "hello from ::1") {
 		t.Fatalf("got %q", got)
 	}
 }

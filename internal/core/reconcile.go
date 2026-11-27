@@ -7,13 +7,32 @@ import (
 	"strings"
 
 	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/internal/core/state"
 	"github.com/sanlilab/localspace/internal/core/state/db"
 )
 
-// reconcile brings a workspace's state in line with the machine before an operation reads it: units whose engine
-// says they no longer run are recorded so, and a workspace whose source checkout disappeared has that source's
-// services stopped and is marked broken. It returns the refreshed row.
+// reconcile brings a workspace's state in line with the machine before it is read: units whose engine says they no
+// longer run are recorded so, and a workspace whose source checkout disappeared has that source's services stopped
+// and is marked broken. It returns the refreshed row.
+//
+// A workspace another operation holds (lo up, down, set, rm) is returned as recorded: that operation keeps its
+// records current, and a unit it has just stopped would otherwise be recorded here as exited, which reads as a crash.
 func (c *Core) reconcile(ctx context.Context, row db.Workspace) (db.Workspace, error) {
+	unlock, ok, err := state.TryLock(c.home, row.ID)
+	if err != nil {
+		return row, err
+	}
+
+	if !ok {
+		return row, nil
+	}
+	defer unlock()
+
+	return c.reconcileHeld(ctx, row)
+}
+
+// reconcileHeld is [Core.reconcile] for a caller that already holds the workspace's lock.
+func (c *Core) reconcileHeld(ctx context.Context, row db.Workspace) (db.Workspace, error) {
 	if row.Status == contract.StatusStarting {
 		return row, nil // an up is running; its own records are current
 	}

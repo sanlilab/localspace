@@ -10,12 +10,15 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/sanlilab/localspace/internal/config"
 )
 
 // env is one isolated localspace installation: its binary, home, config and template directory.
@@ -50,33 +53,43 @@ func newEnv(t *testing.T) *env {
 
 	build(t, e.bin, "./cmd/localspace", "", "")
 
-	// The proxy container is one per machine; tests use ports a developer's own proxy does not, and remove it.
-	if err = os.WriteFile(filepath.Join(e.config, "localspace", "config.yaml"),
-		[]byte("proxy: {provider: caddy, http_port: 17080, https_port: 17443}\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
+	// Nothing here is pinned to the ports or Docker names of a localspace running on the same machine: the proxy
+	// takes a free port from the range when 7080 is busy, and this home's Docker objects carry its own suffix.
 	t.Cleanup(func() {
-		_ = exec.CommandContext(context.WithoutCancel(t.Context()), "docker", "rm", "-f", "ls-proxy-caddy").Run()
+		name := "ls-" + config.Scope(e.home, "proxy") + "-caddy"
+		_ = exec.CommandContext(context.WithoutCancel(t.Context()), "docker", "rm", "-f", name).Run()
 	})
 
 	return e
 }
 
-const proxyPort = 17080
-
-// viaProxy sends GET path to the test proxy for host and returns the body, retrying for a while as a newly started
-// proxy comes up, and failing unless it answers 2xx.
-func viaProxy(t *testing.T, host, path string) string {
+// viaProxy sends GET path to the proxy for the public URL of service svc of workspace ws, at the port the proxy
+// listens on, and returns the body, retrying for a while as a newly started proxy comes up, and failing unless it
+// answers 2xx.
+func (e *env) viaProxy(ws, svc, path string) string {
+	t := e.t
 	t.Helper()
 
+	var public string
+
+	for _, s := range e.workspace(ws).Services {
+		if s.Name == svc {
+			public = s.PublicURL
+		}
+	}
+
+	u, err := url.Parse(public)
+	if err != nil || u.Host == "" {
+		t.Fatalf("service %s of %s has no public URL: %q", svc, ws, public)
+	}
+
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet,
-		fmt.Sprintf("http://127.0.0.1:%d%s", proxyPort, path), nil)
+		fmt.Sprintf("http://127.0.0.1:%s%s", u.Port(), path), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	req.Host = fmt.Sprintf("%s:%d", host, proxyPort)
+	req.Host = u.Host
 	client := http.Client{Timeout: 5 * time.Second}
 
 	var last string
@@ -99,7 +112,7 @@ func viaProxy(t *testing.T, host, path string) string {
 		last = resp.Status + " " + string(body)
 	}
 
-	t.Fatalf("GET %s%s through the proxy: %s", host, path, last)
+	t.Fatalf("GET %s%s through the proxy: %s", u.Host, path, last)
 
 	return ""
 }
@@ -178,9 +191,10 @@ type workspace struct {
 		Owned bool   `json:"owned"`
 	} `json:"sources"`
 	Services []struct {
-		Name     string `json:"name"`
-		Status   string `json:"status"`
-		HostPort int    `json:"hostPort"`
+		Name      string `json:"name"`
+		Status    string `json:"status"`
+		PublicURL string `json:"publicUrl"`
+		HostPort  int    `json:"hostPort"`
 	} `json:"services"`
 	Resources []struct {
 		Name     string `json:"name"`

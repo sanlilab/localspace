@@ -32,13 +32,19 @@ const (
 	configName = "caddy.json"
 	dirMode    = 0o700
 	// fileMode lets the container's caddy user read the bind-mounted configuration; it holds no secrets.
-	fileMode   = 0o644
-	hostAlias  = "host.docker.internal"
-	adminAddr  = "localhost:2019"
+	fileMode  = 0o644
+	hostAlias = "host.docker.internal"
+	// adminAddr is a socket inside the container: a TCP admin port would be shared by every proxy on a Linux host,
+	// where the container uses the host's network.
+	adminAddr  = "unix//run/caddy-admin.sock"
+	dataVolume = "localspace-proxy-data"
 	caPath     = "/data/caddy/pki/authorities/local/root.crt"
 	notFound   = 404
 	linux      = "linux"
 	httpScheme = "http"
+	// keyHTTP and keyHTTPS record in the handle the ports the container was started with.
+	keyHTTP  = "httpPort"
+	keyHTTPS = "httpsPort"
 )
 
 // Module plugs the proxy into the kernel.
@@ -67,7 +73,8 @@ func (Module) Register(r *kernel.Registrar) error {
 
 		return &Proxy{
 			engine: engine, dir: filepath.Join(home, "proxy"), home: home,
-			httpPort: settings.Proxy.HTTPPort, httpsPort: settings.Proxy.HTTPSPort,
+			// A proxy started before ports were recorded used the configured ones.
+			legacy: contract.ProxyPorts{HTTP: settings.Proxy.HTTPPort, HTTPS: settings.Proxy.HTTPSPort},
 		}, nil
 	})
 
@@ -76,20 +83,19 @@ func (Module) Register(r *kernel.Registrar) error {
 
 // Proxy implements [contract.Proxy] with a Caddy container.
 type Proxy struct {
-	engine    contract.Engine
-	dir       string
-	home      string
-	httpPort  int
-	httpsPort int
+	engine contract.Engine
+	dir    string
+	home   string
+	legacy contract.ProxyPorts
 }
 
 // URL implements [contract.Proxy].
-func (p *Proxy) URL(host string, tls bool) string {
+func (p *Proxy) URL(host string, tls bool, ports contract.ProxyPorts) string {
 	if tls {
-		return "https://" + net.JoinHostPort(host, strconv.Itoa(p.httpsPort))
+		return "https://" + net.JoinHostPort(host, strconv.Itoa(ports.HTTPS))
 	}
 
-	return "http://" + net.JoinHostPort(host, strconv.Itoa(p.httpPort))
+	return "http://" + net.JoinHostPort(host, strconv.Itoa(ports.HTTP))
 }
 
 // Upstream implements [contract.Proxy]: on Linux Caddy shares the host's network and dials the loopback address
@@ -102,25 +108,25 @@ func (p *Proxy) Upstream(loopback string, hostPort int) contract.Address {
 	return contract.Address{Host: hostAlias, Port: hostPort}
 }
 
-func (p *Proxy) unit(ctx context.Context) (contract.Unit, error) {
+func (p *Proxy) unit(ctx context.Context, ports contract.ProxyPorts) (contract.Unit, error) {
 	endpoint, err := p.engine.Endpoint(ctx)
 	if err != nil {
 		return contract.Unit{}, err
 	}
 
 	u := contract.Unit{
-		Owner: owner, Name: unitName, Endpoint: endpoint, Image: "caddy:2",
+		Owner: config.Scope(p.home, owner), Name: unitName, Endpoint: endpoint, Image: "caddy:2",
 		Command: "caddy run --config /etc/caddy/" + configName,
 		Mounts: []contract.Mount{
 			{Source: p.dir, Target: "/etc/caddy", Bind: true, ReadOnly: true},
-			{Source: "localspace-proxy-data", Target: "/data"},
+			{Source: config.Scope(p.home, dataVolume), Target: "/data"},
 		},
 	}
 
 	if runtime.GOOS == linux {
 		u.HostNetwork = true
 	} else {
-		u.Publish = []int{p.httpPort, p.httpsPort}
+		u.Publish = []int{ports.HTTP, ports.HTTPS}
 	}
 
 	return u, nil
@@ -142,13 +148,54 @@ func (p *Proxy) handle() contract.Handle {
 	return h
 }
 
-// Apply implements [contract.Proxy].
-func (p *Proxy) Apply(ctx context.Context, routes []contract.Route) error {
+// portsOf are the ports the container of handle h was started with.
+func (p *Proxy) portsOf(h contract.Handle) contract.ProxyPorts {
+	httpPort, httpErr := strconv.Atoi(h[keyHTTP])
+	httpsPort, httpsErr := strconv.Atoi(h[keyHTTPS])
+
+	if httpErr != nil || httpsErr != nil {
+		return p.legacy
+	}
+
+	return contract.ProxyPorts{HTTP: httpPort, HTTPS: httpsPort}
+}
+
+// Status implements [contract.Proxy].
+func (p *Proxy) Status(ctx context.Context) (contract.ProxyStatus, error) {
+	h := p.handle()
+	if h == nil {
+		return contract.ProxyStatus{State: contract.UnitMissing}, nil
+	}
+
+	ports := p.portsOf(h)
+
+	u, err := p.unit(ctx, ports)
+	if err != nil {
+		return contract.ProxyStatus{}, err
+	}
+
+	state, err := p.engine.Status(ctx, u, h)
+	if err != nil {
+		return contract.ProxyStatus{}, err
+	}
+
+	switch state {
+	case contract.UnitRunning:
+		return contract.ProxyStatus{State: contract.UnitRunning, Ports: ports}, nil
+	case contract.UnitMissing:
+		return contract.ProxyStatus{State: contract.UnitMissing}, nil
+	default:
+		return contract.ProxyStatus{State: contract.UnitStopped}, nil
+	}
+}
+
+// Apply implements [contract.Proxy]. A running proxy keeps its ports: the core hands it the ones it reported.
+func (p *Proxy) Apply(ctx context.Context, routes []contract.Route, ports contract.ProxyPorts) error {
 	if err := os.MkdirAll(p.dir, dirMode); err != nil {
 		return fmt.Errorf("create %s: %w", p.dir, err)
 	}
 
-	cfg, err := json.MarshalIndent(p.config(routes), "", "  ")
+	cfg, err := json.MarshalIndent(serverConfig(routes, ports), "", "  ")
 	if err != nil {
 		return fmt.Errorf("encode the caddy configuration: %w", err)
 	}
@@ -157,34 +204,39 @@ func (p *Proxy) Apply(ctx context.Context, routes []contract.Route) error {
 		return fmt.Errorf("write the caddy configuration: %w", err)
 	}
 
-	h := p.handle()
-	if h == nil && len(routes) == 0 {
-		return nil // never started and nothing to serve
-	}
-
-	u, err := p.unit(ctx)
+	status, err := p.Status(ctx)
 	if err != nil {
 		return err
 	}
 
-	status := contract.UnitMissing
-	if h != nil {
-		if status, err = p.engine.Status(ctx, u, h); err != nil {
-			return err
+	u, err := p.unit(ctx, ports)
+	if err != nil {
+		return err
+	}
+
+	if status.State == contract.UnitRunning {
+		h := p.handle()
+		if h[keyHTTP] == strconv.Itoa(ports.HTTP) && h[keyHTTPS] == strconv.Itoa(ports.HTTPS) {
+			return p.reload(ctx, u, h)
+		}
+
+		// Started by an earlier localspace (its ports and admin address were not recorded) or on other ports:
+		// replace it; routes come back with the new configuration.
+		if err = p.engine.Remove(ctx, u, h); err != nil {
+			return fmt.Errorf("replace the proxy: %w", err)
 		}
 	}
 
-	if status == contract.UnitRunning {
-		return p.reload(ctx, u, h)
-	}
-
 	if len(routes) == 0 {
-		return nil
+		return nil // not running and nothing to serve
 	}
 
-	if h, err = p.engine.Start(ctx, u); err != nil {
+	h, err := p.engine.Start(ctx, u)
+	if err != nil {
 		return fmt.Errorf("start the proxy: %w", err)
 	}
+
+	h[keyHTTP], h[keyHTTPS] = strconv.Itoa(ports.HTTP), strconv.Itoa(ports.HTTPS)
 
 	b, err := json.Marshal(h)
 	if err != nil {
@@ -216,9 +268,9 @@ func (p *Proxy) reload(ctx context.Context, u contract.Unit, h contract.Handle) 
 
 type object = map[string]any
 
-// config is Caddy's JSON configuration for routes: an http server with every route, an https server with the
+// serverConfig is Caddy's JSON configuration for routes: an http server with every route, an https server with the
 // TLS ones, certificates from Caddy's local CA, and a 404 for any other host.
-func (p *Proxy) config(routes []contract.Route) object {
+func serverConfig(routes []contract.Route, ports contract.ProxyPorts) object {
 	var plain, secure []any
 
 	var tlsHosts []string
@@ -246,17 +298,17 @@ func (p *Proxy) config(routes []contract.Route) object {
 
 	servers := object{
 		httpScheme: object{
-			listenKey: []string{":" + strconv.Itoa(p.httpPort)}, "routes": append(plain, fallback),
+			listenKey: []string{":" + strconv.Itoa(ports.HTTP)}, "routes": append(plain, fallback),
 			"automatic_https": object{"disable": true},
 		},
 	}
 
 	cfg := object{"admin": object{listenKey: adminAddr}}
-	apps := object{"http": object{"http_port": p.httpPort, "https_port": p.httpsPort, "servers": servers}}
+	apps := object{"http": object{"http_port": ports.HTTP, "https_port": ports.HTTPS, "servers": servers}}
 
 	if len(secure) > 0 {
 		servers["https"] = object{
-			listenKey: []string{":" + strconv.Itoa(p.httpsPort)}, "routes": append(secure, fallback),
+			listenKey: []string{":" + strconv.Itoa(ports.HTTPS)}, "routes": append(secure, fallback),
 			"automatic_https": object{"disable_redirects": true},
 		}
 		apps["tls"] = object{"automation": object{"policies": []any{
@@ -275,15 +327,15 @@ func dial(a contract.Address) string {
 
 // TrustCA implements [contract.Proxy].
 func (p *Proxy) TrustCA(ctx context.Context) (contract.CATrust, error) {
-	u, err := p.unit(ctx)
-	if err != nil {
-		return contract.CATrust{}, err
-	}
-
 	h := p.handle()
 	if h == nil {
 		return contract.CATrust{}, contract.Errorf(contract.Conflict,
 			"the proxy has not run yet; lo up a workspace from a template with https: true first")
+	}
+
+	u, err := p.unit(ctx, p.portsOf(h))
+	if err != nil {
+		return contract.CATrust{}, err
 	}
 
 	var cert, errOut bytes.Buffer

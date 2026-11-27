@@ -16,14 +16,32 @@ type Route struct {
 	TLS      bool    `json:"tls"`
 }
 
-// Proxy serves localspace's routes.
+// ProxyPorts are the host ports a proxy listens on: the configured ones when they are free, else ones localspace
+// picked from its port range and keeps.
+type ProxyPorts struct {
+	HTTP  int `json:"http"`
+	HTTPS int `json:"https"`
+}
+
+// ProxyStatus is what a proxy is doing now.
+type ProxyStatus struct {
+	// State is running, stopped (its container exists but does not run) or missing (it never started or was removed).
+	State string `json:"state"`
+	// Ports are the ports a running proxy listens on; zero when it does not run.
+	Ports ProxyPorts `json:"ports"`
+}
+
+// Proxy serves localspace's routes. localspace chooses the ports and tells the proxy; it never assumes
+// the configured ones.
 type Proxy interface {
-	// Apply replaces every localspace route with routes, starting the proxy when it is not running.
-	Apply(ctx context.Context, routes []Route) error
-	// URL is the public URL of host, such as http://booking.shop-a.localhost:7080.
-	URL(host string, tls bool) string
+	// Apply replaces every localspace route with routes, starting the proxy on ports when it is not running.
+	Apply(ctx context.Context, routes []Route, ports ProxyPorts) error
+	// URL is the public URL of host, such as http://booking.shop-a.localhost:7080, with the proxy on ports.
+	URL(host string, tls bool, ports ProxyPorts) string
 	// Upstream is how the proxy reaches a host port that answered on loopback.
 	Upstream(loopback string, hostPort int) Address
+	// Status reports whether the proxy runs and on which ports.
+	Status(ctx context.Context) (ProxyStatus, error)
 	// TrustCA exports the proxy's local CA and the command that trusts it; it never runs that command.
 	TrustCA(ctx context.Context) (CATrust, error)
 }

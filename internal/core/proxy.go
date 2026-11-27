@@ -10,6 +10,7 @@ import (
 	"github.com/samber/do/v2"
 
 	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/internal/core/port"
 	"github.com/sanlilab/localspace/internal/core/state"
 	"github.com/sanlilab/localspace/internal/core/state/db"
 	"github.com/sanlilab/localspace/internal/core/template"
@@ -36,13 +37,93 @@ func host(service, slug string) string {
 	return service + "." + slug + ".localhost"
 }
 
-// publicPort is the proxy's port for a template's public URLs.
-func (c *Core) publicPort(t template.Template) int {
-	if t.HTTPS {
-		return c.settings.Proxy.HTTPSPort
+// proxyOwner owns the proxy's ports in state.
+const proxyOwner = "proxy"
+
+// proxyPorts are the ports the proxy listens on, or will: the ones reserved for it, else the configured ones, which
+// are what it gets when they are free. Public URLs are built from them.
+func (c *Core) proxyPorts(ctx context.Context) contract.ProxyPorts {
+	ports := contract.ProxyPorts{HTTP: c.settings.Proxy.HTTPPort, HTTPS: c.settings.Proxy.HTTPSPort}
+
+	if p, err := c.store.Q().GetPort(ctx, db.GetPortParams{Owner: proxyOwner, Name: "http"}); err == nil {
+		ports.HTTP = int(p)
 	}
 
-	return c.settings.Proxy.HTTPPort
+	if p, err := c.store.Q().GetPort(ctx, db.GetPortParams{Owner: proxyOwner, Name: "https"}); err == nil {
+		ports.HTTPS = int(p)
+	}
+
+	return ports
+}
+
+// publicPort is the proxy's port for a template's public URLs.
+func (c *Core) publicPort(ctx context.Context, t template.Template) int {
+	ports := c.proxyPorts(ctx)
+	if t.HTTPS {
+		return ports.HTTPS
+	}
+
+	return ports.HTTP
+}
+
+// reserveProxyPorts settles the proxy's ports: the ports a running proxy listens on; else the recorded
+// ones while nothing else took them; else the configured ones when free; else the first free ports of the range.
+// What it picks is recorded, so public URLs stay the same from run to run.
+func (c *Core) reserveProxyPorts(ctx context.Context, p contract.Proxy) (contract.ProxyPorts, error) {
+	status, err := p.Status(ctx)
+	if err != nil {
+		return contract.ProxyPorts{}, err
+	}
+
+	if status.State == contract.UnitRunning {
+		return status.Ports, nil
+	}
+
+	lo, hi, err := port.ParseRange(c.settings.Ports)
+	if err != nil {
+		return contract.ProxyPorts{}, err
+	}
+
+	reserve := func(name string, prefer int) (int, error) {
+		got, reserveErr := port.Reserve(ctx, c.store,
+			port.Want{Owner: proxyOwner, Name: name, Prefer: prefer, Recheck: true}, lo, hi)
+		if reserveErr != nil {
+			return 0, fmt.Errorf("proxy %s port: %w", name, reserveErr)
+		}
+
+		return got, nil
+	}
+
+	var ports contract.ProxyPorts
+
+	if ports.HTTP, err = reserve("http", c.settings.Proxy.HTTPPort); err != nil {
+		return contract.ProxyPorts{}, err
+	}
+
+	if ports.HTTPS, err = reserve("https", c.settings.Proxy.HTTPSPort); err != nil {
+		return contract.ProxyPorts{}, err
+	}
+
+	return ports, nil
+}
+
+// reservePublicPorts settles the proxy's ports before a workspace with exposed services starts, so the public URLs
+// in its env already carry the port the proxy will listen on.
+func (c *Core) reservePublicPorts(ctx context.Context, l *loaded) error {
+	exposed := false
+
+	for _, s := range l.t.Services {
+		exposed = exposed || s.Expose
+	}
+
+	p, err := c.proxy()
+	if !exposed || err != nil {
+		return nil //nolint:nilerr // without a proxy there are no public URLs to settle
+	}
+
+	_, err = c.reserveProxyPorts(ctx, p)
+
+	return err
 }
 
 // routes are the proxy routes of every running exposed service; p may be nil to only count them.
@@ -116,11 +197,35 @@ func (c *Core) applyRoutes(ctx context.Context) error {
 		return proxyErr
 	}
 
-	if err = p.Apply(ctx, routes); err != nil {
+	ports, err := c.portsForApply(ctx, p, len(routes) > 0)
+	if err != nil {
+		return contract.Errorf(contract.Unavailable, "proxy: %w", err)
+	}
+
+	if ports == (contract.ProxyPorts{}) {
+		return nil // not running and nothing to serve
+	}
+
+	if err = p.Apply(ctx, routes, ports); err != nil {
 		return contract.Errorf(contract.Unavailable, "proxy: %w", err)
 	}
 
 	return nil
+}
+
+// portsForApply are the ports to give the proxy's Apply: reserved ones when there are routes to serve, else those
+// of a running proxy, else zero, which means there is nothing to apply.
+func (c *Core) portsForApply(ctx context.Context, p contract.Proxy, routes bool) (contract.ProxyPorts, error) {
+	if routes {
+		return c.reserveProxyPorts(ctx, p)
+	}
+
+	status, err := p.Status(ctx)
+	if err != nil {
+		return contract.ProxyPorts{}, err
+	}
+
+	return status.Ports, nil
 }
 
 // OpenURL implements [contract.Core]: the public URL of a workspace's service, or of its only exposed service.
@@ -161,7 +266,7 @@ func (c *Core) OpenURL(ctx context.Context, name, svc string) (string, error) {
 		return "", contract.Errorf(contract.NotFound, "workspace %s has no exposed service %s", name, svc)
 	}
 
-	return c.publicURL(l, svc), nil
+	return c.publicURL(ctx, l, svc), nil
 }
 
 // TrustCA implements [contract.Core].
@@ -175,7 +280,7 @@ func (c *Core) TrustCA(ctx context.Context) (contract.CATrust, error) {
 }
 
 // publicURLs are the public URLs of a workspace's exposed services, as its template says them now.
-func (c *Core) publicURLs(row db.Workspace) map[string]string {
+func (c *Core) publicURLs(ctx context.Context, row db.Workspace) map[string]string {
 	t, err := loadTemplate(row.TemplateDir, row.TemplateFile, modeOf(row))
 	if err != nil {
 		return nil
@@ -186,7 +291,7 @@ func (c *Core) publicURLs(row db.Workspace) map[string]string {
 
 	for name, s := range t.Services {
 		if s.Expose {
-			urls[name] = c.publicURL(l, name)
+			urls[name] = c.publicURL(ctx, l, name)
 		}
 	}
 

@@ -60,7 +60,7 @@ func (c *Core) Up(ctx context.Context, r contract.UpRequest) (contract.UpResult,
 	}
 	defer unlock()
 
-	if row, err = c.reconcile(ctx, row); err != nil {
+	if row, err = c.reconcileHeld(ctx, row); err != nil {
 		return contract.UpResult{}, err
 	}
 
@@ -160,7 +160,11 @@ func (c *Core) prepareUp(ctx context.Context, l *loaded) error {
 		return err
 	}
 
-	return c.allocatePorts(ctx, l)
+	if err := c.allocatePorts(ctx, l); err != nil {
+		return err
+	}
+
+	return c.reservePublicPorts(ctx, l)
 }
 
 // allocatePorts gives every unit of l that listens its host port.
@@ -564,7 +568,7 @@ func (c *Core) unitOf(ru *run, name string, vars []contract.EnvVar) contract.Uni
 		network := ""
 
 		if r, ok := l.resources[target]; ok && r.Isolation == string(contract.Database) && r.Server == "" {
-			network = serverNetwork
+			network = c.scoped(serverNetwork)
 		}
 
 		if p, ok := l.shared[target]; ok {

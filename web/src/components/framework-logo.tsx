@@ -140,7 +140,10 @@ export function UnitAvatar({
             "absolute right-0 bottom-0 size-2 rounded-full ring-2 ring-card",
             dots[status] ?? "bg-zinc-400"
           )}
-        />
+        >
+          {/* The dot's color is not the only cue: screen readers hear the status after the logo's name. */}
+          <span className="sr-only">{status}</span>
+        </span>
       )}
     </span>
   )

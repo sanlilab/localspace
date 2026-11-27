@@ -64,6 +64,8 @@ func TestDatabasesOnASharedServerAreIsolatedAndDroppedOnlyWithTheirMarker(t *tes
 	}
 
 	server.Owner, server.Network = "test0003", "ls-test0003"
+	// The default home's server keeps its data in ls-server-postgres-16-data; never share that volume.
+	server.Mounts[0].Source = "ls-test0003-postgres-data"
 	server.Endpoint, server.HostPort = endpoint, freePort(t)
 
 	h, err := engine.Start(t.Context(), *server)

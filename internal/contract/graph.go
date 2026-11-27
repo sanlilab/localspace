@@ -18,7 +18,7 @@ type GraphProxy struct {
 	Name string `json:"name"`
 	// Address is where it listens, such as *.localhost:7080.
 	Address string `json:"address"`
-	// Status is running while it routes to a running service, else stopped.
+	// Status is the proxy container's state: running, stopped, or missing when it never started or was removed.
 	Status string `json:"status"`
 }
 

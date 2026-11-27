@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"iter"
 	"net"
 	"strconv"
 	"strings"
@@ -42,18 +43,40 @@ func ParseRange(s string) (int, int, error) {
 // Allocate returns the port recorded for owner and name, or records and returns the lowest port in [lo, hi] that
 // no one holds in state and that is free on both loopback addresses right now.
 func Allocate(ctx context.Context, store *state.Store, owner, name string, lo, hi int) (int, error) {
+	return Reserve(ctx, store, Want{Owner: owner, Name: name}, lo, hi)
+}
+
+// Want is a port a caller needs for owner and name, kept in state.
+type Want struct {
+	Owner, Name string
+	// Prefer is tried before the range when no port is recorded, or the recorded one is lost; zero asks for none.
+	// It may lie outside the range, as the proxy's configured ports do.
+	Prefer int
+	// Recheck asks whether the recorded port is still free and records another one when something else took it.
+	// Only for an owner that is not running: while it runs, its own port looks busy.
+	Recheck bool
+}
+
+// Reserve returns the port recorded for w, or records and returns the first port that no one holds in state and
+// that is free on both loopback addresses right now: w.Prefer, else the lowest in [lo, hi]. Nothing free fails
+// with unavailable, naming the range.
+func Reserve(ctx context.Context, store *state.Store, w Want, lo, hi int) (int, error) {
 	var port int
 
 	err := store.Tx(ctx, func(q *db.Queries) error {
-		existing, err := q.GetPort(ctx, db.GetPortParams{Owner: owner, Name: name})
+		existing, err := q.GetPort(ctx, db.GetPortParams{Owner: w.Owner, Name: w.Name})
 
 		switch {
-		case err == nil:
+		case err == nil && (!w.Recheck || Free(ctx, int(existing))):
 			port = int(existing)
 
 			return nil
+		case err == nil:
+			if err = q.DeletePort(ctx, db.DeletePortParams{Owner: w.Owner, Name: w.Name}); err != nil {
+				return fmt.Errorf("forget port of %s/%s: %w", w.Owner, w.Name, err)
+			}
 		case !errors.Is(err, sql.ErrNoRows):
-			return fmt.Errorf("read port of %s/%s: %w", owner, name, err)
+			return fmt.Errorf("read port of %s/%s: %w", w.Owner, w.Name, err)
 		}
 
 		taken, err := q.ListPorts(ctx)
@@ -66,12 +89,12 @@ func Allocate(ctx context.Context, store *state.Store, owner, name string, lo, h
 			held[p] = true
 		}
 
-		for p := lo; p <= hi; p++ {
+		for p := range candidates(w.Prefer, lo, hi) {
 			if held[int64(p)] || !Free(ctx, p) {
 				continue
 			}
 
-			if err = q.InsertPort(ctx, db.InsertPortParams{Port: int64(p), Owner: owner, Name: name}); err != nil {
+			if err = q.InsertPort(ctx, db.InsertPortParams{Port: int64(p), Owner: w.Owner, Name: w.Name}); err != nil {
 				return fmt.Errorf("record port %d: %w", p, err)
 			}
 
@@ -80,10 +103,25 @@ func Allocate(ctx context.Context, store *state.Store, owner, name string, lo, h
 			return nil
 		}
 
-		return contract.Errorf(contract.Unavailable, "no free port in %d-%d", lo, hi)
+		return contract.Errorf(contract.Unavailable, "no free port in %d-%d for %s", lo, hi, w.Name)
 	})
 
 	return port, err
+}
+
+// candidates are the ports to try in order: prefer, then lo to hi.
+func candidates(prefer, lo, hi int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		if prefer > 0 && !yield(prefer) {
+			return
+		}
+
+		for p := lo; p <= hi; p++ {
+			if !yield(p) {
+				return
+			}
+		}
+	}
 }
 
 // Release forgets every port of owner.
