@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useSearch } from "@tanstack/react-router"
 import {
   CheckIcon,
@@ -12,7 +12,7 @@ import {
   XIcon,
   type LucideIcon,
 } from "lucide-react"
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { Skeleton } from "skullet/react"
 import { toast } from "sonner"
 
@@ -20,6 +20,7 @@ import { api, keys } from "@/api/client"
 import type * as c from "@/api/contract"
 import { sampleSettings } from "@/api/samples"
 import { TextSizeField, ThemeField } from "@/components/display-settings"
+import { TerminalSession } from "@/components/shell-view"
 import { TerminalFields } from "@/components/terminal-settings"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -178,18 +179,53 @@ function DNSSection({ dns }: { dns: c.DNSStatus }) {
           <Check ok={dns.resolver} label={`Your system sends .${dns.domain} to it`} />
         </ul>
         {!dns.running && <p className="text-sm text-muted-foreground">It starts with the proxy, at the next lo up.</p>}
-        {!dns.resolver && dns.setup !== "" && (
-          <Alert>
-            <TriangleAlertIcon />
-            <AlertTitle>One-time setup</AlertTitle>
-            <AlertDescription className="flex flex-col gap-2">
-              <span>Run this once in a terminal; it asks for your password. localspace never runs sudo itself.</span>
-              <Command text={dns.setup} />
-            </AlertDescription>
-          </Alert>
-        )}
+        {!dns.resolver && dns.setup !== "" && <ResolverSetup dns={dns} />}
       </div>
     </Section>
+  )
+}
+
+/**
+ * ResolverSetup runs `lo proxy dns setup` in a terminal on the page, where sudo asks for the password, or tells how to
+ * run it from one's own terminal; the status refreshes when it ends.
+ */
+function ResolverSetup({ dns }: { dns: c.DNSStatus }) {
+  const client = useQueryClient()
+  const [open, setOpen] = useState(false)
+
+  return (
+    <Alert>
+      <TriangleAlertIcon />
+      <AlertTitle>One-time setup</AlertTitle>
+      <AlertDescription className="flex flex-col gap-3">
+        <span>
+          Your system needs to send .{dns.domain} to localspace&apos;s DNS server. Writing that takes your password: set
+          it up here, where sudo asks for it in the terminal below, or run the command in your own terminal.
+        </span>
+        <Command text={dns.setup} />
+        {dns.runs !== undefined && <span className="font-mono text-xs break-all">It runs: {dns.runs}</span>}
+        {open ? null : (
+          <Button
+            className="self-start"
+            onClick={() => {
+              setOpen(true)
+            }}
+          >
+            <SquareTerminalIcon data-icon="inline-start" />
+            Set up here
+          </Button>
+        )}
+        {open && (
+          <TerminalSession
+            path="/api/settings/dns/setup"
+            className="h-56 w-full"
+            onEnd={() => {
+              void client.invalidateQueries({ queryKey: keys.settings })
+            }}
+          />
+        )}
+      </AlertDescription>
+    </Alert>
   )
 }
 

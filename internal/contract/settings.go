@@ -27,8 +27,10 @@ type DNSStatus struct {
 	Running bool `json:"running"`
 	// Resolver says the operating system sends the domain's queries to it.
 	Resolver bool `json:"resolver"`
-	// Setup is the one-time command that sets the resolver up; empty when not needed or done.
+	// Setup is the one-time command that sets the resolver up, `lo proxy dns setup`; empty when not needed or done.
 	Setup string `json:"setup"`
+	// Runs is what Setup runs with sudo to write the resolver file, shown so nobody types their password blind.
+	Runs  string `json:"runs,omitempty"`
 	LANIP string `json:"lanIp,omitempty"`
 }
 

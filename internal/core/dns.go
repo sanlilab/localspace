@@ -23,6 +23,8 @@ const (
 	dnsDirMode = 0o755 // the container's user must read it; it holds no secrets
 	dnsFile    = 0o644
 	dnsConf    = "/etc/coredns"
+	// dnsSetupCommand is what someone runs, once, to send the domain's names to the DNS server.
+	dnsSetupCommand = "lo proxy dns setup"
 )
 
 // dnsRecord is what localspace remembers of the DNS container it started.
@@ -272,7 +274,9 @@ func (c *Core) DNS(ctx context.Context) (contract.DNSStatus, error) {
 
 	status.Resolver = resolverReady(runtime.GOOS, set.Domain, p)
 	if !status.Resolver {
-		status.Setup = resolverSetup(runtime.GOOS, set.Domain, p)
+		if status.Runs = resolverSetup(runtime.GOOS, set.Domain, p); status.Runs != "" {
+			status.Setup = dnsSetupCommand
+		}
 	}
 
 	return status, nil

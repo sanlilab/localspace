@@ -4,11 +4,11 @@ import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { openTerminal, useAppearance, type OpenTerminal } from "@/components/log-terminal"
 import { TerminalSettingsButton, useTerminalAppearance } from "@/components/terminal-settings"
 import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 
-/** shellURL is the WebSocket of a shell in a service, on the server the page came from. */
-function shellURL(workspace: string, service: string) {
+/** socketURL is a WebSocket on the server the page came from. */
+function socketURL(path: string) {
   const scheme = location.protocol === "https:" ? "wss:" : "ws:"
-  const path = `/api/workspaces/${encodeURIComponent(workspace)}/services/${encodeURIComponent(service)}/shell`
 
   return `${scheme}//${location.host}${path}`
 }
@@ -58,10 +58,9 @@ export function ShellView({ workspace, service, container }: ShellViewProps) {
         </div>
       </div>
       {/* A new key opens a new terminal and a new shell. */}
-      <Shell
+      <TerminalSession
         key={session}
-        workspace={workspace}
-        service={service}
+        path={`/api/workspaces/${encodeURIComponent(workspace)}/services/${encodeURIComponent(service)}/shell`}
         onEnd={() => {
           setEnded(true)
         }}
@@ -70,7 +69,15 @@ export function ShellView({ workspace, service, container }: ShellViewProps) {
   )
 }
 
-function Shell({ workspace, service, onEnd }: { workspace: string; service: string; onEnd: () => void }) {
+interface TerminalSessionProps {
+  /** path is the WebSocket that runs the command on a pseudo-terminal, such as a service's shell. */
+  path: string
+  onEnd: () => void
+  className?: string
+}
+
+/** TerminalSession is a terminal attached to a command the server runs on a pseudo-terminal, while it is open. */
+export function TerminalSession({ path, onEnd, className = "h-[32rem]" }: TerminalSessionProps) {
   const box = useRef<HTMLDivElement>(null)
   const term = useRef<OpenTerminal | null>(null)
   const ended = useEffectEvent(onEnd)
@@ -79,7 +86,7 @@ function Shell({ workspace, service, onEnd }: { workspace: string; service: stri
   useEffect(() => {
     const t = box.current === null ? null : openTerminal(box.current, {})
     term.current = t
-    const socket = new WebSocket(shellURL(workspace, service))
+    const socket = new WebSocket(socketURL(path))
     socket.binaryType = "arraybuffer"
     const encoder = new TextEncoder()
 
@@ -114,11 +121,14 @@ function Shell({ workspace, service, onEnd }: { workspace: string; service: stri
       t?.dispose()
       term.current = null
     }
-  }, [workspace, service])
+  }, [path])
   useAppearance(term, appearance.options)
 
   return (
-    <div className="h-[32rem] overflow-hidden rounded-lg border p-2" style={{ background: appearance.background }}>
+    <div
+      className={cn("overflow-hidden rounded-lg border p-2", className)}
+      style={{ background: appearance.background }}
+    >
       <div ref={box} className="size-full" />
     </div>
   )

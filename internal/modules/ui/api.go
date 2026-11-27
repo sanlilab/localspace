@@ -59,6 +59,7 @@ func (a *api) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/usage", a.usage)
 	mux.HandleFunc("GET /api/settings", a.settings)
 	mux.HandleFunc("PUT /api/settings/proxy", a.setProxy)
+	mux.HandleFunc("GET /api/settings/dns/setup", a.dnsSetup)
 }
 
 func (a *api) graph(w http.ResponseWriter, r *http.Request) {

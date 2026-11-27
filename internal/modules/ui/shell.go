@@ -45,6 +45,18 @@ func (a *api) shell(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	a.serveTerminal(w, r, []string{"exec", ws, svc, "--", "/bin/sh", "-c", shellScript})
+}
+
+// dnsSetup is GET /api/settings/dns/setup: a WebSocket to `lo proxy dns setup` on a pseudo-terminal, so the settings
+// page can run the one-time resolver setup and sudo asks for the password in the page's terminal.
+func (a *api) dnsSetup(w http.ResponseWriter, r *http.Request) {
+	a.serveTerminal(w, r, []string{"proxy", "dns", "setup"})
+}
+
+// serveTerminal runs lo with argv on a pseudo-terminal behind a WebSocket: binary messages carry the terminal's bytes
+// both ways; a text message resizes it. The command ends when the page goes, and the socket closes when it ends.
+func (a *api) serveTerminal(w http.ResponseWriter, r *http.Request, argv []string) {
 	self, err := os.Executable()
 	if err != nil {
 		writeError(w, err, http.StatusInternalServerError)
@@ -65,13 +77,12 @@ func (a *api) shell(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 
-	argv := []string{"exec", ws, svc, "--", "/bin/sh", "-c", shellScript}
 	cmd := exec.CommandContext(ctx, self, argv...) //nolint:gosec // G204: lo runs itself, as lo ui serve does.
 	cmd.Env = append(os.Environ(), "TERM=xterm-256color")
 
 	ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: shellCols, Rows: shellRows})
 	if err != nil {
-		_ = conn.Close(websocket.StatusInternalError, "start the shell: "+err.Error())
+		_ = conn.Close(websocket.StatusInternalError, "start: "+err.Error())
 
 		return
 	}
@@ -87,7 +98,7 @@ func (a *api) shell(w http.ResponseWriter, r *http.Request) {
 	copyFromSocket(ctx, conn, ptmx)
 	cancel()
 	_ = cmd.Wait()
-	_ = conn.Close(websocket.StatusNormalClosure, "the shell ended")
+	_ = conn.Close(websocket.StatusNormalClosure, "ended")
 }
 
 // copyToSocket sends what the shell writes until it ends; a pseudo-terminal reports its end as an error.

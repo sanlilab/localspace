@@ -624,9 +624,13 @@ export interface DNSStatus {
    */
   resolver: boolean;
   /**
-   * Setup is the one-time command that sets the resolver up; empty when not needed or done.
+   * Setup is the one-time command that sets the resolver up, `lo proxy dns setup`; empty when not needed or done.
    */
   setup: string;
+  /**
+   * Runs is what Setup runs with sudo to write the resolver file, shown so nobody types their password blind.
+   */
+  runs?: string;
   lanIp?: string;
 }
 /**

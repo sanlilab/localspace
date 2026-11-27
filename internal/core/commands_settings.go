@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"io"
+	"os/exec"
 	"strings"
 
 	"github.com/samber/do/v2"
@@ -32,9 +33,9 @@ func settingsCommand(i do.Injector) *cobra.Command {
 }
 
 func dnsCommand(i do.Injector) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "dns",
-		Short: "Show whether names under the domain reach this machine, and the command that sets that up",
+		Short: "Show whether names under the domain reach this machine, and how to set that up",
 		Args:  cobra.NoArgs,
 		RunE: kernel.Handle(
 			func(cmd *cobra.Command, _ []string) (contract.DNSStatus, error) {
@@ -47,6 +48,83 @@ func dnsCommand(i do.Injector) *cobra.Command {
 			},
 			writeDNSStatus,
 		),
+	}
+	cmd.AddCommand(dnsSetupCmd(i))
+
+	return cmd
+}
+
+// dnsSetupCmd points the system's resolver at localspace's DNS server, once. Writing the resolver file takes an
+// administrator, so it runs the command DNSStatus.Runs names with sudo, which asks for the password in this terminal
+// (or the settings page's, which runs this command); it shows that command first.
+func dnsSetupCmd(i do.Injector) *cobra.Command {
+	return &cobra.Command{
+		Use:   "setup",
+		Short: "Send the domain's names to localspace's DNS server, once; asks for your password through sudo",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, err := invoke(i)
+			if err != nil {
+				return err
+			}
+
+			st, err := c.DNS(cmd.Context())
+			if err != nil {
+				return err
+			}
+
+			out := cmd.OutOrStdout()
+
+			switch {
+			case !st.Needed:
+				_, err = fmt.Fprintln(
+					out,
+					"Nothing to set up: the domain is localhost or public URLs use IP addresses.",
+				)
+
+				return err
+			case st.Resolver:
+				_, err = fmt.Fprintf(out, "Already set up: names under .%s reach localspace's DNS server.\n", st.Domain)
+
+				return err
+			case st.Runs == "":
+				return contract.Errorf(contract.Unavailable,
+					"localspace does not know how to set up the resolver on this system; send .%s to 127.0.0.1",
+					st.Domain)
+			}
+
+			if _, err = fmt.Fprintf(
+				out,
+				"Writing the resolver file for .%s with sudo:\n  %s\n",
+				st.Domain,
+				st.Runs,
+			); err != nil {
+				return err
+			}
+
+			// G204: localspace builds Runs from the validated domain (one DNS label) and port, never from free text.
+			sh := exec.CommandContext(cmd.Context(), "/bin/sh", "-c", st.Runs) //nolint:gosec // see above
+			sh.Stdin, sh.Stdout, sh.Stderr = cmd.InOrStdin(), out, cmd.ErrOrStderr()
+
+			if err = sh.Run(); err != nil {
+				return contract.Errorf(contract.Unavailable, "the resolver setup did not finish: %w", err)
+			}
+
+			if st, err = c.DNS(cmd.Context()); err != nil {
+				return err
+			}
+
+			if !st.Resolver {
+				return contract.Errorf(
+					contract.Unavailable,
+					"the resolver file was written but does not point at the DNS server",
+				)
+			}
+
+			_, err = fmt.Fprintf(out, "Done: names under .%s now reach localspace's DNS server.\n", st.Domain)
+
+			return err
+		},
 	}
 }
 
@@ -106,7 +184,7 @@ func writeDNSStatus(w io.Writer, d contract.DNSStatus) error {
 	}
 
 	if d.Setup != "" {
-		_, err := fmt.Fprintf(w, "set it up with:\n  %s\n", d.Setup)
+		_, err := fmt.Fprintf(w, "set it up with:\n  %s\n(it runs: %s)\n", d.Setup, d.Runs)
 
 		return err
 	}

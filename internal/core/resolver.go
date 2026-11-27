@@ -8,7 +8,8 @@ import (
 )
 
 // The operating system sends a domain's queries to localspace's DNS server through a one-time resolver file, which
-// only an administrator can write. localspace never runs sudo: it checks the file and prints the command.
+// only an administrator can write. `lo proxy dns setup`, run by someone at a terminal, writes it with sudo, which asks
+// for their password there; nothing else in localspace runs sudo, the dashboard included.
 const (
 	macResolverDir    = "/etc/resolver"
 	linuxResolvedDir  = "/etc/systemd/resolved.conf.d"
