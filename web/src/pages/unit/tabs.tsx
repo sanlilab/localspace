@@ -5,7 +5,7 @@ import { TabCard } from "@/components/tab-card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { CommitsTab } from "@/pages/unit/commits"
 import { HistoryTab } from "@/pages/unit/history"
-import { UsesTab } from "@/pages/unit/resources"
+import { UsedByTab, UsesTab } from "@/pages/unit/resources"
 import { LogStream } from "@/pages/workspace/logs"
 
 /** A unit is a service or a resource of a workspace, with what the page shows for either. */
@@ -19,8 +19,8 @@ interface UnitTabsProps {
 }
 
 /**
- * UnitTabs are a unit's logs and earlier runs, and for a service also the resources it is connected to, its commits
- * and a terminal in it.
+ * UnitTabs are a unit's logs and earlier runs; for a service also the resources it is connected to, its commits and
+ * a terminal in it, and for a resource the services that use it.
  */
 export function UnitTabs({ workspace: w, unit, tab, onTab }: UnitTabsProps) {
   const name = unit.state.name
@@ -30,6 +30,7 @@ export function UnitTabs({ workspace: w, unit, tab, onTab }: UnitTabsProps) {
       <TabsList>
         <TabsTrigger value="logs">Logs</TabsTrigger>
         {unit.kind === "service" && <TabsTrigger value="resources">Resources</TabsTrigger>}
+        {unit.kind === "resource" && <TabsTrigger value="used-by">Used by</TabsTrigger>}
         <TabsTrigger value="history">Earlier runs</TabsTrigger>
         {unit.kind === "service" && <TabsTrigger value="commits">Commits</TabsTrigger>}
         {unit.kind === "service" && (
@@ -43,10 +44,16 @@ export function UnitTabs({ workspace: w, unit, tab, onTab }: UnitTabsProps) {
           <LogStream key={name} url={api.logsURL(w.name, [name], true)} showUnit={false} />
         </TabCard>
       </TabsContent>
-      {unit.kind === "service" && (
+      {unit.kind === "service" ? (
         <TabsContent value="resources">
           <TabCard flush>
             <UsesTab workspace={w} service={unit.state} />
+          </TabCard>
+        </TabsContent>
+      ) : (
+        <TabsContent value="used-by">
+          <TabCard flush>
+            <UsedByTab workspace={w} resource={unit.state} />
           </TabCard>
         </TabsContent>
       )}
