@@ -1,6 +1,5 @@
 import "@xyflow/react/dist/style.css"
 
-import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import {
   Background,
@@ -25,7 +24,7 @@ import {
 } from "lucide-react"
 import { useTheme } from "next-themes"
 
-import { api, keys } from "@/lib/api-client"
+import { useGraph, useGraphLayout } from "@/features/flow/api/get-graph"
 import { UnitAvatar } from "@/components/framework-logo"
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
@@ -34,7 +33,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { cn } from "@/lib/utils"
 import { useRootScale } from "@/stores/display-settings"
 import {
-  layout,
   live,
   linkColors,
   proxyWidth,
@@ -58,13 +56,8 @@ const edgeTypes = { routed: RoutedEdge }
 export function FlowPage() {
   const { resolvedTheme } = useTheme()
   const scale = useRootScale()
-  const graph = useQuery({ queryKey: keys.graph, queryFn: api.graph })
-  const placed = useQuery({
-    queryKey: [...keys.graph, "layout", graph.data, scale],
-    queryFn: () => (graph.data ? layout(graph.data, scale) : null),
-    enabled: graph.data !== undefined,
-    placeholderData: (previous) => previous,
-  })
+  const graph = useGraph()
+  const placed = useGraphLayout(graph.data, scale)
 
   if (graph.data?.groups.length === 0) {
     return (

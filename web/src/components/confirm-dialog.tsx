@@ -1,8 +1,8 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useState, type ReactNode } from "react"
 import { toast } from "sonner"
 
-import { ApiError, keys } from "@/lib/api-client"
+import { useWorkspaceChange } from "@/api/workspaces"
+import { ApiError } from "@/lib/api-client"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -34,7 +34,6 @@ interface ConfirmProps {
  * worktree, it shows why and offers to repeat it with force, as the CLI's --force does.
  */
 export function Confirm({ trigger, title, description, action, run, ...control }: ConfirmProps) {
-  const client = useQueryClient()
   const [ownOpen, setOwnOpen] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
   const open = control.open ?? ownOpen
@@ -43,8 +42,7 @@ export function Confirm({ trigger, title, description, action, run, ...control }
     setRefusal(null)
   }
 
-  const change = useMutation({
-    mutationFn: run,
+  const change = useWorkspaceChange(run, {
     onSuccess: (message) => {
       toast.success(message)
       setOpen(false)
@@ -58,10 +56,6 @@ export function Confirm({ trigger, title, description, action, run, ...control }
 
       toast.error(error.message)
       setOpen(false)
-    },
-    onSettled: () => {
-      void client.invalidateQueries({ queryKey: keys.workspaces })
-      void client.invalidateQueries({ queryKey: keys.shared })
     },
   })
 

@@ -245,21 +245,47 @@
     "unicorn/filename-case": ["error", { "case": "kebabCase" }],
     "import/no-cycle": "error"
   },
-  // Code flows one way: shared (components, hooks, lib, stores, types, utils) -> features -> app. A feature never
-  // imports another feature; the app's routes compose them (bulletproof-react's project structure).
+  // Code flows one way: shared (api, components, hooks, lib, stores, types, utils) -> features -> app. A feature never
+  // imports another feature; the app's routes compose them (bulletproof-react's project structure). Data access lives
+  // in api/ folders: components call their hooks and never the API client or the query client themselves.
   "overrides": [
     {
       "files": ["src/app/routes/**"],
       "rules": { "unicorn/filename-case": "off" }
     },
     {
-      "files": ["src/components/**", "src/hooks/**", "src/lib/**", "src/stores/**", "src/types/**", "src/utils/**"],
+      "files": ["src/api/**", "src/hooks/**", "src/lib/**", "src/stores/**", "src/types/**", "src/utils/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
           {
             "patterns": [
               { "group": ["@/features/**", "@/app/**"], "message": "Shared code imports no feature or app code." }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/components/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              { "group": ["@/features/**", "@/app/**"], "message": "Shared code imports no feature or app code." }
+            ],
+            "paths": [
+              {
+                "name": "@/lib/api-client",
+                "importNames": ["api", "keys"],
+                "message": "Components read and change data through api/ hooks, not the API client."
+              },
+              {
+                "name": "@tanstack/react-query",
+                "importNames": ["useQuery", "useMutation", "useQueryClient", "useQueries", "useSuspenseQuery"],
+                "message": "Components read and change data through api/ hooks, not the query client."
+              }
             ]
           }
         ]
@@ -355,6 +381,152 @@
               {
                 "group": ["@/app/**", "@/features/**", "!@/features/workspaces/**"],
                 "message": "A feature imports only itself and shared code; compose features in app/routes."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    // A feature's components: the feature's own rule again (an override replaces a rule's options for its files), and
+    // data only through api/ hooks.
+    {
+      "files": ["src/features/flow/components/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/app/**", "@/features/**", "!@/features/flow/**"],
+                "message": "A feature imports only itself and shared code."
+              }
+            ],
+            "paths": [
+              { "name": "@/lib/api-client", "importNames": ["api", "keys"], "message": "Components use api/ hooks." },
+              {
+                "name": "@tanstack/react-query",
+                "importNames": ["useQuery", "useMutation", "useQueryClient", "useQueries", "useSuspenseQuery"],
+                "message": "Components use api/ hooks."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/features/new-workspace/components/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/app/**", "@/features/**", "!@/features/new-workspace/**"],
+                "message": "A feature imports only itself and shared code."
+              }
+            ],
+            "paths": [
+              { "name": "@/lib/api-client", "importNames": ["api", "keys"], "message": "Components use api/ hooks." },
+              {
+                "name": "@tanstack/react-query",
+                "importNames": ["useQuery", "useMutation", "useQueryClient", "useQueries", "useSuspenseQuery"],
+                "message": "Components use api/ hooks."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/features/secrets/components/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/app/**", "@/features/**", "!@/features/secrets/**"],
+                "message": "A feature imports only itself and shared code."
+              }
+            ],
+            "paths": [
+              { "name": "@/lib/api-client", "importNames": ["api", "keys"], "message": "Components use api/ hooks." },
+              {
+                "name": "@tanstack/react-query",
+                "importNames": ["useQuery", "useMutation", "useQueryClient", "useQueries", "useSuspenseQuery"],
+                "message": "Components use api/ hooks."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/features/settings/components/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/app/**", "@/features/**", "!@/features/settings/**"],
+                "message": "A feature imports only itself and shared code."
+              }
+            ],
+            "paths": [
+              { "name": "@/lib/api-client", "importNames": ["api", "keys"], "message": "Components use api/ hooks." },
+              {
+                "name": "@tanstack/react-query",
+                "importNames": ["useQuery", "useMutation", "useQueryClient", "useQueries", "useSuspenseQuery"],
+                "message": "Components use api/ hooks."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/features/templates/components/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/app/**", "@/features/**", "!@/features/templates/**"],
+                "message": "A feature imports only itself and shared code."
+              }
+            ],
+            "paths": [
+              { "name": "@/lib/api-client", "importNames": ["api", "keys"], "message": "Components use api/ hooks." },
+              {
+                "name": "@tanstack/react-query",
+                "importNames": ["useQuery", "useMutation", "useQueryClient", "useQueries", "useSuspenseQuery"],
+                "message": "Components use api/ hooks."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/features/workspaces/components/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/app/**", "@/features/**", "!@/features/workspaces/**"],
+                "message": "A feature imports only itself and shared code."
+              }
+            ],
+            "paths": [
+              { "name": "@/lib/api-client", "importNames": ["api", "keys"], "message": "Components use api/ hooks." },
+              {
+                "name": "@tanstack/react-query",
+                "importNames": ["useQuery", "useMutation", "useQueryClient", "useQueries", "useSuspenseQuery"],
+                "message": "Components use api/ hooks."
               }
             ]
           }

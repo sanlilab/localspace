@@ -1,7 +1,7 @@
-import { useQuery } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { PlayIcon, RotateCwIcon, ScrollTextIcon, SquareIcon } from "lucide-react"
 
+import { useSharedInstances } from "@/api/workspaces"
 import { ServiceLogo, frameworkLabel } from "@/components/framework-logo"
 import { ImageSource } from "@/components/image-source"
 import { RepoAvatar } from "@/components/repo-avatar"
@@ -13,8 +13,7 @@ import { EnvDialog } from "@/features/workspaces/components/env-dialog"
 import { OpenIn } from "@/features/workspaces/components/open-in"
 import { PublicURL } from "@/features/workspaces/components/public-url"
 import { UsageCell } from "@/features/workspaces/components/usage-cell"
-import { useAct } from "@/hooks/use-act"
-import { api, keys } from "@/lib/api-client"
+import { useServiceActions } from "@/features/workspaces/api/services"
 import { useUsage } from "@/lib/usage"
 import type * as c from "@/types/api"
 import { stopRowClick } from "@/utils/rows"
@@ -24,7 +23,7 @@ export function ServicesTab({ workspace }: { workspace: c.Workspace }) {
   const name = workspace.name
   const navigate = useNavigate()
   const usage = useUsage()
-  const shared = useQuery({ queryKey: keys.shared, queryFn: api.shared })
+  const shared = useSharedInstances()
 
   // A shared service's usage is its shared instance's, which the instance list names.
   const ownerOf = (s: c.ServiceState) =>
@@ -139,18 +138,7 @@ interface ServiceActionsProps {
 
 /** ServiceActions are a row's icon actions: Restart and Stop while it runs, Start when it does not. */
 function ServiceActions({ workspace, service: s, onLogs }: ServiceActionsProps) {
-  const up = useAct(
-    () => api.up(workspace, [s.name]),
-    (r) => (r.failed.includes(s.name) ? `${s.name} failed` : `${s.name} is running`)
-  )
-  const down = useAct(
-    () => api.down(workspace, [s.name]),
-    () => `${s.name} stopped`
-  )
-  const restart = useAct(
-    () => api.restart(workspace, s.name),
-    (r) => (r.failed.includes(s.name) ? `${s.name} failed` : `${s.name} restarted`)
-  )
+  const { up, down, restart } = useServiceActions(workspace, s.name)
   const busy = up.isPending || down.isPending || restart.isPending
   const running = s.status === "running"
 

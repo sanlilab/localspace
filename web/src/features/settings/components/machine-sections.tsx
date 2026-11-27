@@ -1,9 +1,8 @@
-import { useQueryClient } from "@tanstack/react-query"
 import { CheckIcon, CopyIcon, SquareTerminalIcon, TriangleAlertIcon, XIcon } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
 
-import { keys } from "@/lib/api-client"
+import { useRefreshSettings } from "@/api/settings"
 import type * as c from "@/types/api"
 import { TerminalSession } from "@/components/terminal/shell-view"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -97,7 +96,7 @@ interface OneTimeSetupProps {
  * from one's own terminal; the settings refresh when it ends.
  */
 function OneTimeSetup({ setup, runs, path, why }: OneTimeSetupProps) {
-  const client = useQueryClient()
+  const refreshSettings = useRefreshSettings()
   const [open, setOpen] = useState(false)
 
   return (
@@ -111,14 +110,7 @@ function OneTimeSetup({ setup, runs, path, why }: OneTimeSetupProps) {
         <Command text={setup} />
         {runs !== undefined && <span className="font-mono text-xs break-all">It runs: {runs}</span>}
         {open ? (
-          <TerminalSession
-            path={path}
-            command={setup}
-            className="h-56 w-full"
-            onEnd={() => {
-              void client.invalidateQueries({ queryKey: keys.settings })
-            }}
-          />
+          <TerminalSession path={path} command={setup} className="h-56 w-full" onEnd={refreshSettings} />
         ) : (
           <Button
             className="self-start"

@@ -1,10 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { DownloadIcon, EyeIcon, HistoryIcon, Trash2Icon } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
 import { Skeleton } from "skullet/react"
 
-import { api, keys } from "@/lib/api-client"
+import { runURL, useRemoveRuns, useRunText, useRuns } from "@/features/workspaces/api/runs"
 import { sampleLog, sampleRuns } from "@/lib/samples"
 import type * as c from "@/types/api"
 import { formatBytes } from "@/lib/usage"
@@ -22,10 +21,7 @@ import { formatDuration } from "@/utils/time"
  * config.yaml, on by default). A run can be read, saved or deleted.
  */
 export function HistoryTab({ workspace, unit }: { workspace: string; unit: string }) {
-  const runs = useQuery({
-    queryKey: keys.runs(workspace, unit),
-    queryFn: () => api.runs(workspace, unit),
-  })
+  const runs = useRuns(workspace, unit)
   const [viewing, setViewing] = useState<c.LogRun | null>(null)
 
   const loading = runs.data === undefined
@@ -111,7 +107,7 @@ export function HistoryTab({ workspace, unit }: { workspace: string; unit: strin
 }
 
 function DeleteAllRuns({ workspace, unit }: { workspace: string; unit: string }) {
-  const client = useQueryClient()
+  const remove = useRemoveRuns(workspace, unit)
 
   return (
     <Confirm
@@ -119,10 +115,7 @@ function DeleteAllRuns({ workspace, unit }: { workspace: string; unit: string })
       description="Their logs are deleted for good; the current run is not touched."
       action="Delete all"
       run={async () => {
-        const r = await api.removeRuns(workspace, unit)
-        await client.invalidateQueries({
-          queryKey: keys.runs(workspace, unit),
-        })
+        const r = await remove.mutateAsync(null)
 
         return `${String(r.removed)} runs deleted`
       }}
@@ -144,19 +137,7 @@ interface RunActionsProps {
 }
 
 function RunActions({ workspace, unit, run, onRead }: RunActionsProps) {
-  const client = useQueryClient()
-  const remove = useMutation({
-    mutationFn: () => api.removeRuns(workspace, unit, run.id),
-    onSuccess: () => {
-      toast.success("Run deleted")
-    },
-    onError: (error) => {
-      toast.error(error.message)
-    },
-    onSettled: () => {
-      void client.invalidateQueries({ queryKey: keys.runs(workspace, unit) })
-    },
-  })
+  const remove = useRemoveRuns(workspace, unit)
 
   return (
     <div className="flex justify-end gap-1">
@@ -164,7 +145,7 @@ function RunActions({ workspace, unit, run, onRead }: RunActionsProps) {
         <EyeIcon />
       </Button>
       <Button variant="ghost" size="icon-sm" aria-label="Save" className="text-violet-600" asChild>
-        <a href={api.runURL(workspace, unit, run.id)} download>
+        <a href={runURL(workspace, unit, run.id)} download>
           <DownloadIcon />
         </a>
       </Button>
@@ -175,7 +156,14 @@ function RunActions({ workspace, unit, run, onRead }: RunActionsProps) {
         className="text-red-600"
         disabled={remove.isPending}
         onClick={() => {
-          remove.mutate()
+          remove.mutate(run.id, {
+            onSuccess: () => {
+              toast.success("Run deleted")
+            },
+            onError: (error) => {
+              toast.error(error.message)
+            },
+          })
         }}
       >
         <Trash2Icon />
@@ -195,11 +183,7 @@ function RunDialog({
   run: c.LogRun | null
   onClose: () => void
 }) {
-  const text = useQuery({
-    queryKey: [...keys.runs(workspace, unit), run?.id],
-    queryFn: () => api.runText(workspace, unit, run?.id ?? ""),
-    enabled: run !== null,
-  })
+  const text = useRunText(workspace, unit, run?.id)
 
   return (
     <Dialog

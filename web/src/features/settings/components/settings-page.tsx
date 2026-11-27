@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import {
   GlobeIcon,
@@ -12,7 +11,7 @@ import {
 } from "lucide-react"
 import { Skeleton } from "skullet/react"
 
-import { api, keys } from "@/lib/api-client"
+import { useSettings } from "@/api/settings"
 import type * as c from "@/types/api"
 import { sampleSettings } from "@/lib/samples"
 import { TerminalFields } from "@/components/terminal/terminal-settings"
@@ -48,7 +47,7 @@ const menu: Record<SectionName, { label: string; icon: LucideIcon; scope: string
  */
 export function SettingsPage({ section: param }: { section: string }) {
   const section: SectionName = isSection(param) ? param : "public-urls"
-  const settings = useQuery({ queryKey: keys.settings, queryFn: api.settings })
+  const settings = useSettings()
 
   return (
     <div className="grid gap-8 md:grid-cols-[13rem_1fr]">

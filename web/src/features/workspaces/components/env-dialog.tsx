@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query"
 import { EyeIcon, EyeOffIcon, VariableIcon } from "lucide-react"
 import { useState } from "react"
 import { Skeleton } from "skullet/react"
@@ -15,7 +14,7 @@ import {
 } from "@/components/ui/dialog"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { api, keys } from "@/lib/api-client"
+import { useEnv } from "@/features/workspaces/api/services"
 import { sampleEnv } from "@/lib/samples"
 import { cn } from "@/lib/utils"
 
@@ -34,11 +33,7 @@ export function EnvDialog({
 }) {
   const [open, setOpen] = useState(false)
   const [reveal, setReveal] = useState(false)
-  const env = useQuery({
-    queryKey: keys.env(workspace, service, reveal),
-    queryFn: () => api.env(workspace, service, reveal),
-    enabled: open,
-  })
+  const env = useEnv(workspace, service, reveal, open)
 
   return (
     <Dialog

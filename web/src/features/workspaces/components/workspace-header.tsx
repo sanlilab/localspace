@@ -8,8 +8,7 @@ import { BusyIcon } from "@/components/ui/spinner"
 import { MovedNotice } from "@/features/workspaces/components/public-url"
 import { RemoveWorkspace } from "@/features/workspaces/components/remove-workspace-dialog"
 import { WorkspaceUsage } from "@/features/workspaces/components/usage-cards"
-import { useAct } from "@/hooks/use-act"
-import { api } from "@/lib/api-client"
+import { useWorkspaceActions } from "@/features/workspaces/api/workspaces"
 import type * as c from "@/types/api"
 
 /** WorkspaceHeader is the workspace's name, status and actions over its usage. */
@@ -38,18 +37,7 @@ export function WorkspaceHeader({ workspace: w }: { workspace: c.Workspace }) {
 function WorkspaceActions({ name }: { name: string }) {
   const navigate = useNavigate()
   const [removing, setRemoving] = useState(false)
-  const up = useAct(
-    () => api.up(name),
-    (r) => (r.failed.length > 0 ? `${r.failed.join(", ")} failed` : `${name} is up`)
-  )
-  const down = useAct(
-    () => api.down(name),
-    () => `${name} is down`
-  )
-  const checkout = useAct(
-    () => api.checkout(name),
-    (r) => `${r.workspace} now has ${r.ports.map((p) => `${p.unit} on ${String(p.port)}`).join(", ") || "no ports"}`
-  )
+  const { up, down, checkout } = useWorkspaceActions(name)
 
   return (
     <div className="ml-auto flex flex-wrap gap-2">

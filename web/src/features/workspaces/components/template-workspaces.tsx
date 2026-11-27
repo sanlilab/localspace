@@ -1,12 +1,10 @@
-import { useQuery } from "@tanstack/react-query"
-
+import { useWorkspaces } from "@/api/workspaces"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { WorkspaceTable } from "@/features/workspaces/components/workspaces-table"
-import { api, keys } from "@/lib/api-client"
 
 /** TemplateWorkspaces lists the workspaces made from a template, as the workspaces page does. */
 export function TemplateWorkspaces({ template }: { template: string }) {
-  const workspaces = useQuery({ queryKey: keys.workspaces, queryFn: api.workspaces })
+  const workspaces = useWorkspaces()
   const users = (workspaces.data ?? []).filter((w) => w.template === template)
 
   return (

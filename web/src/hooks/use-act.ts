@@ -1,7 +1,6 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import { keys } from "@/lib/api-client"
+import { useWorkspaceChange } from "@/api/workspaces"
 
 /**
  * useAct runs a state change: it refreshes the workspace queries when it ends and reports the outcome in a toast.
@@ -9,19 +8,12 @@ import { keys } from "@/lib/api-client"
  */
 // A defaults to void, so an action that takes nothing is called as mutate().
 export function useAct<A = void, R = unknown>(fn: (args: A) => Promise<R>, done: (result: R, args: A) => string) {
-  const client = useQueryClient()
-
-  return useMutation({
-    mutationFn: fn,
+  return useWorkspaceChange(fn, {
     onSuccess: (result, args) => {
       toast.success(done(result, args))
     },
     onError: (error) => {
       toast.error(error.message)
-    },
-    onSettled: () => {
-      void client.invalidateQueries({ queryKey: keys.workspaces })
-      void client.invalidateQueries({ queryKey: keys.shared })
     },
   })
 }

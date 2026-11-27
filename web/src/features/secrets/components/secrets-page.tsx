@@ -1,12 +1,11 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { KeyRoundIcon } from "lucide-react"
 import { Controller, useForm } from "react-hook-form"
 import { toast } from "sonner"
 import { Skeleton } from "skullet/react"
 import { z } from "zod"
 
-import { api, keys } from "@/lib/api-client"
+import { useSecrets, useSetSecret } from "@/features/secrets/api/secrets"
 import { sampleSecrets } from "@/lib/samples"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
@@ -25,26 +24,12 @@ type Form = z.infer<typeof schema>
 
 /** SecretsPage is `lo secret ls` and `lo secret set`: paths are shown, values never are. */
 export function SecretsPage() {
-  const client = useQueryClient()
-  const secrets = useQuery({ queryKey: keys.secrets, queryFn: api.secrets })
+  const secrets = useSecrets()
   const form = useForm<Form>({
     resolver: zodResolver(schema),
     defaultValues: { path: "", value: "" },
   })
-
-  const save = useMutation({
-    mutationFn: (f: Form) => api.setSecret(f.path, f.value),
-    onSuccess: (r) => {
-      toast.success(`${r.path} saved`)
-      form.reset()
-    },
-    onError: (error) => {
-      toast.error(error.message)
-    },
-    onSettled: () => {
-      void client.invalidateQueries({ queryKey: keys.secrets })
-    },
-  })
+  const save = useSetSecret()
 
   return (
     <div className="grid gap-6 md:grid-cols-2">
@@ -91,7 +76,15 @@ export function SecretsPage() {
         <form
           onSubmit={(e) => {
             void form.handleSubmit((f) => {
-              save.mutate(f)
+              save.mutate(f, {
+                onSuccess: (r) => {
+                  toast.success(`${r.path} saved`)
+                  form.reset()
+                },
+                onError: (error) => {
+                  toast.error(error.message)
+                },
+              })
             })(e)
           }}
         >

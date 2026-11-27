@@ -1,5 +1,5 @@
 import { Confirm } from "@/components/confirm-dialog"
-import { api } from "@/lib/api-client"
+import { removeWorkspace } from "@/features/workspaces/api/workspaces"
 
 interface RemoveProps {
   name: string
@@ -17,7 +17,7 @@ export function RemoveWorkspace({ name, onRemoved, ...control }: RemoveProps) {
       description="It stops its services, drops its resources and their data, and removes the worktrees it owns."
       action="Remove"
       run={async (force) => {
-        const r = await api.remove(name, force)
+        const r = await removeWorkspace(name, force)
         onRemoved?.()
 
         return `${r.workspace} removed`

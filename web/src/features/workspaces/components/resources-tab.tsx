@@ -1,9 +1,9 @@
-import { useQuery } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { HistoryIcon, RotateCcwIcon, ScrollTextIcon } from "lucide-react"
 import { useState } from "react"
 
-import { api, keys } from "@/lib/api-client"
+import { useSharedInstances } from "@/api/workspaces"
+import { resetResource } from "@/features/workspaces/api/workspaces"
 import type * as c from "@/types/api"
 import { useUsage } from "@/lib/usage"
 import { Confirm } from "@/components/confirm-dialog"
@@ -26,7 +26,7 @@ function isolationLabel(r: c.ResourceState) {
 export function ResourcesTab({ workspace }: { workspace: c.Workspace }) {
   const usage = useUsage()
   const navigate = useNavigate()
-  const shared = useQuery({ queryKey: keys.shared, queryFn: api.shared })
+  const shared = useSharedInstances()
   const [resetting, setResetting] = useState<string | null>(null)
 
   const ownerOf = (r: c.ResourceState) =>
@@ -113,7 +113,7 @@ export function ResourcesTab({ workspace }: { workspace: c.Workspace }) {
         action="Reset"
         run={async () => {
           const name = resetting ?? ""
-          await api.reset(workspace.name, name)
+          await resetResource(workspace.name, name)
 
           return `${name} reset from its seed`
         }}

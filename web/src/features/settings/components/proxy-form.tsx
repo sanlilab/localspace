@@ -1,12 +1,11 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { GlobeIcon, NetworkIcon } from "lucide-react"
 import { useEffect } from "react"
 import { Controller, useForm, useWatch, type Control } from "react-hook-form"
 import { toast } from "sonner"
 import { z } from "zod"
 
-import { api, keys } from "@/lib/api-client"
+import { useSaveProxy } from "@/features/settings/api/settings"
 import type * as c from "@/types/api"
 import { Button } from "@/components/ui/button"
 import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
@@ -61,7 +60,6 @@ export type Part = "urls" | "dns" | "https"
 
 /** ProxyForm edits a part of how public URLs reach services; saving rewrites the proxy section of config.yaml. */
 export function ProxyForm({ settings, part = "urls" }: { settings: c.Settings; part?: Part }) {
-  const client = useQueryClient()
   const form = useForm<Form>({ resolver: zodResolver(schema), defaultValues: settings.proxy })
   // What the form holds now, field by field over the saved settings, for the preview and the fields shown.
   const values: Form = { ...settings.proxy, ...useWatch({ control: form.control }) }
@@ -71,25 +69,21 @@ export function ProxyForm({ settings, part = "urls" }: { settings: c.Settings; p
     form.reset(settings.proxy)
   }, [form, settings.proxy])
 
-  const save = useMutation({
-    mutationFn: (p: c.ProxyConfig) => api.saveProxy(p),
-    onSuccess: (s) => {
-      client.setQueryData(keys.settings, s)
-      toast.success(`Public URLs now look like ${s.example}`)
-      void client.invalidateQueries({ queryKey: keys.workspaces })
-      void client.invalidateQueries({ queryKey: keys.graph })
-    },
-    onError: (error) => {
-      toast.error(error.message)
-    },
-  })
+  const save = useSaveProxy()
 
   return (
     <form
       className="flex flex-col gap-6"
       onSubmit={(e) => {
         void form.handleSubmit((f) => {
-          save.mutate(schema.parse(f))
+          save.mutate(schema.parse(f), {
+            onSuccess: (s) => {
+              toast.success(`Public URLs now look like ${s.example}`)
+            },
+            onError: (error) => {
+              toast.error(error.message)
+            },
+          })
         })(e)
       }}
     >

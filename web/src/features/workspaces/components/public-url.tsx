@@ -1,8 +1,7 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { ArrowRightIcon, RotateCwIcon } from "lucide-react"
 import { toast } from "sonner"
 
-import { api, keys } from "@/lib/api-client"
+import { useRestartServices } from "@/features/workspaces/api/services"
 import type * as c from "@/types/api"
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -44,24 +43,8 @@ export function PublicURL({ url, next, className }: { url: string; next?: string
  * because the public URL settings changed since, and restarts them onto the new ones.
  */
 export function MovedNotice({ workspace }: { workspace: c.Workspace }) {
-  const client = useQueryClient()
   const moved = workspace.services.filter((s) => s.nextUrl !== undefined && !s.shared)
-  const restart = useMutation({
-    mutationFn: () =>
-      api.restartSome(
-        workspace.name,
-        moved.map((s) => s.name)
-      ),
-    onSuccess: () => {
-      toast.success(`${workspace.name} answers at the new addresses`)
-    },
-    onError: (error) => {
-      toast.error(error.message)
-    },
-    onSettled: () => {
-      void client.invalidateQueries({ queryKey: keys.workspaces })
-    },
-  })
+  const restart = useRestartServices(workspace.name)
 
   if (moved.length === 0) {
     return null
@@ -81,7 +64,17 @@ export function MovedNotice({ workspace }: { workspace: c.Workspace }) {
           size="sm"
           disabled={restart.isPending}
           onClick={() => {
-            restart.mutate()
+            restart.mutate(
+              moved.map((s) => s.name),
+              {
+                onSuccess: () => {
+                  toast.success(`${workspace.name} answers at the new addresses`)
+                },
+                onError: (error) => {
+                  toast.error(error.message)
+                },
+              }
+            )
           }}
         >
           {restart.isPending ? <Spinner data-icon="inline-start" /> : <RotateCwIcon data-icon="inline-start" />}

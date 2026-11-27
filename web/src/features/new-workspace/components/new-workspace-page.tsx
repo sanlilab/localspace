@@ -1,12 +1,13 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react"
 import { useDeferredValue, useState } from "react"
 import { useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
 
-import { api, keys } from "@/lib/api-client"
+import { useSharedInstances, useWorkspaces } from "@/api/workspaces"
+import { useTemplates } from "@/api/templates"
+import { useBranches, useCreateWorkspace } from "@/features/new-workspace/api/create-workspace"
 import type * as c from "@/types/api"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -51,9 +52,8 @@ const steps: { title: string; description: string; fields: (keyof Form)[] }[] = 
  */
 export function NewWorkspacePage({ template: preselected }: { template?: string }) {
   const navigate = useNavigate()
-  const client = useQueryClient()
   const [step, setStep] = useState(0)
-  const templates = useQuery({ queryKey: keys.templates, queryFn: api.templates })
+  const templates = useTemplates()
   const usable = (templates.data ?? []).filter((t) => t.problems === 0)
 
   const form = useForm<Form>({
@@ -73,33 +73,7 @@ export function NewWorkspacePage({ template: preselected }: { template?: string 
   const template = usable.find((t) => t.name === chosen)
   const services = useServices(template, match, picks)
 
-  const create = useMutation({
-    mutationFn: async (f: Form) => {
-      if (template === undefined) {
-        throw new Error("Pick a template")
-      }
-
-      const w = await api.create(
-        request(
-          f,
-          template,
-          services.sharable.map((o) => o.service.name)
-        )
-      )
-      if (f.start) {
-        await api.up(w.name)
-      }
-
-      return w
-    },
-    onSuccess: (w, f) => {
-      toast.success(f.start ? `${w.name} is up` : `${w.name} created`)
-      void navigate({ to: "/workspaces/$name", params: { name: w.name } })
-    },
-    onSettled: () => {
-      void client.invalidateQueries({ queryKey: keys.workspaces })
-    },
-  })
+  const create = useCreateWorkspace()
 
   const last = step === steps.length - 1
   const next = async () => {
@@ -115,7 +89,28 @@ export function NewWorkspacePage({ template: preselected }: { template?: string 
         e.preventDefault()
         if (last) {
           void form.handleSubmit((f) => {
-            create.mutate(f)
+            if (template === undefined) {
+              form.setError("template", { message: "Pick a template" })
+
+              return
+            }
+
+            create.mutate(
+              {
+                request: request(
+                  f,
+                  template,
+                  services.sharable.map((o) => o.service.name)
+                ),
+                start: f.start,
+              },
+              {
+                onSuccess: (w) => {
+                  toast.success(f.start ? `${w.name} is up` : `${w.name} created`)
+                  void navigate({ to: "/workspaces/$name", params: { name: w.name } })
+                },
+              }
+            )
           })(e)
         } else {
           void next()
@@ -175,17 +170,11 @@ export function NewWorkspacePage({ template: preselected }: { template?: string 
  * the workspace share.
  */
 function useServices(template: c.TemplateSummary | undefined, match: string, picks: Form["picks"]) {
-  const name = template?.name ?? ""
-  const workspaces = useQuery({ queryKey: keys.workspaces, queryFn: api.workspaces })
-  const shared = useQuery({ queryKey: keys.shared, queryFn: api.shared })
+  const workspaces = useWorkspaces()
+  const shared = useSharedInstances()
   // The branches follow the match word as it is typed, a step behind so typing stays quick.
   const word = useDeferredValue(match.trim())
-  const branches = useQuery({
-    queryKey: keys.branches(name, word),
-    queryFn: () => api.branches(name, word),
-    enabled: template !== undefined,
-    placeholderData: (previous) => previous,
-  })
+  const branches = useBranches(template?.name, word)
 
   // The branch each repo takes: the one picked, else what an empty choice takes.
   const refs = Object.fromEntries(

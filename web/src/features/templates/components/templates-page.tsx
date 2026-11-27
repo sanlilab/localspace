@@ -1,9 +1,9 @@
-import { useQuery } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { CircleCheckIcon, FileWarningIcon, LayoutTemplateIcon, PlusIcon } from "lucide-react"
 import { Skeleton } from "skullet/react"
 
-import { api, keys } from "@/lib/api-client"
+import { useTemplates } from "@/api/templates"
+import { useWorkspaces } from "@/api/workspaces"
 import type * as c from "@/types/api"
 import { sampleTemplates } from "@/lib/samples"
 import { FrameworkLogo, ServiceLogo, frameworkLabel } from "@/components/framework-logo"
@@ -17,8 +17,8 @@ import { stopRowClick } from "@/utils/rows"
 
 /** TemplatesPage lists every template; a row opens its page. */
 export function TemplatesPage() {
-  const templates = useQuery({ queryKey: keys.templates, queryFn: api.templates })
-  const workspaces = useQuery({ queryKey: keys.workspaces, queryFn: api.workspaces })
+  const templates = useTemplates()
+  const workspaces = useWorkspaces()
 
   return (
     <Card>

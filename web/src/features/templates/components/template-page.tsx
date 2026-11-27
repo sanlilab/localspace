@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import {
   ArrowLeftIcon,
@@ -17,7 +16,9 @@ import {
 import { useState, type ReactNode } from "react"
 import { Skeleton } from "skullet/react"
 
-import { api, keys } from "@/lib/api-client"
+import { useTemplates } from "@/api/templates"
+import { useWorkspaces } from "@/api/workspaces"
+import { useTemplateReport } from "@/features/templates/api/validate-template"
 import { sampleReport, sampleTemplates } from "@/lib/samples"
 import type * as c from "@/types/api"
 import { FrameworkLogo, ServiceLogo, frameworkLabel } from "@/components/framework-logo"
@@ -46,8 +47,8 @@ interface TemplatePageProps {
 
 /** TemplatePage is one template: what it runs, where its code comes from, and what the app puts under it. */
 export function TemplatePage({ name, children }: TemplatePageProps) {
-  const templates = useQuery({ queryKey: keys.templates, queryFn: api.templates })
-  const workspaces = useQuery({ queryKey: keys.workspaces, queryFn: api.workspaces })
+  const templates = useTemplates()
+  const workspaces = useWorkspaces()
 
   const found = templates.data?.find((t) => t.name === name)
   if (templates.data !== undefined && found === undefined) {
@@ -268,11 +269,7 @@ function Count({ icon: Icon, tone, value, label }: CountProps) {
 /** ProblemsDialog is `lo template validate`: what keeps the template from being used. */
 function ProblemsDialog({ template, count }: { template: string; count: number }) {
   const [open, setOpen] = useState(false)
-  const report = useQuery({
-    queryKey: [...keys.templates, template, "validate"],
-    queryFn: () => api.validate(template),
-    enabled: open,
-  })
+  const report = useTemplateReport(template, open)
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>

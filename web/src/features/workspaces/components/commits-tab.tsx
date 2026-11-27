@@ -1,8 +1,7 @@
-import { useQuery } from "@tanstack/react-query"
 import { GitBranchIcon, TriangleAlertIcon } from "lucide-react"
 import { Skeleton } from "skullet/react"
 
-import { api, keys } from "@/lib/api-client"
+import { useSourceHistory } from "@/features/workspaces/api/sources"
 import { sampleHistory } from "@/lib/samples"
 import { RepoAvatar } from "@/components/repo-avatar"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -12,10 +11,7 @@ import { formatSince } from "@/utils/time"
 
 /** CommitsTab is where a service's code comes from: its branch and checkout, unsaved work, and latest commits. */
 export function CommitsTab({ workspace, service }: { workspace: string; service: string }) {
-  const history = useQuery({
-    queryKey: keys.source(workspace, service),
-    queryFn: () => api.source(workspace, service),
-  })
+  const history = useSourceHistory(workspace, service)
 
   if (history.error) {
     return (

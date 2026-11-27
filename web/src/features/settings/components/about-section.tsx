@@ -1,8 +1,7 @@
-import { useMutation, useQuery } from "@tanstack/react-query"
 import { ArrowUpRightIcon, BugIcon, CheckIcon, RefreshCwIcon, TagIcon } from "lucide-react"
 import { siGithub } from "simple-icons"
 
-import { api, keys } from "@/lib/api-client"
+import { useAbout, useCheckUpdate } from "@/features/settings/api/settings"
 import type * as c from "@/types/api"
 import { Button } from "@/components/ui/button"
 import { Logo } from "@/components/logo"
@@ -15,8 +14,8 @@ const repo = "https://github.com/sanlilab/localspace"
 
 /** AboutSection is `lo about`: the version and where localspace keeps things, and a check for a newer release. */
 export function AboutSection() {
-  const about = useQuery({ queryKey: keys.about, queryFn: () => api.about(false) })
-  const check = useMutation({ mutationFn: () => api.about(true) })
+  const about = useAbout()
+  const check = useCheckUpdate()
   const a = check.data ?? about.data
 
   return (

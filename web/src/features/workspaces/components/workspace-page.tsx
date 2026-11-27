@@ -1,6 +1,6 @@
-import { useQuery } from "@tanstack/react-query"
 import { Skeleton } from "skullet/react"
 
+import { useWorkspace } from "@/api/workspaces"
 import { TabCard } from "@/components/tab-card"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -10,7 +10,6 @@ import { ResourcesTab } from "@/features/workspaces/components/resources-tab"
 import { ServicesTab } from "@/features/workspaces/components/services-tab"
 import { SourcesTab } from "@/features/workspaces/components/sources-tab"
 import { WorkspaceHeader } from "@/features/workspaces/components/workspace-header"
-import { api, keys } from "@/lib/api-client"
 import { sampleWorkspace } from "@/lib/samples"
 
 interface WorkspacePageProps {
@@ -23,10 +22,7 @@ interface WorkspacePageProps {
 
 /** WorkspacePage is one workspace: its header, usage, and tabs of services, resources, sources, logs and activity. */
 export function WorkspacePage({ name, tab, unit, onTab }: WorkspacePageProps) {
-  const workspace = useQuery({
-    queryKey: keys.workspace(name),
-    queryFn: () => api.workspace(name),
-  })
+  const workspace = useWorkspace(name)
 
   if (workspace.error) {
     return (

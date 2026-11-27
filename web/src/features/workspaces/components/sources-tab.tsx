@@ -1,9 +1,9 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { GitBranchIcon } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
 
-import { ApiError, api, keys } from "@/lib/api-client"
+import { useSetSource } from "@/features/workspaces/api/sources"
+import { ApiError } from "@/lib/api-client"
 import type * as c from "@/types/api"
 import { RepoAvatar } from "@/components/repo-avatar"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -75,28 +75,10 @@ export function SourcesTab({ workspace }: { workspace: c.Workspace }) {
 
 /** SwitchDialog is `lo set <repo>=<ref>`; when the worktree holds unsaved work it offers --force. */
 function SwitchDialog({ workspace, source }: { workspace: string; source: c.Source }) {
-  const client = useQueryClient()
   const [open, setOpen] = useState(false)
   const [ref, setRef] = useState(source.ref)
   const [refusal, setRefusal] = useState<string | null>(null)
-
-  const set = useMutation({
-    mutationFn: (force: boolean) => api.set(workspace, { [source.repo]: ref }, force),
-    onSuccess: (r) => {
-      toast.success(`${source.repo} is on ${ref}`, {
-        description: r.warnings.join("\n") || undefined,
-      })
-      setOpen(false)
-    },
-    onError: (error) => {
-      if (error instanceof ApiError && error.conflict) {
-        setRefusal(error.message)
-      }
-    },
-    onSettled: () => {
-      void client.invalidateQueries({ queryKey: keys.workspaces })
-    },
-  })
+  const set = useSetSource(workspace, source.repo)
 
   return (
     <Dialog
@@ -119,7 +101,22 @@ function SwitchDialog({ workspace, source }: { workspace: string; source: c.Sour
           className="flex flex-col gap-6"
           onSubmit={(e) => {
             e.preventDefault()
-            set.mutate(refusal !== null)
+            set.mutate(
+              { ref, force: refusal !== null },
+              {
+                onSuccess: (r) => {
+                  toast.success(`${source.repo} is on ${ref}`, {
+                    description: r.warnings.join("\n") || undefined,
+                  })
+                  setOpen(false)
+                },
+                onError: (error) => {
+                  if (error instanceof ApiError && error.conflict) {
+                    setRefusal(error.message)
+                  }
+                },
+              }
+            )
           }}
         >
           <DialogHeader>

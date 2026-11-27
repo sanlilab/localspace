@@ -1,9 +1,8 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { SquareTerminalIcon, TriangleAlertIcon } from "lucide-react"
 import { useState } from "react"
 
-import { api, keys } from "@/lib/api-client"
+import { useRefreshSettings, useSettings } from "@/api/settings"
 import type * as c from "@/types/api"
 import { TerminalSession } from "@/components/terminal/shell-view"
 import { Button } from "@/components/ui/button"
@@ -28,8 +27,8 @@ function pending(s: c.Settings) {
  * on the page, where sudo asks for the password once.
  */
 export function SetupBanner() {
-  const client = useQueryClient()
-  const settings = useQuery({ queryKey: keys.settings, queryFn: api.settings })
+  const settings = useSettings()
+  const refreshSettings = useRefreshSettings()
   const [open, setOpen] = useState(false)
   const left = settings.data ? pending(settings.data) : []
 
@@ -69,9 +68,7 @@ export function SetupBanner() {
               path="/api/settings/setup"
               command="lo setup"
               className="h-64 w-full"
-              onEnd={() => {
-                void client.invalidateQueries({ queryKey: keys.settings })
-              }}
+              onEnd={refreshSettings}
             />
           )}
         </DialogContent>

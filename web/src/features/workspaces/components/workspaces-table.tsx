@@ -15,10 +15,9 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { useWorkspaceActions } from "@/features/workspaces/api/workspaces"
 import { RemoveWorkspace } from "@/features/workspaces/components/remove-workspace-dialog"
 import { UsageCell } from "@/features/workspaces/components/usage-cell"
-import { useAct } from "@/hooks/use-act"
-import { api } from "@/lib/api-client"
 import { useUsage } from "@/lib/usage"
 import type * as c from "@/types/api"
 import { stopRowClick } from "@/utils/rows"
@@ -114,10 +113,7 @@ function ServiceLogos({ services }: { services: c.ServiceState[] }) {
 
 function WorkspaceMenu({ workspace }: { workspace: c.Workspace }) {
   const [removing, setRemoving] = useState(false)
-  const up = useAct(api.up, (r) =>
-    r.failed.length > 0 ? `${r.workspace.name}: ${r.failed.join(", ")} failed` : `${r.workspace.name} is up`
-  )
-  const down = useAct(api.down, (w) => `${w.name} is down`)
+  const { up, down } = useWorkspaceActions(workspace.name)
 
   return (
     <>
@@ -131,7 +127,7 @@ function WorkspaceMenu({ workspace }: { workspace: c.Workspace }) {
           <DropdownMenuGroup>
             <DropdownMenuItem
               onSelect={() => {
-                up.mutate(workspace.name)
+                up.mutate()
               }}
             >
               <PlayIcon />
@@ -139,7 +135,7 @@ function WorkspaceMenu({ workspace }: { workspace: c.Workspace }) {
             </DropdownMenuItem>
             <DropdownMenuItem
               onSelect={() => {
-                down.mutate(workspace.name)
+                down.mutate()
               }}
             >
               <SquareIcon />

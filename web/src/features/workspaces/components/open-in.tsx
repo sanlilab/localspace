@@ -1,8 +1,7 @@
-import { useQuery } from "@tanstack/react-query"
 import { BracesIcon, CodeIcon, FolderOpenIcon, SquareArrowOutUpRightIcon, TerminalIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
 
-import { api, keys } from "@/lib/api-client"
+import { useEditors, useOpenIn } from "@/features/workspaces/api/services"
 import type * as c from "@/types/api"
 import { tone } from "@/components/row-action"
 import { Badge } from "@/components/ui/badge"
@@ -18,7 +17,6 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { BusyIcon, Spinner } from "@/components/ui/spinner"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { useAct } from "@/hooks/use-act"
 import { cn } from "@/lib/utils"
 
 const kinds: { kind: string; label: string; icon: ReactNode }[] = [
@@ -41,16 +39,8 @@ interface OpenInProps {
  */
 export function OpenIn({ workspace, service, labeled = false }: OpenInProps) {
   const [open, setOpen] = useState(false)
-  const editors = useQuery({
-    queryKey: keys.editors(workspace, service),
-    queryFn: () => api.editors(workspace, service),
-    enabled: open,
-    staleTime: 60_000,
-  })
-  const openIn = useAct(
-    (e: c.Editor) => api.openIn(workspace, service, e.id),
-    (_, e) => `${service} opened in ${e.name}`
-  )
+  const editors = useEditors(workspace, service, open)
+  const openIn = useOpenIn(workspace, service)
 
   const trigger = labeled ? (
     <Button variant="outline">

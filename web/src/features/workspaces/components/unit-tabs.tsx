@@ -1,4 +1,4 @@
-import { api } from "@/lib/api-client"
+import { logsURL } from "@/features/workspaces/api/logs"
 import type * as c from "@/types/api"
 import { ShellView } from "@/components/terminal/shell-view"
 import { TabCard } from "@/components/tab-card"
@@ -41,7 +41,7 @@ export function UnitTabs({ workspace: w, unit, tab, onTab }: UnitTabsProps) {
       </TabsList>
       <TabsContent value="logs">
         <TabCard>
-          <LogStream key={name} url={api.logsURL(w.name, [name], true)} showUnit={false} />
+          <LogStream key={name} url={logsURL(w.name, [name], true)} showUnit={false} />
         </TabCard>
       </TabsContent>
       {unit.kind === "service" ? (

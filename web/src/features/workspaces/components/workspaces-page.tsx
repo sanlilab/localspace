@@ -1,22 +1,18 @@
-import { useQuery } from "@tanstack/react-query"
 import { BoxesIcon } from "lucide-react"
 import { Skeleton } from "skullet/react"
 
+import { useSharedInstances, useWorkspaces } from "@/api/workspaces"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { SharedCard } from "@/features/workspaces/components/shared-card"
 import { UsageOverview } from "@/features/workspaces/components/usage-cards"
 import { WorkspaceTable } from "@/features/workspaces/components/workspaces-table"
-import { api, keys } from "@/lib/api-client"
 import { sampleWorkspaces } from "@/lib/samples"
 
 /** WorkspacesPage is every workspace and shared instance on this machine, with what they use. */
 export function WorkspacesPage() {
-  const workspaces = useQuery({
-    queryKey: keys.workspaces,
-    queryFn: api.workspaces,
-  })
-  const shared = useQuery({ queryKey: keys.shared, queryFn: api.shared })
+  const workspaces = useWorkspaces()
+  const shared = useSharedInstances()
 
   return (
     <>

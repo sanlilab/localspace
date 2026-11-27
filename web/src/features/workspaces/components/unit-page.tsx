@@ -1,9 +1,8 @@
-import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { ArrowLeftIcon, ExternalLinkIcon, PlayIcon, RotateCcwIcon, RotateCwIcon, SquareIcon } from "lucide-react"
 import { Skeleton } from "skullet/react"
 
-import { api, keys } from "@/lib/api-client"
+import { useSharedInstances, useWorkspace } from "@/api/workspaces"
 import type * as c from "@/types/api"
 import { sampleWorkspace } from "@/lib/samples"
 import { formatBytes, formatCPU, useUsage } from "@/lib/usage"
@@ -19,7 +18,8 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/u
 import { Spinner } from "@/components/ui/spinner"
 import { Stat } from "@/features/workspaces/components/usage-cards"
 import { chartTop } from "@/features/workspaces/components/usage-cell"
-import { useAct } from "@/hooks/use-act"
+import { resetResource } from "@/features/workspaces/api/workspaces"
+import { useServiceActions } from "@/features/workspaces/api/services"
 import { formatSince } from "@/utils/time"
 import { UnitTabs, type Unit } from "@/features/workspaces/components/unit-tabs"
 import { EnvDialog } from "@/features/workspaces/components/env-dialog"
@@ -49,11 +49,8 @@ interface UnitPageProps {
 
 /** UnitPage is one service or resource: how it runs, what it uses, its logs now and before, and its source. */
 export function UnitPage({ name, unit: unitName, tab, onTab }: UnitPageProps) {
-  const workspace = useQuery({
-    queryKey: keys.workspace(name),
-    queryFn: () => api.workspace(name),
-  })
-  const shared = useQuery({ queryKey: keys.shared, queryFn: api.shared })
+  const workspace = useWorkspace(name)
+  const shared = useSharedInstances()
 
   if (workspace.error) {
     return <Missing title={name} detail={workspace.error.message} />
@@ -170,7 +167,7 @@ function Header({ workspace: w, unit, source }: { workspace: c.Workspace; unit: 
             description="It re-creates the resource from its seed; everything written to it is lost."
             action="Reset"
             run={async () => {
-              await api.reset(w.name, s.name)
+              await resetResource(w.name, s.name)
 
               return `${s.name} reset from its seed`
             }}
@@ -188,18 +185,7 @@ function Header({ workspace: w, unit, source }: { workspace: c.Workspace; unit: 
 }
 
 function ServiceActions({ workspace, service: s }: { workspace: string; service: c.ServiceState }) {
-  const up = useAct(
-    () => api.up(workspace, [s.name]),
-    (r) => (r.failed.includes(s.name) ? `${s.name} failed` : `${s.name} is running`)
-  )
-  const down = useAct(
-    () => api.down(workspace, [s.name]),
-    () => `${s.name} stopped`
-  )
-  const restart = useAct(
-    () => api.restart(workspace, s.name),
-    (r) => (r.failed.includes(s.name) ? `${s.name} failed` : `${s.name} restarted`)
-  )
+  const { up, down, restart } = useServiceActions(workspace, s.name)
   const busy = up.isPending || down.isPending || restart.isPending
   const running = s.status === "running"
 

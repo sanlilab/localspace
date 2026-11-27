@@ -1,0 +1,35 @@
+import { useAct } from "@/hooks/use-act"
+import { api } from "@/lib/api-client"
+
+/** useWorkspaceActions are lo up, lo down and lo checkout of one workspace, each reporting its outcome. */
+export function useWorkspaceActions(name: string) {
+  return {
+    up: useAct(
+      () => api.up(name),
+      (r) => (r.failed.length > 0 ? `${name}: ${r.failed.join(", ")} failed` : `${name} is up`)
+    ),
+    down: useAct(
+      () => api.down(name),
+      () => `${name} is down`
+    ),
+    checkout: useAct(
+      () => api.checkout(name),
+      (r) => `${r.workspace} now has ${r.ports.map((p) => `${p.unit} on ${String(p.port)}`).join(", ") || "no ports"}`
+    ),
+  }
+}
+
+/** removeWorkspace is lo rm; force removes worktrees that hold unsaved work too. */
+export function removeWorkspace(name: string, force: boolean) {
+  return api.remove(name, force)
+}
+
+/** removeSharedInstance is lo shared rm; force removes worktrees that hold unsaved work too. */
+export function removeSharedInstance(name: string, force: boolean) {
+  return api.removeShared(name, force)
+}
+
+/** resetResource is lo db reset: the resource is made again from its seed. */
+export function resetResource(workspace: string, resource: string) {
+  return api.reset(workspace, resource)
+}

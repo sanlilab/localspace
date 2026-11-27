@@ -1,8 +1,9 @@
-import { useIsMutating, useQuery } from "@tanstack/react-query"
+import { useIsMutating } from "@tanstack/react-query"
 import { Link, Outlet } from "@tanstack/react-router"
 import { PlusIcon, SettingsIcon, TerminalIcon } from "lucide-react"
 
-import { ApiError, api, keys } from "@/lib/api-client"
+import { useSharedInstances, useWorkspaces } from "@/api/workspaces"
+import { ApiError } from "@/lib/api-client"
 import * as c from "@/types/api"
 import { LiveEvents, useLive } from "@/lib/live"
 import { UsageStream } from "@/lib/usage"
@@ -23,11 +24,8 @@ const links = [
 
 /** AppLayout is every page's frame; it asks for lo ui when the browser has no session. */
 export function AppLayout() {
-  const workspaces = useQuery({
-    queryKey: keys.workspaces,
-    queryFn: api.workspaces,
-  })
-  const shared = useQuery({ queryKey: keys.shared, queryFn: api.shared })
+  const workspaces = useWorkspaces()
+  const shared = useSharedInstances()
   const mutating = useIsMutating()
   // The logo spins while anything moves: an action this page sent, or a unit starting from anywhere (the CLI too).
   const busy =
