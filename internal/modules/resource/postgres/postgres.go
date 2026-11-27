@@ -31,6 +31,9 @@ const (
 	defaultVersion = 16
 	readyTimeout   = 120 * time.Second
 	readyPoll      = 500 * time.Millisecond
+	// attemptTimeout bounds one connection attempt: a published port can accept the TCP connection before postgres
+	// listens behind it, and then nothing ever answers pgx's startup message.
+	attemptTimeout = 5 * time.Second
 	dirMode        = 0o700
 	// scriptMode lets the container's postgres user read a bind-mounted script; they hold no secrets.
 	scriptMode = 0o644
@@ -203,7 +206,11 @@ func connect(ctx context.Context, dsn string) (*pgx.Conn, error) {
 	deadline := time.Now().Add(readyTimeout)
 
 	for {
-		conn, err := pgx.Connect(ctx, dsn)
+		attempt, cancel := context.WithTimeout(ctx, attemptTimeout)
+		conn, err := pgx.Connect(attempt, dsn)
+
+		cancel()
+
 		if err == nil {
 			return conn, nil
 		}

@@ -163,7 +163,7 @@ func (s *suite) twoWorkspaces(t *testing.T) {
 	for _, name := range []string{"shop-a", "shop-b"} {
 		ws := e.workspace(name)
 		if ws.Status != "up" {
-			t.Fatalf("%s is %s", name, ws.Status)
+			t.Fatalf("%s is %s: %s\n%s", name, ws.Status, strings.Join(ws.notRunning(), ", "), e.must("logs", name))
 		}
 
 		for _, svc := range ws.Services {

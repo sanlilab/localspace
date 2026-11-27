@@ -5,10 +5,13 @@ package acceptance_test
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -54,20 +57,27 @@ func newEnv(t *testing.T) *env {
 	build(t, e.bin, "./cmd/localspace", "", "")
 
 	// Nothing here is pinned to the ports or Docker names of a localspace running on the same machine: the proxy
-	// takes a free port from the range when 7080 is busy, and this home's Docker objects carry its own suffix.
+	// takes a free port from the range when 7080 is busy, and this home's Docker objects carry its own suffix. They
+	// go with the test, networks too: Docker has room for about 30 bridge networks, and leftovers exhaust it.
 	t.Cleanup(func() {
-		for _, unit := range []string{"caddy", "dns"} {
-			name := "ls-" + config.Scope(e.home, "proxy") + "-" + unit
-			_ = exec.CommandContext(context.WithoutCancel(t.Context()), "docker", "rm", "-f", name).Run()
+		ctx := context.WithoutCancel(t.Context())
+		proxy := "ls-" + config.Scope(e.home, "proxy")
+
+		for _, args := range [][]string{
+			{"rm", "-f", proxy + "-caddy", proxy + "-dns"},
+			{"network", "rm", proxy, "ls-" + config.Scope(e.home, "checkout")},
+			{"volume", "rm", config.Scope(e.home, "localspace-proxy-data")},
+		} {
+			_ = exec.CommandContext(ctx, "docker", args...).Run()
 		}
 	})
 
 	return e
 }
 
-// viaProxy sends GET path to the proxy for the public URL of service svc of workspace ws, at the port the proxy
-// listens on, and returns the body, retrying for a while as a newly started proxy comes up, and failing unless it
-// answers 2xx.
+// viaProxy sends GET path to the proxy for the public URL of service svc of workspace ws, in its scheme and at the
+// port the proxy listens on, and returns the body, retrying for a while as a newly started proxy comes up, and
+// failing unless it answers 2xx. An HTTPS URL must verify against this home's CA, as a browser that trusts it would.
 func (e *env) viaProxy(ws, svc, path string) string {
 	t := e.t
 	t.Helper()
@@ -85,38 +95,55 @@ func (e *env) viaProxy(ws, svc, path string) string {
 		t.Fatalf("service %s of %s has no public URL: %q", svc, ws, public)
 	}
 
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet,
-		fmt.Sprintf("http://127.0.0.1:%s%s", u.Port(), path), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	req.Host = u.Host
-	client := http.Client{Timeout: 5 * time.Second}
-
 	var last string
 
 	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(300 * time.Millisecond) {
-		resp, getErr := client.Do(req)
-		if getErr != nil {
-			last = getErr.Error()
-
-			continue
+		body, getErr := e.get(u.JoinPath(path).String(), u.Port())
+		if getErr == nil {
+			return body
 		}
 
-		body, _ := io.ReadAll(resp.Body)
-		_ = resp.Body.Close()
-
-		if resp.StatusCode < 300 {
-			return string(body)
-		}
-
-		last = resp.Status + " " + string(body)
+		last = getErr.Error()
 	}
 
 	t.Fatalf("GET %s%s through the proxy: %s", u.Host, path, last)
 
 	return ""
+}
+
+// get fetches target through the proxy on 127.0.0.1:port whatever its host resolves to, as names under the test
+// domain need no DNS here; HTTPS trusts the CA this home's proxy exported, which appears while lo up runs.
+func (e *env) get(target, port string) (string, error) {
+	roots := x509.NewCertPool()
+	if pem, err := os.ReadFile(filepath.Join(e.home, "ca", "root.crt")); err == nil {
+		roots.AppendCertsFromPEM(pem)
+	}
+
+	dialer := net.Dialer{}
+	client := http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{
+		TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12},
+		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return dialer.DialContext(ctx, network, net.JoinHostPort("127.0.0.1", port))
+		},
+	}}
+
+	req, err := http.NewRequestWithContext(e.t.Context(), http.MethodGet, target, nil)
+	if err != nil {
+		return "", err
+	}
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode >= 300 {
+		return "", fmt.Errorf("%s %s", resp.Status, body)
+	}
+
+	return string(body), nil
 }
 
 // build compiles pkg, relative to the repository root, for goos/goarch ("" for this machine).
@@ -200,8 +227,28 @@ type workspace struct {
 	} `json:"services"`
 	Resources []struct {
 		Name     string `json:"name"`
+		Status   string `json:"status"`
 		HostPort int    `json:"hostPort"`
 	} `json:"resources"`
+}
+
+// notRunning names the units of the workspace that do not run, with their status, to tell why it is not up.
+func (ws workspace) notRunning() []string {
+	var down []string
+
+	for _, s := range ws.Services {
+		if s.Status != "running" {
+			down = append(down, s.Name+" "+s.Status)
+		}
+	}
+
+	for _, r := range ws.Resources {
+		if r.Status != "running" && r.Status != "ready" {
+			down = append(down, r.Name+" "+r.Status)
+		}
+	}
+
+	return down
 }
 
 func (e *env) workspace(name string) workspace {
