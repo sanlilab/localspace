@@ -87,8 +87,8 @@ func sample(ctx context.Context, groups map[int]bool) (map[int]map[int32]procSam
 	out := map[int]map[int32]procSample{}
 
 	for _, pid := range pids {
-		pgid, pgErr := syscall.Getpgid(int(pid))
-		if pgErr != nil || !groups[pgid] {
+		pgid, ok := groupOf(pid)
+		if !ok || !groups[pgid] {
 			continue
 		}
 
@@ -112,4 +112,34 @@ func sample(ctx context.Context, groups map[int]bool) (map[int]map[int32]procSam
 	}
 
 	return out, nil
+}
+
+// Members lists the PIDs of the processes of the process group pgid.
+func Members(ctx context.Context, pgid int) ([]int, error) {
+	pids, err := process.PidsWithContext(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list processes: %w", err)
+	}
+
+	var out []int
+
+	for _, pid := range pids {
+		if g, ok := groupOf(pid); ok && g == pgid {
+			out = append(out, int(pid))
+		}
+	}
+
+	return out, nil
+}
+
+// groupOf is the process group of pid. PID 0, which macOS lists as kernel_task, is skipped: getpgid(0) is the
+// caller's own group.
+func groupOf(pid int32) (int, bool) {
+	if pid <= 0 {
+		return 0, false
+	}
+
+	pgid, err := syscall.Getpgid(int(pid))
+
+	return pgid, err == nil
 }

@@ -26,14 +26,18 @@ const (
 	envOwner = "LOCALSPACE_OWNER"
 	keyID    = "id"
 	shell    = "/bin/sh"
-	// killTimeout is how long pm2 waits after its stop signal before SIGKILL, in ms: the native engine's 10 s.
-	killTimeout = "10000"
+	// killTimeout is how long pm2 waits for the shim after its stop signal before SIGKILL, in ms: longer than the
+	// shim's own stopWait.
+	killTimeout = "15000"
 	dirMode     = 0o700
 	fileMode    = 0o600
 )
 
 // Engine implements [sdk.Engine] with the pm2 CLI. Its endpoint is the PM2_HOME of the daemon its units run under.
-type Engine struct{}
+type Engine struct {
+	// Shim is the binary pm2 runs every app through, `<Shim> shim <command>`: this plugin's own.
+	Shim string
+}
 
 // entry is one app of `pm2 jlist`.
 type entry struct {
@@ -167,9 +171,9 @@ func verify(ctx context.Context, u sdk.Unit, h sdk.Handle) (*entry, error) {
 	return nil, nil //nolint:nilnil // gone is an answer, not a failure
 }
 
-// Start implements [sdk.Engine]: u.Command runs under sh in u.Dir, its output appended to u.LogFile. The core starts
-// a unit only when its recorded handle no longer runs.
-func (Engine) Start(ctx context.Context, u sdk.Unit) (sdk.Handle, error) {
+// Start implements [sdk.Engine]: u.Command runs under sh in u.Dir, through this binary's shim, its output appended
+// to u.LogFile. The core starts a unit only when its recorded handle no longer runs.
+func (e Engine) Start(ctx context.Context, u sdk.Unit) (sdk.Handle, error) {
 	if err := createLog(u.LogFile); err != nil {
 		return nil, err
 	}
@@ -178,8 +182,12 @@ func (Engine) Start(ctx context.Context, u sdk.Unit) (sdk.Handle, error) {
 		return nil, err
 	}
 
+	if e.Shim == "" {
+		return nil, unavailable("the pm2 engine has no shim binary")
+	}
+
 	args := []string{
-		"start", shell, "--name", appName(u), "--interpreter", "none", "--kill-timeout", killTimeout,
+		"start", e.Shim, "--name", appName(u), "--interpreter", "none", "--no-treekill", "--kill-timeout", killTimeout,
 		"--output", u.LogFile, "--error", u.LogFile,
 	}
 	if u.Dir != "" {
@@ -194,7 +202,7 @@ func (Engine) Start(ctx context.Context, u sdk.Unit) (sdk.Handle, error) {
 	// Last, so that a service's own env cannot unmark it.
 	env = append(env, envOwner+"="+marker(u))
 
-	if _, err := pm2(ctx, u.Endpoint, env, append(args, "--", "-c", u.Command)...); err != nil {
+	if _, err := pm2(ctx, u.Endpoint, env, append(args, "--", shimArg, u.Command)...); err != nil {
 		return nil, fmt.Errorf("start %s: %w", u.Name, err)
 	}
 
@@ -267,9 +275,8 @@ func (Engine) Status(ctx context.Context, u sdk.Unit, h sdk.Handle) (string, err
 	}
 }
 
-// Stop implements [sdk.Engine]: pm2 sends its daemon's stop signal (SIGINT, as Ctrl-C, unless PM2_KILL_SIGNAL said
-// otherwise when the daemon started) to the app's process tree, SIGKILL after 10 s, and stops restarting it. A
-// command's `&` background jobs ignore SIGINT, so they last until the SIGKILL.
+// Stop implements [sdk.Engine]: pm2 signals the shim, which ends the command's whole process group as the native
+// engine does (SIGTERM, SIGKILL after 10 s), and stops restarting the app.
 func (Engine) Stop(ctx context.Context, u sdk.Unit, h sdk.Handle) error {
 	e, err := verify(ctx, u, h)
 	if err != nil || e == nil || !e.running() {

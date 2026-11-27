@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sanlilab/localspace/internal/procgroup"
 	"github.com/sanlilab/localspace/sdk"
 )
 
@@ -36,6 +37,18 @@ func pm2Home(t *testing.T) string {
 	})
 
 	return dir
+}
+
+// testEngine builds the plugin, whose binary pm2 runs every app through.
+func testEngine(t *testing.T) Engine {
+	t.Helper()
+
+	bin := filepath.Join(t.TempDir(), "lo-plugin-pm2")
+	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+		t.Fatalf("build the plugin: %v\n%s", err, out)
+	}
+
+	return Engine{Shim: bin}
 }
 
 func testUnit(t *testing.T, home, command string) sdk.Unit {
@@ -67,21 +80,23 @@ func waitStatus(t *testing.T, u sdk.Unit, h sdk.Handle, want string) {
 	}
 }
 
-// The first call to a new daemon prints its start before the list; the app gets the unit's env and directory; and
-// usage counts the busy child, not only the shell pm2 started.
+// The first call to a new daemon prints its start before the list; the app gets the unit's env and directory; usage
+// counts the busy child, not only the shell pm2 started; and stopping ends a `&` background job, which ignores pm2's
+// SIGINT, at once rather than at pm2's SIGKILL.
 func TestAppRunsIsMeasuredStopsAndIsRemoved(t *testing.T) {
 	t.Parallel()
 
-	u := testUnit(t, pm2Home(t), `echo "$GREETING from $PWD"; yes > /dev/null`)
+	engine := testEngine(t)
+	u := testUnit(t, pm2Home(t), `echo "$GREETING from $PWD"; yes > /dev/null & sleep 60`)
 
-	h, err := Engine{}.Start(t.Context(), u)
+	h, err := engine.Start(t.Context(), u)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	waitStatus(t, u, h, sdk.UnitRunning)
 
-	stats, err := Engine{}.Stats(t.Context(), u.Endpoint, []sdk.Handle{h})
+	stats, err := engine.Stats(t.Context(), u.Endpoint, []sdk.Handle{h})
 	if got := stats[0]; err != nil || got.CPU < 50 || got.Memory == 0 {
 		t.Errorf("stats: %+v, %v; want the busy child's CPU and the group's memory", got, err)
 	}
@@ -90,13 +105,28 @@ func TestAppRunsIsMeasuredStopsAndIsRemoved(t *testing.T) {
 		t.Errorf("log %q lacks the unit's env and directory", log)
 	}
 
-	if err = (Engine{}).Stop(t.Context(), u, h); err != nil {
+	app, err := verify(t.Context(), u, h)
+	if err != nil || app == nil {
+		t.Fatalf("verify: %v, %v", app, err)
+	}
+
+	start := time.Now()
+
+	if err = engine.Stop(t.Context(), u, h); err != nil {
 		t.Fatal(err)
+	}
+
+	if took := time.Since(start); took > 5*time.Second {
+		t.Errorf("stop took %s; the background job waited for SIGKILL", took)
+	}
+
+	if left, _ := procgroup.Members(t.Context(), app.PID); len(left) > 0 {
+		t.Errorf("processes %v of the app's group outlived Stop", left)
 	}
 
 	waitStatus(t, u, h, sdk.UnitExited)
 
-	if err = (Engine{}).Remove(t.Context(), u, h); err != nil {
+	if err = engine.Remove(t.Context(), u, h); err != nil {
 		t.Fatal(err)
 	}
 
@@ -114,7 +144,7 @@ func TestAnAppLocalspaceDidNotStartIsLeftAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := (Engine{}).Start(t.Context(), u); !isConflict(err) {
+	if _, err := testEngine(t).Start(t.Context(), u); !isConflict(err) {
 		t.Fatalf("start over the user's app: got %v, want a conflict", err)
 	}
 
@@ -140,7 +170,7 @@ func TestACrashLoopReadsAsExited(t *testing.T) {
 
 	u := testUnit(t, pm2Home(t), "exit 1")
 
-	h, err := Engine{}.Start(t.Context(), u)
+	h, err := testEngine(t).Start(t.Context(), u)
 	if err != nil {
 		t.Fatal(err)
 	}

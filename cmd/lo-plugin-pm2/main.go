@@ -3,8 +3,24 @@
 // ~/.localspace/plugins/lo-plugin-pm2 and set `engines: {process: pm2}` in config.yaml; pm2 must be on PATH.
 package main
 
-import "github.com/sanlilab/localspace/sdk"
+import (
+	"fmt"
+	"os"
+
+	"github.com/sanlilab/localspace/sdk"
+)
 
 func main() {
-	sdk.Serve(sdk.Plugin{Engines: map[string]sdk.Engine{"pm2": Engine{}}})
+	// pm2 runs every app through this binary: see shim.
+	if len(os.Args) == 3 && os.Args[1] == shimArg {
+		os.Exit(shim(os.Args[2]))
+	}
+
+	self, err := os.Executable()
+	if err != nil {
+		_, _ = fmt.Fprintf(os.Stderr, "lo-plugin-pm2: find this binary: %v\n", err)
+		os.Exit(1)
+	}
+
+	sdk.Serve(sdk.Plugin{Engines: map[string]sdk.Engine{"pm2": Engine{Shim: self}}})
 }
