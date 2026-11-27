@@ -63,6 +63,9 @@ type Core interface {
 	SetProxy(ctx context.Context, p ProxyConfig) (Settings, error)
 	// DNS says whether names under the domain reach this machine, and the command that makes them.
 	DNS(ctx context.Context) (DNSStatus, error)
+	// About is this binary's version and where localspace keeps things; with check, it also asks for the newest
+	// published release.
+	About(ctx context.Context, check bool) (About, error)
 	// SharedRemove stops a shared instance named <service>@<ref>, drops its resources and removes its owned
 	// worktrees; it refuses while any workspace uses it.
 	SharedRemove(ctx context.Context, name string, force bool) (Removal, error)

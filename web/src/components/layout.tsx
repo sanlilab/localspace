@@ -1,6 +1,6 @@
 import { useIsMutating, useQuery } from "@tanstack/react-query"
 import { Link, Outlet } from "@tanstack/react-router"
-import { PlusIcon, Settings2Icon, TerminalIcon } from "lucide-react"
+import { PlusIcon, SettingsIcon, TerminalIcon } from "lucide-react"
 
 import { ApiError, api, keys } from "@/api/client"
 import * as c from "@/api/contract"
@@ -60,22 +60,22 @@ export function Layout() {
             </nav>
             <div className="ml-auto flex items-center gap-3">
               <Connection />
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button variant="ghost" size="icon-sm" asChild>
-                    <Link to="/settings" aria-label="Settings" activeProps={{ "aria-current": "page" }}>
-                      <Settings2Icon />
-                    </Link>
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>Settings</TooltipContent>
-              </Tooltip>
               <Button size="sm" asChild>
                 <Link to="/new">
                   <PlusIcon data-icon="inline-start" />
                   New workspace
                 </Link>
               </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button variant="ghost" size="icon-sm" asChild>
+                    <Link to="/settings" aria-label="Settings" activeProps={{ "aria-current": "page" }}>
+                      <SettingsIcon />
+                    </Link>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Settings</TooltipContent>
+              </Tooltip>
             </div>
           </header>
           <Separator />

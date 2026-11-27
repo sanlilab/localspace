@@ -58,6 +58,10 @@ func New(opts Options, modules ...Module) (*Kernel, error) {
 		HookAfterRegistration: []func(*do.Scope, string){k.recordService},
 	})
 
+	k.current = "kernel"
+	do.ProvideNamedValue(k.injector, VersionService, buildVersion(opts.Version))
+	k.current = ""
+
 	if err := k.register(modules); err != nil {
 		return nil, err
 	}

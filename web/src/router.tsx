@@ -1,4 +1,4 @@
-import { createRootRoute, createRoute, createRouter } from "@tanstack/react-router"
+import { createRootRoute, createRoute, createRouter, redirect } from "@tanstack/react-router"
 import { z } from "zod"
 
 import { Layout } from "@/components/layout"
@@ -10,7 +10,7 @@ import { TemplatesPage } from "@/pages/templates"
 import { WorkspacePage } from "@/pages/workspace"
 import { UnitPage } from "@/pages/unit"
 import { WorkspacesPage } from "@/pages/workspaces"
-import { SettingsPage, sections } from "@/pages/settings"
+import { SettingsPage } from "@/pages/settings"
 
 const root = createRootRoute({ component: Layout })
 
@@ -64,8 +64,16 @@ const routes = [
   createRoute({
     getParentRoute: () => root,
     path: "/settings",
+    beforeLoad: () => {
+      // The settings live in sections, each its own path; the bare page opens the first.
+      // oxlint-disable-next-line typescript/only-throw-error -- TanStack Router redirects by throwing its redirect.
+      throw redirect({ to: "/settings/$section", params: { section: "public-urls" } })
+    },
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: "/settings/$section",
     component: SettingsPage,
-    validateSearch: z.object({ section: z.enum(sections).optional() }),
   }),
 ]
 

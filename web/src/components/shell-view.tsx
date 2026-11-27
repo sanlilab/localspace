@@ -73,11 +73,13 @@ interface TerminalSessionProps {
   /** path is the WebSocket that runs the command on a pseudo-terminal, such as a service's shell. */
   path: string
   onEnd: () => void
+  /** command is the command line the socket runs, shown at a prompt first as if typed into a terminal. */
+  command?: string
   className?: string
 }
 
 /** TerminalSession is a terminal attached to a command the server runs on a pseudo-terminal, while it is open. */
-export function TerminalSession({ path, onEnd, className = "h-[32rem]" }: TerminalSessionProps) {
+export function TerminalSession({ path, onEnd, command, className = "h-[32rem]" }: TerminalSessionProps) {
   const box = useRef<HTMLDivElement>(null)
   const term = useRef<OpenTerminal | null>(null)
   const ended = useEffectEvent(onEnd)
@@ -86,6 +88,9 @@ export function TerminalSession({ path, onEnd, className = "h-[32rem]" }: Termin
   useEffect(() => {
     const t = box.current === null ? null : openTerminal(box.current, {})
     term.current = t
+    if (command !== undefined) {
+      t?.terminal.write(`\u001B[32m$\u001B[0m ${command}\r\n`)
+    }
     const socket = new WebSocket(socketURL(path))
     socket.binaryType = "arraybuffer"
     const encoder = new TextEncoder()
@@ -121,7 +126,7 @@ export function TerminalSession({ path, onEnd, className = "h-[32rem]" }: Termin
       t?.dispose()
       term.current = null
     }
-  }, [path])
+  }, [path, command])
   useAppearance(term, appearance.options)
 
   return (

@@ -32,6 +32,50 @@ func settingsCommand(i do.Injector) *cobra.Command {
 	}
 }
 
+func aboutCommand(i do.Injector) *cobra.Command {
+	var check bool
+
+	cmd := &cobra.Command{
+		Use:   "about",
+		Short: "Show this localspace's version and where it keeps things; --check asks whether a newer release exists",
+		Args:  cobra.NoArgs,
+		RunE: kernel.Handle(
+			func(cmd *cobra.Command, _ []string) (contract.About, error) {
+				c, err := invoke(i)
+				if err != nil {
+					return contract.About{}, err
+				}
+
+				return c.About(cmd.Context(), check)
+			},
+			writeAbout,
+		),
+	}
+	cmd.Flags().BoolVar(&check, "check", false, "ask the release host for the newest release")
+
+	return cmd
+}
+
+func writeAbout(w io.Writer, a contract.About) error {
+	if _, err := fmt.Fprintf(w, "version   %s %s/%s %s\nhome      %s\nconfig    %s\n",
+		a.Version, a.OS, a.Arch, a.Go, a.Home, a.Config); err != nil {
+		return err
+	}
+
+	var err error
+
+	switch {
+	case a.Update && a.Latest != nil:
+		_, err = fmt.Fprintf(w, "update    %s is out: %s\n", a.Latest.Version, a.Latest.URL)
+	case a.Check != "":
+		_, err = fmt.Fprintf(w, "update    %s\n", a.Check)
+	case a.Latest != nil:
+		_, err = fmt.Fprintf(w, "update    up to date (latest %s)\n", a.Latest.Version)
+	}
+
+	return err
+}
+
 func dnsCommand(i do.Injector) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "dns",

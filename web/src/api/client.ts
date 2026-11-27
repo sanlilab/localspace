@@ -93,6 +93,7 @@ export const api = {
   graph: () => request<c.Graph>("GET", "/api/graph"),
   settings: () => request<c.Settings>("GET", "/api/settings"),
   saveProxy: (p: c.ProxyConfig) => request<c.Settings>("PUT", "/api/settings/proxy", p),
+  about: (check: boolean) => request<c.About>("GET", `/api/about${check ? "?check=true" : ""}`),
 
   templates: () => request<c.TemplateSummary[]>("GET", "/api/templates"),
   validate: (template: string) => request<c.TemplateReport>("GET", `/api/templates/${enc(template)}/validate`),
@@ -120,6 +121,7 @@ export const keys = {
   graph: ["graph"] as const,
   // A change of the proxy settings changes every public URL: saving it invalidates workspaces too.
   settings: ["settings"] as const,
+  about: ["about"] as const,
   templates: ["templates"] as const,
   branches: (template: string, match: string) => ["templates", template, "branches", match] as const,
   source: (name: string, service: string) => ["workspaces", name, "source", service] as const,

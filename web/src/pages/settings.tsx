@@ -1,9 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { Link, useSearch } from "@tanstack/react-router"
+import { Link, useParams } from "@tanstack/react-router"
 import {
   CheckIcon,
   CopyIcon,
   GlobeIcon,
+  InfoIcon,
   NetworkIcon,
   PaletteIcon,
   RotateCwIcon,
@@ -27,33 +28,39 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { FieldGroup } from "@/components/ui/field"
 import { cn } from "@/lib/utils"
+import { AboutSection } from "@/pages/settings/about"
 import { ProxyForm } from "@/pages/settings/proxy-form"
 
-/** The settings page's sections, in its menu's order. */
-export const sections = ["urls", "dns", "appearance", "terminal"] as const
+/** The settings page's sections, in its menu's order; each is a path, /settings/<section>. */
+export const sections = ["public-urls", "dns", "appearance", "terminal", "about"] as const
 
 export type SectionName = (typeof sections)[number]
 
+const isSection = (s: string): s is SectionName => (sections as readonly string[]).includes(s)
+
 const menu: Record<SectionName, { label: string; icon: LucideIcon; scope: string }> = {
-  urls: { label: "Public URLs", icon: GlobeIcon, scope: "This machine" },
+  "public-urls": { label: "Public URLs", icon: GlobeIcon, scope: "This machine" },
   dns: { label: "DNS", icon: NetworkIcon, scope: "This machine" },
   appearance: { label: "Appearance", icon: PaletteIcon, scope: "This browser" },
   terminal: { label: "Terminal", icon: SquareTerminalIcon, scope: "This browser" },
+  about: { label: "About", icon: InfoIcon, scope: "localspace" },
 }
 
 /**
  * SettingsPage is a menu of sections on the left and the chosen one on the right: what this machine keeps in
- * config.yaml (public URLs, DNS), the same for the CLI, and what this browser keeps (appearance, terminals).
+ * config.yaml (public URLs, DNS), the same for the CLI, what this browser keeps (appearance, terminals), and what this
+ * localspace is (about).
  */
 export function SettingsPage() {
-  const section = useSearch({ from: "/settings" }).section ?? "urls"
+  const param = useParams({ from: "/settings/$section" }).section
+  const section: SectionName = isSection(param) ? param : "public-urls"
   const settings = useQuery({ queryKey: keys.settings, queryFn: api.settings })
 
   return (
     <div className="grid gap-8 md:grid-cols-[13rem_1fr]">
       <nav aria-label="Settings" className="flex flex-col gap-4">
         <h1 className="px-2 font-heading text-2xl font-semibold">Settings</h1>
-        {["This machine", "This browser"].map((scope) => (
+        {["This machine", "This browser", "localspace"].map((scope) => (
           <div key={scope} className="flex flex-col gap-1">
             <span className="px-2 text-xs font-medium text-muted-foreground">{scope}</span>
             {sections
@@ -64,8 +71,8 @@ export function SettingsPage() {
                 return (
                   <Link
                     key={s}
-                    to="/settings"
-                    search={{ section: s }}
+                    to="/settings/$section"
+                    params={{ section: s }}
                     aria-current={s === section ? "page" : undefined}
                     className={cn(
                       "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted",
@@ -84,7 +91,7 @@ export function SettingsPage() {
         ))}
       </nav>
       <div className="flex max-w-3xl min-w-0 flex-col gap-6">
-        {section === "urls" && (
+        {section === "public-urls" && (
           <>
             {settings.data && <Restart workspaces={settings.data.restart ?? []} />}
             <Section
@@ -118,6 +125,7 @@ export function SettingsPage() {
             <TerminalFields />
           </Section>
         )}
+        {section === "about" && <AboutSection />}
       </div>
     </div>
   )
@@ -218,6 +226,7 @@ function ResolverSetup({ dns }: { dns: c.DNSStatus }) {
         {open && (
           <TerminalSession
             path="/api/settings/dns/setup"
+            command={dns.setup}
             className="h-56 w-full"
             onEnd={() => {
               void client.invalidateQueries({ queryKey: keys.settings })

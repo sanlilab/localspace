@@ -152,7 +152,11 @@ func claim(owners map[string]string, c *cobra.Command, owner string) error {
 	return nil
 }
 
-type versionInfo struct {
+// VersionService is the injector name of this binary's [VersionInfo], which modules read to show or compare it.
+const VersionService = "kernel.version"
+
+// VersionInfo is what this binary is: its release version (or dev), commit, and the Go build it came from.
+type VersionInfo struct {
 	Version string `json:"version"`
 	Commit  string `json:"commit,omitempty"`
 	Go      string `json:"go"`
@@ -166,8 +170,8 @@ func (k *Kernel) versionCommand() *cobra.Command {
 		Short: "Print the version of lo",
 		Args:  cobra.NoArgs,
 		RunE: Handle(
-			func(*cobra.Command, []string) (versionInfo, error) { return buildVersion(k.opts.Version), nil },
-			func(w io.Writer, info versionInfo) error {
+			func(*cobra.Command, []string) (VersionInfo, error) { return buildVersion(k.opts.Version), nil },
+			func(w io.Writer, info VersionInfo) error {
 				line := "localspace " + info.Version
 				if info.Commit != "" {
 					line += " (" + info.Commit + ")"
@@ -181,8 +185,8 @@ func (k *Kernel) versionCommand() *cobra.Command {
 	}
 }
 
-func buildVersion(version string) versionInfo {
-	info := versionInfo{Version: version, Go: runtime.Version(), OS: runtime.GOOS, Arch: runtime.GOARCH}
+func buildVersion(version string) VersionInfo {
+	info := VersionInfo{Version: version, Go: runtime.Version(), OS: runtime.GOOS, Arch: runtime.GOARCH}
 
 	if bi, ok := debug.ReadBuildInfo(); ok {
 		if info.Version == "" && bi.Main.Version != "" && bi.Main.Version != "(devel)" {

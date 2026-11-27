@@ -60,6 +60,7 @@ func (a *api) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/settings", a.settings)
 	mux.HandleFunc("PUT /api/settings/proxy", a.setProxy)
 	mux.HandleFunc("GET /api/settings/dns/setup", a.dnsSetup)
+	mux.HandleFunc("GET /api/about", a.about)
 }
 
 func (a *api) graph(w http.ResponseWriter, r *http.Request) {
@@ -69,6 +70,12 @@ func (a *api) graph(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) settings(w http.ResponseWriter, r *http.Request) {
 	v, err := a.core.Settings(r.Context())
+	respond(w, v, err)
+}
+
+// about is GET /api/about[?check=true]: the version and paths, and with check, the newest release.
+func (a *api) about(w http.ResponseWriter, r *http.Request) {
+	v, err := a.core.About(r.Context(), r.URL.Query().Get("check") == "true")
 	respond(w, v, err)
 }
 
