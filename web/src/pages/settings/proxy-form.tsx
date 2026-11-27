@@ -18,8 +18,8 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 /** The domains offered at a click; any other DNS label can be typed. localhost alone needs no DNS server. */
 const domains = ["lo", "test", "localhost", "localspace"]
 const hosts = [
-  { value: "{service}.{workspace}", label: "service.workspace" },
-  { value: "{workspace}.{service}", label: "workspace.service" },
+  { value: "{service}.{workspace}", label: "Service first" },
+  { value: "{workspace}.{service}", label: "Workspace first" },
 ]
 
 const port = z.number().int().min(1, "1 to 65535").max(65_535, "1 to 65535")
@@ -42,7 +42,7 @@ const schema = z.object({
 type Form = z.input<typeof schema>
 
 /** example is a public URL as the form's choices would make it, for a service booking of a workspace shop-a. */
-export function example(p: Form, lanIp: string | undefined) {
+export function example(p: Form, lanIp?: string) {
   if (p.address === "ip") {
     return `http://${p.ip === "lan" ? (lanIp ?? "192.168.1.20") : "127.0.0.1"}:20007`
   }
@@ -93,8 +93,18 @@ export function ProxyForm({ settings }: { settings: c.Settings }) {
           name="address"
           label="Reach services by"
           options={[
-            { value: "domain", label: "Domain names", icon: <GlobeIcon /> },
-            { value: "ip", label: "IP and port", icon: <NetworkIcon /> },
+            {
+              value: "domain",
+              label: "Domain names",
+              icon: <GlobeIcon />,
+              example: example({ ...values, address: "domain" }, settings.dns.lanIp),
+            },
+            {
+              value: "ip",
+              label: "IP and port",
+              icon: <NetworkIcon />,
+              example: example({ ...values, address: "ip" }, settings.dns.lanIp),
+            },
           ]}
           description={
             values.address === "ip"
@@ -102,7 +112,11 @@ export function ProxyForm({ settings }: { settings: c.Settings }) {
               : "The proxy routes each name to its service, so every workspace gets its own URLs on one port."
           }
         />
-        {values.address === "ip" ? <IPFields control={form.control} /> : <DomainFields control={form.control} />}
+        {values.address === "ip" ? (
+          <IPFields control={form.control} values={values} lanIp={settings.dns.lanIp} />
+        ) : (
+          <DomainFields control={form.control} values={values} />
+        )}
         <div className="rounded-lg bg-muted/50 px-3 py-2 text-sm">
           <span className="text-muted-foreground">A service booking of shop-a: </span>
           <code className="font-mono">{example(values, settings.dns.lanIp)}</code>
@@ -128,7 +142,7 @@ export function ProxyForm({ settings }: { settings: c.Settings }) {
   )
 }
 
-function DomainFields({ control }: { control: Control<Form> }) {
+function DomainFields({ control, values }: { control: Control<Form>; values: Form }) {
   return (
     <>
       <Controller
@@ -166,7 +180,7 @@ function DomainFields({ control }: { control: Control<Form> }) {
             </div>
             <FieldDescription>
               .localhost reaches this machine everywhere by itself. Any other domain needs localspace&apos;s DNS server
-              and a one-time setup of your system, shown below once you save.
+              and a one-time setup of your system, shown under DNS once you save.
             </FieldDescription>
             <FieldError errors={[fieldState.error]} />
           </Field>
@@ -176,8 +190,14 @@ function DomainFields({ control }: { control: Control<Form> }) {
         control={control}
         name="host"
         label="Host names"
-        options={hosts.map((h) => ({ value: h.value, label: h.label }))}
-        description="Shared instances use the same order, with shared as their workspace."
+        options={hosts.map((h) => ({
+          value: h.value,
+          label: h.label,
+          example: example({ ...values, host: h.value })
+            .replace(/^https?:\/\//u, "")
+            .replace(/:\d+$/u, ""),
+        }))}
+        description="The order of the service and the workspace in each name. Shared instances use the same order, with shared as their workspace."
       />
       <Controller
         control={control}
@@ -204,15 +224,15 @@ function DomainFields({ control }: { control: Control<Form> }) {
   )
 }
 
-function IPFields({ control }: { control: Control<Form> }) {
+function IPFields({ control, values, lanIp }: { control: Control<Form>; values: Form; lanIp: string | undefined }) {
   return (
     <Choice
       control={control}
       name="ip"
       label="Address"
       options={[
-        { value: "loopback", label: "This machine (127.0.0.1)" },
-        { value: "lan", label: "Local network" },
+        { value: "loopback", label: "This machine", example: example({ ...values, ip: "loopback" }, lanIp) },
+        { value: "lan", label: "Local network", example: example({ ...values, ip: "lan" }, lanIp) },
       ]}
       description="Local network publishes containers on the machine's LAN address too, so a phone or another computer can open them. Processes answer where they listen."
     />
@@ -223,7 +243,8 @@ interface ChoiceProps {
   control: Control<Form>
   name: "address" | "host" | "ip"
   label: string
-  options: { value: string; label: string; icon?: React.ReactNode }[]
+  /** example shows what the option makes of a service booking of shop-a. */
+  options: { value: string; label: string; icon?: React.ReactNode; example?: string }[]
   description: string
 }
 
@@ -248,9 +269,18 @@ function Choice({ control, name, label, options, description }: ChoiceProps) {
             }}
           >
             {options.map((o) => (
-              <ToggleGroupItem key={o.value} value={o.value}>
-                {o.icon}
-                {o.label}
+              <ToggleGroupItem
+                key={o.value}
+                value={o.value}
+                className="h-auto flex-col items-start gap-0.5 px-3 py-2 text-left"
+              >
+                <span className="flex items-center gap-1.5 font-medium">
+                  {o.icon}
+                  {o.label}
+                </span>
+                {o.example !== undefined && (
+                  <code className="font-mono text-xs font-normal text-muted-foreground">{o.example}</code>
+                )}
               </ToggleGroupItem>
             ))}
           </ToggleGroup>

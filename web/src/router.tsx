@@ -10,7 +10,7 @@ import { TemplatesPage } from "@/pages/templates"
 import { WorkspacePage } from "@/pages/workspace"
 import { UnitPage } from "@/pages/unit"
 import { WorkspacesPage } from "@/pages/workspaces"
-import { SettingsPage } from "@/pages/settings"
+import { SettingsPage, sections } from "@/pages/settings"
 
 const root = createRootRoute({ component: Layout })
 
@@ -65,6 +65,7 @@ const routes = [
     getParentRoute: () => root,
     path: "/settings",
     component: SettingsPage,
+    validateSearch: z.object({ section: z.enum(sections).optional() }),
   }),
 ]
 

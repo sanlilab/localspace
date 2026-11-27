@@ -123,8 +123,6 @@ export function useTerminalAppearance(): Appearance {
 
 /** TerminalSettingsButton opens the settings every terminal shares: theme, font size and cursor. */
 export function TerminalSettingsButton() {
-  const settings = useSyncExternalStore(subscribe, () => current)
-
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -132,82 +130,93 @@ export function TerminalSettingsButton() {
           <Settings2Icon />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="flex w-72 flex-col gap-4">
-        <div className="flex flex-col gap-2">
-          <Label>Theme</Label>
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
-            value={settings.theme}
-            onValueChange={(v) => {
-              if (v === "app" || v === "dark" || v === "light") {
-                update({ theme: v })
-              }
-            }}
-          >
-            <ToggleGroupItem value="dark">Dark</ToggleGroupItem>
-            <ToggleGroupItem value="light">Light</ToggleGroupItem>
-            <ToggleGroupItem value="app">Like the app</ToggleGroupItem>
-          </ToggleGroup>
-        </div>
-        <div className="flex items-center justify-between">
-          <Label>Font size</Label>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="icon-xs"
-              aria-label="Smaller"
-              disabled={settings.fontSize <= minFont}
-              onClick={() => {
-                update({ fontSize: settings.fontSize - 1 })
-              }}
-            >
-              <MinusIcon />
-            </Button>
-            <span className="w-6 text-center text-sm tabular-nums">{settings.fontSize}</span>
-            <Button
-              variant="outline"
-              size="icon-xs"
-              aria-label="Larger"
-              disabled={settings.fontSize >= maxFont}
-              onClick={() => {
-                update({ fontSize: settings.fontSize + 1 })
-              }}
-            >
-              <PlusIcon />
-            </Button>
-          </div>
-        </div>
-        <div className="flex flex-col gap-2">
-          <Label>Cursor</Label>
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
-            value={settings.cursor}
-            onValueChange={(v) => {
-              if (v === "block" || v === "bar" || v === "underline") {
-                update({ cursor: v })
-              }
-            }}
-          >
-            <ToggleGroupItem value="block">Block</ToggleGroupItem>
-            <ToggleGroupItem value="bar">Bar</ToggleGroupItem>
-            <ToggleGroupItem value="underline">Underline</ToggleGroupItem>
-          </ToggleGroup>
-        </div>
-        <div className="flex items-center justify-between">
-          <Label htmlFor="cursor-blink">Blinking cursor</Label>
-          <Switch
-            id="cursor-blink"
-            checked={settings.cursorBlink}
-            onCheckedChange={(v) => {
-              update({ cursorBlink: v })
-            }}
-          />
-        </div>
+      <PopoverContent align="end" className="w-72">
+        <TerminalFields />
       </PopoverContent>
     </Popover>
+  )
+}
+
+/** TerminalFields are the terminal settings, in a terminal's popover and on the settings page alike. */
+export function TerminalFields() {
+  const settings = useSyncExternalStore(subscribe, () => current)
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-2">
+        <Label>Theme</Label>
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          size="sm"
+          value={settings.theme}
+          onValueChange={(v) => {
+            if (v === "app" || v === "dark" || v === "light") {
+              update({ theme: v })
+            }
+          }}
+        >
+          <ToggleGroupItem value="dark">Dark</ToggleGroupItem>
+          <ToggleGroupItem value="light">Light</ToggleGroupItem>
+          <ToggleGroupItem value="app">Like the app</ToggleGroupItem>
+        </ToggleGroup>
+      </div>
+      <div className="flex items-center justify-between">
+        <Label>Font size</Label>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="icon-xs"
+            aria-label="Smaller"
+            disabled={settings.fontSize <= minFont}
+            onClick={() => {
+              update({ fontSize: settings.fontSize - 1 })
+            }}
+          >
+            <MinusIcon />
+          </Button>
+          <span className="w-6 text-center text-sm tabular-nums">{settings.fontSize}</span>
+          <Button
+            variant="outline"
+            size="icon-xs"
+            aria-label="Larger"
+            disabled={settings.fontSize >= maxFont}
+            onClick={() => {
+              update({ fontSize: settings.fontSize + 1 })
+            }}
+          >
+            <PlusIcon />
+          </Button>
+        </div>
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label>Cursor</Label>
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          size="sm"
+          value={settings.cursor}
+          onValueChange={(v) => {
+            if (v === "block" || v === "bar" || v === "underline") {
+              update({ cursor: v })
+            }
+          }}
+        >
+          <ToggleGroupItem value="block">Block</ToggleGroupItem>
+          <ToggleGroupItem value="bar">Bar</ToggleGroupItem>
+          <ToggleGroupItem value="underline">Underline</ToggleGroupItem>
+        </ToggleGroup>
+      </div>
+      <div className="flex items-center justify-between">
+        <Label htmlFor="cursor-blink">Blinking cursor</Label>
+        <Switch
+          id="cursor-blink"
+          checked={settings.cursorBlink}
+          onCheckedChange={(v) => {
+            update({ cursorBlink: v })
+          }}
+        />
+      </div>
+    </div>
   )
 }
