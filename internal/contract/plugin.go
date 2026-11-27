@@ -12,6 +12,19 @@ type Plugin struct {
 	// Commands are the commands it adds to lo.
 	Commands []string `json:"commands"`
 	Protocol int      `json:"protocol"`
+	// UsedBy are the workspaces and shared instances whose units or resources run on what it provides; a plugin
+	// in use is not removed.
+	UsedBy []string `json:"usedBy"`
+}
+
+// UsersService is the injector name of the [ProviderUsers] the core provides.
+const UsersService = "core.users"
+
+// ProviderUsers tells what uses each provider, so that a plugin providing one is not removed from under it.
+type ProviderUsers interface {
+	// ProviderUsers maps a provider (engine.pm2, resource.mysql) to the workspaces and shared instances whose units
+	// run on it or whose resources it provides, and localspace's own units by what they are.
+	ProviderUsers(ctx context.Context) (map[string][]string, error)
 }
 
 // PluginInstall is what to install, as `lo plugin install` takes it: an official plugin's name, a URL or a file.

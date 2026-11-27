@@ -71,3 +71,16 @@ UPDATE resources SET seeded_at = ? WHERE owner = ? AND name = ?;
 
 -- name: DeleteResources :exec
 DELETE FROM resources WHERE owner = ?;
+
+-- name: ListProviderUsers :many
+SELECT CAST('engine.' || u.engine AS TEXT) AS provider, u.owner AS owner,
+  CAST(COALESCE(w.name, s.service || '@' || s.ref, '') AS TEXT) AS user_name
+FROM units u
+LEFT JOIN workspaces w ON w.id = u.owner
+LEFT JOIN shared_instances s ON s.id = u.owner
+UNION
+SELECT r.provider, r.owner, CAST(COALESCE(w.name, s.service || '@' || s.ref, '') AS TEXT)
+FROM resources r
+LEFT JOIN workspaces w ON w.id = r.owner
+LEFT JOIN shared_instances s ON s.id = r.owner
+ORDER BY 1, 3, 2;

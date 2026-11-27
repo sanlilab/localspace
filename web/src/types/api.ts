@@ -549,7 +549,20 @@ export interface Plugin {
    */
   commands: string[];
   protocol: number /* int */;
+  /**
+   * UsedBy are the workspaces and shared instances whose units or resources run on what it provides; a plugin
+   * in use is not removed.
+   */
+  usedBy: string[];
 }
+/**
+ * UsersService is the injector name of the [ProviderUsers] the core provides.
+ */
+export const UsersService = "core.users";
+/**
+ * ProviderUsers tells what uses each provider, so that a plugin providing one is not removed from under it.
+ */
+export type ProviderUsers = any;
 /**
  * PluginInstall is what to install, as `lo plugin install` takes it: an official plugin's name, a URL or a file.
  */
@@ -569,8 +582,8 @@ export interface PluginInstall {
   release?: string;
 }
 /**
- * Plugins lists and installs plugins. A plugin installed while lo runs, such as under `lo ui serve`, provides its
- * engines, resources, secret stores and proxies at once.
+ * Plugins lists, installs and removes plugins. A plugin installed while lo runs, such as under `lo ui serve`,
+ * provides its engines, resources, secret stores and proxies at once; one removed stops providing them at once.
  */
 export type Plugins = any;
 

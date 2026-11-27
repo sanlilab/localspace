@@ -81,25 +81,39 @@ function PluginList({ plugins }: { plugins: c.Plugin[] }) {
               </Badge>
             ))}
           </div>
+          {p.usedBy.length > 0 && (
+            <p className="text-sm text-muted-foreground">
+              Used by <span className="font-medium text-foreground">{p.usedBy.join(", ")}</span>; remove those first to
+              remove it.
+            </p>
+          )}
         </li>
       ))}
     </ul>
   )
 }
 
-/** RemovePlugin is lo plugin rm, after the user confirms it. */
+/** RemovePlugin is lo plugin rm, after the user confirms it; a plugin something uses cannot be removed. */
 function RemovePlugin({ plugin }: { plugin: c.Plugin }) {
   const remove = useRemovePlugin()
+  const inUse = plugin.usedBy.length > 0
 
   return (
     <Confirm
       trigger={
-        <Button variant="ghost" size="icon-sm" aria-label={`Remove ${plugin.name}`} className="ml-auto self-center">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={inUse ? `${plugin.name} is in use` : `Remove ${plugin.name}`}
+          title={inUse ? `In use by ${plugin.usedBy.join(", ")}` : undefined}
+          disabled={inUse}
+          className="ml-auto self-center"
+        >
           <Trash2Icon className="text-red-600" />
         </Button>
       }
       title={`Remove ${plugin.name}?`}
-      description={`It deletes ${plugin.path}, and what it provides (${plugin.provides.join(", ") || "nothing"}) stops working at once: a workspace whose services run on it cannot start or stop them until it is installed again.`}
+      description={`It deletes ${plugin.path}; what it provides (${plugin.provides.join(", ") || "nothing"}) is no longer available, until it is installed again.`}
       action="Remove"
       run={async () => {
         const p = await remove.mutateAsync(plugin.name)

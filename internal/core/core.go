@@ -51,6 +51,9 @@ func (Module) Register(r *kernel.Registrar) error {
 
 		return New(settings, home, store, i), nil
 	})
+	do.ProvideNamed(r.Injector(), contract.UsersService, func(i do.Injector) (contract.ProviderUsers, error) {
+		return coreOf(i)
+	})
 
 	for _, c := range commands(r.Injector()) {
 		r.Command(c)

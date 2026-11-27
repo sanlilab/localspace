@@ -40,7 +40,7 @@ type host struct {
 
 // List implements [contract.Plugins]: the plugins in the directory now, providing what one installed by another lo
 // process, such as `lo plugin install` beside `lo ui serve`, declares.
-func (h *host) List(context.Context) ([]contract.Plugin, error) {
+func (h *host) List(ctx context.Context) ([]contract.Plugin, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
@@ -48,12 +48,32 @@ func (h *host) List(context.Context) ([]contract.Plugin, error) {
 		return nil, err
 	}
 
+	users, err := h.users(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	out := make([]contract.Plugin, 0, len(h.plugins))
 	for _, p := range h.plugins {
-		out = append(out, infoOf(p))
+		out = append(out, infoOf(p, users))
 	}
 
 	return out, nil
+}
+
+// users maps each provider to what uses it, as the core records it; a lo without the core, as in a test, has no
+// workspaces.
+func (h *host) users(ctx context.Context) (map[string][]string, error) {
+	u, err := do.InvokeNamed[contract.ProviderUsers](h.injector, contract.UsersService)
+	if errors.Is(err, do.ErrServiceNotFound) {
+		return map[string][]string{}, nil
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("read what uses the plugins: %w", err)
+	}
+
+	return u.ProviderUsers(ctx) //nolint:wrapcheck // the core's errors name what failed
 }
 
 // sync reads the plugins directory again and provides what a plugin that is new or changed since declares, unless
@@ -185,14 +205,14 @@ func (h *host) Install(ctx context.Context, req contract.PluginInstall) (contrac
 			"cannot tell the plugin's name from %s; give it with --name, such as --name pm2", src)
 	}
 
-	return h.put(name, body, sum)
+	return h.put(ctx, name, body, sum)
 }
 
 // put writes the binary into the plugins directory as lo-plugin-<name> once it checks out: its sha256 matches sum
 // (when given), it answers localspace's handshake, and nothing else provides what it provides or has its commands.
 // The binary replaces an earlier one by rename, so a running copy of the old one, such as the pm2 plugin's shim,
 // keeps its file. Then its providers are provided.
-func (h *host) put(name string, body io.Reader, sum string) (contract.Plugin, error) {
+func (h *host) put(ctx context.Context, name string, body io.Reader, sum string) (contract.Plugin, error) {
 	if err := os.MkdirAll(h.dir, dirMode); err != nil {
 		return contract.Plugin{}, fmt.Errorf("create %s: %w", h.dir, err)
 	}
@@ -254,7 +274,12 @@ func (h *host) put(name string, body io.Reader, sum string) (contract.Plugin, er
 
 	h.plugins = append(slices.DeleteFunc(h.plugins, func(q *process) bool { return q == old }), p)
 
-	return infoOf(p), nil
+	users, err := h.users(ctx)
+	if err != nil {
+		return contract.Plugin{}, err
+	}
+
+	return infoOf(p, users), nil
 }
 
 // collides refuses a plugin that provides what a built-in or another installed plugin provides, or that adds a
@@ -325,8 +350,10 @@ func commandName(use string) string {
 	return name
 }
 
-// Remove implements [contract.Plugins]: the binary is deleted and its providers are withdrawn.
-func (h *host) Remove(_ context.Context, name string) (contract.Plugin, error) {
+// Remove implements [contract.Plugins]: the binary is deleted and its providers are withdrawn. A plugin something
+// still runs on, or whose resources something still has, is refused: a workspace keeps the engine it was created
+// with, so it would be left unable to start or stop.
+func (h *host) Remove(ctx context.Context, name string) (contract.Plugin, error) {
 	if !pluginName.MatchString(name) {
 		return contract.Plugin{}, contract.Errorf(contract.Invalid, "%q is no plugin name", name)
 	}
@@ -344,23 +371,43 @@ func (h *host) Remove(_ context.Context, name string) (contract.Plugin, error) {
 		return contract.Plugin{}, contract.Errorf(contract.NotFound, "no plugin %s in %s", name, h.dir)
 	}
 
-	if err := os.Remove(p.path); err != nil && !errors.Is(err, os.ErrNotExist) {
+	users, err := h.users(ctx)
+	if err != nil {
+		return contract.Plugin{}, err
+	}
+
+	if info := infoOf(p, users); len(info.UsedBy) > 0 {
+		return contract.Plugin{}, contract.Errorf(contract.Conflict,
+			"plugin %s is in use by %s; remove those first (lo rm, lo shared rm)", name,
+			strings.Join(info.UsedBy, ", "))
+	}
+
+	if err = os.Remove(p.path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return contract.Plugin{}, fmt.Errorf("remove %s: %w", p.path, err)
 	}
 
 	h.unbind(p)
 	h.plugins = slices.DeleteFunc(h.plugins, func(q *process) bool { return q == p })
 
-	return infoOf(p), nil
+	return infoOf(p, nil), nil
 }
 
-func infoOf(p *process) contract.Plugin {
+// infoOf is what the dashboard and `lo plugin ls` show of p, with what uses its providers.
+func infoOf(p *process, users map[string][]string) contract.Plugin {
 	info := contract.Plugin{
 		Name: p.name, Path: p.path, Provides: []string{}, Commands: []string{}, Protocol: sdk.ProtocolVersion,
+		UsedBy: []string{},
 	}
 
 	for _, pr := range p.desc.Provides {
-		info.Provides = append(info.Provides, pr.Point+"."+pr.Name)
+		service := pr.Point + "." + pr.Name
+		info.Provides = append(info.Provides, service)
+
+		for _, u := range users[service] {
+			if !slices.Contains(info.UsedBy, u) {
+				info.UsedBy = append(info.UsedBy, u)
+			}
+		}
 	}
 
 	for _, c := range p.desc.Commands {
@@ -441,6 +488,9 @@ func (h *host) pluginCommand() *cobra.Command {
 func printPlugin(w io.Writer, prefix string, info contract.Plugin) error {
 	_, err := fmt.Fprintf(w, "%s%s\n  provides: %s\n  commands: %s\n", prefix, info.Path,
 		strings.Join(info.Provides, ", "), strings.Join(info.Commands, ", "))
+	if err == nil && len(info.UsedBy) > 0 {
+		_, err = fmt.Fprintf(w, "  used by: %s\n", strings.Join(info.UsedBy, ", "))
+	}
 
 	return err
 }

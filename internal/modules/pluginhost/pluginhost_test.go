@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -417,3 +418,59 @@ func (l liveProbe) Register(r *kernel.Registrar) error {
 
 	return nil
 }
+
+// A workspace keeps the engine and resource providers it was created with: removing the plugin under it would
+// leave it unable to start or stop, so removal is refused, naming it, and the list says what uses each plugin.
+func TestAPluginInUseIsNotRemoved(t *testing.T) {
+	t.Parallel()
+
+	built, dir := t.TempDir(), t.TempDir()
+	buildExample(t, built, "lo-plugin-envsecret")
+
+	if err := os.Link(
+		filepath.Join(built, "lo-plugin-envsecret"),
+		filepath.Join(dir, "lo-plugin-envsecret"),
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	// One kernel per command, as each lo command is its own process.
+	lo := func(args ...string) (int, []byte) {
+		var out bytes.Buffer
+
+		k, err := kernel.New(kernel.Options{Stdout: &out, Stderr: &out},
+			usersModule{"secret.env": {"shop-a"}}, pluginhost.Module{Dir: dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return k.Run(t.Context(), args), out.Bytes()
+	}
+
+	var listed []contract.Plugin
+	if code, out := lo("plugin", "ls", "--json"); code != 0 || json.Unmarshal(out, &listed) != nil ||
+		len(listed) != 1 || !slices.Equal(listed[0].UsedBy, []string{"shop-a"}) {
+		t.Fatalf("plugin ls: exit %d, %s", code, out)
+	}
+
+	if code, out := lo("plugin", "rm", "envsecret"); code == 0 || !bytes.Contains(out, []byte("shop-a")) {
+		t.Fatalf("plugin rm of a plugin in use: exit %d, %s", code, out)
+	}
+
+	if _, err := os.Stat(filepath.Join(dir, "lo-plugin-envsecret")); err != nil {
+		t.Fatalf("the plugin in use is gone: %v", err)
+	}
+}
+
+// usersModule stands in for the core's record of what uses each provider.
+type usersModule map[string][]string
+
+func (usersModule) Name() string { return "users" }
+
+func (u usersModule) Register(r *kernel.Registrar) error {
+	do.ProvideNamedValue[contract.ProviderUsers](r.Injector(), contract.UsersService, u)
+
+	return nil
+}
+
+func (u usersModule) ProviderUsers(context.Context) (map[string][]string, error) { return u, nil }

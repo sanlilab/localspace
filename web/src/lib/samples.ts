@@ -83,6 +83,7 @@ export const samplePlugins: c.Plugin[] = ["pm2", "podman"].map((name) => ({
   provides: [`engine.${name}`],
   commands: [],
   protocol: 1,
+  usedBy: [],
 }))
 
 export const sampleHost: c.HostUsage = { cpus: 10, cpu: 12.5, memory: 24 << 30, memoryTotal: 48 << 30 }

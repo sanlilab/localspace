@@ -143,6 +143,49 @@ func (q *Queries) InsertUnit(ctx context.Context, arg InsertUnitParams) error {
 	return err
 }
 
+const listProviderUsers = `-- name: ListProviderUsers :many
+SELECT CAST('engine.' || u.engine AS TEXT) AS provider, u.owner AS owner,
+  CAST(COALESCE(w.name, s.service || '@' || s.ref, '') AS TEXT) AS user_name
+FROM units u
+LEFT JOIN workspaces w ON w.id = u.owner
+LEFT JOIN shared_instances s ON s.id = u.owner
+UNION
+SELECT r.provider, r.owner, CAST(COALESCE(w.name, s.service || '@' || s.ref, '') AS TEXT)
+FROM resources r
+LEFT JOIN workspaces w ON w.id = r.owner
+LEFT JOIN shared_instances s ON s.id = r.owner
+ORDER BY 1, 3, 2
+`
+
+type ListProviderUsersRow struct {
+	Provider string
+	Owner    string
+	UserName string
+}
+
+func (q *Queries) ListProviderUsers(ctx context.Context) ([]ListProviderUsersRow, error) {
+	rows, err := q.db.QueryContext(ctx, listProviderUsers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProviderUsersRow
+	for rows.Next() {
+		var i ListProviderUsersRow
+		if err := rows.Scan(&i.Provider, &i.Owner, &i.UserName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listResources = `-- name: ListResources :many
 SELECT owner, name, kind, version, isolation, server, provider, details, status, seeded_at
 FROM resources WHERE owner = ? ORDER BY name
