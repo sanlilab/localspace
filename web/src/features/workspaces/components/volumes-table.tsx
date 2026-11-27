@@ -4,8 +4,8 @@ import type * as c from "@/types/api"
 import { RowAction, tone } from "@/components/row-action"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useDataSizes } from "@/features/workspaces/api/workspaces"
+import { DataSize } from "@/features/workspaces/components/data-size"
 import { ResourceName } from "@/features/workspaces/components/resource-actions"
-import { formatBytes } from "@/lib/usage"
 
 interface VolumesTableProps {
   workspace: string
@@ -65,19 +65,11 @@ export function VolumesTable({ workspace, volumes, onReset }: VolumesTableProps)
   )
 }
 
-/**
- * DataCell is how much a volume holds, measured by Docker, over how long its data lasts. A shared volume is its
- * shared instance's, which this workspace does not measure.
- */
+/** DataCell is how much a volume holds over how long its data lasts. */
 function DataCell({ volume: v, sizes, loading }: { volume: c.ResourceState; sizes?: c.DataSize[]; loading: boolean }) {
-  const size = sizes?.find((s) => s.resource === v.name)
-
   return (
     <div className="flex flex-col">
-      {size !== undefined && <span className="font-medium tabular-nums">{formatBytes(size.bytes)}</span>}
-      {size === undefined && loading && !v.shared && (
-        <span className="my-0.5 h-4 w-16 animate-pulse rounded bg-muted" aria-label="Measuring" />
-      )}
+      {!v.shared && <DataSize resource={v} sizes={sizes} loading={loading} />}
       <span className="text-xs text-muted-foreground">
         {v.shared ? `shared with ${v.shared}` : "kept across down, removed with the workspace"}
       </span>

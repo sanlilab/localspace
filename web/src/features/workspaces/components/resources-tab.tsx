@@ -2,13 +2,14 @@ import { useNavigate } from "@tanstack/react-router"
 import { useState } from "react"
 
 import { useSharedInstances } from "@/api/workspaces"
-import { resetResource } from "@/features/workspaces/api/workspaces"
+import { resetResource, useDataSizes } from "@/features/workspaces/api/workspaces"
 import type * as c from "@/types/api"
 import { useUsage } from "@/lib/usage"
 import { Confirm } from "@/components/confirm-dialog"
 import { StatusBadge } from "@/components/status-badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ResourceActions, ResourceName } from "@/features/workspaces/components/resource-actions"
+import { DataSize } from "@/features/workspaces/components/data-size"
 import { UsageCell } from "@/features/workspaces/components/usage-cell"
 import { Through } from "@/features/workspaces/components/resource-through"
 import { VolumesTable } from "@/features/workspaces/components/volumes-table"
@@ -36,6 +37,7 @@ export function ResourcesTab({ workspace, resources = workspace.resources, uses 
   const usage = useUsage()
   const navigate = useNavigate()
   const shared = useSharedInstances()
+  const sizes = useDataSizes(workspace.name)
   const [resetting, setResetting] = useState<string | null>(null)
 
   const ownerOf = (r: c.ResourceState) =>
@@ -66,6 +68,7 @@ export function ResourcesTab({ workspace, resources = workspace.resources, uses 
               <TableHead>Status</TableHead>
               <TableHead>CPU</TableHead>
               <TableHead>Memory</TableHead>
+              <TableHead>Data</TableHead>
               <TableHead className="w-0" />
             </TableRow>
           </TableHeader>
@@ -96,6 +99,9 @@ export function ResourcesTab({ workspace, resources = workspace.resources, uses 
                 </TableCell>
                 <TableCell>
                   <UsageCell series={usage.unit(ownerOf(r), r.name, "memory")} />
+                </TableCell>
+                <TableCell>
+                  <DataSize resource={r} sizes={sizes.data} loading={sizes.isPending} />
                 </TableCell>
                 <TableCell onClick={stopRowClick}>
                   <ResourceActions
