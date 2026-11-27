@@ -34,7 +34,7 @@ export function CommitsTab({ workspace, service }: { workspace: string; service:
   return (
     <Skeleton loading={loading} label="Loading commits">
       <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg bg-muted/50 px-3 py-2 text-sm">
+        <div className="mx-(--card-spacing) flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg bg-muted/50 px-3 py-2 text-sm">
           <span className="flex items-center gap-2">
             <RepoAvatar remote={source.remote} name={source.repo} />
             {source.remote?.url ? (
@@ -58,7 +58,7 @@ export function CommitsTab({ workspace, service }: { workspace: string; service:
           )}
         </div>
         {unsaved.length > 0 && (
-          <Alert>
+          <Alert className="mx-(--card-spacing) w-auto">
             <TriangleAlertIcon />
             <AlertTitle>Work not saved anywhere else</AlertTitle>
             <AlertDescription>

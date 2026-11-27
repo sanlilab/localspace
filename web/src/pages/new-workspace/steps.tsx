@@ -1,5 +1,6 @@
 import { BoxIcon, FileCogIcon, InfoIcon, ServerIcon } from "lucide-react"
 import { Controller, type Control } from "react-hook-form"
+import { Skeleton } from "skullet/react"
 
 import type * as c from "@/api/contract"
 import { BranchPicker } from "@/components/branch-picker"
@@ -84,6 +85,8 @@ export function WorkspaceStep({ control, templates, loading }: WorkspaceStepProp
 interface ServicesStepProps {
   template: c.TemplateSummary
   branches: c.RepoBranches[]
+  /** loading is true until the branches arrive; the pickers and avatars that need them show skeletons meanwhile. */
+  loading: boolean
   sharable: Sharable[]
   control: Control<Form>
 }
@@ -93,7 +96,7 @@ interface ServicesStepProps {
  * runs from it. When another workspace already runs a shareable service on the branch picked, its row offers to share
  * it.
  */
-export function ServicesStep({ template, branches, sharable, control }: ServicesStepProps) {
+export function ServicesStep({ template, branches, loading, sharable, control }: ServicesStepProps) {
   return (
     <Table className="w-auto">
       <TableHeader>
@@ -112,24 +115,28 @@ export function ServicesStep({ template, branches, sharable, control }: Services
             <TableRow key={name} className="hover:bg-transparent">
               <TableCell className="pr-10">
                 <label htmlFor={`pick-${name}`} className="flex items-center gap-2">
-                  <RepoAvatar remote={repo?.remote} name={name} />
+                  <Skeleton loading={loading} label={`Loading ${name}`}>
+                    <RepoAvatar remote={repo?.remote} name={name} />
+                  </Skeleton>
                   <span className="text-sm font-medium">{name}</span>
                 </label>
               </TableCell>
               <TableCell className="w-80">
-                <Controller
-                  control={control}
-                  name={`picks.${name}`}
-                  render={({ field }) => (
-                    <BranchPicker
-                      id={`pick-${name}`}
-                      value={field.value ?? ""}
-                      onChange={field.onChange}
-                      branches={repo?.branches ?? []}
-                      fallback={repo === undefined || repo.default === "" ? template.defaultRef : repo.default}
-                    />
-                  )}
-                />
+                <Skeleton loading={loading} label={`Loading the branches of ${name}`}>
+                  <Controller
+                    control={control}
+                    name={`picks.${name}`}
+                    render={({ field }) => (
+                      <BranchPicker
+                        id={`pick-${name}`}
+                        value={field.value ?? ""}
+                        onChange={field.onChange}
+                        branches={repo?.branches ?? []}
+                        fallback={repo === undefined || repo.default === "" ? template.defaultRef : repo.default}
+                      />
+                    )}
+                  />
+                </Skeleton>
                 {repo?.problem && <FieldError>{repo.problem}</FieldError>}
               </TableCell>
               <TableCell className="w-96 pl-10">

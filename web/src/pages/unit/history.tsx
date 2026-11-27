@@ -50,7 +50,7 @@ export function HistoryTab({ workspace, unit }: { workspace: string; unit: strin
   return (
     <Skeleton loading={loading} label="Loading earlier runs">
       <div className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between px-(--card-spacing)">
           <span className="text-sm text-muted-foreground">
             {list.length} earlier {list.length === 1 ? "run" : "runs"}
           </span>

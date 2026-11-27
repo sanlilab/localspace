@@ -129,13 +129,13 @@ export function UnitPage() {
             </TabCard>
           </TabsContent>
           <TabsContent value="history">
-            <TabCard>
+            <TabCard flush>
               <HistoryTab workspace={name} unit={unitName} />
             </TabCard>
           </TabsContent>
           {unit.kind === "service" && (
             <TabsContent value="commits">
-              <TabCard>
+              <TabCard flush>
                 <CommitsTab workspace={name} service={unitName} />
               </TabCard>
             </TabsContent>

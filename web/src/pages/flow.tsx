@@ -25,8 +25,10 @@ import {
   UsersIcon,
 } from "lucide-react"
 import { useTheme } from "next-themes"
+import { Skeleton } from "skullet/react"
 
 import { api, keys } from "@/api/client"
+import { sampleGraph } from "@/api/samples"
 import { UnitAvatar } from "@/components/framework-logo"
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
@@ -56,10 +58,11 @@ const edgeTypes = { routed: RoutedEdge }
 export function FlowPage() {
   const { resolvedTheme } = useTheme()
   const graph = useQuery({ queryKey: keys.graph, queryFn: api.graph })
+  // Until the graph arrives, a sample one is laid out and drawn as a skeleton, so the page has its shape at once.
+  const shown = graph.data ?? sampleGraph
   const placed = useQuery({
-    queryKey: [...keys.graph, "layout", graph.data],
-    queryFn: () => (graph.data ? layout(graph.data) : null),
-    enabled: graph.data !== undefined,
+    queryKey: [...keys.graph, "layout", shown],
+    queryFn: async () => ({ ...(await layout(shown)), sample: shown === sampleGraph }),
     placeholderData: (previous) => previous,
   })
 
@@ -78,23 +81,30 @@ export function FlowPage() {
   }
 
   return (
-    <div className="-m-6 h-[calc(100svh-3.5rem-1px)]">
+    <div className="-m-6">
       {placed.data && (
-        <ReactFlow
-          nodes={placed.data.nodes}
-          edges={placed.data.edges}
-          nodeTypes={nodeTypes}
-          edgeTypes={edgeTypes}
-          forceColorMode={resolvedTheme === "dark" ? "dark" : "light"}
-          nodesConnectable={false}
-          fitView
-          fitViewOptions={{ padding: 0.1 }}
-          minZoom={0.2}
-        >
-          <Background gap={20} />
-          <Controls showInteractive={false} />
-          <MiniMap pannable zoomable className="rounded-lg border" />
-        </ReactFlow>
+        <Skeleton loading={placed.data.sample} label="Drawing the flow">
+          {/* The height sits inside the skeleton: its wrappers do not pass a parent's height on. */}
+          <div className="h-[calc(100svh-3.5rem-1px)]">
+            <ReactFlow
+              // A new mount when the real graph's layout replaces the sample's, so the view fits what is really there.
+              key={placed.data.sample ? "sample" : "graph"}
+              nodes={placed.data.nodes}
+              edges={placed.data.edges}
+              nodeTypes={nodeTypes}
+              edgeTypes={edgeTypes}
+              forceColorMode={resolvedTheme === "dark" ? "dark" : "light"}
+              nodesConnectable={false}
+              fitView
+              fitViewOptions={{ padding: 0.1 }}
+              minZoom={0.2}
+            >
+              <Background gap={20} />
+              <Controls showInteractive={false} />
+              <MiniMap pannable zoomable className="rounded-lg border" />
+            </ReactFlow>
+          </div>
+        </Skeleton>
       )}
     </div>
   )

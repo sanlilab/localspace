@@ -71,7 +71,7 @@ export function NewWorkspacePage() {
   })
   const [chosen, match, picks] = useWatch({ control: form.control, name: ["template", "match", "picks"] })
   const template = usable.find((t) => t.name === chosen)
-  const { branches, offers } = useServices(template, match, picks)
+  const services = useServices(template, match, picks)
 
   const create = useMutation({
     mutationFn: async (f: Form) => {
@@ -83,7 +83,7 @@ export function NewWorkspacePage() {
         request(
           f,
           template,
-          offers.map((o) => o.service.name)
+          services.sharable.map((o) => o.service.name)
         )
       )
       if (f.start) {
@@ -137,9 +137,7 @@ export function NewWorkspacePage() {
         </CardHeader>
         <CardContent>
           {step === 0 && <WorkspaceStep control={form.control} templates={usable} loading={templates.isPending} />}
-          {step === 1 && template && (
-            <ServicesStep template={template} branches={branches} sharable={offers} control={form.control} />
-          )}
+          {step === 1 && template && <ServicesStep template={template} {...services} control={form.control} />}
           {step === 2 && template && <ResourcesStep template={template} control={form.control} />}
           {step === 3 && <StartStep control={form.control} />}
         </CardContent>
@@ -199,5 +197,6 @@ function useServices(template: c.TemplateSummary | undefined, match: string, pic
   )
   const offers = template ? sharable(template, refs, workspaces.data ?? [], shared.data ?? []) : []
 
-  return { branches: branches.data ?? [], offers }
+  // Named as ServicesStep takes them.
+  return { branches: branches.data ?? [], loading: branches.isPending, sharable: offers }
 }
