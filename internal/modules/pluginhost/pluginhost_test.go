@@ -321,3 +321,86 @@ func (helloModule) Register(r *kernel.Registrar) error {
 
 	return nil
 }
+
+// `lo ui serve` is one long command: a plugin installed from the dashboard, or by `lo plugin install` beside it,
+// must be usable by that running lo, not only after a restart.
+func TestAPluginInstalledWhileLoRunsIsUsableAtOnce(t *testing.T) {
+	t.Parallel()
+
+	built := t.TempDir()
+	buildExample(t, built, "lo-plugin-envsecret")
+
+	binary := filepath.Join(built, "lo-plugin-envsecret")
+	env := []string{"LOCALSPACE_SECRET_STRAPI_APP_KEYS=k1"}
+
+	for _, tc := range []struct {
+		name    string
+		install func(ctx context.Context, plugins contract.Plugins, dir string) error
+	}{
+		{"installed through this lo, as the dashboard does", func(ctx context.Context, p contract.Plugins, _ string) error {
+			_, err := p.Install(ctx, contract.PluginInstall{Source: binary})
+
+			return err
+		}},
+		{"installed by another lo process, then listed", func(ctx context.Context, p contract.Plugins, dir string) error {
+			if err := os.Link(binary, filepath.Join(dir, "lo-plugin-envsecret")); err != nil {
+				return err
+			}
+
+			_, err := p.List(ctx)
+
+			return err
+		}},
+	} {
+		dir := t.TempDir()
+
+		var out bytes.Buffer
+
+		k, err := kernel.New(kernel.Options{Stdout: &out, Stderr: &out},
+			pluginhost.Module{Dir: dir, Env: env}, liveProbe{dir: dir, install: tc.install})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if code := k.Run(t.Context(), []string{"live"}); code != 0 || out.String() != "k1" {
+			t.Errorf("%s: exit %d, %q", tc.name, code, out.String())
+		}
+	}
+}
+
+// liveProbe installs a plugin and then uses it within one command, as `lo ui serve` does.
+type liveProbe struct {
+	dir     string
+	install func(ctx context.Context, plugins contract.Plugins, dir string) error
+}
+
+func (liveProbe) Name() string { return "live" }
+
+func (l liveProbe) Register(r *kernel.Registrar) error {
+	r.Command(&cobra.Command{Use: "live", RunE: func(cmd *cobra.Command, _ []string) error {
+		plugins, err := do.InvokeNamed[contract.Plugins](r.Injector(), "pluginhost")
+		if err != nil {
+			return err
+		}
+
+		if err = l.install(cmd.Context(), plugins, l.dir); err != nil {
+			return err
+		}
+
+		s, err := do.InvokeNamed[contract.Secret](r.Injector(), "secret.env")
+		if err != nil {
+			return err
+		}
+
+		v, err := s.Resolve(cmd.Context(), "strapi/app_keys")
+		if err != nil {
+			return err
+		}
+
+		_, err = cmd.OutOrStdout().Write([]byte(v))
+
+		return err
+	}})
+
+	return nil
+}

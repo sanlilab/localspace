@@ -11,6 +11,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/samber/do/v2"
 	"github.com/spf13/cobra"
 )
 
@@ -136,8 +137,27 @@ func (k *Kernel) buildCommands() error {
 		}
 	}
 
+	// cobra adds help and completion when the first command runs; adding them now makes them part of the names.
+	k.root.InitDefaultHelpCmd()
+	k.root.InitDefaultCompletionCmd()
+
+	var names Commands
+	for _, c := range k.root.Commands() {
+		names = append(names, append([]string{c.Name()}, c.Aliases...)...)
+	}
+
+	k.current = kernelOwner
+	do.ProvideNamedValue(k.injector, CommandsService, names)
+	k.current = ""
+
 	return nil
 }
+
+// CommandsService is the injector name of lo's [Commands].
+const CommandsService = "kernel.commands"
+
+// Commands are the names and aliases of lo's top-level commands, which a plugin installed later may not take.
+type Commands []string
 
 // claim records owner for the command's name and aliases, refusing any already claimed.
 func claim(owners map[string]string, c *cobra.Command, owner string) error {

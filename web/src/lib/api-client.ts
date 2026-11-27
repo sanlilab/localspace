@@ -102,6 +102,8 @@ export const api = {
   settings: () => request<c.Settings>("GET", "/api/settings"),
   saveProxy: (p: c.ProxyConfig) => request<c.Settings>("PUT", "/api/settings/proxy", p),
   about: (check: boolean) => request<c.About>("GET", `/api/about${check ? "?check=true" : ""}`),
+  plugins: () => request<c.Plugin[]>("GET", "/api/plugins"),
+  installPlugin: (r: c.PluginInstall) => request<c.Plugin>("POST", "/api/plugins", r),
 
   templates: () => request<c.TemplateSummary[]>("GET", "/api/templates"),
   validate: (template: string) => request<c.TemplateReport>("GET", `/api/templates/${enc(template)}/validate`),
@@ -138,4 +140,6 @@ export const keys = {
   secrets: ["secrets"] as const,
   // Apps change outside the dashboard, so the list is not under workspaces and no event refreshes it.
   editors: (name: string, service: string) => ["editors", name, service] as const,
+  // A plugin installed with the CLI shows when the list is read again, so no event refreshes it.
+  plugins: ["plugins"] as const,
 }

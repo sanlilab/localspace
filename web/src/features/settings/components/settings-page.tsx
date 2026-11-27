@@ -5,6 +5,7 @@ import {
   LockIcon,
   NetworkIcon,
   PaletteIcon,
+  PuzzleIcon,
   RotateCwIcon,
   SquareTerminalIcon,
   type LucideIcon,
@@ -21,11 +22,12 @@ import { FieldGroup } from "@/components/ui/field"
 import { cn } from "@/lib/utils"
 import { AboutSection } from "@/features/settings/components/about-section"
 import { DNSSection, HTTPSSection } from "@/features/settings/components/machine-sections"
+import { PluginsSection } from "@/features/settings/components/plugins-section"
 import { ProxyForm } from "@/features/settings/components/proxy-form"
 import { Section } from "@/features/settings/components/section"
 
 /** The settings page's sections, in its menu's order; each is a path, /settings/<section>. */
-export const sections = ["public-urls", "dns", "https", "appearance", "terminal", "about"] as const
+export const sections = ["public-urls", "dns", "https", "plugins", "appearance", "terminal", "about"] as const
 
 export type SectionName = (typeof sections)[number]
 
@@ -35,6 +37,7 @@ const menu: Record<SectionName, { label: string; icon: LucideIcon; scope: string
   "public-urls": { label: "Public URLs", icon: GlobeIcon, scope: "This machine" },
   dns: { label: "DNS", icon: NetworkIcon, scope: "This machine" },
   https: { label: "HTTPS", icon: LockIcon, scope: "This machine" },
+  plugins: { label: "Plugins", icon: PuzzleIcon, scope: "This machine" },
   appearance: { label: "Appearance", icon: PaletteIcon, scope: "This browser" },
   terminal: { label: "Terminal", icon: SquareTerminalIcon, scope: "This browser" },
   about: { label: "About", icon: InfoIcon, scope: "localspace" },
@@ -138,6 +141,7 @@ export function SettingsPage({ section: param }: { section: string }) {
             <TerminalFields />
           </Section>
         )}
+        {section === "plugins" && <PluginsSection />}
         {section === "about" && <AboutSection />}
       </div>
     </div>

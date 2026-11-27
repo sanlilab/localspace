@@ -77,6 +77,14 @@ export const sampleTemplates: c.TemplateSummary[] = [
 
 export const sampleSecrets = ["stripe/test_key", "strapi/app_keys", "github/token"]
 
+export const samplePlugins: c.Plugin[] = ["pm2", "podman"].map((name) => ({
+  name,
+  path: `~/.localspace/plugins/lo-plugin-${name}`,
+  provides: [`engine.${name}`],
+  commands: [],
+  protocol: 1,
+}))
+
 export const sampleHost: c.HostUsage = { cpus: 10, cpu: 12.5, memory: 24 << 30, memoryTotal: 48 << 30 }
 
 export const sampleRuns: c.LogRun[] = [0, 1, 2].map((i) => ({

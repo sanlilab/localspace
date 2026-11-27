@@ -89,8 +89,11 @@ func (m Module) Register(r *kernel.Registrar) error {
 		releases = DefaultReleases
 	}
 
-	in := &installer{dir: dir, env: m.Env, releases: releases, builtins: builtins, plugins: plugins}
-	r.Command(pluginCommand(plugins, in.commands(r.Injector())))
+	h := &host{
+		dir: dir, env: m.Env, releases: releases, injector: r.Injector(), builtins: builtins, plugins: plugins,
+	}
+	do.ProvideNamedValue[contract.Plugins](r.Injector(), ServiceName, h)
+	r.Command(h.pluginCommand())
 
 	return nil
 }
@@ -443,17 +446,8 @@ func (p *process) provide(r *kernel.Registrar, claimed map[string]string) error 
 
 		claimed[service] = "plugin " + p.path
 
-		switch pr.Point {
-		case sdk.PointEngine:
-			do.ProvideNamedValue[contract.Engine](r.Injector(), service, &remoteEngine{p: p, name: pr.Name})
-		case sdk.PointResource:
-			do.ProvideNamedValue[contract.Resource](r.Injector(), service, &remoteResource{p: p, name: pr.Name})
-		case sdk.PointSecret:
-			do.ProvideNamedValue[contract.Secret](r.Injector(), service, &remoteSecret{p: p, name: pr.Name})
-		case sdk.PointProxy:
-			do.ProvideNamedValue[contract.Proxy](r.Injector(), service, &remoteProxy{p: p, name: pr.Name})
-		default:
-			return fmt.Errorf("plugin %s provides %s, which is no extension point", p.path, service)
+		if err := bind(r.Injector(), p, pr); err != nil {
+			return err
 		}
 	}
 
@@ -470,57 +464,4 @@ func (p *process) provide(r *kernel.Registrar, claimed map[string]string) error 
 	}
 
 	return nil
-}
-
-// pluginInfo is what `lo plugin ls` reports about one plugin.
-type pluginInfo struct {
-	Path     string   `json:"path"`
-	Provides []string `json:"provides"`
-	Commands []string `json:"commands"`
-	Protocol int      `json:"protocol"`
-}
-
-func infoOf(p *process) pluginInfo {
-	info := pluginInfo{Path: p.path, Provides: []string{}, Commands: []string{}, Protocol: sdk.ProtocolVersion}
-
-	for _, pr := range p.desc.Provides {
-		info.Provides = append(info.Provides, pr.Point+"."+pr.Name)
-	}
-
-	for _, c := range p.desc.Commands {
-		info.Commands = append(info.Commands, c.Use)
-	}
-
-	return info
-}
-
-func pluginCommand(plugins []*process, more []*cobra.Command) *cobra.Command {
-	parent := &cobra.Command{Use: "plugin", Short: "List, install and remove plugins"}
-	parent.AddCommand(&cobra.Command{
-		Use:   "ls",
-		Short: "List installed plugins, what each provides and the commands it adds",
-		Args:  cobra.NoArgs,
-		RunE: kernel.Handle(
-			func(*cobra.Command, []string) ([]pluginInfo, error) {
-				infos := make([]pluginInfo, 0, len(plugins))
-				for _, p := range plugins {
-					infos = append(infos, infoOf(p))
-				}
-
-				return infos, nil
-			},
-			func(w io.Writer, infos []pluginInfo) error {
-				for _, info := range infos {
-					_, _ = fmt.Fprintf(w, "%s\n  provides: %s\n  commands: %s\n", info.Path,
-						strings.Join(info.Provides, ", "),
-						strings.Join(info.Commands, ", "))
-				}
-
-				return nil
-			},
-		),
-	})
-	parent.AddCommand(more...)
-
-	return parent
 }

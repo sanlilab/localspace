@@ -23,6 +23,7 @@ const (
 // api holds the handlers; each calls the core and writes what it returns.
 type api struct {
 	core    contract.Core
+	plugins contract.Plugins
 	sampler *sampler
 }
 
@@ -65,6 +66,8 @@ func (a *api) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/settings/ca/trust", a.caTrust)
 	mux.HandleFunc("GET /api/settings/setup", a.setup)
 	mux.HandleFunc("GET /api/about", a.about)
+	mux.HandleFunc("GET /api/plugins", a.pluginList)
+	mux.HandleFunc("POST /api/plugins", a.pluginInstall)
 }
 
 func (a *api) graph(w http.ResponseWriter, r *http.Request) {
@@ -92,6 +95,25 @@ func (a *api) setProxy(w http.ResponseWriter, r *http.Request) {
 	}
 
 	v, err := a.core.SetProxy(detached(r), req)
+	respond(w, v, err)
+}
+
+// pluginList is GET /api/plugins: `lo plugin ls`.
+func (a *api) pluginList(w http.ResponseWriter, r *http.Request) {
+	v, err := a.plugins.List(r.Context())
+	respond(w, v, err)
+}
+
+// pluginInstall is POST /api/plugins: `lo plugin install`. What it provides is usable at once.
+func (a *api) pluginInstall(w http.ResponseWriter, r *http.Request) {
+	var req contract.PluginInstall
+	if err := decode(r, &req); err != nil {
+		respond(w, nil, err)
+
+		return
+	}
+
+	v, err := a.plugins.Install(detached(r), req)
 	respond(w, v, err)
 }
 

@@ -529,6 +529,52 @@ export interface LogRun {
 }
 
 //////////
+// source: plugin.go
+
+/**
+ * Plugin is an installed plugin, as `lo plugin ls` and the dashboard's settings show it.
+ */
+export interface Plugin {
+  /**
+   * Name is the plugin's name, lo-plugin-<name>.
+   */
+  name: string;
+  path: string;
+  /**
+   * Provides lists its providers as point.name, such as engine.pm2.
+   */
+  provides: string[];
+  /**
+   * Commands are the commands it adds to lo.
+   */
+  commands: string[];
+  protocol: number /* int */;
+}
+/**
+ * PluginInstall is what to install, as `lo plugin install` takes it: an official plugin's name, a URL or a file.
+ */
+export interface PluginInstall {
+  source: string;
+  /**
+   * Name names a plugin from a URL or a file not called lo-plugin-<name>.
+   */
+  name?: string;
+  /**
+   * SHA256 is what a URL's or a file's binary must hash to.
+   */
+  sha256?: string;
+  /**
+   * Release is the release a named plugin comes from; empty means lo's version.
+   */
+  release?: string;
+}
+/**
+ * Plugins lists and installs plugins. A plugin installed while lo runs, such as under `lo ui serve`, provides its
+ * engines, resources, secret stores and proxies at once.
+ */
+export type Plugins = any;
+
+//////////
 // source: resource.go
 
 /**

@@ -178,6 +178,11 @@ func serve(cmd *cobra.Command, i do.Injector, flagPort int) error {
 		return err
 	}
 
+	plugins, err := do.InvokeNamed[contract.Plugins](i, "pluginhost")
+	if err != nil {
+		return err
+	}
+
 	var lc net.ListenConfig
 
 	ln, err := lc.Listen(cmd.Context(), "tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
@@ -197,7 +202,9 @@ func serve(cmd *cobra.Command, i do.Injector, flagPort int) error {
 	defer func() { _ = os.Remove(files.info) }()
 
 	srv := &http.Server{
-		Handler:           NewHandler(Options{Core: core, Port: port, Token: token, Dist: web.Dist()}),
+		Handler: NewHandler(Options{
+			Core: core, Plugins: plugins, Port: port, Token: token, Dist: web.Dist(),
+		}),
 		ReadHeaderTimeout: headerTimeout,
 		// Requests end with the command, so open event and log streams do not hold up the shutdown; state changes
 		// run detached from their request and finish.
