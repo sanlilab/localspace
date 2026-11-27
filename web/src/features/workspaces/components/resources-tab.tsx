@@ -1,5 +1,4 @@
 import { useNavigate } from "@tanstack/react-router"
-import { HistoryIcon, RotateCcwIcon, ScrollTextIcon } from "lucide-react"
 import { useState } from "react"
 
 import { useSharedInstances } from "@/api/workspaces"
@@ -7,11 +6,11 @@ import { resetResource } from "@/features/workspaces/api/workspaces"
 import type * as c from "@/types/api"
 import { useUsage } from "@/lib/usage"
 import { Confirm } from "@/components/confirm-dialog"
-import { FrameworkLogo, frameworkLabel } from "@/components/framework-logo"
-import { RowAction, tone } from "@/components/row-action"
 import { StatusBadge } from "@/components/status-badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { ResourceActions, ResourceName } from "@/features/workspaces/components/resource-actions"
 import { UsageCell } from "@/features/workspaces/components/usage-cell"
+import { VolumesTable } from "@/features/workspaces/components/volumes-table"
 import { stopRowClick } from "@/utils/rows"
 
 /** isolationLabel says where a resource's data lives. */
@@ -119,116 +118,5 @@ export function ResourcesTab({ workspace }: { workspace: c.Workspace }) {
         }}
       />
     </>
-  )
-}
-
-/** VolumesTable lists volumes as storage: where they are mounted and how long their data lasts. */
-function VolumesTable({ volumes, onReset }: { volumes: c.ResourceState[]; onReset: (name: string) => void }) {
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Volume</TableHead>
-          <TableHead>Mounted in</TableHead>
-          <TableHead>Data</TableHead>
-          <TableHead className="w-0" />
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {volumes.map((v) => (
-          <TableRow key={v.name}>
-            <TableCell>
-              <ResourceName resource={v} />
-            </TableCell>
-            <TableCell>
-              {v.mountedBy?.map((m) => (
-                <div key={m.service} className="flex items-baseline gap-2">
-                  <span className="font-medium">{m.service}</span>
-                  <span className="font-mono text-xs text-muted-foreground">{m.path}</span>
-                </div>
-              )) ?? <span className="text-muted-foreground">no service</span>}
-            </TableCell>
-            <TableCell className="text-muted-foreground">
-              {v.shared ? `shared with ${v.shared}` : "kept across down, removed with the workspace"}
-            </TableCell>
-            <TableCell>
-              <div className="flex justify-end">
-                <RowAction
-                  label={`Reset ${v.name}`}
-                  tone={tone.reset}
-                  disabled={Boolean(v.shared)}
-                  onClick={() => {
-                    onReset(v.name)
-                  }}
-                >
-                  <RotateCcwIcon />
-                </RowAction>
-              </div>
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  )
-}
-
-function ResourceName({ resource: r }: { resource: c.ResourceState }) {
-  return (
-    <div className="flex items-center gap-2.5">
-      <FrameworkLogo framework={r.kind} />
-      <div className="min-w-0">
-        <div className="font-medium">{r.name}</div>
-        <div className="text-xs text-muted-foreground">
-          {frameworkLabel(r.kind)}
-          {r.hostPort === undefined ? "" : ` · :${String(r.hostPort)}`}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-interface ResourceActionsProps {
-  resource: c.ResourceState
-  onReset: () => void
-  onOpen: (tab: "logs" | "history") => void
-}
-
-function ResourceActions({ resource: r, onReset, onOpen }: ResourceActionsProps) {
-  // Only a resource with its own container has logs of its own; a database on a shared server has none.
-  const ownUnit = !r.shared && r.isolation === "instance"
-
-  return (
-    <div className="flex justify-end gap-1">
-      <RowAction
-        label={`Reset ${r.name} from its seed`}
-        tone={tone.reset}
-        disabled={Boolean(r.shared)}
-        onClick={onReset}
-      >
-        <RotateCcwIcon />
-      </RowAction>
-      {ownUnit && (
-        <>
-          <RowAction
-            label={`Logs of ${r.name}`}
-            tone={tone.logs}
-            onClick={() => {
-              onOpen("logs")
-            }}
-          >
-            <ScrollTextIcon />
-          </RowAction>
-          <RowAction
-            label={`Earlier runs of ${r.name}`}
-            tone={tone.history}
-            onClick={() => {
-              onOpen("history")
-            }}
-          >
-            <HistoryIcon />
-          </RowAction>
-        </>
-      )}
-    </div>
   )
 }

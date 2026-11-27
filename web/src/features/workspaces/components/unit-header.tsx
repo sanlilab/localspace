@@ -1,0 +1,93 @@
+import { RotateCcwIcon } from "lucide-react"
+
+import type * as c from "@/types/api"
+import { Confirm } from "@/components/confirm-dialog"
+import { FrameworkLogo, ServiceLogo, frameworkLabel } from "@/components/framework-logo"
+import { RepoAvatar } from "@/components/repo-avatar"
+import { ImageSource } from "@/components/image-source"
+import { StatusBadge } from "@/components/status-badge"
+import { Button } from "@/components/ui/button"
+import { resetResource } from "@/features/workspaces/api/workspaces"
+import { ServiceActions } from "@/features/workspaces/components/service-actions"
+import { formatSince } from "@/utils/time"
+import type { Unit } from "@/features/workspaces/components/unit-tabs"
+
+export function UnitHeader({
+  workspace: w,
+  unit,
+  source,
+}: {
+  workspace: c.Workspace
+  unit: Unit
+  source: c.Source | undefined
+}) {
+  const s = unit.state
+  const port = s.hostPort === undefined ? "" : ` · 127.0.0.1:${String(s.hostPort)}`
+  const how =
+    unit.kind === "service"
+      ? `${frameworkLabel(unit.state.framework, unit.state.run)} · ${unit.state.run}${port}`
+      : `${unit.state.kind} · ${unit.state.isolation}${port}`
+
+  return (
+    <div className="flex flex-wrap items-start gap-4">
+      <div className="grid size-12 place-items-center rounded-xl bg-muted">
+        {unit.kind === "service" ? (
+          <ServiceLogo framework={unit.state.framework} run={unit.state.run} className="size-7" />
+        ) : (
+          <FrameworkLogo framework={unit.state.kind} className="size-7" />
+        )}
+      </div>
+      <div className="flex min-w-0 flex-col gap-1">
+        <div className="flex items-center gap-3">
+          <h1 className="font-heading text-2xl font-semibold">{s.name}</h1>
+          <StatusBadge status={s.status} />
+          {s.startedAt && <span className="text-sm text-muted-foreground">{formatSince(s.startedAt)}</span>}
+        </div>
+        <p className="text-sm text-muted-foreground">
+          {how}
+          {unit.kind === "service" && unit.state.command && (
+            <span className="font-mono text-xs"> · {unit.state.command}</span>
+          )}
+        </p>
+        {unit.kind === "service" && unit.state.image && <ImageSource image={unit.state.image} inline />}
+        {source && (
+          <div className="flex items-center gap-2 text-sm">
+            <RepoAvatar remote={source.remote} name={source.repo} className="size-5" />
+            {source.remote?.url ? (
+              <a href={source.remote.url} target="_blank" rel="noreferrer" className="font-medium hover:underline">
+                {source.repo}
+              </a>
+            ) : (
+              <span className="font-medium">{source.repo}</span>
+            )}
+            <span className="text-muted-foreground">
+              @ {source.ref} · {source.commit.slice(0, 7)}
+            </span>
+          </div>
+        )}
+      </div>
+      <div className="ml-auto flex flex-wrap gap-2">
+        {unit.kind === "service" ? (
+          <ServiceActions workspace={w.name} service={unit.state} />
+        ) : (
+          <Confirm
+            title={`Reset ${s.name}?`}
+            description="It re-creates the resource from its seed; everything written to it is lost."
+            action="Reset"
+            run={async () => {
+              await resetResource(w.name, s.name)
+
+              return `${s.name} reset from its seed`
+            }}
+            trigger={
+              <Button variant="outline">
+                <RotateCcwIcon data-icon="inline-start" />
+                Reset
+              </Button>
+            }
+          />
+        )}
+      </div>
+    </div>
+  )
+}

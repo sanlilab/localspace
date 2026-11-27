@@ -1,0 +1,57 @@
+import { FileWarningIcon } from "lucide-react"
+import { useState } from "react"
+import { Skeleton } from "skullet/react"
+
+import { useTemplateReport } from "@/features/templates/api/validate-template"
+import { sampleReport } from "@/lib/samples"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
+
+/** ProblemsDialog is `lo template validate`: what keeps the template from being used. */
+export function ProblemsDialog({ template, count }: { template: string; count: number }) {
+  const [open, setOpen] = useState(false)
+  const report = useTemplateReport(template, open)
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="destructive">
+          <FileWarningIcon data-icon="inline-start" />
+          {count} {count === 1 ? "problem" : "problems"}
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Problems in {template}</DialogTitle>
+          <DialogDescription>{report.data?.file}</DialogDescription>
+        </DialogHeader>
+        <Skeleton data={report.data} sample={sampleReport} label="Loading the problems">
+          {(r) => (
+            <Table>
+              <TableBody>
+                {r.problems.map((p) => (
+                  <TableRow key={`${String(p.line)}:${String(p.column ?? 0)}:${p.message}`}>
+                    <TableCell className="font-mono text-xs tabular-nums">
+                      {p.line}
+                      {p.column !== undefined && `:${String(p.column)}`}
+                    </TableCell>
+                    <TableCell className="font-mono text-xs">{p.path}</TableCell>
+                    <TableCell className="whitespace-normal">{p.message}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </Skeleton>
+      </DialogContent>
+    </Dialog>
+  )
+}

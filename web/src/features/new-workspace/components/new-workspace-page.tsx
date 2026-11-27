@@ -16,7 +16,10 @@ import { Spinner } from "@/components/ui/spinner"
 import { request, schema, type Form } from "@/features/new-workspace/utils/form"
 import { sharable } from "@/features/new-workspace/utils/sharing"
 import { Stepper } from "@/features/new-workspace/components/stepper"
-import { ResourcesStep, ServicesStep, StartStep, WorkspaceStep } from "@/features/new-workspace/components/steps"
+import { ResourcesStep } from "@/features/new-workspace/components/resources-step"
+import { ServicesStep } from "@/features/new-workspace/components/services-step"
+import { StartStep } from "@/features/new-workspace/components/start-step"
+import { WorkspaceStep } from "@/features/new-workspace/components/workspace-step"
 
 /** The form's steps: each card's title, what it decides, and the fields Next checks before moving on. */
 const steps: { title: string; description: string; fields: (keyof Form)[] }[] = [
