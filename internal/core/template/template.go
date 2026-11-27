@@ -158,9 +158,6 @@ const (
 	runProcess   = "process"
 	maxPort      = 65535
 	attrName     = "name"
-	attrURL      = "url"
-	attrPort     = "port"
-	attrHost     = "host"
 	kindPostgres = "postgres"
 	kindMongo    = "mongo"
 	kindS3       = "s3"
@@ -175,17 +172,39 @@ var (
 	lineMessage  = regexp.MustCompile(`^(?:yaml: )?line (\d+): (.*)$`)
 )
 
-// Validate reads dir/localspace.yaml and returns every problem in it. The error is for a template that cannot be
-// found or read; problems in a template that can be read are in the report.
-func Validate(dir string) (contract.TemplateReport, error) {
-	_, report, err := Load(dir, filepath.Join(dir, FileName), TemplateMode)
+// Kinds are the resource kinds a template may use: the installed resource providers, built in or from plugins.
+type Kinds interface {
+	// Attributes lists what references may read from kind; false when no provider of kind is installed.
+	Attributes(kind string) ([]string, bool)
+	// Names lists the installed kinds.
+	Names() []string
+}
+
+// KindMap is a fixed set of [Kinds]: kind → attributes.
+type KindMap map[string][]string
+
+// Attributes implements [Kinds].
+func (m KindMap) Attributes(kind string) ([]string, bool) {
+	attrs, ok := m[kind]
+
+	return attrs, ok
+}
+
+// Names implements [Kinds].
+func (m KindMap) Names() []string { return slices.Sorted(maps.Keys(m)) }
+
+// Validate reads dir/localspace.yaml and returns every problem in it, given the installed resource kinds. The error
+// is for a template that cannot be found or read; problems in a template that can be read are in the report.
+func Validate(dir string, kinds Kinds) (contract.TemplateReport, error) {
+	_, report, err := Load(dir, filepath.Join(dir, FileName), TemplateMode, kinds)
 
 	return report, err
 }
 
-// Load reads file, a template whose relative paths resolve against dir, and checks it for mode. The template is
-// usable only when the report has no problems. The error is for a file that cannot be found or read.
-func Load(dir, file string, mode Mode) (Template, contract.TemplateReport, error) {
+// Load reads file, a template whose relative paths resolve against dir, and checks it for mode against the
+// installed resource kinds. The template is usable only when the report has no problems. The error is for a file
+// that cannot be found or read.
+func Load(dir, file string, mode Mode, kinds Kinds) (Template, contract.TemplateReport, error) {
 	report := contract.TemplateReport{Template: filepath.Base(dir), File: file, Problems: []contract.Problem{}}
 
 	src, err := os.ReadFile(file)
@@ -197,7 +216,7 @@ func Load(dir, file string, mode Mode) (Template, contract.TemplateReport, error
 		return Template{}, report, fmt.Errorf("read template: %w", err)
 	}
 
-	c := &checker{dir: dir, mode: mode, report: &report}
+	c := &checker{dir: dir, mode: mode, kinds: kinds, report: &report}
 	c.parse(src)
 
 	slices.SortStableFunc(report.Problems, func(a, b contract.Problem) int { return a.Line - b.Line })
@@ -223,6 +242,7 @@ func Path(dir, p string) string {
 type checker struct {
 	dir    string
 	mode   Mode
+	kinds  Kinds
 	root   *yaml.Node
 	t      Template
 	report *contract.TemplateReport
@@ -446,11 +466,12 @@ func (c *checker) checkResources() {
 
 		c.checkKey(at(), name)
 
-		if _, known := resourceAttributes(r.Kind); !known {
+		if _, known := c.kinds.Attributes(r.Kind); !known {
 			if r.Kind == "" {
 				c.addf(at(), "resource %q needs a kind", name)
 			} else {
-				c.addf(at("kind"), "unknown resource kind %q; built in: postgres, redis, mongo, s3, volume", r.Kind)
+				c.addf(at("kind"), "unknown resource kind %q; installed: %s", r.Kind,
+					strings.Join(c.kinds.Names(), ", "))
 			}
 		}
 
@@ -589,7 +610,7 @@ func (c *checker) checkReference(r ref.Ref) string {
 	}
 
 	if res, isResource := c.t.Resources[r.Name]; isResource {
-		return checkResourceReference(r.Name, r.Attr, res)
+		return checkResourceReference(r.Name, r.Attr, res, c.kinds)
 	}
 
 	return fmt.Sprintf("unknown service or resource %q", r.Name)
@@ -613,8 +634,8 @@ func checkServiceReference(name, attr string, s Service) string {
 	return ""
 }
 
-func checkResourceReference(name, attr string, r Resource) string {
-	attrs, known := resourceAttributes(r.Kind)
+func checkResourceReference(name, attr string, r Resource, kinds Kinds) string {
+	attrs, known := kinds.Attributes(r.Kind)
 	if !known {
 		return "" // the unknown kind is reported on the resource itself
 	}
@@ -628,22 +649,4 @@ func checkResourceReference(name, attr string, r Resource) string {
 	}
 
 	return ""
-}
-
-// resourceAttributes lists what references can read from a built-in resource kind.
-func resourceAttributes(kind string) ([]string, bool) {
-	switch kind {
-	case kindPostgres:
-		return []string{attrURL, "readonly_url", attrHost, attrPort, attrName}, true
-	case "redis":
-		return []string{attrURL}, true
-	case kindMongo:
-		return []string{attrURL, attrHost, attrPort, attrName}, true
-	case kindS3:
-		return []string{attrURL, attrHost, attrPort, "bucket", "region", "access_key", "secret_key"}, true
-	case kindVolume:
-		return []string{attrName}, true
-	default:
-		return nil, false
-	}
 }

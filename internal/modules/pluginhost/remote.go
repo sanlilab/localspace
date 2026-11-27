@@ -281,6 +281,13 @@ func (r *remoteResource) Provide(
 	return d, err
 }
 
+func (r *remoteResource) Attributes() []string {
+	var out []string
+	_ = r.call(context.Background(), "Attributes", sdk.Args{}, &out)
+
+	return out
+}
+
 func (r *remoteResource) References(
 	s contract.ResourceSpec,
 	d map[string]string,

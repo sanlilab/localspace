@@ -14,6 +14,9 @@ import (
 // ServiceName is the name the resource is provided under.
 const ServiceName = "resource.volume"
 
+// attrName is the volume's name, the one attribute references read.
+const attrName = "name"
+
 // Module plugs the resource into the kernel.
 type Module struct{}
 
@@ -74,12 +77,15 @@ func (Resource) Provide(ctx context.Context, r contract.ResourceSpec, p contract
 		}
 	}
 
-	return map[string]string{"name": name}, nil
+	return map[string]string{attrName: name}, nil
 }
+
+// Attributes implements [contract.Resource].
+func (Resource) Attributes() []string { return []string{attrName} }
 
 // References implements [contract.Resource].
 func (Resource) References(r contract.ResourceSpec, _ map[string]string, _ contract.Address) map[string]string {
-	return map[string]string{"name": Name(r)}
+	return map[string]string{attrName: Name(r)}
 }
 
 // Drop implements [contract.Resource]: the core removes the volume through the engine, which checks its label.

@@ -58,7 +58,7 @@ func (c *Core) WorkspaceAt(ctx context.Context, dir string, create bool) (string
 		return "", err
 	}
 
-	t, err := loadTemplate(co.Top, file, template.WorktreeMode)
+	t, err := c.loadTemplate(co.Top, file, template.WorktreeMode)
 	if err != nil {
 		return "", err
 	}

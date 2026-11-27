@@ -46,7 +46,7 @@ func (c *Core) Graph(ctx context.Context) (contract.Graph, error) {
 			return contract.Graph{}, viewErr
 		}
 
-		t, loadErr := loadTemplate(row.TemplateDir, row.TemplateFile, modeOf(row))
+		t, loadErr := c.loadTemplate(row.TemplateDir, row.TemplateFile, modeOf(row))
 		if loadErr != nil {
 			return contract.Graph{}, loadErr
 		}

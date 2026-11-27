@@ -34,13 +34,18 @@ func registerChecks(r *kernel.Registrar) {
 		return err
 	})
 
-	r.Check("templates", func(context.Context, do.Injector) error {
+	r.Check("templates", func(_ context.Context, i do.Injector) error {
 		settings, err := config.Load()
 		if err != nil {
 			return err
 		}
 
-		return checkTemplates(settings.Templates)
+		c, err := coreOf(i)
+		if err != nil {
+			return err
+		}
+
+		return checkTemplates(settings.Templates, c.kinds())
 	})
 
 	r.Check("worktrees", func(ctx context.Context, i do.Injector) error {
@@ -77,7 +82,7 @@ func coreOf(i do.Injector) (*Core, error) {
 }
 
 // checkTemplates loads every template in every template directory.
-func checkTemplates(dirs []string) error {
+func checkTemplates(dirs []string, kinds template.Kinds) error {
 	var failed []string
 
 	for _, dir := range dirs {
@@ -91,7 +96,7 @@ func checkTemplates(dirs []string) error {
 				continue
 			}
 
-			report, validateErr := template.Validate(filepath.Join(dir, e.Name()))
+			report, validateErr := template.Validate(filepath.Join(dir, e.Name()), kinds)
 			if validateErr != nil {
 				failed = append(failed, e.Name()+": "+validateErr.Error())
 			} else if n := len(report.Problems); n > 0 {

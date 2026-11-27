@@ -1,17 +1,31 @@
 package template_test
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/sanlilab/localspace/internal/core/template"
 )
 
+// builtins are the attributes of lo's built-in resource kinds, as their providers declare them; the core passes
+// the installed providers to the checker.
+func builtins() template.KindMap {
+	return template.KindMap{
+		"postgres": {"url", "readonly_url", "host", "port", "name"},
+		"redis":    {"url"},
+		"mongo":    {"url", "host", "port", "name"},
+		"s3":       {"url", "host", "port", "bucket", "region", "access_key", "secret_key"},
+		"volume":   {"name"},
+	}
+}
+
 // The spec's example is the documented template format; if it stops validating, the docs and the code disagree.
 func TestSpecExampleIsValid(t *testing.T) {
 	t.Parallel()
 
-	report, err := template.Validate("testdata/shopping")
+	report, err := template.Validate("testdata/shopping", builtins())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +41,7 @@ func TestSpecExampleIsValid(t *testing.T) {
 func TestMistakesAreReportedAtTheirLines(t *testing.T) {
 	t.Parallel()
 
-	report, err := template.Validate("testdata/broken")
+	report, err := template.Validate("testdata/broken", builtins())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,6 +65,43 @@ func TestMistakesAreReportedAtTheirLines(t *testing.T) {
 		p := report.Problems[i]
 		if p.Line != w.line || !strings.Contains(p.Message, w.msg) {
 			t.Errorf("problem %d: got line %d %q, want line %d %q", i, p.Line, p.Message, w.line, w.msg)
+		}
+	}
+}
+
+// A resource kind a plugin provides is as usable as a built-in one: accepted, and its references checked against
+// the attributes the plugin declares.
+func TestAPluginsResourceKindIsCheckedLikeABuiltIn(t *testing.T) {
+	t.Parallel()
+
+	kinds := builtins()
+	kinds["mysql"] = []string{"url", "host"}
+
+	for _, tc := range []struct {
+		ref, problem string
+	}{
+		{"${db.url}", ""},
+		{"${db.dsn}", `mysql resource "db" has no dsn; use url, host`},
+	} {
+		dir := t.TempDir()
+		src := "services:\n  web: {image: nginx, env: {DB: \"" + tc.ref + "\"}}\nresources:\n  db: {kind: mysql}\n"
+
+		if err := os.WriteFile(filepath.Join(dir, template.FileName), []byte(src), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		report, err := template.Validate(dir, kinds)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var got string
+		if len(report.Problems) > 0 {
+			got = report.Problems[0].Message
+		}
+
+		if len(report.Problems) > 1 || !strings.Contains(got, tc.problem) || (tc.problem == "") != (got == "") {
+			t.Errorf("%s: problems %+v, want %q", tc.ref, report.Problems, tc.problem)
 		}
 	}
 }

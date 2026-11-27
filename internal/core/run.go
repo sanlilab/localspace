@@ -55,7 +55,7 @@ func modeOf(row db.Workspace) template.Mode {
 
 // load reads a workspace and its template, refusing a template that no longer validates.
 func (c *Core) load(ctx context.Context, row db.Workspace) (*loaded, error) {
-	t, err := loadTemplate(row.TemplateDir, row.TemplateFile, modeOf(row))
+	t, err := c.loadTemplate(row.TemplateDir, row.TemplateFile, modeOf(row))
 	if err != nil {
 		return nil, err
 	}

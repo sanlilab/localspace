@@ -30,7 +30,7 @@ func TestTemplateSchemeBeatsMachineSchemeOnlyWhenWritten(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			tpl, _, err := template.Load(dir, filepath.Join(dir, template.FileName), template.TemplateMode)
+			tpl, _, err := template.Load(dir, filepath.Join(dir, template.FileName), template.TemplateMode, builtins())
 			if err != nil {
 				t.Fatal(err)
 			}

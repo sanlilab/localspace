@@ -244,6 +244,9 @@ func dsn(user, host string, port int, db string) string {
 		net.JoinHostPort(host, strconv.Itoa(port)), db)
 }
 
+// Attributes implements [contract.Resource]; readonly_url needs readonly_role.
+func (Resource) Attributes() []string { return []string{"url", "readonly_url", "host", "port", "name"} }
+
 // References implements [contract.Resource].
 func (Resource) References(r contract.ResourceSpec, details map[string]string, a contract.Address) map[string]string {
 	db := details["db"]

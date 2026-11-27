@@ -257,6 +257,11 @@ func (Resource) Provide(ctx context.Context, r contract.ResourceSpec, p contract
 	return d, nil
 }
 
+// Attributes implements [contract.Resource].
+func (Resource) Attributes() []string {
+	return []string{"url", "host", "port", "bucket", "region", "access_key", "secret_key"}
+}
+
 // References implements [contract.Resource]. The endpoint's scheme and the credentials come from Provide; the
 // address is the consumer's.
 func (Resource) References(r contract.ResourceSpec, d map[string]string, a contract.Address) map[string]string {

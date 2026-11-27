@@ -64,7 +64,7 @@ func (c *Core) Templates(ctx context.Context) ([]contract.TemplateSummary, error
 				continue
 			}
 
-			t, report, loadErr := template.Load(tdir, file, template.TemplateMode)
+			t, report, loadErr := template.Load(tdir, file, template.TemplateMode, c.kinds())
 			if loadErr != nil {
 				return nil, loadErr
 			}

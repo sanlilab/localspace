@@ -94,8 +94,8 @@ func templateError(r contract.TemplateReport) error {
 }
 
 // loadTemplate reads a template and refuses one with problems.
-func loadTemplate(dir, file string, mode template.Mode) (template.Template, error) {
-	t, report, err := template.Load(dir, file, mode)
+func (c *Core) loadTemplate(dir, file string, mode template.Mode) (template.Template, error) {
+	t, report, err := template.Load(dir, file, mode, c.kinds())
 	if err != nil {
 		return t, err
 	}
@@ -125,7 +125,7 @@ func (c *Core) New(ctx context.Context, r contract.NewRequest) (contract.Workspa
 
 	file := filepath.Join(dir, template.FileName)
 
-	t, err := loadTemplate(dir, file, template.TemplateMode)
+	t, err := c.loadTemplate(dir, file, template.TemplateMode)
 	if err != nil {
 		return contract.Workspace{}, err
 	}
@@ -538,6 +538,29 @@ func (c *Core) installed(prefix string) []string {
 	return names
 }
 
+// kinds are the installed resource providers, built in or from plugins, as the template checker sees them.
+func (c *Core) kinds() template.Kinds { return resourceKinds{c: c} }
+
+type resourceKinds struct{ c *Core }
+
+// Attributes implements [template.Kinds]. Only a kind a template names is asked, so a plugin's process starts only
+// for a template that uses its kind.
+func (k resourceKinds) Attributes(kind string) ([]string, bool) {
+	if kind == "" {
+		return nil, false
+	}
+
+	r, err := k.c.resource(kind)
+	if err != nil {
+		return nil, false
+	}
+
+	return r.Attributes(), true
+}
+
+// Names implements [template.Kinds].
+func (k resourceKinds) Names() []string { return k.c.installed("resource.") }
+
 // insertEvent appends an event in the transaction of the change it describes.
 func insertEvent(ctx context.Context, q *db.Queries, owner, typ, unit, msg string) (contract.Event, error) {
 	at := time.Now().UTC()
@@ -640,7 +663,7 @@ func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, 
 	// none, and the workspace still lists what its state holds.
 	var urls map[string]publicAddr
 
-	t, terr := loadTemplate(row.TemplateDir, row.TemplateFile, modeOf(row))
+	t, terr := c.loadTemplate(row.TemplateDir, row.TemplateFile, modeOf(row))
 	if terr == nil {
 		urls = c.rowAddresses(ctx, row, t, units)
 	}

@@ -210,6 +210,9 @@ func claim(ctx context.Context, s contract.Server, db int, who string) (bool, er
 	return c.SetNX(ctx, ownerKey, who, 0).Result()
 }
 
+// Attributes implements [contract.Resource].
+func (Resource) Attributes() []string { return []string{"url"} }
+
 // References implements [contract.Resource].
 func (Resource) References(_ contract.ResourceSpec, d map[string]string, a contract.Address) map[string]string {
 	db := d["db"]

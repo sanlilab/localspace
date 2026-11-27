@@ -97,7 +97,7 @@ func (c *Core) ValidateTemplate(_ context.Context, name string) (contract.Templa
 		return contract.TemplateReport{}, err
 	}
 
-	return template.Validate(dir)
+	return template.Validate(dir, c.kinds())
 }
 
 // TemplateBranches implements [contract.Core].
@@ -107,7 +107,7 @@ func (c *Core) TemplateBranches(ctx context.Context, name, match string) ([]cont
 		return nil, err
 	}
 
-	t, _, err := template.Load(dir, filepath.Join(dir, template.FileName), template.TemplateMode)
+	t, _, err := template.Load(dir, filepath.Join(dir, template.FileName), template.TemplateMode, c.kinds())
 	if err != nil {
 		return nil, err
 	}

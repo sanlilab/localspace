@@ -35,6 +35,7 @@ const (
 	readyPoll    = 300 * time.Millisecond
 	// selectTimeout bounds one ping, so the wait above polls a server that is still starting.
 	selectTimeout = 2 * time.Second
+	attrName      = "name"
 )
 
 // Module plugs the resource into the kernel.
@@ -223,6 +224,9 @@ func (Resource) Provide(ctx context.Context, r contract.ResourceSpec, p contract
 	return d, nil
 }
 
+// Attributes implements [contract.Resource].
+func (Resource) Attributes() []string { return []string{"url", "host", "port", attrName} }
+
 // References implements [contract.Resource].
 func (Resource) References(r contract.ResourceSpec, d map[string]string, a contract.Address) map[string]string {
 	name := d["db"]
@@ -233,7 +237,7 @@ func (Resource) References(r contract.ResourceSpec, d map[string]string, a contr
 	host := net.JoinHostPort(a.Host, strconv.Itoa(a.Port))
 	u := url.URL{Scheme: "mongodb", Host: host, Path: "/" + name}
 
-	return map[string]string{"url": u.String(), "host": a.Host, "port": strconv.Itoa(a.Port), "name": name}
+	return map[string]string{"url": u.String(), "host": a.Host, "port": strconv.Itoa(a.Port), attrName: name}
 }
 
 // Drop implements [contract.Resource]: a database on a shared server is dropped only while its marker names the

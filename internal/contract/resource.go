@@ -61,6 +61,8 @@ type Resource interface {
 	SharedServer(version int) (*Unit, error)
 	// Provide creates and seeds the resource once its server answers, returning details kept in state.
 	Provide(ctx context.Context, r ResourceSpec, p Provision) (map[string]string, error)
+	// Attributes are what references may read from the kind (${db.url}), as the template checker knows them.
+	Attributes() []string
 	// References are the attributes references read, as a consumer at address a sees them.
 	References(r ResourceSpec, details map[string]string, a Address) map[string]string
 	// Drop removes what Provide created, after checking that the live resource still carries its marker.

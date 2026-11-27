@@ -84,6 +84,8 @@ type Resource interface {
 	Instance(r ResourceSpec, home string) (*Unit, error)
 	SharedServer(version int) (*Unit, error)
 	Provide(ctx context.Context, r ResourceSpec, p Provision) (map[string]string, error)
+	// Attributes are what templates' references may read from the kind (${db.url}); References returns them.
+	Attributes() []string
 	References(r ResourceSpec, details map[string]string, a Address) map[string]string
 	Drop(ctx context.Context, r ResourceSpec, p Provision, details map[string]string) error
 }
@@ -310,6 +312,8 @@ func resourceCall(ctx context.Context, r Resource, method string, a Args) (any, 
 		return r.SharedServer(a.Version)
 	case "Provide":
 		return r.Provide(ctx, spec(a), provision(a))
+	case "Attributes":
+		return r.Attributes(), nil
 	case "References":
 		var addr Address
 		if a.Address != nil {

@@ -38,6 +38,8 @@ func (emptyResource) Provide(context.Context, contract.ResourceSpec, contract.Pr
 	return map[string]string{}, nil
 }
 
+func (emptyResource) Attributes() []string { return []string{"name"} }
+
 func (emptyResource) References(r contract.ResourceSpec, _ map[string]string, _ contract.Address) map[string]string {
 	return map[string]string{"name": r.Name}
 }

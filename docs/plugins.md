@@ -66,7 +66,7 @@ method must do.
 | `Engines` | `sdk.Engine`, optionally `sdk.Stater` | `engines.container` / `engines.process` in `~/.config/localspace/config.yaml` | `Runs` says which run kinds it takes. Implement `Stater` to show CPU and memory in `lo stats` and the dashboard. `Exec` gets no terminal. Plugins cannot run one-off containers (`RunOnce`), so seeds and setup need a built-in container engine. |
 | `Secrets` | `sdk.Secret` | `secrets:` in config.yaml | Resolves `${secret:path}`; values are masked like any secret. |
 | `Proxies` | `sdk.Proxy` | `proxy: {provider: …}` in config.yaml | lo chooses the ports and passes them in; never assume the configured ones. |
-| `Resources` | `sdk.Resource` | `kind:` in a template | **Not usable yet:** the template checker accepts only the built-in kinds (postgres, redis, mongo, s3, volume), so a template naming a plugin's kind is refused. A resource provider gets no engine: it describes containers as `sdk.Unit` and talks to servers. |
+| `Resources` | `sdk.Resource` | `kind:` in a template | `Attributes` lists what references may read (`${db.url}`); the template checker accepts the kind once the plugin is installed and checks references against that list, as for built-in kinds. A resource provider gets no engine: it describes containers as `sdk.Unit` and talks to servers. |
 | `Commands` | `sdk.Command` | the command name | `Run(ctx, args, stdout)` gets the arguments after the name; stdin is not forwarded. |
 
 A provider name or command another plugin or a built-in already has is refused at install, and would stop lo from

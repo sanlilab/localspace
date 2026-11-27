@@ -477,7 +477,7 @@ func (c *Core) sharedStates(
 		return nil, nil, err
 	}
 
-	t, _ := loadTemplate(row.TemplateDir, row.TemplateFile, modeOf(row))
+	t, _ := c.loadTemplate(row.TemplateDir, row.TemplateFile, modeOf(row))
 	set := c.proxySettings()
 
 	var (
