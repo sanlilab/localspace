@@ -47,11 +47,16 @@ make proto             # plugin protocol code (protoc)
 Dashboard development: run `lo ui serve`, then `pnpm dev` in `web/` (hot reload, `/api` proxied to port 7090), and
 open `http://localhost:5173/#token=<the contents of ~/.localspace/ui.token>`.
 
-Process services under pm2 instead of the native supervisor: `install bin/lo-plugin-pm2 ~/.localspace/plugins/` and
-set `engines: {process: pm2}` in `~/.config/localspace/config.yaml`; new workspaces then run their process services as
-pm2 apps named `ls-<workspace id>-<service>`. pm2 runs each app through the plugin binary, which stops it as the
-native engine does (SIGTERM to its process group, SIGKILL after 10 s), so replace that binary with `install` or `mv`,
-never by copying over it while apps run.
+Process services under pm2 instead of the native supervisor: install pm2 (`npm install -g pm2`), then the plugin, and
+set `engines: {process: pm2}` in `~/.config/localspace/config.yaml`:
+
+```bash
+lo plugin install pm2                    # from the GitHub release of this lo's version
+lo plugin install ./bin/lo-plugin-pm2    # or one you built: go build -o bin/lo-plugin-pm2 ./cmd/lo-plugin-pm2
+```
+
+New workspaces then run their process services as pm2 apps named `ls-<workspace id>-<service>`. `make release-plugins` builds the
+release assets.
 
 ## Documentation
 

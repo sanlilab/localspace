@@ -46,6 +46,9 @@ type Module struct {
 	Dir string
 	// Env is added to every plugin process's environment.
 	Env []string
+	// Releases is the GitHub API of the repository whose releases carry named plugins; empty means
+	// [DefaultReleases].
+	Releases string
 }
 
 // Name implements [kernel.Module].
@@ -70,9 +73,9 @@ func (m Module) Register(r *kernel.Registrar) error {
 		return err
 	}
 
-	claimed := map[string]string{}
+	claimed, builtins := map[string]string{}, map[string]bool{}
 	for _, s := range r.Injector().ListProvidedServices() {
-		claimed[s.Service] = "a built-in module"
+		claimed[s.Service], builtins[s.Service] = "a built-in module", true
 	}
 
 	for _, p := range plugins {
@@ -81,7 +84,13 @@ func (m Module) Register(r *kernel.Registrar) error {
 		}
 	}
 
-	r.Command(lsCommand(plugins))
+	releases := m.Releases
+	if releases == "" {
+		releases = DefaultReleases
+	}
+
+	in := &installer{dir: dir, env: m.Env, releases: releases, builtins: builtins, plugins: plugins}
+	r.Command(pluginCommand(plugins, in.commands(r.Injector())))
 
 	return nil
 }
@@ -471,8 +480,22 @@ type pluginInfo struct {
 	Protocol int      `json:"protocol"`
 }
 
-func lsCommand(plugins []*process) *cobra.Command {
-	parent := &cobra.Command{Use: "plugin", Short: "Inspect installed plugins"}
+func infoOf(p *process) pluginInfo {
+	info := pluginInfo{Path: p.path, Provides: []string{}, Commands: []string{}, Protocol: sdk.ProtocolVersion}
+
+	for _, pr := range p.desc.Provides {
+		info.Provides = append(info.Provides, pr.Point+"."+pr.Name)
+	}
+
+	for _, c := range p.desc.Commands {
+		info.Commands = append(info.Commands, c.Use)
+	}
+
+	return info
+}
+
+func pluginCommand(plugins []*process, more []*cobra.Command) *cobra.Command {
+	parent := &cobra.Command{Use: "plugin", Short: "List, install and remove plugins"}
 	parent.AddCommand(&cobra.Command{
 		Use:   "ls",
 		Short: "List installed plugins, what each provides and the commands it adds",
@@ -480,21 +503,8 @@ func lsCommand(plugins []*process) *cobra.Command {
 		RunE: kernel.Handle(
 			func(*cobra.Command, []string) ([]pluginInfo, error) {
 				infos := make([]pluginInfo, 0, len(plugins))
-
 				for _, p := range plugins {
-					info := pluginInfo{
-						Path: p.path, Provides: []string{}, Commands: []string{}, Protocol: sdk.ProtocolVersion,
-					}
-
-					for _, pr := range p.desc.Provides {
-						info.Provides = append(info.Provides, pr.Point+"."+pr.Name)
-					}
-
-					for _, c := range p.desc.Commands {
-						info.Commands = append(info.Commands, c.Use)
-					}
-
-					infos = append(infos, info)
+					infos = append(infos, infoOf(p))
 				}
 
 				return infos, nil
@@ -510,6 +520,7 @@ func lsCommand(plugins []*process) *cobra.Command {
 			},
 		),
 	})
+	parent.AddCommand(more...)
 
 	return parent
 }

@@ -3,12 +3,19 @@ package pluginhost_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -206,4 +213,74 @@ func (p engineProbe) Register(r *kernel.Registrar) error {
 	}})
 
 	return nil
+}
+
+// A named plugin comes from the GitHub release of lo's version and is refused unless the release's checksums vouch
+// for it; a plugin whose provider another one has would keep lo from starting, so it is refused before it lands.
+func TestPluginInstallChecksAndRefusesCollisions(t *testing.T) {
+	t.Parallel()
+
+	assets := t.TempDir()
+	asset := pluginhost.AssetName("envsecret", runtime.GOOS, runtime.GOARCH)
+	buildExample(t, assets, asset)
+
+	binary, err := os.ReadFile(filepath.Join(assets, asset))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sum := sha256.Sum256(binary)
+
+	var checksum atomic.Value
+	checksum.Store(strings.Repeat("0", 64))
+
+	mux := http.NewServeMux()
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	mux.HandleFunc("GET /releases/tags/v1.2.3", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprintf(w, `{"assets": [{"name": %q, "url": %q}, {"name": "checksums.txt", "url": %q}]}`,
+			asset, srv.URL+"/assets/1", srv.URL+"/assets/2")
+	})
+	mux.HandleFunc("GET /assets/1", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(binary) })
+	mux.HandleFunc("GET /assets/2", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprintf(w, "%s  %s\n", checksum.Load(), asset)
+	})
+
+	plugins := filepath.Join(t.TempDir(), "plugins") // not there yet, as on a new machine
+
+	lo := func(args ...string) (int, string) {
+		var out bytes.Buffer
+
+		k, newErr := kernel.New(kernel.Options{Version: "v1.2.3", Stdout: &out, Stderr: &out},
+			pluginhost.Module{Dir: plugins, Releases: srv.URL})
+		if newErr != nil {
+			t.Fatal(newErr)
+		}
+
+		return k.Run(t.Context(), args), out.String()
+	}
+
+	if code, out := lo("plugin", "install", "envsecret"); code == 0 {
+		t.Fatalf("a binary the checksums do not vouch for was installed: %s", out)
+	}
+
+	if _, statErr := os.Stat(filepath.Join(plugins, "lo-plugin-envsecret")); !os.IsNotExist(statErr) {
+		t.Fatalf("a refused plugin is in the plugins directory: %v", statErr)
+	}
+
+	checksum.Store(hex.EncodeToString(sum[:]))
+
+	if code, out := lo("plugin", "install", "envsecret"); code != 0 {
+		t.Fatalf("install: exit %d, %s", code, out)
+	}
+
+	if code, out := lo("hello"); code != 0 || out != "hello from envsecret\n" {
+		t.Fatalf("the installed plugin's command: exit %d, %q", code, out)
+	}
+
+	if code, out := lo("plugin", "install", filepath.Join(assets, asset), "--name", "other"); code == 0 ||
+		!strings.Contains(out, "secret.env") {
+		t.Fatalf("a second provider of secret.env: exit %d, %s", code, out)
+	}
 }
