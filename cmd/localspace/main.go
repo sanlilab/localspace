@@ -15,8 +15,10 @@ import (
 	"github.com/sanlilab/localspace/internal/modules/engine/native"
 	"github.com/sanlilab/localspace/internal/modules/pluginhost"
 	"github.com/sanlilab/localspace/internal/modules/proxy/caddy"
+	"github.com/sanlilab/localspace/internal/modules/resource/mongo"
 	"github.com/sanlilab/localspace/internal/modules/resource/postgres"
 	"github.com/sanlilab/localspace/internal/modules/resource/redis"
+	s3 "github.com/sanlilab/localspace/internal/modules/resource/s3"
 	"github.com/sanlilab/localspace/internal/modules/resource/volume"
 	secretfile "github.com/sanlilab/localspace/internal/modules/secret/file"
 	"github.com/sanlilab/localspace/internal/modules/ui"
@@ -42,6 +44,8 @@ func run(ctx context.Context) int {
 		native.Module{},
 		postgres.Module{},
 		redis.Module{},
+		mongo.Module{},
+		s3.Module{},
 		volume.Module{},
 		caddy.Module{},
 		ui.Module{},

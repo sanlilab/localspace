@@ -95,33 +95,53 @@ func fromImages(dockerfile string) string {
 			image = fields[2]
 		}
 
-		image, _, _ = strings.Cut(image, "@")
-		image = path.Base(image)
-		image, _, _ = strings.Cut(image, ":")
-
-		switch image {
-		case "node":
-			return Node
-		case "golang":
-			return Go
-		case "python":
-			return Python
-		case "ruby":
-			return Ruby
-		case "openjdk", "eclipse-temurin", "amazoncorretto", "maven", "gradle":
-			return Java
-		case "rust":
-			return Rust
-		case "php":
-			return PHP
-		case "deno":
-			return Deno
-		case "bun":
-			return Bun
+		if id := known(image); id != "" {
+			return id
 		}
 	}
 
 	return Docker
+}
+
+// Image names what an image service runs, such as mongo for mongo:8; Docker when nothing tells.
+func Image(ref string) string {
+	if id := known(ref); id != "" {
+		return id
+	}
+
+	return Docker
+}
+
+// known is the framework or language of an image reference, "" when unknown.
+func known(ref string) string {
+	image, _, _ := strings.Cut(ref, "@")
+	image = path.Base(image)
+	image, _, _ = strings.Cut(image, ":")
+
+	switch image {
+	case "node":
+		return Node
+	case "golang":
+		return Go
+	case "python":
+		return Python
+	case "ruby":
+		return Ruby
+	case "openjdk", "eclipse-temurin", "amazoncorretto", "maven", "gradle":
+		return Java
+	case "rust":
+		return Rust
+	case "php":
+		return PHP
+	case "deno":
+		return Deno
+	case "bun":
+		return Bun
+	case "postgres", "mongo", "redis":
+		return image // the resource kinds' IDs, whose logos the dashboard has
+	}
+
+	return ""
 }
 
 func exists(fsys fs.FS, name string) bool {

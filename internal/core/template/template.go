@@ -66,6 +66,8 @@ type Defaults struct {
 
 // Service is one process or container of the system.
 type Service struct {
+	// Image runs a prebuilt container image, such as chrislusf/seaweedfs:4.55, instead of code from a repo.
+	Image     string            `yaml:"image"`
 	Repo      string            `yaml:"repo"`
 	Dir       string            `yaml:"dir"`
 	Run       string            `yaml:"run"`
@@ -87,6 +89,24 @@ type Service struct {
 // CanShare reports whether workspaces may share the service: only when its template says so.
 func (s Service) CanShare() bool {
 	return s.Shareable || s.Shared
+}
+
+// FromSource reports whether the service runs code from a source, a repo or the worktree, rather than an image.
+func (s Service) FromSource() bool {
+	return s.Image == ""
+}
+
+// SourceServices are the template's services that run code from a source, sorted.
+func (t Template) SourceServices() []string {
+	var out []string
+
+	for _, name := range slices.Sorted(maps.Keys(t.Services)) {
+		if t.Services[name].FromSource() {
+			out = append(out, name)
+		}
+	}
+
+	return out
 }
 
 // RunKind is the run kind the service's unit records: a workspace's effective template names it for every
@@ -138,7 +158,12 @@ const (
 	runProcess   = "process"
 	maxPort      = 65535
 	attrName     = "name"
+	attrURL      = "url"
+	attrPort     = "port"
+	attrHost     = "host"
 	kindPostgres = "postgres"
+	kindMongo    = "mongo"
+	kindS3       = "s3"
 	kindVolume   = "volume"
 )
 
@@ -330,6 +355,12 @@ func (c *checker) checkServices() {
 }
 
 func (c *checker) checkSource(at func(...string) []string, name string, s Service) {
+	if !s.FromSource() {
+		c.checkImage(at, s)
+
+		return
+	}
+
 	switch {
 	case c.mode == WorktreeMode:
 		if s.Repo != "" {
@@ -343,6 +374,30 @@ func (c *checker) checkSource(at func(...string) []string, name string, s Servic
 
 	if s.Dir != "" && !filepath.IsLocal(s.Dir) {
 		c.addf(at("dir"), "dir %q must stay inside the repository", s.Dir)
+	}
+}
+
+// checkImage refuses what only code from a source has: a repo and a directory in it, running on the host, the
+// setup and rebuild rules of a source that changes.
+func (c *checker) checkImage(at func(...string) []string, s Service) {
+	for _, f := range []struct {
+		name string
+		set  bool
+	}{
+		{"repo", s.Repo != ""},
+		{"dir", s.Dir != ""},
+		{"setup", s.Setup != ""},
+		{"rebuild_on", len(s.RebuildOn) > 0},
+		{"on_switch", s.OnSwitch != ""},
+	} {
+		if f.set {
+			c.addf(at(f.name), "%s is for services built from a source; an image service runs %s as it is", f.name,
+				s.Image)
+		}
+	}
+
+	if s.Run == runProcess {
+		c.addf(at("run"), "an image runs as a container; drop run: process")
 	}
 }
 
@@ -395,7 +450,7 @@ func (c *checker) checkResources() {
 			if r.Kind == "" {
 				c.addf(at(), "resource %q needs a kind", name)
 			} else {
-				c.addf(at("kind"), "unknown resource kind %q; built in: postgres, redis, volume", r.Kind)
+				c.addf(at("kind"), "unknown resource kind %q; built in: postgres, redis, mongo, s3, volume", r.Kind)
 			}
 		}
 
@@ -454,8 +509,8 @@ func (c *checker) checkSeedFile(at func(...string) []string, r Resource) {
 		if !strings.HasSuffix(file, ".tar.gz") && !strings.HasSuffix(file, ".tgz") {
 			c.addf(at("seed"), "a volume seed file is a .tar.gz or .tgz archive")
 		}
-	case "redis":
-		c.addf(at("seed"), "redis takes no seed file; seed it with a command (run and service)")
+	case "redis", kindMongo, kindS3:
+		c.addf(at("seed"), "%s takes no seed file; seed it with a command (run and service)", r.Kind)
 
 		return
 	}
@@ -579,9 +634,13 @@ func checkResourceReference(name, attr string, r Resource) string {
 func resourceAttributes(kind string) ([]string, bool) {
 	switch kind {
 	case kindPostgres:
-		return []string{"url", "readonly_url", "host", "port", attrName}, true
+		return []string{attrURL, "readonly_url", attrHost, attrPort, attrName}, true
 	case "redis":
-		return []string{"url"}, true
+		return []string{attrURL}, true
+	case kindMongo:
+		return []string{attrURL, attrHost, attrPort, attrName}, true
+	case kindS3:
+		return []string{attrURL, attrHost, attrPort, "bucket", "region", "access_key", "secret_key"}, true
 	case kindVolume:
 		return []string{attrName}, true
 	default:

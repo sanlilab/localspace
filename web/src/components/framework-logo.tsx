@@ -12,6 +12,7 @@ import {
   siFlask,
   siGo,
   siLaravel,
+  siMongodb,
   siNestjs,
   siNextdotjs,
   siNodedotjs,
@@ -59,6 +60,7 @@ const icons: Record<string, { icon: SimpleIcon; label: string }> = {
   bun: { icon: siBun, label: "Bun" },
   postgres: { icon: siPostgresql, label: "PostgreSQL" },
   redis: { icon: siRedis, label: "Redis" },
+  mongo: { icon: siMongodb, label: "MongoDB" },
   docker: { icon: siDocker, label: "Docker" },
 }
 

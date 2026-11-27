@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils"
 import { useUsage } from "@/api/usage"
 import { ServiceLogo, frameworkLabel } from "@/components/framework-logo"
 import { RepoAvatar } from "@/components/repo-avatar"
+import { ImageSource } from "@/components/image-source"
 import { UsageCell } from "@/components/usage-cell"
 import { RowAction, tone } from "@/components/row-action"
 import { OpenIn } from "@/components/open-in"
@@ -132,6 +133,9 @@ function ServiceName({ service: s }: { service: c.ServiceState }) {
 function SourceCell({ service: s, source }: { service: c.ServiceState; source: c.Source | undefined }) {
   if (s.shared) {
     return <span className="text-xs text-muted-foreground">shared {s.shared}</span>
+  }
+  if (s.image) {
+    return <ImageSource image={s.image} />
   }
   if (!source) {
     return null

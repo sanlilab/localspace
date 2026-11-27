@@ -84,7 +84,11 @@ func summarize(name, dir string, t template.Template, problems int) contract.Tem
 
 	for _, n := range slices.Sorted(maps.Keys(t.Services)) {
 		svc := t.Services[n]
-		found := discover.Detect(os.DirFS(filepath.Join(source.ExpandHome(t.Repos[svc.Repo]), svc.Dir)))
+
+		found := discover.Result{Dockerfile: true, Framework: discover.Image(svc.Image)}
+		if svc.FromSource() {
+			found = discover.Detect(os.DirFS(filepath.Join(source.ExpandHome(t.Repos[svc.Repo]), svc.Dir)))
+		}
 
 		run := contract.RunKind(svc.Run)
 		if run == "" {
@@ -95,7 +99,8 @@ func summarize(name, dir string, t template.Template, problems int) contract.Tem
 		}
 
 		s.Services = append(s.Services, contract.TemplateService{
-			Name: n, Repo: svc.Repo, Run: run, Framework: found.Framework, Port: svc.Port, Expose: svc.Expose,
+			Name: n, Repo: svc.Repo, Image: svc.Image, Run: run, Framework: found.Framework, Port: svc.Port,
+			Expose: svc.Expose,
 			Shared: svc.Shared, Shareable: svc.CanShare(),
 		})
 	}

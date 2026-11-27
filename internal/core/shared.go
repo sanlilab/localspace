@@ -276,6 +276,10 @@ func (c *Core) ensureShared(
 			return fmt.Errorf("record shared instance %s@%s: %w", service, s.Ref, insertErr)
 		}
 
+		if s.Repo == "" {
+			return plan.insert(ctx, q, id) // an image service has no source
+		}
+
 		if insertErr := insertSources(ctx, q, id, creation{
 			t: cr.t, mode: cr.mode,
 			sources: []contract.Source{s},
@@ -501,7 +505,8 @@ func (c *Core) sharedStates(
 			}
 
 			s := contract.ServiceState{
-				Name: u.Name, Repo: t.Services[u.Name].Repo, Run: contract.RunKind(u.Run), Engine: u.Engine,
+				Name: u.Name, Repo: t.Services[u.Name].Repo, Image: t.Services[u.Name].Image,
+				Run: contract.RunKind(u.Run), Engine: u.Engine,
 				Status: u.Status, HostPort: int(u.HostPort.Int64), Shared: name, Framework: u.Framework,
 				Command: u.Command, StartedAt: startedAt(u),
 			}
@@ -649,8 +654,13 @@ func (c *Core) removeShared(ctx context.Context, inst db.SharedInstance, force b
 	return removal, c.applyRoutes(ctx)
 }
 
-// sourceFor returns the resolved source of a service's repository.
+// sourceFor returns the resolved source of a service's repository. An image service has none: its image stands
+// in for the ref, so workspaces share one instance per image (s3@chrislusf/seaweedfs:4.55).
 func sourceFor(sources []contract.Source, t template.Template, service string) (contract.Source, bool) {
+	if s := t.Services[service]; !s.FromSource() {
+		return contract.Source{Ref: s.Image}, true
+	}
+
 	for _, s := range sources {
 		if s.Repo == t.Services[service].Repo {
 			return s, true

@@ -641,7 +641,14 @@ func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, 
 	}
 
 	unitByName := map[string]db.Unit{}
-	urls := c.rowURLs(ctx, row, units)
+	// The template as it is now names each service's image and public URL; a template that no longer loads names
+	// none, and the workspace still lists what its state holds.
+	var urls map[string]string
+
+	t, terr := loadTemplate(row.TemplateDir, row.TemplateFile, modeOf(row))
+	if terr == nil {
+		urls = c.rowURLs(ctx, row, t, units)
+	}
 
 	for _, u := range units {
 		unitByName[u.Name] = u
@@ -650,7 +657,8 @@ func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, 
 		}
 
 		ws.Services = append(ws.Services, contract.ServiceState{
-			Name: u.Name, Repo: repoOf[u.Name], Run: contract.RunKind(u.Run), Engine: u.Engine, Status: u.Status,
+			Name: u.Name, Repo: repoOf[u.Name], Image: t.Services[u.Name].Image, Run: contract.RunKind(u.Run),
+			Engine: u.Engine, Status: u.Status,
 			HostPort: int(u.HostPort.Int64), PublicURL: urls[u.Name], Framework: u.Framework, Command: u.Command,
 			StartedAt: startedAt(u),
 		})

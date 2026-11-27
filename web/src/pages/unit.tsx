@@ -10,6 +10,7 @@ import { formatBytes, formatCPU, useUsage } from "@/api/usage"
 import { Confirm } from "@/components/confirm"
 import { FrameworkLogo, ServiceLogo, frameworkLabel } from "@/components/framework-logo"
 import { RepoAvatar } from "@/components/repo-avatar"
+import { ImageSource } from "@/components/image-source"
 import { Sparkline } from "@/components/sparkline"
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
@@ -193,6 +194,7 @@ function Header({ workspace: w, unit, source }: { workspace: c.Workspace; unit: 
             <span className="font-mono text-xs"> · {unit.state.command}</span>
           )}
         </p>
+        {unit.kind === "service" && unit.state.image && <ImageSource image={unit.state.image} inline />}
         {source && (
           <div className="flex items-center gap-2 text-sm">
             <RepoAvatar remote={source.remote} name={source.repo} className="size-5" />

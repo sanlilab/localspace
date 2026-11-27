@@ -44,8 +44,10 @@ type TemplateSummary struct {
 // TemplateService is one service of a template. Run and Framework come from the template, else from discovery in
 // the repository's checkout as it is now; a workspace decides again from the source it runs.
 type TemplateService struct {
-	Name      string  `json:"name"`
-	Repo      string  `json:"repo"`
+	Name string `json:"name"`
+	Repo string `json:"repo"`
+	// Image is the prebuilt image an image service runs, which has no repo.
+	Image     string  `json:"image,omitempty"`
 	Run       RunKind `json:"run"`
 	Framework string  `json:"framework,omitempty"`
 	Port      int     `json:"port,omitzero"`

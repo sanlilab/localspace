@@ -21,10 +21,11 @@ lo ui                 # the web dashboard: every workspace, live, with the same 
 lo stats              # CPU and memory of every running service, Docker's VM and the machine
 ```
 
-Status: M1–M4 work: workspaces from templates and worktrees, Postgres, Redis and volume resources in both
-isolations, shared services, `lo set`, `lo checkout`, public URLs through a Caddy container that `lo up` starts,
-plugins over gRPC (`sdk/`), the agent skill (`lo skill`), the web dashboard (`lo ui`) with live CPU and memory, and
-discovery of how a repository without a Dockerfile runs (NestJS, Vite, Next.js, Go, FastAPI, Rails, Laravel, …).
+Status: M1–M4 work: workspaces from templates and worktrees, Postgres, Redis, MongoDB, S3 and volume resources in both
+isolations, services from prebuilt images, shared services, `lo set`, `lo checkout`, public URLs through a Caddy
+container that `lo up` starts, plugins over gRPC (`sdk/`), the agent skill (`lo skill`), the web dashboard (`lo ui`)
+with live CPU and memory, and discovery of how a repository without a Dockerfile runs (NestJS, Vite, Next.js, Go,
+FastAPI, Rails, Laravel, …).
 
 ## Development
 

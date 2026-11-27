@@ -56,12 +56,14 @@ func Resolve(
 	return sources, nil
 }
 
+// servicesByRepo groups the services that run code from a repo; image services have no source.
 func servicesByRepo(t template.Template) map[string][]string {
 	byRepo := map[string][]string{}
 
 	for _, name := range slices.Sorted(maps.Keys(t.Services)) {
-		repo := t.Services[name].Repo
-		byRepo[repo] = append(byRepo[repo], name)
+		if s := t.Services[name]; s.FromSource() {
+			byRepo[s.Repo] = append(byRepo[s.Repo], name)
+		}
 	}
 
 	return byRepo
@@ -75,6 +77,11 @@ func pickedRefs(t template.Template, picks map[string]string) (map[string]string
 	for _, key := range slices.Sorted(maps.Keys(picks)) {
 		repo := key
 		if s, isService := t.Services[key]; isService {
+			if !s.FromSource() {
+				return nil, contract.Errorf(contract.Invalid, "%s runs the image %s; it has no source to pick a ref of",
+					key, s.Image)
+			}
+
 			repo = s.Repo
 		} else if _, isRepo := t.Repos[key]; !isRepo {
 			return nil, contract.Errorf(contract.Invalid, "%q is neither a service nor a repo of the template", key)

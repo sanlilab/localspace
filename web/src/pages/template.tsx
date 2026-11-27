@@ -22,6 +22,7 @@ import { sampleReport, sampleTemplates } from "@/api/samples"
 import type * as c from "@/api/contract"
 import { FrameworkLogo, ServiceLogo, frameworkLabel } from "@/components/framework-logo"
 import { RepoAvatar } from "@/components/repo-avatar"
+import { ImageSource } from "@/components/image-source"
 import { WorkspaceTable } from "@/pages/workspaces"
 import { Tag, toneClass, type Tone } from "@/components/tone-tag"
 import { Button } from "@/components/ui/button"
@@ -194,10 +195,14 @@ function TemplateServices({ template: t }: { template: c.TemplateSummary }) {
               </div>
             </TableCell>
             <TableCell>
-              <span className="flex items-center gap-2">
-                <RepoAvatar name={s.repo} />
-                {s.repo}
-              </span>
+              {s.image ? (
+                <ImageSource image={s.image} />
+              ) : (
+                <span className="flex items-center gap-2">
+                  <RepoAvatar name={s.repo} />
+                  {s.repo}
+                </span>
+              )}
             </TableCell>
             <TableCell className="tabular-nums">{s.port === undefined ? "" : `:${String(s.port)}`}</TableCell>
             <TableCell>

@@ -24,14 +24,15 @@ export function sharable(
   const out: Sharable[] = []
 
   for (const s of template.services.filter((x) => x.shareable)) {
-    const ref = refs[s.repo] ?? ""
+    // An image service has no source: one instance per image, whatever refs the workspace picks.
+    const ref = s.image ?? (s.repo in refs ? refs[s.repo] : "")
     const instance = instances.find((i) => i.template === template.name && i.service === s.name && i.ref === ref)
     const owners = workspaces
       .filter(
         (w) =>
           w.template === template.name &&
           w.services.some((ws) => ws.name === s.name && ws.shared === undefined) &&
-          w.sources.some((src) => src.repo === s.repo && src.ref === ref)
+          (s.image !== undefined || w.sources.some((src) => src.repo === s.repo && src.ref === ref))
       )
       .map((w) => w.name)
 

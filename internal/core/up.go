@@ -555,9 +555,12 @@ func (c *Core) unitOf(ru *run, name string, vars []contract.EnvVar) contract.Uni
 	}
 
 	u := contract.Unit{
-		Owner: l.row.ID, Name: name, Endpoint: unit.Endpoint, Dir: filepath.Join(ru.paths[repo], s.Dir),
+		Owner: l.row.ID, Name: name, Endpoint: unit.Endpoint, Image: s.Image,
 		Command: s.Command, Env: withColor(env.Map(vars)), Port: s.Port, HostPort: int(unit.HostPort.Int64),
 		LogFile: c.logFile(l.row.Slug, name),
+	}
+	if s.FromSource() {
+		u.Dir = filepath.Join(ru.paths[repo], s.Dir)
 	}
 
 	if s.Expose && s.RunKind() == contract.RunContainer {

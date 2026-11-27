@@ -754,6 +754,10 @@ export interface TemplateSummary {
 export interface TemplateService {
   name: string;
   repo: string;
+  /**
+   * Image is the prebuilt image an image service runs, which has no repo.
+   */
+  image?: string;
   run: RunKind;
   framework?: string;
   port?: number /* int */;
@@ -942,6 +946,10 @@ export const UnitFailed = "failed";
 export interface ServiceState {
   name: string;
   repo: string;
+  /**
+   * Image is the prebuilt image an image service runs, which has no repo.
+   */
+  image?: string;
   run: RunKind;
   engine: string;
   status: string;

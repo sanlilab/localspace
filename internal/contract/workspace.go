@@ -41,8 +41,10 @@ const (
 
 // ServiceState is one service of a workspace.
 type ServiceState struct {
-	Name      string  `json:"name"`
-	Repo      string  `json:"repo"`
+	Name string `json:"name"`
+	Repo string `json:"repo"`
+	// Image is the prebuilt image an image service runs, which has no repo.
+	Image     string  `json:"image,omitempty"`
 	Run       RunKind `json:"run"`
 	Engine    string  `json:"engine"`
 	Status    string  `json:"status"`

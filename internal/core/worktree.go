@@ -5,9 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"maps"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/sanlilab/localspace/internal/contract"
@@ -66,7 +64,7 @@ func (c *Core) WorkspaceAt(ctx context.Context, dir string, create bool) (string
 	}
 
 	s := contract.Source{
-		Repo: co.Repo, Services: slices.Sorted(maps.Keys(t.Services)), Ref: co.Branch,
+		Repo: co.Repo, Services: t.SourceServices(), Ref: co.Branch,
 		ChosenBy: contract.ChosenExplicitly, Location: contract.InWorktree, Worktree: co.Top, Commit: co.Commit,
 	}
 

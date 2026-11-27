@@ -22,7 +22,8 @@ func TestSpecExampleIsValid(t *testing.T) {
 }
 
 // Typical mistakes must all be reported in one run, each at its line, before anything starts. The misspelt
-// "exspose" also leaves booking unexposed, so the frontend's public_url is reported too.
+// "exspose" also leaves booking unexposed, so the frontend's public_url is reported too; an image service has no
+// source, so a repo on it is a mistake.
 func TestMistakesAreReportedAtTheirLines(t *testing.T) {
 	t.Parallel()
 
@@ -38,7 +39,8 @@ func TestMistakesAreReportedAtTheirLines(t *testing.T) {
 		{11, `unknown field "exspose"`},
 		{13, `unknown service or resource "booking-bd"`},
 		{21, `public_url needs service "booking" to have expose: true`},
-		{27, `unknown resource kind "mongodb"`},
+		{24, `repo is for services built from a source`},
+		{30, `unknown resource kind "mongodb"`},
 	}
 
 	if len(report.Problems) != len(want) {

@@ -19,6 +19,9 @@ services:
     port: 3000
     env:
       VITE_BOOKING_URL: ${booking.public_url}
+  storage:
+    image: chrislusf/seaweedfs:4.55
+    repo: booking-service
 
 resources:
   booking-db:

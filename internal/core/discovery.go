@@ -77,7 +77,11 @@ func (c *Core) planService(
 	files fs.FS,
 ) (db.InsertUnitParams, error) {
 	found := discover.Result{Dockerfile: true} // a service without a source keeps the container default
-	if files != nil {
+
+	switch {
+	case !s.FromSource():
+		found.Framework = discover.Image(s.Image)
+	case files != nil:
 		found = discover.Detect(files)
 	}
 

@@ -9,6 +9,7 @@ import (
 	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/state/db"
+	"github.com/sanlilab/localspace/internal/core/template"
 )
 
 // hostName is the host name of a service of a workspace as the settings write it: the host pattern with the
@@ -151,14 +152,8 @@ func (c *Core) publicURLs(ctx context.Context, l *loaded) map[string]string {
 	return urls
 }
 
-// rowURLs are the public URLs of a workspace's exposed services given its units, nil when its template no longer
-// loads.
-func (c *Core) rowURLs(ctx context.Context, row db.Workspace, units []db.Unit) map[string]string {
-	t, err := loadTemplate(row.TemplateDir, row.TemplateFile, modeOf(row))
-	if err != nil {
-		return nil
-	}
-
+// rowURLs are the public URLs of a workspace's exposed services given its template t and units.
+func (c *Core) rowURLs(ctx context.Context, row db.Workspace, t template.Template, units []db.Unit) map[string]string {
 	l := &loaded{row: row, t: t, units: make(map[string]db.Unit, len(units))}
 	for _, u := range units {
 		l.units[u.Name] = u
