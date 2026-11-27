@@ -57,8 +57,8 @@ export function LogsTab({ workspace, unit, onUnit }: LogsProps) {
     </>
   )
 
-  // A new key starts a new stream with no lines.
-  return <LogStream key={url} url={url} showUnit={unit === undefined} extra={controls} />
+  // The view stays as the URL changes, so it stays on full screen too.
+  return <LogStream url={url} showUnit={unit === undefined} extra={controls} />
 }
 
 interface LogStreamProps {
@@ -67,7 +67,7 @@ interface LogStreamProps {
   extra?: ReactNode
 }
 
-/** LogStream shows the lines of one logs URL as they arrive; a new URL needs a new key to start empty. */
+/** LogStream shows the lines of one logs URL as they arrive, from none again when the URL changes. */
 export function LogStream({ url, showUnit, extra }: LogStreamProps) {
   const { lines, error } = useLogLines(url)
 
@@ -78,7 +78,7 @@ export function LogStream({ url, showUnit, extra }: LogStreamProps) {
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      <LogView lines={lines} showUnit={showUnit} extra={extra} />
+      <LogView lines={lines} showUnit={showUnit} extra={extra} source={url} />
     </div>
   )
 }

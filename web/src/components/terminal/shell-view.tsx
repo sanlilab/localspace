@@ -2,7 +2,9 @@ import { RotateCwIcon } from "lucide-react"
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 
 import { openTerminal, useAppearance, type OpenTerminal } from "@/components/terminal/log-terminal"
-import { TerminalSettingsButton } from "@/components/terminal/terminal-settings"
+import { FullscreenButton, TerminalSettingsButton } from "@/components/terminal/terminal-settings"
+import { useFullscreen } from "@/hooks/use-fullscreen"
+import { PortalContainer } from "@/lib/portal-container"
 import { useTerminalAppearance } from "@/stores/terminal-settings"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -23,14 +25,16 @@ interface ShellViewProps {
 
 /**
  * ShellView is a terminal attached to a shell in a service: inside its container, or in its directory with its env
- * for a process, as `lo exec <workspace> <service> -- sh` gives. The shell lives while the view is open.
+ * for a process, as `lo exec <workspace> <service> -- sh` gives. The shell lives while the view is open; the view goes
+ * on full screen.
  */
 export function ShellView({ workspace, service, container }: ShellViewProps) {
   const [session, setSession] = useState(0)
   const [ended, setEnded] = useState(false)
+  const screen = useFullscreen<HTMLDivElement>()
 
   return (
-    <div className="flex flex-col gap-3">
+    <div ref={screen.ref} className={cn("flex flex-col gap-3", screen.full && "bg-background p-4")}>
       <div className="flex items-center gap-3">
         <p className="text-sm text-muted-foreground">
           {container
@@ -54,8 +58,11 @@ export function ShellView({ workspace, service, container }: ShellViewProps) {
             New shell
           </Button>
         )}
-        <div className="ml-auto">
-          <TerminalSettingsButton />
+        <div className="ml-auto flex items-center gap-3">
+          <PortalContainer value={screen.container}>
+            <TerminalSettingsButton />
+          </PortalContainer>
+          <FullscreenButton full={screen.full} onClick={screen.toggle} />
         </div>
       </div>
       {/* A new key opens a new terminal and a new shell. */}
@@ -65,6 +72,7 @@ export function ShellView({ workspace, service, container }: ShellViewProps) {
         onEnd={() => {
           setEnded(true)
         }}
+        className={screen.full ? "min-h-0 flex-1" : undefined}
       />
     </div>
   )

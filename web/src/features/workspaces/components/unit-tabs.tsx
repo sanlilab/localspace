@@ -43,7 +43,7 @@ export function UnitTabs({ workspace: w, unit, tab, onTab }: UnitTabsProps) {
       </TabsList>
       <TabsContent value="logs">
         <TabCard>
-          <LogStream key={name} url={logsURL(w.name, [name], true)} showUnit={false} />
+          <LogStream url={logsURL(w.name, [name], true)} showUnit={false} />
         </TabCard>
       </TabsContent>
       {unit.kind === "service" ? (

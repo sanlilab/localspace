@@ -122,13 +122,19 @@ export interface Found {
 
 /**
  * useLogTerminal keeps a read-only terminal showing lines through filter: it writes only the lines it lacks, and every
- * line again when the filter changes. box goes on the element the terminal fills.
+ * line again when the filter changes or the lines come from another source. box goes on the element the terminal fills.
  */
-export function useLogTerminal(lines: Line[], filter: Filter, showUnit: boolean, options: ITerminalOptions) {
+export function useLogTerminal(
+  lines: Line[],
+  filter: Filter,
+  showUnit: boolean,
+  options: ITerminalOptions,
+  source?: string
+) {
   const box = useRef<HTMLDivElement>(null)
   const term = useRef<OpenTerminal | null>(null)
-  // What the terminal shows: the filter and prefixes it was written with, and the last line written.
-  const written = useRef<{ filter: Filter; showUnit: boolean; last: number } | null>(null)
+  // What the terminal shows: the source, filter and prefixes it was written with, and the last line written.
+  const written = useRef<{ source?: string; filter: Filter; showUnit: boolean; last: number } | null>(null)
   const [found, setFound] = useState<Found | null>(null)
 
   useEffect(() => {
@@ -156,8 +162,9 @@ export function useLogTerminal(lines: Line[], filter: Filter, showUnit: boolean,
       return
     }
 
-    let last = written.current?.last ?? -1
-    if (written.current?.filter !== filter || written.current.showUnit !== showUnit) {
+    const w = written.current
+    let last = w?.last ?? -1
+    if (w === null || w.source !== source || w.filter !== filter || w.showUnit !== showUnit) {
       t.terminal.reset()
       last = -1
     }
@@ -169,8 +176,8 @@ export function useLogTerminal(lines: Line[], filter: Filter, showUnit: boolean,
       t.terminal.write(out.join("\n") + "\n")
     }
 
-    written.current = { filter, showUnit, last: lines.at(-1)?.id ?? last }
-  }, [lines, filter, showUnit])
+    written.current = { source, filter, showUnit, last: lines.at(-1)?.id ?? last }
+  }, [lines, filter, showUnit, source])
 
   /** find steps to the next match of query, or the previous one; an empty query clears the marks. */
   const find = (query: string, next: boolean) => {

@@ -1,4 +1,4 @@
-import { MinusIcon, PlusIcon, Settings2Icon } from "lucide-react"
+import { MaximizeIcon, MinimizeIcon, MinusIcon, PlusIcon, Settings2Icon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
@@ -20,6 +20,15 @@ export function TerminalSettingsButton() {
         <TerminalFields />
       </PopoverContent>
     </Popover>
+  )
+}
+
+/** FullscreenButton puts a terminal on full screen, or takes it back when it is. */
+export function FullscreenButton({ full, onClick }: { full: boolean; onClick: () => void }) {
+  return (
+    <Button variant="ghost" size="icon-sm" aria-label={full ? "Exit full screen" : "Full screen"} onClick={onClick}>
+      {full ? <MinimizeIcon /> : <MaximizeIcon />}
+    </Button>
   )
 }
 

@@ -13,13 +13,23 @@ export function logsURL(workspace: string, units: string[], follow: boolean) {
   return api.logsURL(workspace, units, follow)
 }
 
+/** none is the lines of a stream that has sent nothing yet; one array, so it reads as unchanged. */
+const none: Line[] = []
+
 /**
- * useLogLines follows one logs URL: the lines as they arrive, and the server's error when it refuses. The lines start
- * empty only with the component, so a new URL needs a new key.
+ * useLogLines follows one logs URL: the lines as they arrive, and the server's error when it refuses. Another URL
+ * starts over with no lines.
  */
 export function useLogLines(url: string) {
-  const [lines, setLines] = useState<Line[]>([])
-  const [error, setError] = useState<string | null>(null)
+  // The stream is the URL's lines; another URL starts it over as it renders, before its source opens.
+  const [stream, setStream] = useState<{ url: string; lines: Line[]; error: string | null }>({
+    url,
+    lines: none,
+    error: null,
+  })
+  if (stream.url !== url) {
+    setStream({ url, lines: none, error: null })
+  }
 
   useEffect(() => {
     let next = 0
@@ -27,13 +37,13 @@ export function useLogLines(url: string) {
     source.addEventListener("line", (e: MessageEvent<string>) => {
       const { unit, line } = decode<c.LogLine>(e.data)
       const added: Line = { id: next++, unit, text: line, level: levelOf(line) }
-      setLines((l) => [...l.slice(1 - kept), added])
+      setStream((s) => ({ ...s, lines: [...s.lines.slice(1 - kept), added] }))
     })
     source.addEventListener("error", (e) => {
       if (e instanceof MessageEvent && typeof e.data === "string") {
         // The server's error event carries the body every API error has.
         const body = decode<{ error: c.Error }>(e.data)
-        setError(body.error.message)
+        setStream((s) => ({ ...s, error: body.error.message }))
         source.close()
       }
     })
@@ -47,5 +57,5 @@ export function useLogLines(url: string) {
     }
   }, [url])
 
-  return { lines, error }
+  return stream
 }
