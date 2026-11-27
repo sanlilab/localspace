@@ -6,13 +6,13 @@ import { useTemplates } from "@/api/templates"
 import { useWorkspaces } from "@/api/workspaces"
 import type * as c from "@/types/api"
 import { sampleTemplates } from "@/lib/samples"
-import { FrameworkLogo, ServiceLogo, frameworkLabel } from "@/components/framework-logo"
+import { frameworkLabel } from "@/components/framework-logo"
+import { UnitLogos } from "@/components/unit-logos"
 import { Tag } from "@/components/tone-tag"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { stopRowClick } from "@/utils/rows"
 
 /** TemplatesPage lists every template; a row opens its page. */
@@ -88,21 +88,24 @@ function TemplateTable({ templates, workspaces }: { templates: c.TemplateSummary
               </div>
             </TableCell>
             <TableCell>
-              <Logos
+              <UnitLogos
                 items={t.services.map((s) => ({
                   key: s.name,
                   label: `${s.name} · ${frameworkLabel(s.framework, s.run)}`,
-                  logo: <ServiceLogo framework={s.framework} run={s.run} />,
+                  framework: s.framework,
+                  run: s.run,
                 }))}
+                count={t.services.length}
               />
             </TableCell>
             <TableCell>
-              <Logos
+              <UnitLogos
                 items={t.resources.map((r) => ({
                   key: r.name,
                   label: `${r.name} · ${frameworkLabel(r.kind)}`,
-                  logo: <FrameworkLogo framework={r.kind} />,
+                  framework: r.kind,
                 }))}
+                count={t.resources.length}
               />
             </TableCell>
             <TableCell className="tabular-nums">{workspaces.filter((w) => w.template === t.name).length}</TableCell>
@@ -133,22 +136,5 @@ function TemplateTable({ templates, workspaces }: { templates: c.TemplateSummary
         ))}
       </TableBody>
     </Table>
-  )
-}
-
-/** Logos is a row of logos, each naming itself in a tooltip, and how many there are. */
-function Logos({ items }: { items: { key: string; label: string; logo: React.ReactNode }[] }) {
-  return (
-    <div className="flex items-center gap-1.5">
-      {items.map((i) => (
-        <Tooltip key={i.key}>
-          <TooltipTrigger asChild>
-            <span>{i.logo}</span>
-          </TooltipTrigger>
-          <TooltipContent>{i.label}</TooltipContent>
-        </Tooltip>
-      ))}
-      <span className="text-xs text-muted-foreground tabular-nums">{items.length}</span>
-    </div>
   )
 }

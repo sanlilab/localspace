@@ -1,7 +1,8 @@
-import { FolderGitIcon } from "lucide-react"
+import { ExternalLinkIcon, FolderGitIcon } from "lucide-react"
 
 import type * as c from "@/types/api"
 import { FrameworkLogo } from "@/components/framework-logo"
+import { Button } from "@/components/ui/button"
 import { RepoAvatar } from "@/components/repo-avatar"
 
 /** host names where a repository is hosted: the code host's owner/name, another host's name, or this machine. */
@@ -11,6 +12,42 @@ function host(remote: c.Remote | undefined) {
   }
 
   return remote?.url ? new URL(remote.url).host : "on this machine"
+}
+
+/** Code hosts by provider: their name and where a commit's page is under a repository's. */
+const hosts: Partial<Record<string, { label: string; commit: string }>> = {
+  github: { label: "GitHub", commit: "/commit/" },
+  gitlab: { label: "GitLab", commit: "/-/commit/" },
+  bitbucket: { label: "Bitbucket", commit: "/commits/" },
+}
+
+/** commitURL is a commit's page on the repository's code host; undefined when origin is not one localspace knows. */
+export function commitURL(remote: c.Remote | undefined, sha: string) {
+  const at = remote?.provider ? hosts[remote.provider] : undefined
+
+  return at && remote?.url ? `${remote.url}${at.commit}${sha}` : undefined
+}
+
+/** RemoteLink is a button to the repository's page on its host, with the host's logo; nothing for a local repository. */
+export function RemoteLink({ remote }: { remote: c.Remote | undefined }) {
+  if (!remote?.url) {
+    return null
+  }
+
+  const label = remote.provider ? (hosts[remote.provider]?.label ?? remote.provider) : new URL(remote.url).host
+
+  return (
+    <Button variant="outline" size="sm" asChild>
+      <a href={remote.url} target="_blank" rel="noreferrer">
+        {remote.provider ? (
+          <FrameworkLogo framework={remote.provider} className="size-4" />
+        ) : (
+          <ExternalLinkIcon data-icon="inline-start" />
+        )}
+        Open on {label}
+      </a>
+    </Button>
+  )
 }
 
 /** RemoteHost is where a repository is hosted: the code host's logo (a folder for this machine) and its place there. */

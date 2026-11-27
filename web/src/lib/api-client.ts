@@ -71,6 +71,8 @@ export const api = {
   },
   source: (name: string, service: string) =>
     request<c.SourceHistory>("GET", `${ws(name)}/services/${enc(service)}/source`),
+  commit: (name: string, service: string, sha: string) =>
+    request<c.CommitDetail>("GET", `${ws(name)}/services/${enc(service)}/commits/${enc(sha)}`),
   restart: (name: string, service: string) =>
     request<c.UpResult>("POST", `${ws(name)}/services/${enc(service)}/restart`),
   /** restartSome restarts these services in one down and one up. */
@@ -131,6 +133,7 @@ export const keys = {
   templates: ["templates"] as const,
   branches: (template: string, match: string) => ["templates", template, "branches", match] as const,
   source: (name: string, service: string) => ["workspaces", name, "source", service] as const,
+  commit: (name: string, service: string, sha: string) => ["workspaces", name, "commit", service, sha] as const,
   runs: (name: string, unit: string) => ["workspaces", name, "runs", unit] as const,
   secrets: ["secrets"] as const,
   // Apps change outside the dashboard, so the list is not under workspaces and no event refreshes it.

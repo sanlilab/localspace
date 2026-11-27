@@ -24,6 +24,8 @@ interface UnitTabsProps {
  */
 export function UnitTabs({ workspace: w, unit, tab, onTab }: UnitTabsProps) {
   const name = unit.state.name
+  // An image service has no code, and a shared service's code is its shared instance's: neither has commits here.
+  const commits = unit.kind === "service" && !unit.state.image && !unit.state.shared
 
   return (
     <Tabs value={tab} onValueChange={onTab}>
@@ -32,7 +34,7 @@ export function UnitTabs({ workspace: w, unit, tab, onTab }: UnitTabsProps) {
         {unit.kind === "service" && <TabsTrigger value="resources">Resources</TabsTrigger>}
         {unit.kind === "resource" && <TabsTrigger value="used-by">Used by</TabsTrigger>}
         <TabsTrigger value="history">Earlier runs</TabsTrigger>
-        {unit.kind === "service" && <TabsTrigger value="commits">Commits</TabsTrigger>}
+        {commits && <TabsTrigger value="commits">Commits</TabsTrigger>}
         {unit.kind === "service" && (
           <TabsTrigger value="terminal">
             {unit.state.run === "container" ? "Container terminal" : "Terminal"}
@@ -62,7 +64,7 @@ export function UnitTabs({ workspace: w, unit, tab, onTab }: UnitTabsProps) {
           <HistoryTab workspace={w.name} unit={name} />
         </TabCard>
       </TabsContent>
-      {unit.kind === "service" && (
+      {commits && (
         <TabsContent value="commits">
           <TabCard flush>
             <CommitsTab workspace={w.name} service={name} />

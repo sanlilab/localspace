@@ -456,6 +456,30 @@ export interface Commit {
   subject: string;
 }
 /**
+ * CommitDetail is one commit as `git show` tells it: its message, the files it changed and its patch.
+ */
+export interface CommitDetail extends Commit {
+  /**
+   * Body is the message after the subject line.
+   */
+  body: string;
+  files: ChangedFile[];
+  patch: string;
+  /**
+   * Truncated says Patch holds only its first part, the commit's patch being too large to show.
+   */
+  truncated?: boolean;
+}
+/**
+ * ChangedFile is one file a commit changed, with how many lines it added and deleted; Binary has no line counts.
+ */
+export interface ChangedFile {
+  path: string;
+  added: number /* int */;
+  deleted: number /* int */;
+  binary?: boolean;
+}
+/**
  * SourceHistory is where a service's code comes from: its source, the work in its checkout not saved anywhere
  * else, and its latest commits.
  */
@@ -1157,6 +1181,11 @@ export interface SharedInstance {
   service: string;
   ref: string;
   status: string;
+  /**
+   * Run and Framework are how its service runs and what discovery recognized in it, for its logo.
+   */
+  run?: RunKind;
+  framework?: string;
   /**
    * Users are the workspaces that use it.
    */

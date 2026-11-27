@@ -92,6 +92,8 @@ type Core interface {
 	// ServiceSource is where a service's code comes from, the work there not saved elsewhere, and its last limit
 	// commits.
 	ServiceSource(ctx context.Context, name, service string, limit int) (SourceHistory, error)
+	// ServiceCommit is one commit of a service's source: its message, the files it changed and its patch.
+	ServiceCommit(ctx context.Context, name, service, sha string) (CommitDetail, error)
 }
 
 // CheckoutResult is the canonical ports that now reach a workspace.

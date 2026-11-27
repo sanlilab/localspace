@@ -52,6 +52,7 @@ export function ImageSource({ image, inline = false }: { image: string; inline?:
         <FrameworkLogo framework="docker" className="size-5" />
         <span className="font-medium hover:underline">{name}</span>
         <span className="-ml-2 text-muted-foreground">:{tag}</span>
+        <span className="text-muted-foreground">· {at.label}</span>
       </a>
     )
   }

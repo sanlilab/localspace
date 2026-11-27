@@ -1,7 +1,8 @@
 import { LockIcon, ServerIcon, SproutIcon, UsersIcon } from "lucide-react"
 
 import type * as c from "@/types/api"
-import { FrameworkLogo, ServiceLogo, frameworkLabel } from "@/components/framework-logo"
+import { FrameworkLogo, frameworkLabel } from "@/components/framework-logo"
+import { UnitLogos } from "@/components/unit-logos"
 import { Tag } from "@/components/tone-tag"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -47,25 +48,21 @@ export function TemplateResources({ template: t }: { template: c.TemplateSummary
   )
 }
 
-/** UsedBy lists the services that refer to a resource, each with its logo. */
+/** UsedBy is the services that refer to a resource, in the same logo cell every table lists services with. */
 function UsedBy({ names, services }: { names: string[]; services: c.TemplateService[] }) {
   if (names.length === 0) {
     return <span className="text-xs text-muted-foreground">no service</span>
   }
 
   return (
-    <div className="flex flex-wrap gap-x-3 gap-y-1">
-      {names.map((n) => {
+    <UnitLogos
+      items={names.map((n) => {
         const s = services.find((x) => x.name === n)
 
-        return (
-          <span key={n} className="flex items-center gap-1.5 text-sm">
-            <ServiceLogo framework={s?.framework} run={s?.run} className="size-4" />
-            {n}
-          </span>
-        )
+        return { key: n, label: `${n} · ${frameworkLabel(s?.framework, s?.run)}`, framework: s?.framework, run: s?.run }
       })}
-    </div>
+      count={names.length}
+    />
   )
 }
 

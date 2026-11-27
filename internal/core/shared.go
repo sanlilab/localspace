@@ -561,6 +561,7 @@ func (c *Core) SharedList(ctx context.Context) ([]contract.SharedInstance, error
 
 		if u, unitErr := q.GetUnit(ctx, db.GetUnitParams{Owner: inst.ID, Name: inst.Service}); unitErr == nil {
 			si.HostPort = int(u.HostPort.Int64)
+			si.Run, si.Framework = contract.RunKind(u.Run), u.Framework
 		}
 
 		if len(users) > 0 {

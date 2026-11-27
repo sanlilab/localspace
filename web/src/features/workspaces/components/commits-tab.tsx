@@ -1,9 +1,12 @@
 import { GitBranchIcon, TriangleAlertIcon } from "lucide-react"
+import { useState } from "react"
 import { Skeleton } from "skullet/react"
 
 import { useSourceHistory } from "@/features/workspaces/api/sources"
+import { CommitDialog } from "@/features/workspaces/components/commit-dialog"
 import { sampleHistory } from "@/lib/samples"
 import { RepoAvatar } from "@/components/repo-avatar"
+import { RemoteHost, RemoteLink } from "@/components/repo-source"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -12,6 +15,7 @@ import { formatSince } from "@/utils/time"
 /** CommitsTab is where a service's code comes from: its branch and checkout, unsaved work, and latest commits. */
 export function CommitsTab({ workspace, service }: { workspace: string; service: string }) {
   const history = useSourceHistory(workspace, service)
+  const [open, setOpen] = useState<string>()
 
   if (history.error) {
     return (
@@ -24,8 +28,6 @@ export function CommitsTab({ workspace, service }: { workspace: string; service:
   const loading = history.data === undefined
   const { source, unsaved, commits } = history.data ?? sampleHistory
   const checkout = source.path ?? source.worktree
-  const commitURL = (sha: string) =>
-    source.remote?.provider === "github" ? `${source.remote.url ?? ""}/commit/${sha}` : undefined
 
   return (
     <Skeleton loading={loading} label="Loading commits">
@@ -33,13 +35,8 @@ export function CommitsTab({ workspace, service }: { workspace: string; service:
         <div className="mx-(--card-spacing) flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg bg-muted/50 px-3 py-2 text-sm">
           <span className="flex items-center gap-2">
             <RepoAvatar remote={source.remote} name={source.repo} />
-            {source.remote?.url ? (
-              <a href={source.remote.url} target="_blank" rel="noreferrer" className="font-medium hover:underline">
-                {source.remote.owner ? `${source.remote.owner}/${source.remote.name}` : source.repo}
-              </a>
-            ) : (
-              <span className="font-medium">{source.repo}</span>
-            )}
+            <span className="font-medium">{source.repo}</span>
+            <RemoteHost remote={source.remote} />
           </span>
           <span className="flex items-center gap-1.5">
             <GitBranchIcon className="size-4 text-muted-foreground" />
@@ -52,6 +49,9 @@ export function CommitsTab({ workspace, service }: { workspace: string; service:
               {source.owned ? " (localspace's worktree)" : " (your checkout)"}
             </span>
           )}
+          <span className="ml-auto">
+            <RemoteLink remote={source.remote} />
+          </span>
         </div>
         {unsaved.length > 0 && (
           <Alert className="mx-(--card-spacing) w-auto">
@@ -76,35 +76,40 @@ export function CommitsTab({ workspace, service }: { workspace: string; service:
             </TableRow>
           </TableHeader>
           <TableBody>
-            {commits.map((cm) => {
-              const url = commitURL(cm.sha)
-
-              return (
-                <TableRow key={cm.sha}>
-                  <TableCell className="font-mono text-xs">
-                    {url ? (
-                      <a href={url} target="_blank" rel="noreferrer" className="hover:underline">
-                        {cm.sha.slice(0, 7)}
-                      </a>
-                    ) : (
-                      cm.sha.slice(0, 7)
-                    )}
-                    {cm.sha === source.commit && (
-                      <Badge variant="secondary" className="ml-2">
-                        recorded
-                      </Badge>
-                    )}
-                  </TableCell>
-                  <TableCell className="max-w-lg truncate">{cm.subject}</TableCell>
-                  <TableCell className="text-muted-foreground">{cm.author}</TableCell>
-                  <TableCell className="text-muted-foreground tabular-nums" title={new Date(cm.at).toLocaleString()}>
-                    {formatSince(cm.at)}
-                  </TableCell>
-                </TableRow>
-              )
-            })}
+            {commits.map((cm) => (
+              <TableRow
+                key={cm.sha}
+                className="cursor-pointer"
+                onClick={() => {
+                  setOpen(cm.sha)
+                }}
+              >
+                <TableCell className="font-mono text-xs">
+                  {cm.sha.slice(0, 7)}
+                  {cm.sha === source.commit && (
+                    <Badge variant="secondary" className="ml-2">
+                      recorded
+                    </Badge>
+                  )}
+                </TableCell>
+                <TableCell className="max-w-lg truncate">{cm.subject}</TableCell>
+                <TableCell className="text-muted-foreground">{cm.author}</TableCell>
+                <TableCell className="text-muted-foreground tabular-nums" title={new Date(cm.at).toLocaleString()}>
+                  {formatSince(cm.at)}
+                </TableCell>
+              </TableRow>
+            ))}
           </TableBody>
         </Table>
+        <CommitDialog
+          workspace={workspace}
+          service={service}
+          remote={source.remote}
+          sha={open}
+          onClose={() => {
+            setOpen(undefined)
+          }}
+        />
       </div>
     </Skeleton>
   )

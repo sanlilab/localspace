@@ -119,6 +119,9 @@ type SharedInstance struct {
 	Service  string `json:"service"`
 	Ref      string `json:"ref"`
 	Status   string `json:"status"`
+	// Run and Framework are how its service runs and what discovery recognized in it, for its logo.
+	Run       RunKind `json:"run,omitempty"`
+	Framework string  `json:"framework,omitempty"`
 	// Users are the workspaces that use it.
 	Users     []string `json:"users"`
 	HostPort  int      `json:"hostPort,omitzero"`

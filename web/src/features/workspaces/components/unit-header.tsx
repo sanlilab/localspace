@@ -4,7 +4,7 @@ import type * as c from "@/types/api"
 import { Confirm } from "@/components/confirm-dialog"
 import { FrameworkLogo, ServiceLogo, frameworkLabel } from "@/components/framework-logo"
 import { RepoAvatar } from "@/components/repo-avatar"
-import { RemoteHost } from "@/components/repo-source"
+import { RemoteHost, commitURL } from "@/components/repo-source"
 import { ImageSource } from "@/components/image-source"
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
@@ -61,9 +61,9 @@ export function UnitHeader({
             ) : (
               <span className="font-medium">{source.repo}</span>
             )}
-            <span className="text-muted-foreground">
-              @ {source.ref} · {source.commit.slice(0, 7)} ·
-            </span>
+            <span className="text-muted-foreground">@ {source.ref} ·</span>
+            <CommitLink remote={source.remote} sha={source.commit} />
+            <span className="text-muted-foreground">·</span>
             <RemoteHost remote={source.remote} className="flex items-center gap-1 text-muted-foreground" />
           </div>
         )}
@@ -91,5 +91,18 @@ export function UnitHeader({
         )}
       </div>
     </div>
+  )
+}
+
+/** CommitLink is a commit's short hash, linking to its page on the code host when origin is one. */
+function CommitLink({ remote, sha }: { remote: c.Remote | undefined; sha: string }) {
+  const url = commitURL(remote, sha)
+
+  return url ? (
+    <a href={url} target="_blank" rel="noreferrer" className="font-mono text-xs text-muted-foreground hover:underline">
+      {sha.slice(0, 7)}
+    </a>
+  ) : (
+    <span className="font-mono text-xs text-muted-foreground">{sha.slice(0, 7)}</span>
   )
 }

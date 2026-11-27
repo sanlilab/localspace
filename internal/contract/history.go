@@ -10,6 +10,26 @@ type Commit struct {
 	Subject string    `json:"subject"`
 }
 
+// CommitDetail is one commit as `git show` tells it: its message, the files it changed and its patch.
+type CommitDetail struct {
+	Commit `tstype:",extends"`
+
+	// Body is the message after the subject line.
+	Body  string        `json:"body"`
+	Files []ChangedFile `json:"files"`
+	Patch string        `json:"patch"`
+	// Truncated says Patch holds only its first part, the commit's patch being too large to show.
+	Truncated bool `json:"truncated,omitempty"`
+}
+
+// ChangedFile is one file a commit changed, with how many lines it added and deleted; Binary has no line counts.
+type ChangedFile struct {
+	Path    string `json:"path"`
+	Added   int    `json:"added"`
+	Deleted int    `json:"deleted"`
+	Binary  bool   `json:"binary,omitempty"`
+}
+
 // SourceHistory is where a service's code comes from: its source, the work in its checkout not saved anywhere
 // else, and its latest commits.
 type SourceHistory struct {

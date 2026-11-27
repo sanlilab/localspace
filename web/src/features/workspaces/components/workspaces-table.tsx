@@ -2,7 +2,8 @@ import { Link, useNavigate } from "@tanstack/react-router"
 import { EllipsisIcon, PlayIcon, SquareIcon, Trash2Icon } from "lucide-react"
 import { useState } from "react"
 
-import { UnitAvatar, frameworkLabel } from "@/components/framework-logo"
+import { frameworkLabel } from "@/components/framework-logo"
+import { UnitLogos } from "@/components/unit-logos"
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -14,7 +15,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useWorkspaceActions } from "@/features/workspaces/api/workspaces"
 import { RemoveWorkspace } from "@/features/workspaces/components/remove-workspace-dialog"
 import { UsageCell } from "@/features/workspaces/components/usage-cell"
@@ -93,21 +93,16 @@ function ServiceLogos({ services }: { services: c.ServiceState[] }) {
   const running = services.filter((s) => s.status === "running").length
 
   return (
-    <div className="flex items-center gap-1">
-      {services.map((s) => (
-        <Tooltip key={s.name}>
-          <TooltipTrigger asChild>
-            <UnitAvatar framework={s.framework} run={s.run} status={s.status} />
-          </TooltipTrigger>
-          <TooltipContent>
-            {s.name} · {frameworkLabel(s.framework, s.run)} · {s.status}
-          </TooltipContent>
-        </Tooltip>
-      ))}
-      <span className="ml-1 text-xs text-muted-foreground tabular-nums">
-        {running}/{services.length}
-      </span>
-    </div>
+    <UnitLogos
+      items={services.map((s) => ({
+        key: s.name,
+        label: `${s.name} · ${frameworkLabel(s.framework, s.run)} · ${s.status}`,
+        framework: s.framework,
+        run: s.run,
+        status: s.status,
+      }))}
+      count={`${String(running)}/${String(services.length)}`}
+    />
   )
 }
 

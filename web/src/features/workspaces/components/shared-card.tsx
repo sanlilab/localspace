@@ -1,17 +1,17 @@
 import { Trash2Icon } from "lucide-react"
 
 import { Confirm } from "@/components/confirm-dialog"
+import { ServiceLogo, frameworkLabel } from "@/components/framework-logo"
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { PublicURL } from "@/features/workspaces/components/public-url"
 import { UsageCell } from "@/features/workspaces/components/usage-cell"
 import { removeSharedInstance } from "@/features/workspaces/api/workspaces"
 import { useUsage } from "@/lib/usage"
 import type * as c from "@/types/api"
 
-/** SharedCard lists the shared instances: what each uses, its status, who uses it, and Remove. */
+/** SharedCard lists the shared instances: each with its logo, who uses it, its status and usage, and Remove. */
 export function SharedCard({ instances }: { instances: c.SharedInstance[] }) {
   const usage = useUsage()
 
@@ -26,11 +26,10 @@ export function SharedCard({ instances }: { instances: c.SharedInstance[] }) {
           <TableHeader>
             <TableRow>
               <TableHead>Instance</TableHead>
+              <TableHead>Used by</TableHead>
+              <TableHead>Status</TableHead>
               <TableHead>CPU</TableHead>
               <TableHead>Memory</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Used by</TableHead>
-              <TableHead>URL</TableHead>
               <TableHead className="w-0" />
             </TableRow>
           </TableHeader>
@@ -40,18 +39,29 @@ export function SharedCard({ instances }: { instances: c.SharedInstance[] }) {
 
               return (
                 <TableRow key={s.id}>
-                  <TableCell className="font-medium">{name}</TableCell>
+                  <TableCell>
+                    <div className="flex items-center gap-2.5">
+                      <ServiceLogo framework={s.framework} run={s.run} />
+                      <div className="min-w-0">
+                        <div className="font-medium">{s.service}</div>
+                        <div className="text-xs text-muted-foreground">
+                          {frameworkLabel(s.framework, s.run)} · {s.ref}
+                        </div>
+                      </div>
+                    </div>
+                  </TableCell>
+                  <TableCell className={s.users.length === 0 ? "text-muted-foreground" : undefined}>
+                    {s.users.join(", ") || "nobody"}
+                  </TableCell>
+                  <TableCell>
+                    <StatusBadge status={s.status} />
+                  </TableCell>
                   <TableCell>
                     <UsageCell series={usage.owners([s.id], "cpu")} />
                   </TableCell>
                   <TableCell>
                     <UsageCell series={usage.owners([s.id], "memory")} />
                   </TableCell>
-                  <TableCell>
-                    <StatusBadge status={s.status} />
-                  </TableCell>
-                  <TableCell>{s.users.join(", ") || "nobody"}</TableCell>
-                  <TableCell>{s.publicUrl ? <PublicURL url={s.publicUrl} next={s.nextUrl} /> : null}</TableCell>
                   <TableCell>
                     <Confirm
                       title={`Remove ${name}?`}

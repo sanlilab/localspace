@@ -60,6 +60,35 @@ func commitsCommand(i do.Injector) *cobra.Command {
 	return cmd
 }
 
+// commitCommand is `lo commit`: one commit of a service's source, its message, changed files and patch.
+func commitCommand(i do.Injector) *cobra.Command {
+	return &cobra.Command{
+		Use:   "commit <workspace> <service> <sha>",
+		Short: "Show one commit of a service's source: its message, the files it changed and its patch",
+		Args:  cobra.ExactArgs(3), //nolint:mnd // workspace, service and commit
+		RunE: kernel.Handle(
+			func(cmd *cobra.Command, args []string) (contract.CommitDetail, error) {
+				c, err := invoke(i)
+				if err != nil {
+					return contract.CommitDetail{}, err
+				}
+
+				return c.ServiceCommit(cmd.Context(), args[0], args[1], args[2])
+			},
+			func(w io.Writer, d contract.CommitDetail) error {
+				_, _ = fmt.Fprintf(w, "%s %s %s\n%s\n", d.SHA, d.At.Local().Format(time.DateTime), d.Author, d.Subject)
+				if d.Body != "" {
+					_, _ = fmt.Fprintf(w, "\n%s\n", d.Body)
+				}
+
+				_, err := fmt.Fprintf(w, "\n%s\n", d.Patch)
+
+				return err
+			},
+		),
+	}
+}
+
 // restartCommand is `lo restart`: down, then up, of a workspace or some of its services.
 func restartCommand(i do.Injector) *cobra.Command {
 	var services []string

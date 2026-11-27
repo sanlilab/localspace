@@ -24,6 +24,12 @@ func (a *api) serviceSource(w http.ResponseWriter, r *http.Request) {
 	respond(w, v, err)
 }
 
+// serviceCommit is GET /api/workspaces/{ws}/services/{svc}/commits/{sha}: one commit, `lo commit`.
+func (a *api) serviceCommit(w http.ResponseWriter, r *http.Request) {
+	v, err := a.core.ServiceCommit(r.Context(), r.PathValue("ws"), r.PathValue("svc"), r.PathValue("sha"))
+	respond(w, v, err)
+}
+
 // restart stops a service and starts it again, `lo restart --service`.
 func (a *api) restart(w http.ResponseWriter, r *http.Request) {
 	a.restartServices(w, r, []string{r.PathValue("svc")})
