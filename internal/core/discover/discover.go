@@ -1,8 +1,8 @@
 // Package discover finds what a service's directory is built with and how to run it without a Dockerfile: the
-// framework from package.json, go.mod, pyproject.toml or a Gemfile, the package manager from the lockfile, the
-// command that starts it and the setup that installs its dependencies. When none of those says, the images a
-// Dockerfile builds from name the language. A template's own run, command and setup always win over what is found
-// here.
+// framework from composer.json, package.json, go.mod, pyproject.toml or a Gemfile, the package manager from the
+// lockfile, the command that starts it and the setup that installs its dependencies. When none of those says, the
+// images a Dockerfile builds from name the language. A template's own run, command and setup always win over what
+// is found here.
 package discover
 
 import (
@@ -34,6 +34,7 @@ const (
 	Ruby      = "ruby"
 	Java      = "java"
 	Rust      = "rust"
+	Laravel   = "laravel"
 	PHP       = "php"
 	Deno      = "deno"
 	Bun       = "bun"
@@ -53,8 +54,14 @@ type Result struct {
 // Detect inspects a service's directory, given as fsys.
 func Detect(fsys fs.FS) Result {
 	r := Result{Dockerfile: exists(fsys, "Dockerfile")}
+	composer := exists(fsys, "composer.json")
 
 	switch {
+	// Before package.json: a Laravel app ships one for Vite, which only builds its assets.
+	case composer && strings.Contains(read(fsys, "composer.json"), `"laravel/framework"`):
+		// --no-reload: without it artisan serve hands the PHP server only the variables .env defines, dropping the
+		// env the workspace injects.
+		r.Framework, r.Command, r.Setup = Laravel, "php artisan serve --port=$PORT --no-reload", "composer install"
 	case exists(fsys, "package.json"):
 		node(fsys, &r)
 	case exists(fsys, "go.mod"):
@@ -63,6 +70,8 @@ func Detect(fsys fs.FS) Result {
 		python(fsys, &r)
 	case exists(fsys, "Gemfile"):
 		ruby(fsys, &r)
+	case composer:
+		r.Framework = PHP
 	}
 
 	if r.Framework == "" && r.Dockerfile {

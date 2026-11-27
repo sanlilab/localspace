@@ -86,7 +86,7 @@ func ideFor(framework string) string {
 		return "rubymine"
 	case discover.Rust:
 		return "rustrover"
-	case discover.PHP:
+	case discover.Laravel, discover.PHP:
 		return "phpstorm"
 	default:
 		return intellij

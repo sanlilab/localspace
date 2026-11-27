@@ -37,6 +37,17 @@ func TestDetectFindsHowToRunAService(t *testing.T) {
 			want: discover.Result{Framework: "vite", Command: "npx vite --port $PORT --strictPort", Setup: "npm ci"},
 		},
 		{
+			name: "laravel, whose package.json only builds assets with vite",
+			files: fstest.MapFS{
+				"composer.json":     {Data: []byte(`{"require": {"php": "^8.3", "laravel/framework": "^13.0"}}`)},
+				"package.json":      {Data: []byte(`{"scripts": {"dev": "vite"}, "devDependencies": {"vite": "^7"}}`)},
+				"package-lock.json": {},
+			},
+			want: discover.Result{
+				Framework: "laravel", Command: "php artisan serve --port=$PORT --no-reload", Setup: "composer install",
+			},
+		},
+		{
 			name: "go with its main package under cmd",
 			files: fstest.MapFS{
 				"go.mod":           {Data: []byte("module example.com/api\n")},
