@@ -14,7 +14,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import { Spinner } from "@/components/ui/spinner"
+import { BusyIcon } from "@/components/ui/spinner"
 
 interface ConfirmProps {
   /** trigger opens the dialog; without one, open and onOpenChange control it, as from a menu item. */
@@ -82,7 +82,7 @@ export function Confirm({ trigger, title, description, action, run, ...control }
               change.mutate(refusal !== null)
             }}
           >
-            {change.isPending && <Spinner data-icon="inline-start" />}
+            <BusyIcon busy={change.isPending} data-icon="inline-start" />
             {refusal === null ? action : `${action} anyway`}
           </Button>
         </AlertDialogFooter>

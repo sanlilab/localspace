@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/dialog"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Spinner } from "@/components/ui/spinner"
+import { BusyIcon } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 
 export function SourcesTab({ workspace }: { workspace: c.Workspace }) {
@@ -150,7 +150,7 @@ function SwitchDialog({ workspace, source }: { workspace: string; source: c.Sour
           )}
           <DialogFooter>
             <Button type="submit" variant={refusal === null ? "default" : "destructive"} disabled={set.isPending}>
-              {set.isPending && <Spinner data-icon="inline-start" />}
+              <BusyIcon busy={set.isPending} data-icon="inline-start" />
               {refusal === null ? "Switch" : "Switch anyway"}
             </Button>
           </DialogFooter>

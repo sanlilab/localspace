@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button"
 import { WorkspaceUsage } from "@/components/usage-cards"
 import { TabCard } from "@/components/tab-card"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
-import { Spinner } from "@/components/ui/spinner"
+import { BusyIcon } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useAct } from "@/lib/act"
 
@@ -163,7 +163,9 @@ function WorkspaceActions({ name }: { name: string }) {
           up.mutate()
         }}
       >
-        {up.isPending ? <Spinner data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}
+        <BusyIcon busy={up.isPending} data-icon="inline-start">
+          <PlayIcon data-icon="inline-start" />
+        </BusyIcon>
         Up
       </Button>
       <Button
@@ -173,7 +175,9 @@ function WorkspaceActions({ name }: { name: string }) {
           down.mutate()
         }}
       >
-        {down.isPending ? <Spinner data-icon="inline-start" /> : <SquareIcon data-icon="inline-start" />}
+        <BusyIcon busy={down.isPending} data-icon="inline-start">
+          <SquareIcon data-icon="inline-start" />
+        </BusyIcon>
         Down
       </Button>
       <Button
@@ -184,7 +188,9 @@ function WorkspaceActions({ name }: { name: string }) {
           checkout.mutate()
         }}
       >
-        <ArrowRightLeftIcon data-icon="inline-start" />
+        <BusyIcon busy={checkout.isPending} data-icon="inline-start">
+          <ArrowRightLeftIcon data-icon="inline-start" />
+        </BusyIcon>
         Checkout ports
       </Button>
       <Button

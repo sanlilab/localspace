@@ -1,4 +1,5 @@
 import { Badge } from "@/components/ui/badge"
+import { BusyIcon } from "@/components/ui/spinner"
 import * as c from "@/api/contract"
 import { cn } from "@/lib/utils"
 
@@ -17,14 +18,14 @@ const tones: Record<string, Tone> = {
   [c.UnitMissing]: "bad",
 }
 
-const toneClass: Record<Tone, { badge: string; dot: string }> = {
+/** dot marks a settled status; a busy one shows the logo's spinner instead (and its beat once it settles). */
+const toneClass: Record<Tone, { badge: string; dot?: string }> = {
   ok: {
     badge: "border-emerald-600/30 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400",
     dot: "bg-emerald-500",
   },
   busy: {
     badge: "border-amber-600/30 bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400",
-    dot: "bg-amber-500 animate-pulse",
   },
   bad: {
     badge: "border-red-600/30 bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400",
@@ -35,11 +36,14 @@ const toneClass: Record<Tone, { badge: string; dot: string }> = {
 
 /** StatusBadge shows a workspace's, unit's or resource's status in its tone: green runs, amber moves, red fails. */
 export function StatusBadge({ status }: { status: string }) {
-  const tone = toneClass[tones[status] ?? "idle"]
+  const name = tones[status] ?? "idle"
+  const tone = toneClass[name]
 
   return (
     <Badge variant="outline" className={tone.badge}>
-      <span className={cn("size-1.5 rounded-full", tone.dot)} />
+      <BusyIcon busy={name === "busy"}>
+        <span className={cn("size-1.5 rounded-full", tone.dot)} />
+      </BusyIcon>
       {status || "unknown"}
     </Badge>
   )

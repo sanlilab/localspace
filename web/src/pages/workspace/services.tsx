@@ -9,6 +9,7 @@ import { sampleEnv } from "@/api/samples"
 import type * as c from "@/api/contract"
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
+import { BusyIcon } from "@/components/ui/spinner"
 import {
   Dialog,
   DialogContent,
@@ -163,44 +164,39 @@ function ServiceActions({ workspace, service: s, onLogs }: ServiceActionsProps) 
     (r) => (r.failed.includes(s.name) ? `${s.name} failed` : `${s.name} restarted`)
   )
   const busy = up.isPending || down.isPending || restart.isPending
+  const running = s.status === "running"
 
   return (
     <div className="flex justify-end gap-1">
-      {s.status === "running" ? (
-        <>
-          <RowAction
-            label={`Restart ${s.name}`}
-            tone={tone.restart}
-            disabled={busy || Boolean(s.shared)}
-            onClick={() => {
-              restart.mutate()
-            }}
-          >
-            <RotateCwIcon />
-          </RowAction>
-          <RowAction
-            label={`Stop ${s.name}`}
-            tone={tone.stop}
-            disabled={busy}
-            onClick={() => {
-              down.mutate()
-            }}
-          >
-            <SquareIcon />
-          </RowAction>
-        </>
-      ) : (
+      {running && (
         <RowAction
-          label={`Start ${s.name}`}
-          tone={tone.start}
-          disabled={busy}
+          label={`Restart ${s.name}`}
+          tone={tone.restart}
+          disabled={busy || Boolean(s.shared)}
           onClick={() => {
-            up.mutate()
+            restart.mutate()
           }}
         >
-          <PlayIcon />
+          <BusyIcon busy={restart.isPending}>
+            <RotateCwIcon />
+          </BusyIcon>
         </RowAction>
       )}
+      {/* One button starts and stops, so it stays mounted while the service changes and plays its beat when done. */}
+      <RowAction
+        label={`${running ? "Stop" : "Start"} ${s.name}`}
+        tone={running ? tone.stop : tone.start}
+        disabled={busy}
+        onClick={() => {
+          if (running) {
+            down.mutate()
+          } else {
+            up.mutate()
+          }
+        }}
+      >
+        <BusyIcon busy={up.isPending || down.isPending}>{running ? <SquareIcon /> : <PlayIcon />}</BusyIcon>
+      </RowAction>
       <RowAction label={`Logs of ${s.name}`} tone={tone.logs} onClick={onLogs}>
         <ScrollTextIcon />
       </RowAction>

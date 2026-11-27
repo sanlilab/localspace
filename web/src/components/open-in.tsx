@@ -16,7 +16,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Spinner } from "@/components/ui/spinner"
+import { BusyIcon, Spinner } from "@/components/ui/spinner"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useAct } from "@/lib/act"
 import { cn } from "@/lib/utils"
@@ -54,7 +54,9 @@ export function OpenIn({ workspace, service, labeled = false }: OpenInProps) {
 
   const trigger = labeled ? (
     <Button variant="outline">
-      <SquareArrowOutUpRightIcon data-icon="inline-start" className={tone.open} />
+      <BusyIcon busy={openIn.isPending} data-icon="inline-start">
+        <SquareArrowOutUpRightIcon data-icon="inline-start" className={tone.open} />
+      </BusyIcon>
       Open in
     </Button>
   ) : (
@@ -64,7 +66,9 @@ export function OpenIn({ workspace, service, labeled = false }: OpenInProps) {
       aria-label={`Open ${service} in`}
       className={cn(tone.open, "hover:bg-muted")}
     >
-      <SquareArrowOutUpRightIcon />
+      <BusyIcon busy={openIn.isPending}>
+        <SquareArrowOutUpRightIcon />
+      </BusyIcon>
     </Button>
   )
 
