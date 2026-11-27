@@ -289,6 +289,11 @@ export const UnitMissing = "missing";
  * Stop sends no signal and returns nil.
  */
 export type Engine = any;
+/**
+ * VolumeSizer is an engine that can tell how much its volumes hold. It is optional: an engine without volumes, or
+ * that cannot measure them, leaves resource data sizes unknown.
+ */
+export type VolumeSizer = any;
 
 //////////
 // source: error.go
@@ -1222,6 +1227,13 @@ export interface ResourceState {
 export interface VolumeMount {
   service: string;
   path: string;
+}
+/**
+ * DataSize is the bytes a resource's volumes hold.
+ */
+export interface DataSize {
+  resource: string;
+  bytes: number /* int64 */;
 }
 /**
  * Removal is what `lo rm` removed.

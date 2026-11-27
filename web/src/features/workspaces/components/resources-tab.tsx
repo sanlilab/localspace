@@ -95,7 +95,7 @@ export function ResourcesTab({ workspace }: { workspace: c.Workspace }) {
           </TableBody>
         </Table>
       )}
-      {volumes.length > 0 && <VolumesTable volumes={volumes} onReset={setResetting} />}
+      {volumes.length > 0 && <VolumesTable workspace={workspace.name} volumes={volumes} onReset={setResetting} />}
       <Confirm
         open={resetting !== null}
         onOpenChange={(o) => {

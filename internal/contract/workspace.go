@@ -105,6 +105,12 @@ type VolumeMount struct {
 	Path    string `json:"path"`
 }
 
+// DataSize is the bytes a resource's volumes hold.
+type DataSize struct {
+	Resource string `json:"resource"`
+	Bytes    int64  `json:"bytes"`
+}
+
 // Removal is what `lo rm` removed.
 type Removal struct {
 	Workspace        string   `json:"workspace"`

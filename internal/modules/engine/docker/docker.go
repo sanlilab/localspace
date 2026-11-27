@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/docker/go-units"
 	"github.com/samber/do/v2"
 	"golang.org/x/term"
 
@@ -590,4 +591,32 @@ func (e Engine) RemoveOwner(ctx context.Context, endpoint, owner string) error {
 	}
 
 	return nil
+}
+
+// VolumeSizes implements [contract.VolumeSizer] through `docker system df -v`, which measures every volume of the
+// endpoint at once and takes a second or two; callers ask for it on demand, never on every view.
+func (e Engine) VolumeSizes(ctx context.Context, endpoint string) (map[string]int64, error) {
+	out, err := e.run(ctx, endpoint, nil, nil, "system", "df", "-v", "--format", "{{json .Volumes}}")
+	if err != nil {
+		return nil, err
+	}
+
+	var volumes []struct {
+		Name string `json:"Name"`
+		Size string `json:"Size"`
+	}
+	if err = json.Unmarshal([]byte(out), &volumes); err != nil {
+		return nil, fmt.Errorf("read docker system df: %w", err)
+	}
+
+	sizes := make(map[string]int64, len(volumes))
+
+	for _, v := range volumes {
+		// Docker writes sizes in decimal units ("12.3MB"); a size it could not measure ("N/A") is left out.
+		if n, sizeErr := units.FromHumanSize(v.Size); sizeErr == nil {
+			sizes[v.Name] = n
+		}
+	}
+
+	return sizes, nil
 }

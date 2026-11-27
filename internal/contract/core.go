@@ -41,6 +41,9 @@ type Core interface {
 	WorkspaceAt(ctx context.Context, dir string, create bool) (string, error)
 	// DBReset re-creates a resource from its seed, losing its data.
 	DBReset(ctx context.Context, name, resource string) (ResourceState, error)
+	// DataSizes is how much data each resource of a workspace holds in its volumes; a resource whose data lives
+	// elsewhere (a database on a server, a shared instance's) is left out.
+	DataSizes(ctx context.Context, name string) ([]DataSize, error)
 	// Exec runs argv in a service's directory with its env, or inside its container, and returns its exit code.
 	Exec(ctx context.Context, name, service string, argv []string, stdio Stdio) (int, error)
 	// Editors lists the apps on this machine that can open a service's directory, with the JetBrains IDE for its

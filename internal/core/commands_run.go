@@ -12,6 +12,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/docker/go-units"
 	"github.com/samber/do/v2"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
@@ -19,6 +20,33 @@ import (
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/kernel"
 )
+
+// dbSizeCommand is `lo db size`: how much data each resource of a workspace holds in its volumes.
+func dbSizeCommand(i do.Injector) *cobra.Command {
+	return &cobra.Command{
+		Use:   "size <workspace>",
+		Short: "Show how much data each resource of a workspace holds in its volumes",
+		Args:  cobra.ExactArgs(1),
+		RunE: kernel.Handle(
+			func(cmd *cobra.Command, args []string) ([]contract.DataSize, error) {
+				c, err := invoke(i)
+				if err != nil {
+					return nil, err
+				}
+
+				return c.DataSizes(cmd.Context(), args[0])
+			},
+			func(w io.Writer, sizes []contract.DataSize) error {
+				tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0) //nolint:mnd // column padding
+				for _, s := range sizes {
+					_, _ = fmt.Fprintf(tw, "%s\t%s\n", s.Resource, units.HumanSize(float64(s.Bytes)))
+				}
+
+				return tw.Flush()
+			},
+		),
+	}
+}
 
 func upCommand(i do.Injector) *cobra.Command {
 	var (
@@ -186,7 +214,7 @@ func dbCommand(i do.Injector) *cobra.Command {
 	reset.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask")
 
 	parent := &cobra.Command{Use: "db", Short: "Work with a workspace's resources"}
-	parent.AddCommand(reset)
+	parent.AddCommand(reset, dbSizeCommand(i))
 
 	return parent
 }

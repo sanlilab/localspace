@@ -1,5 +1,17 @@
+import { useQuery } from "@tanstack/react-query"
+
 import { useAct } from "@/hooks/use-act"
-import { api } from "@/lib/api-client"
+import { api, keys } from "@/lib/api-client"
+
+/** useDataSizes is how much data each resource holds, `lo db size`, measured again every half minute. */
+export function useDataSizes(name: string) {
+  return useQuery({
+    queryKey: keys.dataSizes(name),
+    queryFn: () => api.dataSizes(name),
+    staleTime: 15_000,
+    refetchInterval: 30_000,
+  })
+}
 
 /** useWorkspaceActions are lo up, lo down and lo checkout of one workspace, each reporting its outcome. */
 export function useWorkspaceActions(name: string) {

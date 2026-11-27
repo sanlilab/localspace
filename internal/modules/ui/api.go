@@ -37,6 +37,7 @@ func (a *api) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/workspaces/{ws}/set", a.set)
 	mux.HandleFunc("POST /api/workspaces/{ws}/checkout", a.checkout)
 	mux.HandleFunc("POST /api/workspaces/{ws}/resources/{res}/reset", a.reset)
+	mux.HandleFunc("GET /api/workspaces/{ws}/data-sizes", a.dataSizes)
 	mux.HandleFunc("GET /api/workspaces/{ws}/services/{svc}/env", a.env)
 	mux.HandleFunc("GET /api/workspaces/{ws}/services/{svc}/source", a.serviceSource)
 	mux.HandleFunc("GET /api/workspaces/{ws}/services/{svc}/commits/{sha}", a.serviceCommit)
@@ -242,6 +243,12 @@ func (a *api) checkout(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) reset(w http.ResponseWriter, r *http.Request) {
 	v, err := a.core.DBReset(detached(r), r.PathValue("ws"), r.PathValue("res"))
+	respond(w, v, err)
+}
+
+// dataSizes is how much data each resource holds, `lo db size`; slow enough that the page asks for it on its own.
+func (a *api) dataSizes(w http.ResponseWriter, r *http.Request) {
+	v, err := a.core.DataSizes(r.Context(), r.PathValue("ws"))
 	respond(w, v, err)
 }
 

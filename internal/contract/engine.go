@@ -111,3 +111,10 @@ type Engine interface {
 	// RemoveOwner removes the networks and volumes labelled with owner.
 	RemoveOwner(ctx context.Context, endpoint, owner string) error
 }
+
+// VolumeSizer is an engine that can tell how much its volumes hold. It is optional: an engine without volumes, or
+// that cannot measure them, leaves resource data sizes unknown.
+type VolumeSizer interface {
+	// VolumeSizes returns the bytes each volume of endpoint holds, by volume name.
+	VolumeSizes(ctx context.Context, endpoint string) (map[string]int64, error)
+}

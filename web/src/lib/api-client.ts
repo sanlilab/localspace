@@ -57,6 +57,7 @@ export const api = {
   checkout: (name: string) => request<c.CheckoutResult>("POST", `${ws(name)}/checkout`),
   reset: (name: string, resource: string) =>
     request<c.ResourceState>("POST", `${ws(name)}/resources/${enc(resource)}/reset`),
+  dataSizes: (name: string) => request<c.DataSize[]>("GET", `${ws(name)}/data-sizes`),
   env: (name: string, service: string, reveal: boolean) =>
     request<c.EnvVar[]>("GET", `${ws(name)}/services/${enc(service)}/env?reveal=${String(reveal)}`),
   editors: (name: string, service: string) =>
@@ -129,6 +130,8 @@ export const keys = {
   workspace: (name: string) => ["workspaces", name] as const,
   env: (name: string, service: string, reveal: boolean) => ["workspaces", name, "env", service, reveal] as const,
   shared: ["shared"] as const,
+  // Not under "workspaces": measuring takes Docker a second or two, so live updates must not refetch it.
+  dataSizes: (name: string) => ["data-sizes", name] as const,
   graph: ["graph"] as const,
   // A change of the proxy settings changes every public URL: saving it invalidates workspaces too.
   settings: ["settings"] as const,
