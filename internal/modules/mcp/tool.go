@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"sync"
 
 	"github.com/google/jsonschema-go/jsonschema"
@@ -93,5 +94,6 @@ func (t *typed[In, Out]) Call(ctx context.Context, input json.RawMessage) (json.
 		return nil, err
 	}
 
-	return json.Marshal(out)
+	// json/v2, as the dashboard's API: an empty list is [], not null.
+	return jsonv2.Marshal(out)
 }
