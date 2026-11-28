@@ -106,6 +106,8 @@ export const api = {
   plugins: () => request<c.Plugin[]>("GET", "/api/plugins"),
   installPlugin: (r: c.PluginInstall) => request<c.Plugin>("POST", "/api/plugins", r),
   removePlugin: (name: string) => request<c.Plugin>("DELETE", `/api/plugins/${enc(name)}`),
+  mcp: () => request<c.MCPInfo>("GET", "/api/mcp"),
+  setMCP: (enabled: boolean) => request<c.MCPInfo>("PUT", "/api/mcp", { enabled }),
 
   templates: () => request<c.TemplateSummary[]>("GET", "/api/templates"),
   validate: (template: string) => request<c.TemplateReport>("GET", `/api/templates/${enc(template)}/validate`),
@@ -146,4 +148,6 @@ export const keys = {
   editors: (name: string, service: string) => ["editors", name, service] as const,
   // A plugin installed with the CLI shows when the list is read again, so no event refreshes it.
   plugins: ["plugins"] as const,
+  // A plugin's tools join lo mcp's list, so installing or removing one refreshes it.
+  mcp: ["mcp"] as const,
 }

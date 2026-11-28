@@ -86,6 +86,15 @@ export const samplePlugins: c.Plugin[] = ["pm2", "podman"].map((name) => ({
   usedBy: [],
 }))
 
+export const sampleMCP: c.MCPInfo = {
+  enabled: false,
+  command: "/usr/local/bin/lo",
+  tools: ["workspaces", "up", "down", "logs", "exec"].map((name) => ({
+    name,
+    description: "What the tool does and when an agent calls it.",
+  })),
+}
+
 export const sampleHost: c.HostUsage = { cpus: 10, cpu: 12.5, memory: 24 << 30, memoryTotal: 48 << 30 }
 
 export const sampleRuns: c.LogRun[] = [0, 1, 2].map((i) => ({

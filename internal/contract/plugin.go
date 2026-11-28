@@ -69,3 +69,32 @@ type ToolSpec struct {
 	// InputSchema is the JSON Schema (draft 2020-12) of the arguments object.
 	InputSchema json.RawMessage `json:"inputSchema"`
 }
+
+// MCPService is the injector name of the [MCP] the mcp module provides.
+const MCPService = "mcp"
+
+// MCP describes lo's MCP server and turns it on and off, as the dashboard's settings do.
+type MCP interface {
+	// Info is whether the server is on, how an agent's client starts it and the tools a session started now offers.
+	Info(ctx context.Context) (MCPInfo, error)
+	// SetEnabled turns the server on or off in the machine settings. Off, `lo mcp` does not start, and sessions
+	// already running refuse every call.
+	SetEnabled(ctx context.Context, enabled bool) (MCPInfo, error)
+}
+
+// MCPInfo is whether lo's MCP server is on, how to register it in an agent's client and what it offers.
+type MCPInfo struct {
+	Enabled bool `json:"enabled"`
+	// Command is the absolute path of this lo binary; the client runs it with the argument mcp. A path works
+	// in clients that do not get the shell's PATH.
+	Command string    `json:"command"`
+	Tools   []MCPTool `json:"tools"`
+}
+
+// MCPTool is one tool of lo's MCP server.
+type MCPTool struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	// Plugin is the plugin that adds it; empty for lo's own.
+	Plugin string `json:"plugin,omitempty"`
+}

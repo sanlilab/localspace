@@ -29,7 +29,7 @@ export function PluginsSection() {
     <div className="flex flex-col gap-6">
       <Section
         title="Plugins"
-        description="Engines, resource kinds, secret stores, proxies and commands added to lo, in ~/.localspace/plugins."
+        description="Engines, resource kinds, secret stores, proxies, commands and MCP tools added to lo, in ~/.localspace/plugins."
       >
         <Skeleton data={plugins.data} sample={samplePlugins} label="Loading the plugins">
           {(list) => <PluginList plugins={list} />}

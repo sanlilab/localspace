@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 
 import { api, keys } from "@/lib/api-client"
 import type * as c from "@/types/api"
@@ -14,7 +14,7 @@ export function useInstallPlugin() {
 
   return useMutation({
     mutationFn: (r: c.PluginInstall) => api.installPlugin(r),
-    onSettled: () => client.invalidateQueries({ queryKey: keys.plugins }),
+    onSettled: () => refresh(client),
   })
 }
 
@@ -24,6 +24,14 @@ export function useRemovePlugin() {
 
   return useMutation({
     mutationFn: (name: string) => api.removePlugin(name),
-    onSettled: () => client.invalidateQueries({ queryKey: keys.plugins }),
+    onSettled: () => refresh(client),
   })
+}
+
+/** refresh reads again what a plugin changes: the list, and lo mcp's tools, which plugins add to. */
+function refresh(client: QueryClient) {
+  return Promise.all([
+    client.invalidateQueries({ queryKey: keys.plugins }),
+    client.invalidateQueries({ queryKey: keys.mcp }),
+  ])
 }

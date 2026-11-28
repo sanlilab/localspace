@@ -7,7 +7,10 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -15,12 +18,16 @@ import (
 	"github.com/samber/do/v2"
 	"github.com/spf13/cobra"
 
+	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/kernel"
 )
 
 // ServiceName is the module's name.
 const ServiceName = "mcp"
+
+// pluginsService is the injector name of the installed plugins, which pluginhost provides.
+const pluginsService = "pluginhost"
 
 // instructions is what an agent's client reads when it connects.
 //
@@ -34,7 +41,7 @@ type Module struct{}
 // Name implements [kernel.Module].
 func (Module) Name() string { return ServiceName }
 
-// Register provides lo's tools and adds `lo mcp`.
+// Register provides lo's tools and what the dashboard shows of the server, and adds `lo mcp`.
 func (Module) Register(r *kernel.Registrar) error {
 	i := r.Injector()
 
@@ -42,13 +49,20 @@ func (Module) Register(r *kernel.Registrar) error {
 		do.ProvideNamedValue(i, contract.ToolPrefix+t.Spec().Name, t)
 	}
 
+	do.ProvideNamedValue[contract.MCP](i, contract.MCPService, info{i: i})
+
 	r.Command(&cobra.Command{
 		Use:   "mcp",
 		Short: "Serve lo's tools to a coding agent over MCP on stdin and stdout",
 		Long: "Serve lo's tools, and those plugins add, to a coding agent over the Model Context Protocol on stdin\n" +
-			"and stdout. Register it in the agent as a stdio server running `lo mcp`.",
+			"and stdout. Register it in the agent as a stdio server running `lo mcp`. It is off until turned on in\n" +
+			"the dashboard's Settings › MCP, or with mcp: {enabled: true} in config.yaml.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := ensureEnabled(); err != nil {
+				return err
+			}
+
 			s, err := newServer(i)
 			if err != nil {
 				return err
@@ -75,22 +89,12 @@ func newServer(i do.Injector) (*mcp.Server, error) {
 		&mcp.ServerOptions{Instructions: instructions, Capabilities: &mcp.ServerCapabilities{}},
 	)
 
-	var names []string
-
-	for _, svc := range i.ListProvidedServices() {
-		if strings.HasPrefix(svc.Service, contract.ToolPrefix) {
-			names = append(names, svc.Service)
-		}
+	ts, err := tools(i)
+	if err != nil {
+		return nil, err
 	}
 
-	slices.Sort(names)
-
-	for _, name := range names {
-		t, invokeErr := do.InvokeNamed[contract.Tool](i, name)
-		if invokeErr != nil {
-			return nil, invokeErr
-		}
-
+	for _, t := range ts {
 		spec := t.Spec()
 		s.AddTool(
 			&mcp.Tool{Name: spec.Name, Description: spec.Description, InputSchema: spec.InputSchema},
@@ -101,10 +105,128 @@ func newServer(i do.Injector) (*mcp.Server, error) {
 	return s, nil
 }
 
-// handler calls t. Its failure is the tool's error result, which the agent reads, as `lo --json` prints one:
-// {"error": {"code", "message"}}.
+// tools is every tool the injector holds now, lo's and the plugins', by name.
+func tools(i do.Injector) ([]contract.Tool, error) {
+	var names []string
+
+	for _, svc := range i.ListProvidedServices() {
+		if strings.HasPrefix(svc.Service, contract.ToolPrefix) {
+			names = append(names, svc.Service)
+		}
+	}
+
+	slices.Sort(names)
+
+	ts := make([]contract.Tool, 0, len(names))
+
+	for _, name := range names {
+		t, err := do.InvokeNamed[contract.Tool](i, name)
+		if err != nil {
+			return nil, err
+		}
+
+		ts = append(ts, t)
+	}
+
+	return ts, nil
+}
+
+// ensureEnabled refuses while the server is off in the machine settings.
+func ensureEnabled() error {
+	s, err := config.Load()
+	if err != nil {
+		return err
+	}
+
+	if s.MCP.Enabled {
+		return nil
+	}
+
+	file, err := config.Path()
+	if err != nil {
+		return err
+	}
+
+	return contract.Errorf(contract.Conflict,
+		"lo's MCP server is off; turn it on in the dashboard's Settings › MCP, or set mcp: {enabled: true} in %s",
+		file)
+}
+
+// info implements [contract.MCP].
+type info struct {
+	i do.Injector
+}
+
+// SetEnabled implements [contract.MCP].
+func (n info) SetEnabled(ctx context.Context, enabled bool) (contract.MCPInfo, error) {
+	if err := config.SaveMCP(config.MCPSettings{Enabled: enabled}); err != nil {
+		return contract.MCPInfo{}, err
+	}
+
+	return n.Info(ctx)
+}
+
+// Info implements [contract.MCP]: the tools come from the plugins' descriptions, so no plugin starts.
+func (n info) Info(ctx context.Context) (contract.MCPInfo, error) {
+	settings, err := config.Load()
+	if err != nil {
+		return contract.MCPInfo{}, err
+	}
+
+	exe, err := os.Executable()
+	if err != nil {
+		return contract.MCPInfo{}, fmt.Errorf("find this lo binary: %w", err)
+	}
+
+	// Started as ./bin/lo, the path holds the ./ until cleaned.
+	exe = filepath.Clean(exe)
+
+	owners := map[string]string{}
+
+	plugins, err := do.InvokeNamed[contract.Plugins](n.i, pluginsService)
+	if err == nil {
+		list, listErr := plugins.List(ctx)
+		if listErr != nil {
+			return contract.MCPInfo{}, listErr
+		}
+
+		for _, p := range list {
+			for _, s := range p.Provides {
+				owners[s] = p.Name
+			}
+		}
+	} else if !errors.Is(err, do.ErrServiceNotFound) {
+		return contract.MCPInfo{}, err
+	}
+
+	ts, err := tools(n.i)
+	if err != nil {
+		return contract.MCPInfo{}, err
+	}
+
+	out := contract.MCPInfo{
+		Enabled: settings.MCP.Enabled, Command: exe, Tools: make([]contract.MCPTool, 0, len(ts)),
+	}
+
+	for _, t := range ts {
+		spec := t.Spec()
+		out.Tools = append(out.Tools, contract.MCPTool{
+			Name: spec.Name, Description: spec.Description, Plugin: owners[contract.ToolPrefix+spec.Name],
+		})
+	}
+
+	return out, nil
+}
+
+// handler calls t while the server is on. Its failure is the tool's error result, which the agent reads, as
+// `lo --json` prints one: {"error": {"code", "message"}}.
 func handler(t contract.Tool) mcp.ToolHandler {
 	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		// Turned off while this session runs: the setting holds at once, not at the client's next start.
+		if err := ensureEnabled(); err != nil {
+			return errorResult(err), nil
+		}
+
 		input := req.Params.Arguments
 		if len(input) == 0 {
 			input = json.RawMessage("{}")

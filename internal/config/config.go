@@ -21,6 +21,7 @@ type Settings struct {
 	Engines   Engines                     `yaml:"engines"`
 	Proxy     ProxySettings               `yaml:"proxy"`
 	UI        UISettings                  `yaml:"ui"`
+	MCP       MCPSettings                 `yaml:"mcp"`
 	Logs      LogSettings                 `yaml:"logs"`
 	Secrets   string                      `yaml:"secrets"`
 	Ports     string                      `yaml:"ports"`
@@ -50,6 +51,12 @@ const (
 // UISettings choose where `lo ui serve` listens on 127.0.0.1.
 type UISettings struct {
 	Port int `yaml:"port"`
+}
+
+// MCPSettings choose whether `lo mcp` serves coding agents. It is off until turned on: it lets an
+// agent start, stop and run commands in workspaces.
+type MCPSettings struct {
+	Enabled bool `yaml:"enabled"`
 }
 
 // LogSettings choose whether a unit's log is kept when it starts again, and for how many runs.

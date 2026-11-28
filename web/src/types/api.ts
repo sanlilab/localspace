@@ -611,6 +611,37 @@ export interface ToolSpec {
    */
   inputSchema: any /* json.RawMessage */;
 }
+/**
+ * MCPService is the injector name of the [MCP] the mcp module provides.
+ */
+export const MCPService = "mcp";
+/**
+ * MCP describes lo's MCP server and turns it on and off, as the dashboard's settings do.
+ */
+export type MCP = any;
+/**
+ * MCPInfo is whether lo's MCP server is on, how to register it in an agent's client and what it offers.
+ */
+export interface MCPInfo {
+  enabled: boolean;
+  /**
+   * Command is the absolute path of this lo binary; the client runs it with the argument mcp. A path works
+   * in clients that do not get the shell's PATH.
+   */
+  command: string;
+  tools: MCPTool[];
+}
+/**
+ * MCPTool is one tool of lo's MCP server.
+ */
+export interface MCPTool {
+  name: string;
+  description: string;
+  /**
+   * Plugin is the plugin that adds it; empty for lo's own.
+   */
+  plugin?: string;
+}
 
 //////////
 // source: resource.go

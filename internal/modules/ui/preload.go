@@ -68,6 +68,8 @@ func (a *api) loaders(path string) []loader {
 		}})
 	case first == settingsPage && second == "plugins":
 		ls = append(ls, loader{[]string{"plugins"}, load(a.plugins.List)})
+	case first == settingsPage && second == "mcp":
+		ls = append(ls, loader{[]string{"mcp"}, load(a.mcp.Info)})
 	case first == settingsPage && second == "about":
 		ls = append(ls, loader{[]string{"about"}, func(ctx context.Context) (any, error) {
 			return a.core.About(ctx, false)

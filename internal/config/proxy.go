@@ -161,7 +161,13 @@ const (
 )
 
 // SaveProxy writes p as the proxy section of the settings file and keeps every other section, with its comments.
-func SaveProxy(p ProxySettings) error {
+func SaveProxy(p ProxySettings) error { return saveSection("proxy", p) }
+
+// SaveMCP writes m as the mcp section of the settings file and keeps every other section, with its comments.
+func SaveMCP(m MCPSettings) error { return saveSection("mcp", m) }
+
+// saveSection writes v as the top-level key of the settings file, keeping the rest of it.
+func saveSection(key string, v any) error {
 	file, err := Path()
 	if err != nil {
 		return err
@@ -187,11 +193,11 @@ func SaveProxy(p ProxySettings) error {
 	}
 
 	var section yaml.Node
-	if err = section.Encode(p); err != nil {
-		return fmt.Errorf("encode the proxy settings: %w", err)
+	if err = section.Encode(v); err != nil {
+		return fmt.Errorf("encode the %s settings: %w", key, err)
 	}
 
-	setKey(root, "proxy", &section)
+	setKey(root, key, &section)
 
 	var out bytes.Buffer
 

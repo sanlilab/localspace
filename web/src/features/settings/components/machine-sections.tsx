@@ -144,8 +144,8 @@ function Check({ ok, label }: { ok: boolean; label: string }) {
   )
 }
 
-/** Command is a shell command to copy. */
-function Command({ text }: { text: string }) {
+/** Command is a shell command, or a file's text, to copy. */
+export function Command({ text }: { text: string }) {
   return (
     <div className="flex items-start gap-2 rounded-md bg-muted px-3 py-2">
       <pre className="min-w-0 flex-1 overflow-x-auto font-mono text-xs whitespace-pre-wrap">{text}</pre>

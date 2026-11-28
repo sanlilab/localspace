@@ -24,6 +24,7 @@ const (
 type api struct {
 	core    contract.Core
 	plugins contract.Plugins
+	mcp     contract.MCP
 	sampler *sampler
 }
 
@@ -70,6 +71,8 @@ func (a *api) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/plugins", a.pluginList)
 	mux.HandleFunc("POST /api/plugins", a.pluginInstall)
 	mux.HandleFunc("DELETE /api/plugins/{name}", a.pluginRemove)
+	mux.HandleFunc("GET /api/mcp", a.mcpInfo)
+	mux.HandleFunc("PUT /api/mcp", a.setMCP)
 }
 
 func (a *api) graph(w http.ResponseWriter, r *http.Request) {
@@ -122,6 +125,30 @@ func (a *api) pluginInstall(w http.ResponseWriter, r *http.Request) {
 // pluginRemove is DELETE /api/plugins/{name}: `lo plugin rm`. What it provided stops being usable at once.
 func (a *api) pluginRemove(w http.ResponseWriter, r *http.Request) {
 	v, err := a.plugins.Remove(detached(r), r.PathValue("name"))
+	respond(w, v, err)
+}
+
+// mcpInfo is GET /api/mcp: how to register `lo mcp` in an agent's client, and the tools it offers.
+func (a *api) mcpInfo(w http.ResponseWriter, r *http.Request) {
+	v, err := a.mcp.Info(r.Context())
+	respond(w, v, err)
+}
+
+// mcpState is what PUT /api/mcp takes.
+type mcpState struct {
+	Enabled bool `json:"enabled"`
+}
+
+// setMCP is PUT /api/mcp: turn `lo mcp` on or off.
+func (a *api) setMCP(w http.ResponseWriter, r *http.Request) {
+	var req mcpState
+	if err := decode(r, &req); err != nil {
+		respond(w, nil, err)
+
+		return
+	}
+
+	v, err := a.mcp.SetEnabled(detached(r), req.Enabled)
 	respond(w, v, err)
 }
 

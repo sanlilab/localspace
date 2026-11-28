@@ -173,15 +173,12 @@ func serve(cmd *cobra.Command, i do.Injector, flagPort int) error {
 		return err
 	}
 
-	core, err := do.InvokeNamed[contract.Core](i, "core")
+	o, err := services(i)
 	if err != nil {
 		return err
 	}
 
-	plugins, err := do.InvokeNamed[contract.Plugins](i, "pluginhost")
-	if err != nil {
-		return err
-	}
+	o.Port, o.Token, o.Dist = port, token, web.Dist()
 
 	var lc net.ListenConfig
 
@@ -202,16 +199,14 @@ func serve(cmd *cobra.Command, i do.Injector, flagPort int) error {
 	defer func() { _ = os.Remove(files.info) }()
 
 	srv := &http.Server{
-		Handler: NewHandler(Options{
-			Core: core, Plugins: plugins, Port: port, Token: token, Dist: web.Dist(),
-		}),
+		Handler:           NewHandler(o),
 		ReadHeaderTimeout: headerTimeout,
 		// Requests end with the command, so open event and log streams do not hold up the shutdown; state changes
 		// run detached from their request and finish.
 		BaseContext: func(net.Listener) context.Context { return cmd.Context() },
 	}
 
-	go reconcile(cmd.Context(), core)
+	go reconcile(cmd.Context(), o.Core)
 
 	_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dashboard on http://127.0.0.1:%d (lo ui opens it)\n", port)
 
@@ -235,6 +230,26 @@ func serve(cmd *cobra.Command, i do.Injector, flagPort int) error {
 	}
 
 	return nil
+}
+
+// services are the handler's options the other modules provide: the core, the plugins and the MCP server.
+func services(i do.Injector) (Options, error) {
+	core, err := do.InvokeNamed[contract.Core](i, "core")
+	if err != nil {
+		return Options{}, err
+	}
+
+	plugins, err := do.InvokeNamed[contract.Plugins](i, "pluginhost")
+	if err != nil {
+		return Options{}, err
+	}
+
+	mcp, err := do.InvokeNamed[contract.MCP](i, contract.MCPService)
+	if err != nil {
+		return Options{}, err
+	}
+
+	return Options{Core: core, Plugins: plugins, MCP: mcp}, nil
 }
 
 // reconcile keeps state current while the dashboard runs: listing reconciles every workspace, which records the

@@ -27,6 +27,8 @@ type Options struct {
 	Core contract.Core
 	// Plugins lists and installs plugins.
 	Plugins contract.Plugins
+	// MCP is lo's MCP server, which the settings show how to register.
+	MCP contract.MCP
 	// Port is where the server listens on 127.0.0.1; the Host and Origin checks expect it.
 	Port int
 	// Token is the per-install secret that opens a session.
@@ -38,7 +40,7 @@ type Options struct {
 // NewHandler returns the dashboard's HTTP handler: the API under /api/ and the frontend everywhere else.
 func NewHandler(o Options) http.Handler {
 	mux := http.NewServeMux()
-	a := &api{core: o.Core, plugins: o.Plugins, sampler: newSampler(o.Core)}
+	a := &api{core: o.Core, plugins: o.Plugins, mcp: o.MCP, sampler: newSampler(o.Core)}
 
 	mux.HandleFunc("POST /api/session", func(w http.ResponseWriter, r *http.Request) { session(w, r, o.Token) })
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, health{OK: true}) })

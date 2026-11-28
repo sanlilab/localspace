@@ -12,15 +12,22 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/kernel"
 	lomcp "github.com/sanlilab/localspace/internal/modules/mcp"
 	"github.com/sanlilab/localspace/internal/modules/pluginhost"
 )
 
 // An agent reaches a plugin's tool through `lo mcp` beside lo's own, and reads a refusal as the tool's error with
-// its code, as `lo --json` prints one, rather than as a broken call.
+// its code, as `lo --json` prints one, rather than as a broken call. Turned off, the server gives an agent nothing:
+// lo mcp does not start, and a session already running refuses every call.
 func TestAgentCallsPluginToolsThroughLoMCP(t *testing.T) {
-	t.Parallel()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	refusedWhileOff(t)
+
+	if err := config.SaveMCP(config.MCPSettings{Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
 
 	session := startMCP(t)
 
@@ -56,6 +63,31 @@ func TestAgentCallsPluginToolsThroughLoMCP(t *testing.T) {
 
 	if text, failed := call(map[string]any{}); !failed || !strings.Contains(text, `"code":"invalid"`) {
 		t.Errorf("env_secret without a path: %s (error %v), want an invalid error", text, failed)
+	}
+
+	if err = config.SaveMCP(config.MCPSettings{Enabled: false}); err != nil {
+		t.Fatal(err)
+	}
+
+	if text, failed := call(map[string]any{"path": "strapi/app_keys"}); !failed ||
+		!strings.Contains(text, `"code":"conflict"`) {
+		t.Errorf("env_secret after turning the server off: %s (error %v), want a conflict", text, failed)
+	}
+}
+
+// refusedWhileOff checks that lo mcp does not start under the machine settings' defaults.
+func refusedWhileOff(t *testing.T) {
+	t.Helper()
+
+	var out bytes.Buffer
+
+	k, err := kernel.New(kernel.Options{Stdin: strings.NewReader(""), Stdout: &out, Stderr: &out}, lomcp.Module{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if code := k.Run(t.Context(), []string{"mcp"}); code == 0 || !strings.Contains(out.String(), "is off") {
+		t.Fatalf("lo mcp while off: exit %d, %q", code, out.String())
 	}
 }
 
