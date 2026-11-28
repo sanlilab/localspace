@@ -453,10 +453,18 @@ func setCommand(i do.Injector) *cobra.Command {
 }
 
 func checkoutCommand(i do.Injector) *cobra.Command {
-	return &cobra.Command{
-		Use:   "checkout <workspace>",
-		Short: "Forward the template's own ports (3000, 5432, ...) to this workspace",
-		Args:  cobra.ExactArgs(1),
+	var release bool
+
+	cmd := &cobra.Command{
+		Use:   "checkout <workspace> | --release",
+		Short: "Forward the template's own ports (3000, 5432, ...) to this workspace, or stop forwarding them",
+		Args: func(_ *cobra.Command, args []string) error {
+			if release && len(args) > 0 || !release && len(args) != 1 {
+				return contract.Errorf(contract.Invalid, "lo checkout takes a workspace, or --release and nothing else")
+			}
+
+			return nil
+		},
 		RunE: kernel.Handle(
 			func(cmd *cobra.Command, args []string) (contract.CheckoutResult, error) {
 				c, err := invoke(i)
@@ -464,17 +472,43 @@ func checkoutCommand(i do.Injector) *cobra.Command {
 					return contract.CheckoutResult{}, err
 				}
 
-				return c.Checkout(cmd.Context(), args[0])
-			},
-			func(w io.Writer, r contract.CheckoutResult) error {
-				for _, p := range r.Ports {
-					_, _ = fmt.Fprintf(w, "127.0.0.1:%d → %s/%s\n", p.Port, r.Workspace, p.Unit)
+				if release {
+					return c.ReleaseCheckout(cmd.Context())
 				}
 
-				return nil
+				return c.Checkout(cmd.Context(), args[0])
 			},
+			func(w io.Writer, r contract.CheckoutResult) error { return writeCheckout(w, r, release) },
 		),
 	}
+
+	cmd.Flags().BoolVar(&release, "release", false, "stop forwarding the template ports, whichever workspace has them")
+
+	return cmd
+}
+
+// writeCheckout prints the ports a checkout forwards and those it skipped, or those a release freed.
+func writeCheckout(w io.Writer, r contract.CheckoutResult, release bool) error {
+	if release && len(r.Ports) == 0 {
+		_, err := fmt.Fprintln(w, "no ports were checked out")
+
+		return err
+	}
+
+	for _, p := range r.Ports {
+		if release {
+			_, _ = fmt.Fprintf(w, "released 127.0.0.1:%d (%s/%s)\n", p.Port, r.Workspace, p.Unit)
+		} else {
+			_, _ = fmt.Fprintf(w, "127.0.0.1:%d → %s/%s\n", p.Port, r.Workspace, p.Unit)
+		}
+	}
+
+	for _, s := range r.Skipped {
+		_, _ = fmt.Fprintf(w, "skipped %d: %s all listen on it; give them different ports in the template\n",
+			s.Port, strings.Join(s.Units, ", "))
+	}
+
+	return nil
 }
 
 //go:embed skill.md

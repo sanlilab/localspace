@@ -7,5 +7,8 @@ SELECT port, workspace_id, unit, handle FROM checkouts WHERE port = ?;
 -- name: ListCheckoutsOf :many
 SELECT port, workspace_id, unit, handle FROM checkouts WHERE workspace_id = ? ORDER BY port;
 
+-- name: ListCheckouts :many
+SELECT port, workspace_id, unit, handle FROM checkouts ORDER BY port;
+
 -- name: DeleteCheckout :exec
 DELETE FROM checkouts WHERE port = ?;

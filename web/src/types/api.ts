@@ -50,11 +50,18 @@ export interface Release {
  */
 export type Core = any;
 /**
- * CheckoutResult is the canonical ports that now reach a workspace.
+ * CheckoutResult is the canonical ports that reach a workspace, or that a release freed.
  */
 export interface CheckoutResult {
+  /**
+   * Workspace holds the ports; for a release, it is the one that held them, empty when none did.
+   */
   workspace: string;
   ports: CheckoutPort[];
+  /**
+   * Skipped are the ports several units of the workspace listen on, which forward to none of them.
+   */
+  skipped?: CheckoutConflict[];
 }
 /**
  * CheckoutPort is one canonical port and the unit it reaches.
@@ -62,6 +69,14 @@ export interface CheckoutResult {
 export interface CheckoutPort {
   port: number /* int */;
   unit: string;
+}
+/**
+ * CheckoutConflict is a canonical port that several units listen on; a port forwards to one unit, so it forwards to
+ * none of them until the template gives them different ports.
+ */
+export interface CheckoutConflict {
+  port: number /* int */;
+  units: string[];
 }
 /**
  * ProxyRestart is what `lo proxy restart` left running.
@@ -616,6 +631,11 @@ export const ToolPrefix = "tool.";
  * lo's own under tool.<name>, and plugins theirs; a name is taken once.
  */
 export type Tool = any;
+/**
+ * ToolProgress tells the agent one step of a long call, such as a unit starting; it does nothing when the agent's
+ * client did not ask for progress.
+ */
+export type ToolProgress = any;
 /**
  * ToolSpec is what an agent sees of a [Tool].
  */

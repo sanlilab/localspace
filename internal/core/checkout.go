@@ -56,7 +56,7 @@ func (c *Core) Checkout(ctx context.Context, name string) (contract.CheckoutResu
 		return contract.CheckoutResult{}, err
 	}
 
-	ports, err := c.canonicalPorts(l)
+	ports, skipped, err := c.canonicalPorts(l)
 	if err != nil {
 		return contract.CheckoutResult{}, err
 	}
@@ -80,13 +80,15 @@ func (c *Core) Checkout(ctx context.Context, name string) (contract.CheckoutResu
 		return contract.CheckoutResult{}, err
 	}
 
-	result := contract.CheckoutResult{Workspace: name, Ports: []contract.CheckoutPort{}}
+	// One workspace holds the checkout: every forwarder is released first, those of the workspace that had it and
+	// any this one had from before.
+	if _, err = c.releaseAll(ctx); err != nil {
+		return contract.CheckoutResult{}, err
+	}
+
+	result := contract.CheckoutResult{Workspace: name, Ports: []contract.CheckoutPort{}, Skipped: skipped}
 
 	for _, p := range ports {
-		if err = c.dropForwarder(ctx, p.port); err != nil {
-			return result, err
-		}
-
 		up := proxy.Upstream(p.loopback, p.hostPort)
 		u := forwarderUnit(c.scoped(checkoutOwner), p.port, endpoint, fmt.Sprintf("TCP:%s:%d", up.Host, up.Port))
 
@@ -112,6 +114,44 @@ func (c *Core) Checkout(ctx context.Context, name string) (contract.CheckoutResu
 	return result, nil
 }
 
+// ReleaseCheckout implements [contract.Core].
+func (c *Core) ReleaseCheckout(ctx context.Context) (contract.CheckoutResult, error) {
+	unlock, err := state.Lock(ctx, c.home, checkoutOwner)
+	if err != nil {
+		return contract.CheckoutResult{}, err
+	}
+	defer unlock()
+
+	released, err := c.releaseAll(ctx)
+	result := contract.CheckoutResult{Ports: []contract.CheckoutPort{}}
+
+	for _, r := range released {
+		result.Ports = append(result.Ports, contract.CheckoutPort{Port: int(r.Port), Unit: r.Unit})
+
+		if ws, getErr := c.store.Q().GetWorkspaceByID(ctx, r.WorkspaceID); getErr == nil {
+			result.Workspace = ws.Name
+		}
+	}
+
+	return result, err
+}
+
+// releaseAll removes every forwarder and returns what they forwarded.
+func (c *Core) releaseAll(ctx context.Context) ([]db.Checkout, error) {
+	rows, err := c.store.Q().ListCheckouts(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read checkouts: %w", err)
+	}
+
+	for i, r := range rows {
+		if err = c.dropForwarder(ctx, int(r.Port)); err != nil {
+			return rows[:i], err
+		}
+	}
+
+	return rows, nil
+}
+
 func forwarderUnit(owner string, p int, endpoint, upstream string) contract.Unit {
 	u := contract.Unit{
 		Owner: owner, Name: "p" + strconv.Itoa(p), Endpoint: endpoint, Image: socatImage,
@@ -127,8 +167,9 @@ func forwarderUnit(owner string, p int, endpoint, upstream string) contract.Unit
 	return u
 }
 
-// canonicalPorts are the template's ports of the services and instance resources l runs, which must be running.
-func (c *Core) canonicalPorts(l *loaded) ([]canonical, error) {
+// canonicalPorts are the template's ports of the services and instance resources l runs, which must be running:
+// those one unit listens on, and those several do, which forward to none of them.
+func (c *Core) canonicalPorts(l *loaded) ([]canonical, []contract.CheckoutConflict, error) {
 	var out []canonical
 
 	for _, name := range slices.Sorted(maps.Keys(l.units)) {
@@ -149,7 +190,8 @@ func (c *Core) canonicalPorts(l *loaded) ([]canonical, error) {
 		}
 
 		if u.Status != contract.UnitRunning {
-			return nil, contract.Errorf(contract.Conflict, "%s is %s; lo up %s first", name, u.Status, l.row.Name)
+			return nil, nil, contract.Errorf(contract.Conflict, "%s is %s; lo up %s first", name, u.Status,
+				l.row.Name)
 		}
 
 		loopback := u.Loopback.String
@@ -161,10 +203,44 @@ func (c *Core) canonicalPorts(l *loaded) ([]canonical, error) {
 	}
 
 	if len(out) == 0 {
-		return nil, contract.Errorf(contract.Invalid, "workspace %s has no ports to check out", l.row.Name)
+		return nil, nil, contract.Errorf(contract.Invalid, "workspace %s has no ports to check out", l.row.Name)
 	}
 
-	return out, nil
+	ports, shared := splitShared(out)
+	if len(ports) == 0 {
+		return nil, nil, contract.Errorf(contract.Conflict,
+			"every template port of %s is one several of its units listen on; give them different ports in the "+
+				"template to check them out", l.row.Name)
+	}
+
+	return ports, shared, nil
+}
+
+// splitShared separates the ports one unit listens on from those several do; a forwarder reaches one unit.
+func splitShared(all []canonical) ([]canonical, []contract.CheckoutConflict) {
+	units := map[int][]string{}
+	for _, p := range all {
+		units[p.port] = append(units[p.port], p.unit)
+	}
+
+	var (
+		ports  []canonical
+		shared []contract.CheckoutConflict
+	)
+
+	for _, p := range all {
+		if len(units[p.port]) == 1 {
+			ports = append(ports, p)
+		}
+	}
+
+	for _, n := range slices.Sorted(maps.Keys(units)) {
+		if len(units[n]) > 1 {
+			shared = append(shared, contract.CheckoutConflict{Port: n, Units: units[n]})
+		}
+	}
+
+	return ports, shared
 }
 
 // checkPortsFree refuses, before anything changes, a port that something other than a checkout holds.

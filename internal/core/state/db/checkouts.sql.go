@@ -34,6 +34,38 @@ func (q *Queries) GetCheckout(ctx context.Context, port int64) (Checkout, error)
 	return i, err
 }
 
+const listCheckouts = `-- name: ListCheckouts :many
+SELECT port, workspace_id, unit, handle FROM checkouts ORDER BY port
+`
+
+func (q *Queries) ListCheckouts(ctx context.Context) ([]Checkout, error) {
+	rows, err := q.db.QueryContext(ctx, listCheckouts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Checkout
+	for rows.Next() {
+		var i Checkout
+		if err := rows.Scan(
+			&i.Port,
+			&i.WorkspaceID,
+			&i.Unit,
+			&i.Handle,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCheckoutsOf = `-- name: ListCheckoutsOf :many
 SELECT port, workspace_id, unit, handle FROM checkouts WHERE workspace_id = ? ORDER BY port
 `

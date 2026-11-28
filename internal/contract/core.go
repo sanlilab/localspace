@@ -83,8 +83,12 @@ type Core interface {
 	// Set changes the sources of repos of a workspace, keeping its data, and restarts or rebuilds the services that
 	// were running from them as each one's on_switch and rebuild_on say.
 	Set(ctx context.Context, r SetRequest) (SetResult, error)
-	// Checkout forwards the template's own ports to a workspace, taking them from the workspace that had them.
+	// Checkout forwards the template's own ports to a workspace, taking them from the workspace that had them: one
+	// workspace holds the checkout at a time. A port that several of its units listen on is skipped and reported.
 	Checkout(ctx context.Context, name string) (CheckoutResult, error)
+	// ReleaseCheckout stops forwarding the template ports, whichever workspace holds them, and reports what it
+	// released.
+	ReleaseCheckout(ctx context.Context) (CheckoutResult, error)
 	// Events returns up to limit events recorded after seq after, oldest first; a negative after means the newest
 	// limit events.
 	Events(ctx context.Context, after int64, limit int) ([]Event, error)
@@ -105,16 +109,26 @@ type Core interface {
 	ServiceCommit(ctx context.Context, name, service, sha string) (CommitDetail, error)
 }
 
-// CheckoutResult is the canonical ports that now reach a workspace.
+// CheckoutResult is the canonical ports that reach a workspace, or that a release freed.
 type CheckoutResult struct {
+	// Workspace holds the ports; for a release, it is the one that held them, empty when none did.
 	Workspace string         `json:"workspace"`
 	Ports     []CheckoutPort `json:"ports"`
+	// Skipped are the ports several units of the workspace listen on, which forward to none of them.
+	Skipped []CheckoutConflict `json:"skipped,omitempty"`
 }
 
 // CheckoutPort is one canonical port and the unit it reaches.
 type CheckoutPort struct {
 	Port int    `json:"port"`
 	Unit string `json:"unit"`
+}
+
+// CheckoutConflict is a canonical port that several units listen on; a port forwards to one unit, so it forwards to
+// none of them until the template gives them different ports.
+type CheckoutConflict struct {
+	Port  int      `json:"port"`
+	Units []string `json:"units"`
 }
 
 // ProxyRestart is what `lo proxy restart` left running.

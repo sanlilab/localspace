@@ -135,7 +135,7 @@ func builtins(i do.Injector) []contract.Tool {
 		tool(i, "checkout", contract.ToolChanges,
 			"Bind the template's own ports (such as 3000 or 5432) on this machine to a workspace, taking them from "+
 				"the workspace that had them: for apps with hard-coded ports or OAuth callback URLs. One workspace "+
-				"holds them at a time.",
+				"holds them at a time; a port several of its units listen on is skipped and listed in skipped.",
 			func(ctx context.Context, c contract.Core, a findArg) (contract.CheckoutResult, error) {
 				name, err := find(ctx, c, a.Workspace, a.Dir, false)
 				if err != nil {
@@ -143,6 +143,11 @@ func builtins(i do.Injector) []contract.Tool {
 				}
 
 				return c.Checkout(ctx, name)
+			}),
+		tool(i, "release_checkout", contract.ToolChanges,
+			"Stop binding the template's own ports to whichever workspace checkout gave them; lists what it freed.",
+			func(ctx context.Context, c contract.Core, _ none) (contract.CheckoutResult, error) {
+				return c.ReleaseCheckout(ctx)
 			}),
 		tool(i, "set", contract.ToolChanges,
 			"Switch services or repositories of a workspace to other branches or checkouts, keeping its data, and "+

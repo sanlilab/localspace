@@ -30,7 +30,9 @@ export function useWorkspaceActions(name: string) {
     ),
     checkout: useAct(
       () => api.checkout(name),
-      (r) => `${r.workspace} now has ${r.ports.map((p) => `${p.unit} on ${String(p.port)}`).join(", ") || "no ports"}`
+      (r) =>
+        `${r.workspace} now has ${r.ports.map((p) => `${p.unit} on ${String(p.port)}`).join(", ") || "no ports"}` +
+        (r.skipped ?? []).map((s) => `; skipped ${String(s.port)}, which ${s.units.join(", ")} all listen on`).join("")
     ),
   }
 }
