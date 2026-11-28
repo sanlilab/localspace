@@ -119,6 +119,22 @@ func TestPluginsProvideServicesAndCommandsAndMayNotCollide(t *testing.T) {
 	}
 }
 
+// An MCP tool takes an arguments object, and the MCP server panics on any other input schema: a plugin declaring
+// one must be refused before `lo mcp` could start with it.
+func TestPluginToolMustTakeAnObject(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	buildPlugin(t, dir, "lo-plugin-testengine", ".", "./testdata/testengine")
+
+	_, err := kernel.New(kernel.Options{}, pluginhost.Module{
+		Dir: dir, Env: []string{`TESTENGINE_TOOL_SCHEMA={"type":"string"}`},
+	})
+	if err == nil || !strings.Contains(err.Error(), "input schema") {
+		t.Fatalf("a tool taking a string: got %v", err)
+	}
+}
+
 // probe resolves a secret through the plugin's provider, as the core does.
 type probe struct{}
 

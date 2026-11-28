@@ -13,6 +13,7 @@ import (
 	"github.com/sanlilab/localspace/internal/kernel"
 	"github.com/sanlilab/localspace/internal/modules/engine/docker"
 	"github.com/sanlilab/localspace/internal/modules/engine/native"
+	"github.com/sanlilab/localspace/internal/modules/mcp"
 	"github.com/sanlilab/localspace/internal/modules/pluginhost"
 	"github.com/sanlilab/localspace/internal/modules/proxy/caddy"
 	"github.com/sanlilab/localspace/internal/modules/resource/mongo"
@@ -49,6 +50,7 @@ func run(ctx context.Context) int {
 		volume.Module{},
 		caddy.Module{},
 		ui.Module{},
+		mcp.Module{},
 		pluginhost.Module{}, // last: a plugin may not claim a built-in's name
 	)
 	if err != nil {

@@ -1,10 +1,12 @@
 // Command envsecret is an example localspace plugin: the secret store "env", which reads ${secret:strapi/app_keys}
-// from LOCALSPACE_SECRET_STRAPI_APP_KEYS, and the command `lo hello`. Install it as
-// ~/.localspace/plugins/lo-plugin-envsecret and set `secrets: env` in config.yaml.
+// from LOCALSPACE_SECRET_STRAPI_APP_KEYS, the command `lo hello`, and the MCP tool env_secret, which tells a coding
+// agent where a secret comes from. Install it as ~/.localspace/plugins/lo-plugin-envsecret and set `secrets: env` in
+// config.yaml.
 package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -52,6 +54,27 @@ func (envSecret) List(context.Context) ([]string, error) {
 	return paths, nil
 }
 
+// secretSource is what env_secret answers: never the value.
+type secretSource struct {
+	Variable string `json:"variable"`
+	Set      bool   `json:"set"`
+}
+
+// envSecretTool tells which environment variable holds a secret and whether it is set.
+func envSecretTool(_ context.Context, input json.RawMessage) (any, error) {
+	var args struct {
+		Path string `json:"path"`
+	}
+
+	if err := json.Unmarshal(input, &args); err != nil || args.Path == "" {
+		return nil, &sdk.Error{Code: sdk.Invalid, Message: "path is required, such as strapi/app_keys"}
+	}
+
+	_, set := os.LookupEnv(variable(args.Path))
+
+	return secretSource{Variable: variable(args.Path), Set: set}, nil
+}
+
 func main() {
 	sdk.Serve(sdk.Plugin{
 		Secrets: map[string]sdk.Secret{"env": envSecret{}},
@@ -63,6 +86,18 @@ func main() {
 
 					return err
 				},
+			},
+		},
+		Tools: map[string]sdk.Tool{
+			"env_secret": {
+				Description: "Say which environment variable holds a ${secret:path} of the env store and whether " +
+					"it is set, never its value.",
+				InputSchema: map[string]any{
+					"type":       "object",
+					"properties": map[string]any{"path": map[string]any{"type": "string"}},
+					"required":   []string{"path"},
+				},
+				Run: envSecretTool,
 			},
 		},
 	})

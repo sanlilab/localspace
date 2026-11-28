@@ -591,6 +591,26 @@ export interface PluginInstall {
  * provides its engines, resources, secret stores and proxies at once; one removed stops providing them at once.
  */
 export type Plugins = any;
+/**
+ * ToolPrefix starts the injector name of every [Tool]: tool.<name>.
+ */
+export const ToolPrefix = "tool.";
+/**
+ * Tool is a tool coding agents call through lo's MCP server, `lo mcp`. The mcp module provides
+ * lo's own under tool.<name>, and plugins theirs; a name is taken once.
+ */
+export type Tool = any;
+/**
+ * ToolSpec is what an agent sees of a [Tool].
+ */
+export interface ToolSpec {
+  name: string;
+  description: string;
+  /**
+   * InputSchema is the JSON Schema (draft 2020-12) of the arguments object.
+   */
+  inputSchema: any /* json.RawMessage */;
+}
 
 //////////
 // source: resource.go

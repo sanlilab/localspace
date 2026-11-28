@@ -24,6 +24,7 @@ message DescribeRequest {}
 message Description {
   repeated Provided provides = 1;
   repeated CommandSpec commands = 2;
+  repeated ToolSpec tools = 3;
 }
 
 // Provided is one provider: point is engine, resource, secret or proxy.
@@ -35,6 +36,15 @@ message Provided {
 message CommandSpec {
   string use = 1;
   string short = 2;
+}
+
+// ToolSpec is a tool the plugin adds to lo's MCP server; Invoke calls it with point "tool", the tool's name and
+// method "Call", and its arguments in the payload's "input".
+message ToolSpec {
+  string name = 1;
+  string description = 2;
+  // input_schema is the JSON Schema (draft 2020-12) of the arguments object.
+  bytes input_schema = 3;
 }
 
 message InvokeRequest {

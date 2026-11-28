@@ -111,6 +111,7 @@ func (k *Kernel) buildCommands() error {
 		SilenceErrors: true,
 		SilenceUsage:  true,
 	}
+	k.root.SetIn(k.opts.Stdin)
 	k.root.SetOut(k.opts.Stdout)
 	k.root.SetErr(k.opts.Stderr)
 	k.root.PersistentFlags().BoolVar(&k.asJSON, jsonFlag, false, "print results, and errors, as JSON")

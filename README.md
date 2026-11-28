@@ -24,8 +24,9 @@ lo stats              # CPU and memory of every running service, Docker's VM and
 Status: M1–M4 work: workspaces from templates and worktrees, Postgres, Redis, MongoDB, S3 and volume resources in both
 isolations, services from prebuilt images, shared services, `lo set`, `lo checkout`, public URLs through a Caddy
 container that `lo up` starts, plugins over gRPC (`sdk/`) with a pm2 engine plugin (`cmd/lo-plugin-pm2`), the agent
-skill (`lo skill`), the web dashboard (`lo ui`) with live CPU and memory, and discovery of how a repository without a
-Dockerfile runs (NestJS, Vite, Next.js, Go, FastAPI, Rails, Laravel, …).
+skill (`lo skill`), an MCP server for coding agents that plugins add tools to (`lo mcp`), the web dashboard (`lo ui`)
+with live CPU and memory, and discovery of how a repository without a Dockerfile runs (NestJS, Vite, Next.js, Go,
+FastAPI, Rails, Laravel, …).
 
 ## Development
 

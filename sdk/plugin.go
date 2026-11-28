@@ -25,6 +25,8 @@ const (
 	PointProxy    = "proxy"
 	// PointCommand is the point of a plugin's commands in [pluginv1.InvokeRequest].
 	PointCommand = "command"
+	// PointTool is the point of a plugin's MCP tools in [pluginv1.InvokeRequest]; the method is "Call".
+	PointTool = "tool"
 )
 
 // Engine runs units; see localspace's Engine contract. Plugins do not implement RunOnce.
@@ -97,6 +99,21 @@ type Command struct {
 	Run   func(ctx context.Context, args []string, stdout io.Writer) error
 }
 
+// Tool is a tool a plugin adds to lo's MCP server (`lo mcp`), which coding agents call. Its name, the key in
+// [Plugin.Tools], must match [a-zA-Z0-9_-]{1,64} and no other tool's.
+type Tool struct {
+	// Description tells the agent what the tool does and when to call it.
+	Description string
+	// InputSchema is the JSON Schema (draft 2020-12) of the arguments object, such as
+	// {"type": "object", "properties": {"workspace": {"type": "string"}}, "required": ["workspace"]}; its type must
+	// be "object", or localspace refuses the plugin. Nil takes any object. lo does not validate the arguments
+	// against it: Run must.
+	InputSchema map[string]any
+	// Run gets the arguments as a JSON object and returns the result, which the agent reads as JSON. An [*Error]
+	// reaches the agent as the tool's error, with its code.
+	Run func(ctx context.Context, input json.RawMessage) (any, error)
+}
+
 // Plugin is everything a plugin provides, by name.
 type Plugin struct {
 	Engines   map[string]Engine
@@ -104,6 +121,7 @@ type Plugin struct {
 	Secrets   map[string]Secret
 	Proxies   map[string]Proxy
 	Commands  map[string]Command
+	Tools     map[string]Tool
 }
 
 // Handshake is what localspace and a plugin check before talking: the magic cookie keeps a plugin from running on
@@ -170,6 +188,22 @@ func (s *server) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1
 		d.Commands = append(d.Commands, &pluginv1.CommandSpec{Use: name, Short: s.p.Commands[name].Short})
 	}
 
+	for _, name := range slices.Sorted(maps.Keys(s.p.Tools)) {
+		schema := s.p.Tools[name].InputSchema
+		if schema == nil {
+			schema = map[string]any{"type": "object"}
+		}
+
+		b, err := json.Marshal(schema)
+		if err != nil {
+			return nil, fmt.Errorf("tool %s: input schema: %w", name, err)
+		}
+
+		d.Tools = append(d.Tools, &pluginv1.ToolSpec{
+			Name: name, Description: s.p.Tools[name].Description, InputSchema: b,
+		})
+	}
+
 	return d, nil
 }
 
@@ -228,6 +262,10 @@ func (s *server) dispatch(ctx context.Context, point, name, method string, a Arg
 	case PointProxy:
 		if p, ok := s.p.Proxies[name]; ok {
 			return proxyCall(ctx, p, method, a)
+		}
+	case PointTool:
+		if t, ok := s.p.Tools[name]; ok && method == "Call" && t.Run != nil {
+			return toolCall(ctx, t, a)
 		}
 	}
 
@@ -339,6 +377,16 @@ func secretCall(ctx context.Context, s Secret, method string, a Args) (any, erro
 	default:
 		return nil, unknown(PointSecret, "", method)
 	}
+}
+
+// toolCall runs a tool; arguments omitted by the agent arrive as an empty object.
+func toolCall(ctx context.Context, t Tool, a Args) (any, error) {
+	input := a.Input
+	if len(input) == 0 {
+		input = json.RawMessage("{}")
+	}
+
+	return t.Run(ctx, input)
 }
 
 func proxyCall(ctx context.Context, p Proxy, method string, a Args) (any, error) {

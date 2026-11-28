@@ -1,6 +1,9 @@
 package contract
 
-import "context"
+import (
+	"context"
+	"encoding/json"
+)
 
 // Plugin is an installed plugin, as `lo plugin ls` and the dashboard's settings show it.
 type Plugin struct {
@@ -45,4 +48,24 @@ type Plugins interface {
 	Install(ctx context.Context, req PluginInstall) (Plugin, error)
 	// Remove deletes plugin name and returns what it was.
 	Remove(ctx context.Context, name string) (Plugin, error)
+}
+
+// ToolPrefix starts the injector name of every [Tool]: tool.<name>.
+const ToolPrefix = "tool."
+
+// Tool is a tool coding agents call through lo's MCP server, `lo mcp`. The mcp module provides
+// lo's own under tool.<name>, and plugins theirs; a name is taken once.
+type Tool interface {
+	Spec() ToolSpec
+	// Call runs the tool with its arguments, a JSON object its input schema describes, and returns its result as
+	// JSON. An [Error] reaches the agent as the tool's error, with its code.
+	Call(ctx context.Context, input json.RawMessage) (json.RawMessage, error)
+}
+
+// ToolSpec is what an agent sees of a [Tool].
+type ToolSpec struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	// InputSchema is the JSON Schema (draft 2020-12) of the arguments object.
+	InputSchema json.RawMessage `json:"inputSchema"`
 }

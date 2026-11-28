@@ -1,0 +1,340 @@
+package mcp
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/charmbracelet/x/ansi"
+	"github.com/samber/do/v2"
+
+	"github.com/sanlilab/localspace/internal/contract"
+)
+
+const (
+	// defaultTail is how many log lines a call returns when it names no count.
+	defaultTail = 200
+	// defaultCommits is how many commits `commits` returns when it names no count.
+	defaultCommits = 10
+	// outputLimit is how much of each of a command's stdout and stderr `exec` returns: its end, where test runners
+	// summarize.
+	outputLimit = 32 << 10
+)
+
+type none struct{}
+
+type workspaceArg struct {
+	Workspace string `json:"workspace" jsonschema:"the workspace's name"`
+}
+
+// findArg names a workspace, or a directory in a git worktree whose workspace it is (worktree mode).
+type findArg struct {
+	Workspace string `json:"workspace,omitempty" jsonschema:"the workspace's name; omit it to give dir instead"`
+	Dir       string `json:"dir,omitempty"       jsonschema:"a directory in a git worktree of a repository with .localspace.yaml, for the workspace named after its branch"`
+}
+
+type servicesArg struct {
+	Workspace string   `json:"workspace,omitempty" jsonschema:"the workspace's name; omit it to give dir instead"`
+	Dir       string   `json:"dir,omitempty"       jsonschema:"a directory in a git worktree of a repository with .localspace.yaml, for the workspace named after its branch"`
+	Services  []string `json:"services,omitempty"  jsonschema:"only these services, and what they need; all when empty"`
+}
+
+type serviceArg struct {
+	Workspace string `json:"workspace" jsonschema:"the workspace's name"`
+	Service   string `json:"service"   jsonschema:"the service's name"`
+}
+
+type templateArg struct {
+	Template string `json:"template" jsonschema:"the template's name"`
+}
+
+type newArg struct {
+	Name     string            `json:"name"            jsonschema:"the new workspace's name"`
+	Template string            `json:"template"        jsonschema:"the template it comes from"`
+	Picks    map[string]string `json:"picks,omitempty" jsonschema:"a branch or a checkout path per service or repository; the template's default for the rest"`
+}
+
+type setArg struct {
+	Workspace string            `json:"workspace" jsonschema:"the workspace's name"`
+	Picks     map[string]string `json:"picks"     jsonschema:"a branch or a checkout path per service or repository to switch"`
+}
+
+type logsArg struct {
+	Workspace string   `json:"workspace"       jsonschema:"the workspace's name"`
+	Units     []string `json:"units,omitempty" jsonschema:"services and resources to read; all when empty"`
+	Tail      int      `json:"tail,omitempty"  jsonschema:"how many of the last lines to return; 200 when 0"`
+}
+
+type runsArg struct {
+	Workspace string `json:"workspace"      jsonschema:"the workspace's name"`
+	Unit      string `json:"unit"           jsonschema:"the service or resource"`
+	Run       string `json:"run,omitempty"  jsonschema:"a run's ID to read its log; omit it to list the runs"`
+	Tail      int    `json:"tail,omitempty" jsonschema:"how many of the run's last lines to return; 200 when 0"`
+}
+
+type execArg struct {
+	Workspace string   `json:"workspace" jsonschema:"the workspace's name"`
+	Service   string   `json:"service"   jsonschema:"the service's name"`
+	Command   []string `json:"command"   jsonschema:"the program and its arguments, not run through a shell"`
+}
+
+type execResult struct {
+	ExitCode int    `json:"exitCode"`
+	Stdout   string `json:"stdout"`
+	Stderr   string `json:"stderr"`
+}
+
+type statsArg struct {
+	Workspace string `json:"workspace,omitempty" jsonschema:"only this workspace's units; all when empty"`
+}
+
+type commitsArg struct {
+	Workspace string `json:"workspace"       jsonschema:"the workspace's name"`
+	Service   string `json:"service"         jsonschema:"the service's name"`
+	Limit     int    `json:"limit,omitempty" jsonschema:"how many of the latest commits; 10 when 0"`
+}
+
+type resourceArg struct {
+	Workspace string `json:"workspace" jsonschema:"the workspace's name"`
+	Resource  string `json:"resource"  jsonschema:"the resource's name, such as a database"`
+}
+
+// builtins are lo's own tools: what the agent skill (`lo skill`) does with the CLI.
+func builtins(i do.Injector) []contract.Tool {
+	return []contract.Tool{
+		tool(i, "workspaces",
+			"List every workspace: status, sources (each with the path it runs from), services (with hostPort and "+
+				"publicUrl) and resources.",
+			func(ctx context.Context, c contract.Core, _ none) ([]contract.Workspace, error) { return c.List(ctx) }),
+		tool(i, "workspace", "Get one workspace, by name or by a directory of its git worktree.", getWorkspace),
+		tool(i, "templates", "List the templates workspaces are created from.",
+			func(ctx context.Context, c contract.Core, _ none) ([]contract.TemplateSummary, error) {
+				return c.Templates(ctx)
+			}),
+		tool(i, "validate_template", "Check a template without starting anything; problems are in the report.",
+			func(ctx context.Context, c contract.Core, a templateArg) (contract.TemplateReport, error) {
+				return c.ValidateTemplate(ctx, a.Template)
+			}),
+		tool(i, "new_workspace",
+			"Create a workspace from a template, with a branch or checkout per service; starts nothing (call up).",
+			func(ctx context.Context, c contract.Core, a newArg) (contract.Workspace, error) {
+				return c.New(ctx, contract.NewRequest{Name: a.Name, Template: a.Template, Picks: a.Picks})
+			}),
+		tool(i, "up",
+			"Start a workspace, or some of its services, and wait until each is ready. A git worktree's workspace "+
+				"(dir) is created first when new. Units that failed are in failed; read their logs.",
+			up),
+		tool(i, "down", "Stop a workspace's services, all or some; keeps worktrees, data and ports.", down),
+		tool(i, "restart", "Stop and start a workspace's services again, all or some.", restart),
+		tool(i, "set",
+			"Switch services or repositories of a workspace to other branches or checkouts, keeping its data, and "+
+				"restart what ran from them. Refuses while a worktree it would replace holds unsaved work.",
+			func(ctx context.Context, c contract.Core, a setArg) (contract.SetResult, error) {
+				return c.Set(ctx, contract.SetRequest{Name: a.Workspace, Picks: a.Picks})
+			}),
+		tool(i, "remove_workspace",
+			"Stop a workspace, drop its resources and worktrees and forget it. Refuses, removing nothing, while a "+
+				"worktree it created holds uncommitted or unpushed work: commit and push, then call it again.",
+			func(ctx context.Context, c contract.Core, a workspaceArg) (contract.Removal, error) {
+				return c.Remove(ctx, a.Workspace, false)
+			}),
+		tool(i, "env", "A service's resolved environment variables; secret values are masked.",
+			func(ctx context.Context, c contract.Core, a serviceArg) ([]contract.EnvVar, error) {
+				return c.Env(ctx, a.Workspace, a.Service, false)
+			}),
+		tool(i, "logs", "The last lines of a workspace's services' and resources' logs.", logs),
+		tool(i, "log_runs",
+			"A unit's logs of earlier runs, kept each time it started again: list them, or read one to see why it "+
+				"crashed.",
+			logRuns),
+		tool(i, "exec",
+			"Run a command in a service's directory with its env, or inside its container, such as its tests. "+
+				"Returns the exit code and the end of stdout and stderr.",
+			execTool),
+		tool(i, "stats", "The CPU (percent of one core) and memory (bytes) running units use now.", stats),
+		tool(i, "commits",
+			"The branch, checkout path, unsaved work and latest commits of the source a service runs.",
+			func(ctx context.Context, c contract.Core, a commitsArg) (contract.SourceHistory, error) {
+				return c.ServiceSource(ctx, a.Workspace, a.Service, cmpOr(a.Limit, defaultCommits))
+			}),
+		tool(i, "db_reset",
+			"Re-create a workspace's resource, such as a database, from its seed; its data is lost.",
+			func(ctx context.Context, c contract.Core, a resourceArg) (contract.ResourceState, error) {
+				return c.DBReset(ctx, a.Workspace, a.Resource)
+			}),
+	}
+}
+
+// find is the workspace a call names, or the one of the git worktree dir is in, recorded first with create.
+func find(ctx context.Context, c contract.Core, workspace, dir string, create bool) (string, error) {
+	switch {
+	case workspace != "":
+		return workspace, nil
+	case dir != "":
+		return c.WorkspaceAt(ctx, dir, create)
+	default:
+		return "", contract.Errorf(contract.Invalid, "name a workspace or a dir")
+	}
+}
+
+func getWorkspace(ctx context.Context, c contract.Core, a findArg) (contract.Workspace, error) {
+	name, err := find(ctx, c, a.Workspace, a.Dir, false)
+	if err != nil {
+		return contract.Workspace{}, err
+	}
+
+	return c.Get(ctx, name)
+}
+
+func up(ctx context.Context, c contract.Core, a servicesArg) (contract.UpResult, error) {
+	name, err := find(ctx, c, a.Workspace, a.Dir, true)
+	if err != nil {
+		return contract.UpResult{}, err
+	}
+
+	return c.Up(ctx, contract.UpRequest{Name: name, Services: a.Services})
+}
+
+func down(ctx context.Context, c contract.Core, a servicesArg) (contract.Workspace, error) {
+	name, err := find(ctx, c, a.Workspace, a.Dir, false)
+	if err != nil {
+		return contract.Workspace{}, err
+	}
+
+	return c.Down(ctx, name, a.Services)
+}
+
+func restart(ctx context.Context, c contract.Core, a servicesArg) (contract.UpResult, error) {
+	name, err := find(ctx, c, a.Workspace, a.Dir, false)
+	if err != nil {
+		return contract.UpResult{}, err
+	}
+
+	return c.Restart(ctx, contract.UpRequest{Name: name, Services: a.Services})
+}
+
+func logs(ctx context.Context, c contract.Core, a logsArg) ([]contract.LogLine, error) {
+	t := tail{max: cmpOr(a.Tail, defaultTail)}
+	err := c.Logs(ctx, a.Workspace, a.Units, false, t.add)
+
+	return t.lines(), err
+}
+
+func logRuns(ctx context.Context, c contract.Core, a runsArg) (any, error) {
+	if a.Run == "" {
+		return c.LogRuns(ctx, a.Workspace, a.Unit)
+	}
+
+	t := tail{max: cmpOr(a.Tail, defaultTail)}
+	err := c.LogRun(ctx, a.Workspace, a.Unit, a.Run, t.add)
+
+	return t.lines(), err
+}
+
+func execTool(ctx context.Context, c contract.Core, a execArg) (execResult, error) {
+	if len(a.Command) == 0 {
+		return execResult{}, contract.Errorf(contract.Invalid, "command is empty")
+	}
+
+	stdout, stderr := &limited{max: outputLimit}, &limited{max: outputLimit}
+
+	code, err := c.Exec(ctx, a.Workspace, a.Service, a.Command, contract.Stdio{
+		In: strings.NewReader(""), Out: stdout, Err: stderr,
+	})
+
+	return execResult{ExitCode: code, Stdout: stdout.String(), Stderr: stderr.String()}, err
+}
+
+func stats(ctx context.Context, c contract.Core, a statsArg) (contract.Usage, error) {
+	u, err := c.Usage(ctx)
+	if err != nil || a.Workspace == "" {
+		return u, err
+	}
+
+	ws, err := c.Get(ctx, a.Workspace)
+	if err != nil {
+		return contract.Usage{}, err
+	}
+
+	own := u.Units[:0]
+
+	for _, unit := range u.Units {
+		if unit.Owner == ws.ID {
+			own = append(own, unit)
+		}
+	}
+
+	u.Units = own
+
+	return u, nil
+}
+
+// tail keeps the last max log lines, without color codes.
+type tail struct {
+	max int
+	buf []contract.LogLine
+}
+
+func (t *tail) add(l contract.LogLine) error {
+	l.Line = ansi.Strip(l.Line)
+	t.buf = append(t.buf, l)
+
+	if len(t.buf) >= 2*t.max {
+		t.buf = append(t.buf[:0], t.buf[len(t.buf)-t.max:]...)
+	}
+
+	return nil
+}
+
+func (t *tail) lines() []contract.LogLine {
+	if len(t.buf) > t.max {
+		return t.buf[len(t.buf)-t.max:]
+	}
+
+	return t.buf
+}
+
+// limited keeps the last max bytes written to it.
+type limited struct {
+	max     int
+	buf     []byte
+	dropped int
+}
+
+func (l *limited) Write(p []byte) (int, error) {
+	l.buf = append(l.buf, p...)
+
+	if len(l.buf) > 2*l.max {
+		cut := len(l.buf) - l.max
+		l.dropped += cut
+		l.buf = append(l.buf[:0], l.buf[cut:]...)
+	}
+
+	return len(p), nil
+}
+
+// String is the kept output without color codes, saying how much of its start was cut.
+func (l *limited) String() string {
+	b, dropped := l.buf, l.dropped
+	if len(b) > l.max {
+		dropped += len(b) - l.max
+		b = b[len(b)-l.max:]
+	}
+
+	text := ansi.Strip(string(bytes.ToValidUTF8(b, nil)))
+	if dropped > 0 {
+		return fmt.Sprintf("[first %d bytes cut]\n%s", dropped, text)
+	}
+
+	return text
+}
+
+// cmpOr is n, or fallback when n is not positive.
+func cmpOr(n, fallback int) int {
+	if n > 0 {
+		return n
+	}
+
+	return fallback
+}

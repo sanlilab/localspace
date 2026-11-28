@@ -19,7 +19,8 @@ import (
 type Options struct {
 	// Version is the release version set at build time; empty falls back to what the Go toolchain recorded.
 	Version string
-	// Stdout and Stderr default to the process's own.
+	// Stdin, Stdout and Stderr default to the process's own.
+	Stdin  io.Reader
 	Stdout io.Writer
 	Stderr io.Writer
 }
@@ -45,6 +46,10 @@ type registered struct {
 // New registers modules and builds the command tree. It refuses a module registered twice, a service provided
 // twice and a command claimed twice, before any command can run.
 func New(opts Options, modules ...Module) (*Kernel, error) {
+	if opts.Stdin == nil {
+		opts.Stdin = os.Stdin
+	}
+
 	if opts.Stdout == nil {
 		opts.Stdout = os.Stdout
 	}

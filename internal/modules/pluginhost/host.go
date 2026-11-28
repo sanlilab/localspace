@@ -157,6 +157,12 @@ func bind(i do.Injector, p *process, pr provided) error {
 		do.OverrideNamedValue[contract.Secret](i, service, &remoteSecret{p: p, name: pr.Name})
 	case sdk.PointProxy:
 		do.OverrideNamedValue[contract.Proxy](i, service, &remoteProxy{p: p, name: pr.Name})
+	case sdk.PointTool:
+		for _, t := range p.desc.Tools {
+			if t.Name == pr.Name {
+				do.OverrideNamedValue[contract.Tool](i, service, &remoteTool{p: p, spec: contract.ToolSpec(t)})
+			}
+		}
 	default:
 		return fmt.Errorf("plugin %s provides %s, which is no extension point", p.path, service)
 	}

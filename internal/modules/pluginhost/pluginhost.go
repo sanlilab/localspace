@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -98,12 +99,14 @@ func (m Module) Register(r *kernel.Registrar) error {
 	return nil
 }
 
-// description is what a plugin said it provides, cached by the file's size and modification time.
+// description is what a plugin said it provides, cached by the file's size and modification time. Each tool is
+// also in Provides, as tool.<name>, so that names collide as providers' do.
 type description struct {
 	ModTime  time.Time     `json:"modTime"`
 	Size     int64         `json:"size"`
 	Provides []provided    `json:"provides"`
 	Commands []commandSpec `json:"commands"`
+	Tools    []toolSpec    `json:"tools,omitempty"`
 }
 
 type commandSpec struct {
@@ -115,6 +118,15 @@ type provided struct {
 	Point string `json:"point"`
 	Name  string `json:"name"`
 }
+
+type toolSpec struct {
+	Name        string          `json:"name"`
+	Description string          `json:"description"`
+	InputSchema json.RawMessage `json:"inputSchema"`
+}
+
+// toolName is what MCP clients and the models behind them accept as a tool's name.
+var toolName = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
 
 // discover lists the plugins in dir with their descriptions.
 func discover(dir string, env []string) ([]*process, error) {
@@ -270,7 +282,33 @@ func (p *process) describe() (description, error) {
 		d.Commands = append(d.Commands, commandSpec{Use: c.GetUse(), Short: c.GetShort()})
 	}
 
+	for _, t := range resp.GetTools() {
+		if !toolName.MatchString(t.GetName()) {
+			return description{}, contract.Errorf(contract.Invalid,
+				"plugin %s: tool name %q is not 1 to 64 letters, digits, _ or -", p.name, t.GetName())
+		}
+
+		if !objectSchema(t.GetInputSchema()) {
+			return description{}, contract.Errorf(contract.Invalid,
+				`plugin %s: tool %s's input schema is not a JSON Schema object of "type": "object"`, p.name,
+				t.GetName())
+		}
+
+		d.Provides = append(d.Provides, provided{Point: sdk.PointTool, Name: t.GetName()})
+		d.Tools = append(d.Tools, toolSpec{
+			Name: t.GetName(), Description: t.GetDescription(), InputSchema: t.GetInputSchema(),
+		})
+	}
+
 	return d, nil
+}
+
+// objectSchema says whether b is a JSON Schema for an arguments object, the only input an MCP tool may take; the
+// MCP server refuses to start with any other.
+func objectSchema(b []byte) bool {
+	var s map[string]any
+
+	return json.Unmarshal(b, &s) == nil && s["type"] == "object"
 }
 
 // invoke calls method of the provider point.name and decodes its result into out.

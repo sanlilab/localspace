@@ -1,11 +1,14 @@
 // Command testengine is the engine plugin pluginhost's tests run: Exec runs argv on the host, Stats reports fixed
-// usage, and the rest does nothing.
+// usage, and the rest does nothing. With TESTENGINE_TOOL_SCHEMA set, it also adds the tool test_tool with that
+// input schema.
 package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
+	"os"
 	"os/exec"
 
 	"github.com/sanlilab/localspace/sdk"
@@ -55,5 +58,17 @@ func (engine) Capacity(context.Context, string) (sdk.Capacity, error) {
 }
 
 func main() {
-	sdk.Serve(sdk.Plugin{Engines: map[string]sdk.Engine{"test": engine{}}})
+	p := sdk.Plugin{Engines: map[string]sdk.Engine{"test": engine{}}}
+
+	if raw := os.Getenv("TESTENGINE_TOOL_SCHEMA"); raw != "" {
+		var schema map[string]any
+		_ = json.Unmarshal([]byte(raw), &schema)
+
+		p.Tools = map[string]sdk.Tool{"test_tool": {
+			InputSchema: schema,
+			Run:         func(context.Context, json.RawMessage) (any, error) { return nil, nil },
+		}}
+	}
+
+	sdk.Serve(p)
 }

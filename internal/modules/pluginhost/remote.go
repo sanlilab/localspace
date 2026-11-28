@@ -308,3 +308,22 @@ func (r *remoteResource) Drop(
 ) error {
 	return r.call(ctx, "Drop", sdk.Args{Spec: specArg(s), Provision: provisionArg(p), Details: d}, nil)
 }
+
+// remoteTool is a plugin's MCP tool.
+type remoteTool struct {
+	p    *process
+	spec contract.ToolSpec
+}
+
+// Shutdown stops the plugin's process after a command.
+func (t *remoteTool) Shutdown(ctx context.Context) error { return t.p.Shutdown(ctx) }
+
+// Spec implements [contract.Tool] from the plugin's description, without starting it.
+func (t *remoteTool) Spec() contract.ToolSpec { return t.spec }
+
+func (t *remoteTool) Call(ctx context.Context, input json.RawMessage) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := t.p.invoke(ctx, sdk.PointTool, t.spec.Name, "Call", sdk.Args{Input: input}, &out)
+
+	return out, err
+}

@@ -3,6 +3,8 @@
 // identical JSON, which is what crosses the wire (api/localspace/plugin/v1/plugin.proto).
 package sdk
 
+import "encoding/json"
+
 // ProtocolVersion is the plugin protocol's version; localspace refuses a plugin built for another.
 const ProtocolVersion = 1
 
@@ -186,4 +188,6 @@ type Args struct {
 	Argv []string `json:"argv,omitempty"`
 	// CommandArgs are a command's arguments.
 	CommandArgs []string `json:"args,omitempty"`
+	// Input is a tool's arguments object.
+	Input json.RawMessage `json:"input,omitempty"`
 }

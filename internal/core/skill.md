@@ -3,6 +3,8 @@
 localspace (`lo`) runs isolated copies of a multi-repository system on this machine. Each copy is a workspace with
 its own sources, ports, databases and env. Use it to run and test your change without colliding with other agents.
 
+If your client has lo's MCP server (`lo mcp`), its tools do the same as the commands below, with checked arguments.
+
 Every command takes `--json`; read stdout as JSON. A refusal exits non-zero and prints
 `{"error": {"code": ..., "message": ...}}`. Codes:
 

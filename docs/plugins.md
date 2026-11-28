@@ -1,9 +1,9 @@
 # Writing a plugin
 
-A plugin adds an engine, a secret store, a proxy, a resource kind or commands to lo without changing lo itself. It is
-an ordinary executable that lo starts when a command needs it and talks to over gRPC. This guide writes one in Go with the `sdk` module.
-Worked examples: [`sdk/examples/envsecret`](../sdk/examples/envsecret/main.go) (a secret store and a command) and
-[`cmd/lo-plugin-pm2`](../cmd/lo-plugin-pm2) (an engine).
+A plugin adds an engine, a secret store, a proxy, a resource kind, commands or MCP tools to lo without changing lo
+itself. It is an ordinary executable that lo starts when a command needs it and talks to over gRPC. This guide writes one in Go with the `sdk` module.
+Worked examples: [`sdk/examples/envsecret`](../sdk/examples/envsecret/main.go) (a secret store, a command and an MCP
+tool) and [`cmd/lo-plugin-pm2`](../cmd/lo-plugin-pm2) (an engine).
 
 ## The entry point is `main`
 
@@ -21,6 +21,7 @@ func main() {
 		Secrets:  map[string]sdk.Secret{"env": envSecret{}},                       // secret.env
 		Proxies:  map[string]sdk.Proxy{"traefik": traefik{}},                      // proxy.traefik
 		Commands: map[string]sdk.Command{"hello": {Short: "Say hello", Run: hello}}, // lo hello
+		Tools:    map[string]sdk.Tool{"podman_ps": {Description: "…", Run: ps}},     // an MCP tool of lo mcp
 	})
 }
 ```
@@ -49,8 +50,9 @@ sequenceDiagram
 - **Describe** runs once per binary: lo caches the answer by the file's size and modification time, so a boot starts
   no plugin that did not change.
 - **Calls.** `Invoke` calls a provider method by name with its arguments as JSON, and `Serve` dispatches it to your
-  Go method. Engine logs and command output stream back through `Stream`; an engine's `exec` uses the two-way `Exec`
-  stream. The wire format is [`plugin.proto`](../api/localspace/plugin/v1/plugin.proto).
+  Go method; a tool is called with point `tool`, method `Call` and its arguments in `input`. Engine logs and command
+  output stream back through `Stream`; an engine's `exec` uses the two-way `Exec` stream. The wire format is
+  [`plugin.proto`](../api/localspace/plugin/v1/plugin.proto).
 - **Lifetime.** The process lives for one lo command. Anything that must outlive it (containers, a pm2 daemon, a
   server) lives outside the plugin process, and the plugin finds it again from the handle or state lo passes in.
 - **Output.** The plugin's own stdout and stderr are not shown anywhere. Report problems by returning errors.
@@ -68,9 +70,10 @@ method must do.
 | `Proxies` | `sdk.Proxy` | `proxy: {provider: …}` in config.yaml | lo chooses the ports and passes them in; never assume the configured ones. |
 | `Resources` | `sdk.Resource` | `kind:` in a template | `Attributes` lists what references may read (`${db.url}`); the template checker accepts the kind once the plugin is installed and checks references against that list, as for built-in kinds. A resource provider gets no engine: it describes containers as `sdk.Unit` and talks to servers. |
 | `Commands` | `sdk.Command` | the command name | `Run(ctx, args, stdout)` gets the arguments after the name; stdin is not forwarded. |
+| `Tools` | `sdk.Tool` | the tool name, `[a-zA-Z0-9_-]{1,64}` | Offered to coding agents by `lo mcp` beside lo's own tools; see below. |
 
-A provider name or command another plugin or a built-in already has is refused at install, and would stop lo from
-starting if the file were put in place by hand.
+A provider name, command or tool another plugin or a built-in already has is refused at install, and would stop lo
+from starting if the file were put in place by hand.
 
 ### Engines must check ownership
 
@@ -84,6 +87,29 @@ the one the plugin started for that unit, by a marker it set at start (a label, 
 
 Name entries `ls-<owner>-<unit>` as the built-in engines do, so two workspaces never share a name. See
 `cmd/lo-plugin-pm2/engine.go` for a complete engine with its integration tests.
+
+### MCP tools
+
+`lo mcp` serves every tool to an agent's MCP client. A tool's `InputSchema` is the JSON Schema (draft 2020-12) of
+its arguments object, so its `"type"` is `"object"`: lo refuses a plugin whose tool takes anything else, at install
+and at boot. Nil takes any object. `Run` gets the arguments as JSON and must check them itself, since lo
+passes them on unchecked. Its result is sent to the agent as JSON; an `*sdk.Error` reaches it as the tool's error
+with its code, as `lo --json` prints one. Describe what the tool does and when to call it: the description is all
+the model reads. Like a command, a tool runs in the plugin's process, which lives as long as `lo mcp`'s session.
+
+```go
+Tools: map[string]sdk.Tool{
+	"env_secret": {
+		Description: "Say which environment variable holds a ${secret:path} and whether it is set, never its value.",
+		InputSchema: map[string]any{
+			"type":       "object",
+			"properties": map[string]any{"path": map[string]any{"type": "string"}},
+			"required":   []string{"path"},
+		},
+		Run: func(ctx context.Context, input json.RawMessage) (any, error) { … },
+	},
+},
+```
 
 ## Errors
 
