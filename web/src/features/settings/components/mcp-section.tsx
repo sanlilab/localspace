@@ -86,23 +86,14 @@ function shell(path: string) {
 /** Clients are the commands, or the config, that register lo mcp in each agent's client. */
 function Clients({ command }: { command: string }) {
   const json = JSON.stringify({ mcpServers: { localspace: { command, args: ["mcp"] } } }, null, 2)
-  const omp = JSON.stringify({ mcpServers: { localspace: { type: "stdio", command, args: ["mcp"] } } }, null, 2)
 
   return (
-    <Tabs defaultValue="omp">
+    <Tabs defaultValue="claude">
       <TabsList>
-        <TabsTrigger value="omp">OMP</TabsTrigger>
         <TabsTrigger value="claude">Claude Code</TabsTrigger>
         <TabsTrigger value="codex">Codex</TabsTrigger>
         <TabsTrigger value="json">Cursor and others</TabsTrigger>
       </TabsList>
-      <TabsContent value="omp" className="flex flex-col gap-2">
-        <p className="text-sm text-muted-foreground">
-          Add the localspace entry under mcpServers in ~/.omp/agent/mcp.json (.omp/mcp.json for one project only), then
-          run /mcp reload in OMP; /mcp list shows it connected.
-        </p>
-        <Command text={omp} />
-      </TabsContent>
       <TabsContent value="claude">
         <Command text={`claude mcp add --scope user localspace -- ${shell(command)} mcp`} />
       </TabsContent>
@@ -111,7 +102,8 @@ function Clients({ command }: { command: string }) {
       </TabsContent>
       <TabsContent value="json" className="flex flex-col gap-2">
         <p className="text-sm text-muted-foreground">
-          In the client&apos;s MCP config, such as Cursor&apos;s ~/.cursor/mcp.json:
+          In the client&apos;s MCP config: Cursor&apos;s ~/.cursor/mcp.json, OMP&apos;s ~/.omp/agent/mcp.json (then /mcp
+          reload). OMP also picks up what Claude Code, Codex and Cursor registered.
         </p>
         <Command text={json} />
       </TabsContent>
