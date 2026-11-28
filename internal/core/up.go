@@ -1091,17 +1091,22 @@ func (c *Core) recordStopped(ctx context.Context, u db.Unit, status string) erro
 func (c *Core) settleInterrupted(ctx context.Context, row db.Workspace, u db.Unit) {
 	engine, err := c.engine(u.Engine)
 	if err == nil && running(ctx, engine, c.engineUnit(row, u), handleOf(u)) {
-		_ = c.change(ctx, nil, u.Owner, contract.EventUnitReady, u.Name, u.Name+" still runs",
-			func(q *db.Queries) error {
-				return q.SetUnitStatus(ctx, db.SetUnitStatusParams{
-					Status: contract.UnitRunning, Owner: u.Owner, Name: u.Name,
-				})
-			})
+		c.recordRunning(ctx, u)
 
 		return
 	}
 
 	_ = c.recordStopped(ctx, u, contract.UnitStopped)
+}
+
+// recordRunning records a unit an operation left unsettled, which its engine says runs, as running.
+func (c *Core) recordRunning(ctx context.Context, u db.Unit) {
+	_ = c.change(ctx, nil, u.Owner, contract.EventUnitReady, u.Name, u.Name+" runs",
+		func(q *db.Queries) error {
+			return q.SetUnitStatus(ctx, db.SetUnitStatusParams{
+				Status: contract.UnitRunning, Owner: u.Owner, Name: u.Name,
+			})
+		})
 }
 
 // removeUnits stops and removes every unit of a workspace, drops its resources and removes its networks and

@@ -31,12 +31,10 @@ func (c *Core) reconcile(ctx context.Context, row db.Workspace) (db.Workspace, e
 	return c.reconcileHeld(ctx, row)
 }
 
-// reconcileHeld is [Core.reconcile] for a caller that already holds the workspace's lock.
+// reconcileHeld is [Core.reconcile] for a caller that already holds the workspace's lock. Holding it, no other
+// operation runs on the workspace, so a status only a running operation records (a starting workspace; a starting,
+// stopping or restarting unit) is one a killed lo left, and reads what the engine says now.
 func (c *Core) reconcileHeld(ctx context.Context, row db.Workspace) (db.Workspace, error) {
-	if row.Status == contract.StatusStarting {
-		return row, nil // an up is running; its own records are current
-	}
-
 	sources, err := c.store.Q().ListSources(ctx, row.ID)
 	if err != nil {
 		return row, fmt.Errorf("read sources: %w", err)
@@ -80,7 +78,8 @@ func (c *Core) reconcileHeld(ctx context.Context, row db.Workspace) (db.Workspac
 			})
 	case len(gone) == 0 && row.Status == contract.StatusBroken:
 		err = c.downStatus(ctx, row.ID)
-	case row.Status == contract.StatusUp || row.Status == contract.StatusPartial:
+	case row.Status == contract.StatusUp || row.Status == contract.StatusPartial ||
+		row.Status == contract.StatusStarting:
 		err = c.runningStatus(ctx, row)
 	}
 
@@ -91,18 +90,21 @@ func (c *Core) reconcileHeld(ctx context.Context, row db.Workspace) (db.Workspac
 	return c.store.Q().GetWorkspaceByID(ctx, row.ID)
 }
 
-// refreshUnit records a running unit that its engine says stopped as exited or missing. A unit reading stopping or
-// restarting is one whose stop or restart ended without settling it (the process was killed), as only the holder of
-// the workspace's lock records those; it reads what its engine says now.
+// refreshUnit records a running unit that its engine says stopped as exited or missing, and settles a unit a killed
+// lo left starting, stopping or restarting.
 func (c *Core) refreshUnit(ctx context.Context, row db.Workspace, u db.Unit) {
 	h := handleOf(u)
-	if h != nil && (u.Status == contract.UnitStopping || u.Status == contract.UnitRestarting) {
-		c.settleInterrupted(ctx, row, u)
-
+	if h == nil {
 		return
 	}
 
-	if h == nil || (u.Status != contract.UnitRunning && u.Status != contract.UnitStarting) {
+	switch u.Status {
+	case contract.UnitStopping, contract.UnitRestarting:
+		c.settleInterrupted(ctx, row, u)
+
+		return
+	case contract.UnitRunning, contract.UnitStarting:
+	default:
 		return
 	}
 
@@ -112,7 +114,15 @@ func (c *Core) refreshUnit(ctx context.Context, row db.Workspace, u db.Unit) {
 	}
 
 	status, err := engine.Status(ctx, c.engineUnit(row, u), h)
-	if err != nil || status == contract.UnitRunning {
+	if err != nil {
+		return
+	}
+
+	if status == contract.UnitRunning {
+		if u.Status == contract.UnitStarting {
+			c.recordRunning(ctx, u)
+		}
+
 		return
 	}
 
@@ -122,7 +132,8 @@ func (c *Core) refreshUnit(ctx context.Context, row db.Workspace, u db.Unit) {
 		})
 }
 
-// runningStatus turns an up workspace partial when one of its units stopped, and down when none runs.
+// runningStatus turns an up workspace partial when one of its units stopped, and down when none runs; a starting
+// one, whose up was killed, reads as up would have settled it.
 func (c *Core) runningStatus(ctx context.Context, row db.Workspace) error {
 	units, err := c.store.Q().ListUnits(ctx, row.ID)
 	if err != nil {
@@ -141,6 +152,9 @@ func (c *Core) runningStatus(ctx context.Context, row db.Workspace) error {
 	}
 
 	status := row.Status
+	if status == contract.StatusStarting {
+		status = contract.StatusUp
+	}
 
 	switch {
 	case runningCount == 0:
