@@ -76,8 +76,8 @@ export const api = {
     request<c.CommitDetail>("GET", `${ws(name)}/services/${enc(service)}/commits/${enc(sha)}`),
   restart: (name: string, service: string) =>
     request<c.UpResult>("POST", `${ws(name)}/services/${enc(service)}/restart`),
-  /** restartSome restarts these services in one down and one up. */
-  restartSome: (name: string, services: string[]) =>
+  /** restartSome restarts these services in one down and one up; every unit of the workspace when none are named. */
+  restartSome: (name: string, services: string[] = []) =>
     request<c.UpResult>(
       "POST",
       `${ws(name)}/restart?${new URLSearchParams(services.map((s) => ["service", s])).toString()}`
@@ -102,6 +102,7 @@ export const api = {
   graph: () => request<c.Graph>("GET", "/api/graph"),
   settings: () => request<c.Settings>("GET", "/api/settings"),
   saveProxy: (p: c.ProxyConfig) => request<c.Settings>("PUT", "/api/settings/proxy", p),
+  restartProxy: () => request<c.ProxyRestart>("POST", "/api/settings/proxy/restart"),
   about: (check: boolean) => request<c.About>("GET", `/api/about${check ? "?check=true" : ""}`),
   plugins: () => request<c.Plugin[]>("GET", "/api/plugins"),
   installPlugin: (r: c.PluginInstall) => request<c.Plugin>("POST", "/api/plugins", r),

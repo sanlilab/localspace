@@ -17,6 +17,19 @@ export function useSaveProxy() {
   })
 }
 
+/** useRestartProxy is lo proxy restart: the proxy and the DNS server run again in new containers. */
+export function useRestartProxy() {
+  const client = useQueryClient()
+
+  return useMutation({
+    mutationFn: api.restartProxy,
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: keys.settings })
+      void client.invalidateQueries({ queryKey: keys.graph })
+    },
+  })
+}
+
 /** useAbout is this localspace's version and build, without asking for a newer one. */
 export function useAbout() {
   return useQuery({ queryKey: keys.about, queryFn: () => api.about(false) })

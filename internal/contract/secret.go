@@ -46,6 +46,12 @@ type Proxy interface {
 	TrustCA(ctx context.Context) (CATrust, error)
 }
 
+// ProxyRemover is a [Proxy] that can remove its running instance, so that the next Apply starts a new one (`lo proxy
+// restart`). It is optional: a plugin's proxy has no such call.
+type ProxyRemover interface {
+	Remove(ctx context.Context) error
+}
+
 // CATrust is the proxy's local CA certificate and how to trust it.
 type CATrust struct {
 	Path    string `json:"path"`

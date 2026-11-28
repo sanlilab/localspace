@@ -35,12 +35,18 @@ func (c *Core) setProxySettings(p config.ProxySettings) {
 	c.settings.Proxy = p
 }
 
+// proxyName is the proxy the machine settings name.
+func (c *Core) proxyName() string {
+	if name := c.proxySettings().Provider; name != "" {
+		return name
+	}
+
+	return "caddy"
+}
+
 // proxy returns the proxy the machine settings name.
 func (c *Core) proxy() (contract.Proxy, error) {
-	name := c.proxySettings().Provider
-	if name == "" {
-		name = "caddy"
-	}
+	name := c.proxyName()
 
 	p, err := do.InvokeNamed[contract.Proxy](c.i, "proxy."+name)
 	if err != nil {
@@ -49,6 +55,61 @@ func (c *Core) proxy() (contract.Proxy, error) {
 	}
 
 	return p, nil
+}
+
+// RestartProxy implements [contract.Core]. The DNS server starts again when it ran before, even with nothing to
+// route, as the settings page may have started it.
+func (c *Core) RestartProxy(ctx context.Context) (contract.ProxyRestart, error) {
+	p, err := c.proxy()
+	if err != nil {
+		return contract.ProxyRestart{}, err
+	}
+
+	remover, ok := p.(contract.ProxyRemover)
+	if !ok {
+		return contract.ProxyRestart{}, contract.Errorf(contract.Invalid,
+			"the %s proxy cannot be restarted from lo; restart it the way its plugin says", c.proxyName())
+	}
+
+	dnsRan, err := c.removeDNSContainer(ctx)
+	if err != nil {
+		return contract.ProxyRestart{}, contract.Errorf(contract.Unavailable, "dns: %w", err)
+	}
+
+	if err = c.removeProxy(ctx, remover); err != nil {
+		return contract.ProxyRestart{}, err
+	}
+
+	if err = c.apply(ctx, applyOpts{startDNS: dnsRan}); err != nil {
+		return contract.ProxyRestart{}, err
+	}
+
+	status, err := p.Status(ctx)
+	if err != nil {
+		return contract.ProxyRestart{}, contract.Errorf(contract.Unavailable, "proxy: %w", err)
+	}
+
+	r := contract.ProxyRestart{Proxy: status.State == contract.UnitRunning, Ports: status.Ports}
+	if rec := c.readDNS(); rec != nil {
+		r.DNS, _ = c.dnsRunning(ctx, rec)
+	}
+
+	return r, nil
+}
+
+// removeProxy removes the proxy's container while no other lo writes the proxy's configuration.
+func (c *Core) removeProxy(ctx context.Context, remover contract.ProxyRemover) error {
+	unlock, err := state.Lock(ctx, c.home, proxyOwner)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
+	if err = remover.Remove(ctx); err != nil {
+		return contract.Errorf(contract.Unavailable, "proxy: %w", err)
+	}
+
+	return nil
 }
 
 // httpsName names the proxy's HTTPS port in state, and the https scheme.

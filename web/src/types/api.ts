@@ -64,6 +64,17 @@ export interface CheckoutPort {
   unit: string;
 }
 /**
+ * ProxyRestart is what `lo proxy restart` left running.
+ */
+export interface ProxyRestart {
+  /**
+   * Proxy is whether the proxy runs again; it does not when no running service is exposed.
+   */
+  proxy: boolean;
+  ports: ProxyPorts;
+  dns: boolean;
+}
+/**
  * SetRequest is `lo set`.
  */
 export interface SetRequest {
@@ -759,6 +770,11 @@ export interface ProxyStatus {
  * the configured ones.
  */
 export type Proxy = any;
+/**
+ * ProxyRemover is a [Proxy] that can remove its running instance, so that the next Apply starts a new one (`lo proxy
+ * restart`). It is optional: a plugin's proxy has no such call.
+ */
+export type ProxyRemover = any;
 /**
  * CATrust is the proxy's local CA certificate and how to trust it.
  */

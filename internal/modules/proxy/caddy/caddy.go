@@ -203,6 +203,27 @@ func (p *Proxy) Status(ctx context.Context) (contract.ProxyStatus, error) {
 	}
 }
 
+// Remove implements [contract.ProxyRemover]: the container goes, the volume with the CA stays, and the next Apply
+// starts a new container on the ports the core hands it.
+func (p *Proxy) Remove(ctx context.Context) error {
+	h := p.handle()
+	if h == nil {
+		return nil
+	}
+
+	u, err := p.unit(ctx, p.portsOf(h))
+	if err != nil {
+		return err
+	}
+
+	state, err := p.engine.Status(ctx, u, h)
+	if err != nil || state == contract.UnitMissing {
+		return err
+	}
+
+	return p.engine.Remove(ctx, u, h)
+}
+
 // Apply implements [contract.Proxy]. A running proxy keeps its ports: the core hands it the ones it reported.
 func (p *Proxy) Apply(ctx context.Context, routes []contract.Route, ports contract.ProxyPorts) error {
 	if err := os.MkdirAll(p.dir, dirMode); err != nil {

@@ -69,6 +69,9 @@ type Core interface {
 	// SetProxy validates and saves the proxy settings, applies them (routes, the DNS server) and reports the
 	// workspaces that must restart to get the new public URLs in their env.
 	SetProxy(ctx context.Context, p ProxyConfig) (Settings, error)
+	// RestartProxy removes the proxy's and the DNS server's containers and starts them again on the same ports, with
+	// the routes of everything running now; with nothing exposed and no DNS server wanted, neither starts again.
+	RestartProxy(ctx context.Context) (ProxyRestart, error)
 	// DNS says whether names under the domain reach this machine, and the command that makes them.
 	DNS(ctx context.Context) (DNSStatus, error)
 	// About is this binary's version and where localspace keeps things; with check, it also asks for the newest
@@ -112,6 +115,14 @@ type CheckoutResult struct {
 type CheckoutPort struct {
 	Port int    `json:"port"`
 	Unit string `json:"unit"`
+}
+
+// ProxyRestart is what `lo proxy restart` left running.
+type ProxyRestart struct {
+	// Proxy is whether the proxy runs again; it does not when no running service is exposed.
+	Proxy bool       `json:"proxy"`
+	Ports ProxyPorts `json:"ports"`
+	DNS   bool       `json:"dns"`
 }
 
 // SetRequest is `lo set`.

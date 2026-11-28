@@ -64,6 +64,7 @@ func (a *api) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/usage", a.usage)
 	mux.HandleFunc("GET /api/settings", a.settings)
 	mux.HandleFunc("PUT /api/settings/proxy", a.setProxy)
+	mux.HandleFunc("POST /api/settings/proxy/restart", a.restartProxy)
 	mux.HandleFunc("GET /api/settings/dns/setup", a.dnsSetup)
 	mux.HandleFunc("GET /api/settings/ca/trust", a.caTrust)
 	mux.HandleFunc("GET /api/settings/setup", a.setup)
@@ -100,6 +101,12 @@ func (a *api) setProxy(w http.ResponseWriter, r *http.Request) {
 	}
 
 	v, err := a.core.SetProxy(detached(r), req)
+	respond(w, v, err)
+}
+
+// restartProxy is POST /api/settings/proxy/restart: `lo proxy restart`.
+func (a *api) restartProxy(w http.ResponseWriter, r *http.Request) {
+	v, err := a.core.RestartProxy(detached(r))
 	respond(w, v, err)
 }
 

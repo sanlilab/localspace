@@ -13,7 +13,7 @@ export function useDataSizes(name: string) {
   })
 }
 
-/** useWorkspaceActions are lo up, lo down and lo checkout of one workspace, each reporting its outcome. */
+/** useWorkspaceActions are lo up, lo down, lo restart and lo checkout of one workspace, each reporting its outcome. */
 export function useWorkspaceActions(name: string) {
   return {
     up: useAct(
@@ -23,6 +23,10 @@ export function useWorkspaceActions(name: string) {
     down: useAct(
       () => api.down(name),
       () => `${name} is down`
+    ),
+    restart: useAct(
+      () => api.restartSome(name),
+      (r) => (r.failed.length > 0 ? `${name}: ${r.failed.join(", ")} failed` : `${name} restarted`)
     ),
     checkout: useAct(
       () => api.checkout(name),

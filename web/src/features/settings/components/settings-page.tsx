@@ -26,6 +26,7 @@ import { DNSSection, HTTPSSection } from "@/features/settings/components/machine
 import { MCPSection } from "@/features/settings/components/mcp-section"
 import { PluginsSection } from "@/features/settings/components/plugins-section"
 import { ProxyForm } from "@/features/settings/components/proxy-form"
+import { ProxyRestartSection } from "@/features/settings/components/proxy-restart-section"
 import { Section } from "@/features/settings/components/section"
 
 /** The settings page's sections, in its menu's order; each is a path, /settings/<section>. */
@@ -92,14 +93,17 @@ export function SettingsPage({ section: param }: { section: string }) {
       <div className="flex max-w-3xl min-w-0 flex-col gap-6">
         {settings.data && <Restart workspaces={settings.data.restart ?? []} />}
         {section === "public-urls" && (
-          <Section
-            title="Public URLs"
-            description="How browsers reach a workspace's services. Running services keep the addresses they started with, which keep working, until they restart."
-          >
-            <Skeleton data={settings.data} sample={sampleSettings} label="Loading the settings">
-              {(s) => <ProxyForm settings={s} />}
-            </Skeleton>
-          </Section>
+          <>
+            <Section
+              title="Public URLs"
+              description="How browsers reach a workspace's services. Running services keep the addresses they started with, which keep working, until they restart."
+            >
+              <Skeleton data={settings.data} sample={sampleSettings} label="Loading the settings">
+                {(s) => <ProxyForm settings={s} />}
+              </Skeleton>
+            </Section>
+            <ProxyRestartSection />
+          </>
         )}
         {section === "dns" && (
           <Skeleton data={settings.data} sample={sampleSettings} label="Loading the DNS status">

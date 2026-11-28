@@ -251,6 +251,27 @@ func (c *Core) removeDNS(ctx context.Context, rec *dnsRecord) error {
 	return nil
 }
 
+// removeDNSContainer removes the DNS server's container but keeps its record and port, so it starts again where it
+// listened, which the system's resolver points at; it reports whether the server ran.
+func (c *Core) removeDNSContainer(ctx context.Context) (bool, error) {
+	rec := c.readDNS()
+	if rec == nil {
+		return false, nil
+	}
+
+	running, err := c.dnsRunning(ctx, rec)
+	if err != nil || !running {
+		return false, err
+	}
+
+	engine, err := c.engine(rec.Engine)
+	if err != nil {
+		return false, err
+	}
+
+	return true, engine.Remove(ctx, c.dnsUnit(rec.Endpoint, rec.Port), rec.Handle)
+}
+
 // DNS implements [contract.Core].
 func (c *Core) DNS(ctx context.Context) (contract.DNSStatus, error) {
 	set := c.proxySettings()

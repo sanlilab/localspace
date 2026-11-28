@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router"
-import { ArrowRightLeftIcon, PlayIcon, SquareIcon, Trash2Icon } from "lucide-react"
+import { ArrowRightLeftIcon, PlayIcon, RotateCwIcon, SquareIcon, Trash2Icon } from "lucide-react"
 import { useState } from "react"
 
 import { StatusBadge } from "@/components/status-badge"
@@ -33,11 +33,11 @@ export function WorkspaceHeader({ workspace: w }: { workspace: c.Workspace }) {
   )
 }
 
-/** WorkspaceActions are the header's buttons: lo up, lo down, lo checkout and lo rm. */
+/** WorkspaceActions are the header's buttons: lo up, lo down, lo restart, lo checkout and lo rm. */
 function WorkspaceActions({ name }: { name: string }) {
   const navigate = useNavigate()
   const [removing, setRemoving] = useState(false)
-  const { up, down, checkout } = useWorkspaceActions(name)
+  const { up, down, restart, checkout } = useWorkspaceActions(name)
 
   return (
     <div className="ml-auto flex flex-wrap gap-2">
@@ -63,6 +63,19 @@ function WorkspaceActions({ name }: { name: string }) {
           <SquareIcon data-icon="inline-start" />
         </BusyIcon>
         Down
+      </Button>
+      <Button
+        variant="outline"
+        disabled={restart.isPending}
+        title="Stop every service and resource and start them again in new containers; data stays"
+        onClick={() => {
+          restart.mutate()
+        }}
+      >
+        <BusyIcon busy={restart.isPending} data-icon="inline-start">
+          <RotateCwIcon data-icon="inline-start" />
+        </BusyIcon>
+        Restart
       </Button>
       <Button
         variant="outline"

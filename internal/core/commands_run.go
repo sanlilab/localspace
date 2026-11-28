@@ -318,8 +318,44 @@ func proxyCommand(i do.Injector) *cobra.Command {
 	parent := &cobra.Command{Use: "proxy", Short: "Work with the proxy that serves public URLs"}
 	parent.AddCommand(trustCmd(i))
 	parent.AddCommand(dnsCommand(i))
+	parent.AddCommand(proxyRestartCmd(i))
 
 	return parent
+}
+
+func proxyRestartCmd(i do.Injector) *cobra.Command {
+	return &cobra.Command{
+		Use:   "restart",
+		Short: "Remove the proxy's and the DNS server's containers and start them again on the same ports",
+		Args:  cobra.NoArgs,
+		RunE: kernel.Handle(
+			func(cmd *cobra.Command, _ []string) (contract.ProxyRestart, error) {
+				c, err := invoke(i)
+				if err != nil {
+					return contract.ProxyRestart{}, err
+				}
+
+				return c.RestartProxy(cmd.Context())
+			},
+			writeProxyRestart,
+		),
+	}
+}
+
+func writeProxyRestart(w io.Writer, r contract.ProxyRestart) error {
+	proxy := "proxy    not running: no running service is exposed"
+	if r.Proxy {
+		proxy = fmt.Sprintf("proxy    restarted on http %d, https %d", r.Ports.HTTP, r.Ports.HTTPS)
+	}
+
+	dns := "dns      not running"
+	if r.DNS {
+		dns = "dns      restarted"
+	}
+
+	_, err := fmt.Fprintf(w, "%s\n%s\n", proxy, dns)
+
+	return err
 }
 
 func sharedCommand(i do.Injector) *cobra.Command {

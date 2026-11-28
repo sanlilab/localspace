@@ -35,17 +35,11 @@ func (a *api) restart(w http.ResponseWriter, r *http.Request) {
 	a.restartServices(w, r, []string{r.PathValue("svc")})
 }
 
-// restartSome is POST /api/workspaces/{ws}/restart?service=a&service=b: those services stop and start again in one
-// down and one up, as the dashboard restarts the services still at their old public URLs.
+// restartSome is POST /api/workspaces/{ws}/restart[?service=a&service=b]: those services, or every unit of the
+// workspace when none is named (`lo restart`), stop and start again in one down and one up; their containers are
+// created anew.
 func (a *api) restartSome(w http.ResponseWriter, r *http.Request) {
-	services := r.URL.Query()["service"]
-	if len(services) == 0 {
-		respond(w, nil, contract.Errorf(contract.Invalid, "name the services to restart"))
-
-		return
-	}
-
-	a.restartServices(w, r, services)
+	a.restartServices(w, r, r.URL.Query()["service"])
 }
 
 func (a *api) restartServices(w http.ResponseWriter, r *http.Request, services []string) {

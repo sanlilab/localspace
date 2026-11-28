@@ -95,7 +95,7 @@ func restartCommand(i do.Injector) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "restart <workspace>",
-		Short: "Stop and start a workspace's services again, all or the named ones",
+		Short: "Stop and start a workspace again, every unit or the named services; containers are created anew",
 		Args:  cobra.ExactArgs(1),
 		RunE: kernel.Handle(
 			func(cmd *cobra.Command, args []string) (contract.UpResult, error) {
