@@ -198,6 +198,11 @@ export interface Unit {
    */
   name: string;
   /**
+   * Group is the project container UIs (OrbStack, Docker Desktop) list the unit under, such as its workspace's;
+   * "" puts it with localspace's own units.
+   */
+  group: string;
+  /**
    * Endpoint is the engine's endpoint, such as a Docker context; "" for native.
    */
   endpoint: string;
