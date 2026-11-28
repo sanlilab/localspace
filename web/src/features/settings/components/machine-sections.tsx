@@ -149,10 +149,12 @@ export function Command({ text }: { text: string }) {
   return (
     <div className="flex items-start gap-2 rounded-md bg-muted px-3 py-2">
       <pre className="min-w-0 flex-1 overflow-x-auto font-mono text-xs whitespace-pre-wrap">{text}</pre>
+      {/* -my-1 lets the 24px button sit on one 16px line of text without growing the box below it. */}
       <Button
         type="button"
         variant="ghost"
         size="icon-xs"
+        className="-my-1"
         aria-label="Copy the command"
         onClick={() => {
           void navigator.clipboard.writeText(text).then(() => toast.success("Copied"))
