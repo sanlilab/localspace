@@ -35,9 +35,9 @@ func TestSDKTypesCarryContractJSONUnchanged(t *testing.T) {
 	t.Parallel()
 
 	u := contract.Unit{
-		Owner: "ws", Name: "web", Endpoint: "orbstack", Dir: "/src", Network: "ls-ws", Image: "img", Command: "run",
-		Args: []string{"a"}, Env: map[string]string{"K": "V"}, Port: 1, HostPort: 2, BindHost: "192.168.1.2",
-		Publish: []int{3}, PublishUDP: []int{4}, HostNames: []string{"a.b.lo"},
+		Owner: "ws", Name: "web", Group: "ls-ws", Endpoint: "orbstack", Dir: "/src", Network: "ls-ws", Image: "img",
+		Command: "run", Args: []string{"a"}, Env: map[string]string{"K": "V"}, Port: 1, HostPort: 2,
+		BindHost: "192.168.1.2", Publish: []int{3}, PublishUDP: []int{4}, HostNames: []string{"a.b.lo"},
 		Mounts:   []contract.Mount{{Source: "v", Target: "/t", Bind: true, ReadOnly: true}},
 		Networks: []string{"n"}, HostNetwork: true, NoCache: true, LogFile: "/l",
 	}

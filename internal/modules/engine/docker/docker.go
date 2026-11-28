@@ -31,10 +31,14 @@ const ServiceName = "engine.docker"
 const (
 	labelOwner = "localspace.owner"
 	labelUnit  = "localspace.unit"
-	labelFlag  = "--label"
-	hostAlias  = "host.docker.internal"
-	keyID      = "id"
-	stopWait   = "10"
+	// Container UIs group containers by docker compose's project label; nothing else reads these.
+	labelProject = "com.docker.compose.project"
+	labelService = "com.docker.compose.service"
+	ownGroup     = "localspace"
+	labelFlag    = "--label"
+	hostAlias    = "host.docker.internal"
+	keyID        = "id"
+	stopWait     = "10"
 )
 
 // Module plugs the engine into the kernel.
@@ -326,7 +330,15 @@ func hostFlags(u contract.Unit) []string {
 
 // runFlags are the flags docker create and docker run share for u.
 func runFlags(u contract.Unit, name string) []string {
-	args := []string{"--name", name, labelFlag, labelOwner + "=" + u.Owner, labelFlag, labelUnit + "=" + u.Name}
+	group := u.Group
+	if group == "" {
+		group = ownGroup
+	}
+
+	args := []string{
+		"--name", name, labelFlag, labelOwner + "=" + u.Owner, labelFlag, labelUnit + "=" + u.Name,
+		labelFlag, labelProject + "=" + group, labelFlag, labelService + "=" + u.Name,
+	}
 	args = append(args, hostFlags(u)...)
 
 	if u.HostNetwork {

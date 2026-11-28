@@ -30,6 +30,9 @@ type Unit struct {
 	Owner string `json:"owner"`
 	// Name is the service or resource key.
 	Name string `json:"name"`
+	// Group is the project container UIs (OrbStack, Docker Desktop) list the unit under, such as its workspace's;
+	// "" puts it with localspace's own units.
+	Group string `json:"group"`
 	// Endpoint is the engine's endpoint, such as a Docker context; "" for native.
 	Endpoint string `json:"endpoint"`
 	// Dir is the build context of a container, or the working directory of a process.

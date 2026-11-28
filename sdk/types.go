@@ -48,6 +48,7 @@ type Mount struct {
 type Unit struct {
 	Owner       string            `json:"owner"`
 	Name        string            `json:"name"`
+	Group       string            `json:"group"`
 	Endpoint    string            `json:"endpoint"`
 	Dir         string            `json:"dir"`
 	Network     string            `json:"network"`

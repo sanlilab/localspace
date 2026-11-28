@@ -625,7 +625,7 @@ func (c *Core) provision(
 		return prov, err
 	}
 
-	u.Endpoint, u.HostPort = unit.Endpoint, int(unit.HostPort.Int64)
+	u.Endpoint, u.HostPort, u.Group = unit.Endpoint, int(unit.HostPort.Int64), groupOf(l.row)
 
 	h := handleOf(unit)
 	if !running(ctx, engine, *u, h) {
@@ -661,7 +661,7 @@ func (c *Core) unitOf(ru *run, name string, vars []contract.EnvVar) contract.Uni
 	}
 
 	u := contract.Unit{
-		Owner: l.row.ID, Name: name, Endpoint: unit.Endpoint, Image: s.Image,
+		Owner: l.row.ID, Name: name, Group: groupOf(l.row), Endpoint: unit.Endpoint, Image: s.Image,
 		Command: s.Command, Env: withColor(env.Map(vars)), Port: s.Port, HostPort: int(unit.HostPort.Int64),
 		LogFile: c.logFile(l.row.Slug, name),
 	}
@@ -699,6 +699,10 @@ func (c *Core) unitOf(ru *run, name string, vars []contract.EnvVar) contract.Uni
 
 	return u
 }
+
+// groupOf is the project container UIs list w's units under. The ls- prefix keeps docker compose commands for a
+// project of the user's own with the slug's name off them.
+func groupOf(w db.Workspace) string { return "ls-" + w.Slug }
 
 // withColor asks a service's tools for colors, as a terminal would get them, so its logs keep them for the dashboard.
 // The service's own env wins, and NO_COLOR, in it or in lo's environment, turns colors off.
