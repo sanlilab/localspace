@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 
+	"github.com/gofrs/flock"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/sanlilab/localspace/internal/contract"
@@ -166,12 +167,25 @@ func SaveProxy(p ProxySettings) error { return saveSection("proxy", p) }
 // SaveMCP writes m as the mcp section of the settings file and keeps every other section, with its comments.
 func SaveMCP(m MCPSettings) error { return saveSection("mcp", m) }
 
-// saveSection writes v as the top-level key of the settings file, keeping the rest of it.
+// saveSection writes v as the top-level key of the settings file, keeping the rest of it. A lock beside the file
+// holds from the read to the rename, across processes: two writers of different sections (the proxy settings, the
+// MCP switch) would otherwise each write back the other's section as it read it, undoing the other's change.
 func saveSection(key string, v any) error {
 	file, err := Path()
 	if err != nil {
 		return err
 	}
+
+	if err = os.MkdirAll(filepath.Dir(file), configDirMode); err != nil {
+		return fmt.Errorf("create %s: %w", filepath.Dir(file), err)
+	}
+
+	lock := flock.New(file + ".lock")
+	if err = lock.Lock(); err != nil {
+		return fmt.Errorf("lock %s: %w", file, err)
+	}
+
+	defer func() { _ = lock.Unlock() }()
 
 	src, err := os.ReadFile(file)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {

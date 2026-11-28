@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/sanlilab/localspace/internal/config"
@@ -45,6 +46,40 @@ func TestSaveProxyKeepsTheRestOfTheFile(t *testing.T) {
 
 	if !strings.Contains(string(text), "# my machine") || !strings.Contains(string(text), "# keep") {
 		t.Fatalf("comments lost:\n%s", text)
+	}
+}
+
+// Saving one section must not undo another saved meanwhile: a proxy save that read mcp.enabled before the MCP
+// switch turned it on would otherwise write the old value back, and the switch would silently not hold.
+func TestConcurrentSavesKeepEachOthersSections(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+
+	proxy := config.ProxySettings{Domain: "test", HTTPS: true}.WithDefaults()
+
+	var wg sync.WaitGroup
+
+	for range 20 {
+		wg.Go(func() {
+			if err := config.SaveProxy(proxy); err != nil {
+				t.Error(err)
+			}
+		})
+		wg.Go(func() {
+			if err := config.SaveMCP(config.MCPSettings{Enabled: true}); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+
+	wg.Wait()
+
+	got, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !got.MCP.Enabled || got.Proxy != proxy {
+		t.Fatalf("after concurrent saves: mcp %+v, proxy %+v", got.MCP, got.Proxy)
 	}
 }
 
