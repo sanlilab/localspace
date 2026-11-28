@@ -45,29 +45,56 @@ type run struct {
 	causes map[string]error // unit → why it failed
 	// noCache names services whose images are rebuilt from scratch.
 	noCache map[string]bool
+	// restarting names the units a restart stopped, which read restarting until they are ready or fail.
+	restarting map[string]bool
 }
 
 // Up implements [contract.Core].
 func (c *Core) Up(ctx context.Context, r contract.UpRequest) (contract.UpResult, error) {
-	row, err := c.workspaceRow(ctx, c.store.Q(), r.Name)
-	if err != nil {
-		return contract.UpResult{}, err
-	}
-
-	unlock, err := state.Lock(ctx, c.home, row.ID)
+	row, unlock, err := c.hold(ctx, r.Name)
 	if err != nil {
 		return contract.UpResult{}, err
 	}
 	defer unlock()
 
+	return c.upHeld(ctx, row, r, nil)
+}
+
+// hold takes the lock of workspace name and brings its records in line with the machine, refusing a broken one; the
+// caller runs unlock when done.
+func (c *Core) hold(ctx context.Context, name string) (db.Workspace, func(), error) {
+	row, err := c.workspaceRow(ctx, c.store.Q(), name)
+	if err != nil {
+		return row, nil, err
+	}
+
+	unlock, err := state.Lock(ctx, c.home, row.ID)
+	if err != nil {
+		return row, nil, err
+	}
+
 	if row, err = c.reconcileHeld(ctx, row); err != nil {
-		return contract.UpResult{}, err
+		unlock()
+
+		return row, nil, err
 	}
 
 	if row.Status == contract.StatusBroken {
-		return contract.UpResult{}, c.brokenError(ctx, row)
+		unlock()
+
+		return row, nil, c.brokenError(ctx, row)
 	}
 
+	return row, unlock, nil
+}
+
+// upHeld is [Core.Up] for a caller that holds the workspace; restarting names the units a restart stopped.
+func (c *Core) upHeld(
+	ctx context.Context,
+	row db.Workspace,
+	r contract.UpRequest,
+	restarting map[string]bool,
+) (contract.UpResult, error) {
 	l, err := c.load(ctx, row)
 	if err != nil {
 		return contract.UpResult{}, err
@@ -87,7 +114,7 @@ func (c *Core) Up(ctx context.Context, r contract.UpRequest) (contract.UpResult,
 		emit = func(contract.Event) {}
 	}
 
-	ru := &run{l: l, emit: emit, flags: r.Env, causes: map[string]error{}}
+	ru := &run{l: l, emit: emit, flags: r.Env, causes: map[string]error{}, restarting: restarting}
 
 	if ru.paths, err = c.materialize(ctx, row.ID, row.Slug, emit); err != nil {
 		return contract.UpResult{}, err
@@ -111,6 +138,80 @@ func (c *Core) Up(ctx context.Context, r contract.UpRequest) (contract.UpResult,
 	ws, err := c.settle(ctx, l)
 
 	return contract.UpResult{Workspace: ws, Failed: append([]string{}, ru.failed...)}, err
+}
+
+// Restart implements [contract.Core]: down, then up, under one hold of the workspace, so no read in between finds
+// the units it stopped anything but restarting.
+func (c *Core) Restart(ctx context.Context, r contract.UpRequest) (contract.UpResult, error) {
+	row, unlock, err := c.hold(ctx, r.Name)
+	if err != nil {
+		return contract.UpResult{}, err
+	}
+	defer unlock()
+
+	restarting, err := c.markRestarting(ctx, row, r.Services, r.Progress)
+	// However the restart ends, no unit is left reading restarting; it reads what its engine says.
+	defer c.settleRestarting(context.WithoutCancel(ctx), row)
+
+	if err != nil {
+		return contract.UpResult{}, err
+	}
+
+	if err = c.downHeld(ctx, row, r.Services); err != nil {
+		return contract.UpResult{}, err
+	}
+
+	return c.upHeld(ctx, row, r, restarting)
+}
+
+// markRestarting records the units a down of services (every unit when none) stops as restarting.
+func (c *Core) markRestarting(
+	ctx context.Context,
+	row db.Workspace,
+	services []string,
+	emit func(contract.Event),
+) (map[string]bool, error) {
+	units, err := c.store.Q().ListUnits(ctx, row.ID)
+	if err != nil {
+		return nil, fmt.Errorf("read units: %w", err)
+	}
+
+	marked := map[string]bool{}
+
+	for _, u := range units {
+		if !stops(u, services) {
+			continue
+		}
+
+		err = c.change(ctx, emit, u.Owner, contract.EventUnitRestarting, u.Name, "restarting "+u.Name,
+			func(q *db.Queries) error {
+				return q.SetUnitStatus(ctx, db.SetUnitStatusParams{
+					Status: contract.UnitRestarting, Owner: u.Owner, Name: u.Name,
+				})
+			})
+		if err != nil {
+			return marked, err
+		}
+
+		marked[u.Name] = true
+	}
+
+	return marked, nil
+}
+
+// settleRestarting records the units a restart left restarting, having failed before they were ready, as what their
+// engine says they are.
+func (c *Core) settleRestarting(ctx context.Context, row db.Workspace) {
+	units, err := c.store.Q().ListUnits(ctx, row.ID)
+	if err != nil {
+		return
+	}
+
+	for _, u := range units {
+		if u.Status == contract.UnitRestarting {
+			c.settleInterrupted(ctx, row, u)
+		}
+	}
 }
 
 // runUnits starts resources, then services in reference order.
@@ -426,8 +527,12 @@ func (c *Core) started(
 	}
 
 	status := contract.UnitStarting
-	if typ == contract.EventUnitReady {
+
+	switch {
+	case typ == contract.EventUnitReady:
 		status = contract.UnitRunning
+	case ru.restarting[name]:
+		status = contract.UnitRestarting
 	}
 
 	return c.change(ctx, ru.emit, ru.l.row.ID, typ, name, msg, func(q *db.Queries) error {
@@ -859,26 +964,7 @@ func (c *Core) Down(ctx context.Context, name string, services []string) (contra
 	}
 	defer unlock()
 
-	units, err := c.store.Q().ListUnits(ctx, row.ID)
-	if err != nil {
-		return contract.Workspace{}, fmt.Errorf("read units: %w", err)
-	}
-
-	for _, u := range units {
-		if len(services) > 0 && !slices.Contains(services, u.Name) {
-			continue
-		}
-
-		if err = c.stopUnit(ctx, row, u); err != nil {
-			return contract.Workspace{}, err
-		}
-	}
-
-	if err = c.downStatus(ctx, row.ID); err != nil {
-		return contract.Workspace{}, err
-	}
-
-	if err = c.stopUnusedShared(ctx, row); err != nil {
+	if err = c.downHeld(ctx, row, services); err != nil {
 		return contract.Workspace{}, err
 	}
 
@@ -888,6 +974,36 @@ func (c *Core) Down(ctx context.Context, name string, services []string) (contra
 	}
 
 	return ws, c.applyRoutes(ctx)
+}
+
+// downHeld stops the units of services (every unit when none) of a workspace the caller holds, and the shared
+// instances it used that no other workspace runs with.
+func (c *Core) downHeld(ctx context.Context, row db.Workspace, services []string) error {
+	units, err := c.store.Q().ListUnits(ctx, row.ID)
+	if err != nil {
+		return fmt.Errorf("read units: %w", err)
+	}
+
+	for _, u := range units {
+		if !stops(u, services) {
+			continue
+		}
+
+		if err = c.stopUnit(ctx, row, u); err != nil {
+			return err
+		}
+	}
+
+	if err = c.downStatus(ctx, row.ID); err != nil {
+		return err
+	}
+
+	return c.stopUnusedShared(ctx, row)
+}
+
+// stops reports whether a down of services (every unit when none) stops u: one of them that was ever started.
+func stops(u db.Unit, services []string) bool {
+	return (len(services) == 0 || slices.Contains(services, u.Name)) && handleOf(u) != nil
 }
 
 // downStatus sets a workspace down when none of its units runs any more, partial otherwise.
@@ -915,7 +1031,8 @@ func (c *Core) engineUnit(row db.Workspace, u db.Unit) contract.Unit {
 	}
 }
 
-// stopUnit stops a unit through its pinned engine and records it stopped.
+// stopUnit stops a unit through its pinned engine and records it stopped. Until its engine has stopped it, the unit
+// reads stopping, or restarting when a restart holds it.
 func (c *Core) stopUnit(ctx context.Context, row db.Workspace, u db.Unit) error {
 	h := handleOf(u)
 	if h == nil {
@@ -927,10 +1044,34 @@ func (c *Core) stopUnit(ctx context.Context, row db.Workspace, u db.Unit) error 
 		return err
 	}
 
+	if u.Status != contract.UnitRestarting {
+		err = c.change(ctx, nil, u.Owner, contract.EventUnitStopping, u.Name, "stopping "+u.Name,
+			func(q *db.Queries) error {
+				return q.SetUnitStatus(ctx, db.SetUnitStatusParams{
+					Status: contract.UnitStopping, Owner: u.Owner, Name: u.Name,
+				})
+			})
+		if err != nil {
+			return err
+		}
+	}
+
 	if err = engine.Stop(ctx, c.engineUnit(row, u), h); err != nil {
+		c.settleInterrupted(context.WithoutCancel(ctx), row, u)
+
 		return err
 	}
 
+	status := contract.UnitStopped
+	if u.Status == contract.UnitRestarting {
+		status = contract.UnitRestarting
+	}
+
+	return c.recordStopped(ctx, u, status)
+}
+
+// recordStopped records a stopped unit with status, a stopped resource's server as stopped too, and the event.
+func (c *Core) recordStopped(ctx context.Context, u db.Unit, status string) error {
 	return c.change(ctx, nil, u.Owner, contract.EventUnitStopped, u.Name, "stopped "+u.Name,
 		func(q *db.Queries) error {
 			if u.Kind == kindResource {
@@ -941,10 +1082,26 @@ func (c *Core) stopUnit(ctx context.Context, row db.Workspace, u db.Unit) error 
 				}
 			}
 
-			return q.SetUnitStatus(ctx, db.SetUnitStatusParams{
-				Status: contract.UnitStopped, Owner: u.Owner, Name: u.Name,
-			})
+			return q.SetUnitStatus(ctx, db.SetUnitStatusParams{Status: status, Owner: u.Owner, Name: u.Name})
 		})
+}
+
+// settleInterrupted records a unit that a stop or restart left stopping or restarting, cut short, as what its
+// engine says it is: running, else stopped.
+func (c *Core) settleInterrupted(ctx context.Context, row db.Workspace, u db.Unit) {
+	engine, err := c.engine(u.Engine)
+	if err == nil && running(ctx, engine, c.engineUnit(row, u), handleOf(u)) {
+		_ = c.change(ctx, nil, u.Owner, contract.EventUnitReady, u.Name, u.Name+" still runs",
+			func(q *db.Queries) error {
+				return q.SetUnitStatus(ctx, db.SetUnitStatusParams{
+					Status: contract.UnitRunning, Owner: u.Owner, Name: u.Name,
+				})
+			})
+
+		return
+	}
+
+	_ = c.recordStopped(ctx, u, contract.UnitStopped)
 }
 
 // removeUnits stops and removes every unit of a workspace, drops its resources and removes its networks and

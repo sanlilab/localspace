@@ -34,6 +34,9 @@ type Core interface {
 	Up(ctx context.Context, r UpRequest) (UpResult, error)
 	// Down stops a workspace's units, all or the named services, and removes nothing.
 	Down(ctx context.Context, name string, services []string) (Workspace, error)
+	// Restart stops and starts again r.Services of workspace r.Name, every unit when none are named, holding the
+	// workspace throughout; the units it stops read restarting until they are ready again or fail.
+	Restart(ctx context.Context, r UpRequest) (UpResult, error)
 	// Logs sends the lines of units' logs to emit, all units when none are named; follow keeps reading.
 	Logs(ctx context.Context, name string, units []string, follow bool, emit func(LogLine) error) error
 	// WorkspaceAt is the worktree-mode workspace of the git worktree that dir is in, recorded first when create

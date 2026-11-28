@@ -1130,6 +1130,14 @@ export const UnitStopped = "stopped";
  */
 export const UnitStarting = "starting";
 /**
+ * UnitStopping is a unit lo is stopping: it runs until its engine has stopped it.
+ */
+export const UnitStopping = "stopping";
+/**
+ * UnitRestarting is a unit lo restarts, from before it stops until it is ready again or fails.
+ */
+export const UnitRestarting = "restarting";
+/**
  * Unit statuses kept in state, besides the engine's running, exited and missing.
  */
 export const UnitFailed = "failed";
@@ -1331,7 +1339,15 @@ export const EventUnitFailed = "unit.failed";
 /**
  * Event types.
  */
+export const EventUnitStopping = "unit.stopping";
+/**
+ * Event types.
+ */
 export const EventUnitStopped = "unit.stopped";
+/**
+ * Event types.
+ */
+export const EventUnitRestarting = "unit.restarting";
 /**
  * Event types.
  */

@@ -12,6 +12,8 @@ const tones: Record<string, Tone> = {
   // Resources report ready once they take connections.
   ready: "ok",
   [c.StatusStarting]: "busy",
+  [c.UnitStopping]: "busy",
+  [c.UnitRestarting]: "busy",
   [c.StatusPartial]: "busy",
   [c.StatusBroken]: "bad",
   [c.UnitFailed]: "bad",

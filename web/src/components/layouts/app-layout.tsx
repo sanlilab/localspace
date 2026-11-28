@@ -14,6 +14,7 @@ import { Separator } from "@/components/ui/separator"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Logo } from "@/components/logo"
 import { SetupBanner } from "@/components/layouts/setup-banner"
+import { moving } from "@/utils/status"
 
 const links = [
   { to: "/", label: "Workspaces" },
@@ -27,13 +28,13 @@ export function AppLayout() {
   const workspaces = useWorkspaces()
   const shared = useSharedInstances()
   const mutating = useIsMutating()
-  // The logo spins while anything moves: an action this page sent, or a unit starting from anywhere (the CLI too).
+  // The logo spins while anything moves: an action this page sent, or a unit lo moves from anywhere (the CLI too).
   const busy =
     mutating > 0 ||
     (workspaces.data ?? []).some(
-      (w) => w.status === c.StatusStarting || [...w.services, ...w.resources].some((u) => u.status === c.UnitStarting)
+      (w) => w.status === c.StatusStarting || [...w.services, ...w.resources].some((u) => moving(u.status))
     ) ||
-    (shared.data ?? []).some((s) => s.status === c.UnitStarting)
+    (shared.data ?? []).some((s) => s.status === c.StatusStarting)
 
   if (workspaces.error instanceof ApiError && workspaces.error.status === 401) {
     return <SignedOut />

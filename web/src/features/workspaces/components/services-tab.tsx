@@ -15,6 +15,7 @@ import { useServiceActions } from "@/features/workspaces/api/services"
 import { useUsage } from "@/lib/usage"
 import type * as c from "@/types/api"
 import { stopRowClick } from "@/utils/rows"
+import { moving } from "@/utils/status"
 
 /** ServicesTab is a workspace's services: how each runs, where its code comes from, status, usage and actions. */
 export function ServicesTab({ workspace }: { workspace: c.Workspace }) {
@@ -112,7 +113,8 @@ interface ServiceActionsProps {
 /** ServiceActions are a row's icon actions: Restart and Stop while it runs, Start when it does not. */
 function ServiceActions({ workspace, service: s, onLogs }: ServiceActionsProps) {
   const { up, down, restart } = useServiceActions(workspace, s.name)
-  const busy = up.isPending || down.isPending || restart.isPending
+  // A unit lo moves from anywhere, the CLI too, takes no action until it settles.
+  const busy = up.isPending || down.isPending || restart.isPending || moving(s.status)
   const running = s.status === "running"
 
   return (

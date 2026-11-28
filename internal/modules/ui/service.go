@@ -49,15 +49,7 @@ func (a *api) restartSome(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) restartServices(w http.ResponseWriter, r *http.Request, services []string) {
-	ctx, name := detached(r), r.PathValue("ws")
-
-	if _, err := a.core.Down(ctx, name, services); err != nil {
-		respond(w, nil, err)
-
-		return
-	}
-
-	v, err := a.core.Up(ctx, contract.UpRequest{Name: name, Services: services})
+	v, err := a.core.Restart(detached(r), contract.UpRequest{Name: r.PathValue("ws"), Services: services})
 	respond(w, v, err)
 }
 

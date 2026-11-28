@@ -6,10 +6,12 @@ import { Spinner } from "@/components/ui/spinner"
 import { useServiceActions } from "@/features/workspaces/api/services"
 import { EnvDialog } from "@/features/workspaces/components/env-dialog"
 import { OpenIn } from "@/features/workspaces/components/open-in"
+import { moving } from "@/utils/status"
 
 export function ServiceActions({ workspace, service: s }: { workspace: string; service: c.ServiceState }) {
   const { up, down, restart } = useServiceActions(workspace, s.name)
-  const busy = up.isPending || down.isPending || restart.isPending
+  // A unit lo moves from anywhere, the CLI too, takes no action until it settles.
+  const busy = up.isPending || down.isPending || restart.isPending || moving(s.status)
   const running = s.status === "running"
 
   return (

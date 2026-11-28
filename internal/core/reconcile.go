@@ -91,9 +91,17 @@ func (c *Core) reconcileHeld(ctx context.Context, row db.Workspace) (db.Workspac
 	return c.store.Q().GetWorkspaceByID(ctx, row.ID)
 }
 
-// refreshUnit records a running unit that its engine says stopped as exited or missing.
+// refreshUnit records a running unit that its engine says stopped as exited or missing. A unit reading stopping or
+// restarting is one whose stop or restart ended without settling it (the process was killed), as only the holder of
+// the workspace's lock records those; it reads what its engine says now.
 func (c *Core) refreshUnit(ctx context.Context, row db.Workspace, u db.Unit) {
 	h := handleOf(u)
+	if h != nil && (u.Status == contract.UnitStopping || u.Status == contract.UnitRestarting) {
+		c.settleInterrupted(ctx, row, u)
+
+		return
+	}
+
 	if h == nil || (u.Status != contract.UnitRunning && u.Status != contract.UnitStarting) {
 		return
 	}

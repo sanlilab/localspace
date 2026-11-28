@@ -36,7 +36,11 @@ const (
 const (
 	UnitStopped  = "stopped"
 	UnitStarting = "starting"
-	UnitFailed   = "failed"
+	// UnitStopping is a unit lo is stopping: it runs until its engine has stopped it.
+	UnitStopping = "stopping"
+	// UnitRestarting is a unit lo restarts, from before it stops until it is ready again or fails.
+	UnitRestarting = "restarting"
+	UnitFailed     = "failed"
 )
 
 // ServiceState is one service of a workspace.
@@ -172,7 +176,9 @@ const (
 	EventUnitStarting        = "unit.starting"
 	EventUnitReady           = "unit.ready"
 	EventUnitFailed          = "unit.failed"
+	EventUnitStopping        = "unit.stopping"
 	EventUnitStopped         = "unit.stopped"
+	EventUnitRestarting      = "unit.restarting"
 	EventUnitRemoved         = "unit.removed"
 	EventResourceProvisioned = "resource.provisioned"
 	EventResourceSeeded      = "resource.seeded"

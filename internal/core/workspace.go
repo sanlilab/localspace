@@ -695,6 +695,11 @@ func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, 
 		}
 		if u, ok := unitByName[r.Name]; ok {
 			rs.HostPort, rs.StartedAt = int(u.HostPort.Int64), startedAt(u)
+
+			// A resource whose server lo is stopping or restarting reads so, not the state it was provisioned in.
+			if u.Status == contract.UnitStopping || u.Status == contract.UnitRestarting {
+				rs.Status = u.Status
+			}
 		}
 
 		ws.Resources = append(ws.Resources, rs)

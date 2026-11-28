@@ -104,11 +104,7 @@ func restartCommand(i do.Injector) *cobra.Command {
 					return contract.UpResult{}, err
 				}
 
-				if _, err = c.Down(cmd.Context(), args[0], services); err != nil {
-					return contract.UpResult{}, err
-				}
-
-				return c.Up(cmd.Context(), contract.UpRequest{
+				return c.Restart(cmd.Context(), contract.UpRequest{
 					Name: args[0], Services: services,
 					Progress: func(ev contract.Event) {
 						_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s %s %s\n", ev.Type, ev.Unit, ev.Message)
