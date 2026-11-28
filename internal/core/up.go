@@ -700,9 +700,23 @@ func (c *Core) unitOf(ru *run, name string, vars []contract.EnvVar) contract.Uni
 	return u
 }
 
-// groupOf is the project container UIs list w's units under. The ls- prefix keeps docker compose commands for a
-// project of the user's own with the slug's name off them.
-func groupOf(w db.Workspace) string { return "ls-" + w.Slug }
+// groupOf is the project container UIs list w's units under: ls-<slug> for a workspace, ls-shared-<service>-<ref>
+// for a shared instance, whose slug only carries its ID. The ls- prefix keeps docker compose commands for a project
+// of the user's own with the same name off them.
+func groupOf(w db.Workspace) string {
+	if !strings.HasPrefix(w.ID, sharedPrefix) {
+		return "ls-" + w.Slug
+	}
+
+	// Compose project names take lowercase letters, digits, - and _; a ref may hold / and . too.
+	return "ls-shared-" + strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '_' {
+			return r
+		}
+
+		return '-'
+	}, strings.ToLower(w.Name))
+}
 
 // withColor asks a service's tools for colors, as a terminal would get them, so its logs keep them for the dashboard.
 // The service's own env wins, and NO_COLOR, in it or in lo's environment, turns colors off.
