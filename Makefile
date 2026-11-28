@@ -3,7 +3,7 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: help build web types test test-integration lint fmt check tidy generate proto hooks release-plugins
+.PHONY: help build web types test test-integration lint fmt check tidy generate proto hooks release
 
 ## help: list the targets
 help:
@@ -15,18 +15,21 @@ build: web
 	ln -sf localspace bin/lo
 	go build -o bin/lo-plugin-pm2 ./cmd/lo-plugin-pm2
 
-# The official plugins and the platforms their release assets are built for.
+# The official plugins and the platforms lo and they are released for.
 PLUGINS := pm2
 PLATFORMS := darwin_arm64 darwin_amd64 linux_arm64 linux_amd64
 
-## release-plugins: build every official plugin for every platform into dist/, with checksums.txt, for `gh release upload <tag> dist/*`
-release-plugins:
+## release: build lo, with the dashboard, and every official plugin for every platform into dist/, with checksums.txt (the release workflow runs it for a tag)
+release: web
 	rm -rf dist && mkdir -p dist
-	for name in $(PLUGINS); do for p in $(PLATFORMS); do \
-		GOOS=$${p%_*} GOARCH=$${p#*_} CGO_ENABLED=0 go build -trimpath -o dist/lo-plugin-$${name}_$$p ./cmd/lo-plugin-$$name \
-			|| exit 1; \
-	done; done
-	cd dist && shasum -a 256 lo-plugin-* > checksums.txt
+	for p in $(PLATFORMS); do \
+		export GOOS=$${p%_*} GOARCH=$${p#*_} CGO_ENABLED=0; \
+		go build -trimpath -ldflags "$(LDFLAGS)" -o dist/localspace_$$p ./cmd/localspace || exit 1; \
+		for name in $(PLUGINS); do \
+			go build -trimpath -o dist/lo-plugin-$${name}_$$p ./cmd/lo-plugin-$$name || exit 1; \
+		done; \
+	done
+	cd dist && shasum -a 256 localspace_* lo-plugin-* > checksums.txt
 
 web/node_modules: web/package.json web/pnpm-lock.yaml
 	cd web && pnpm install --frozen-lockfile

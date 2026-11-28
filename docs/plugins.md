@@ -144,5 +144,5 @@ tested against it behind the `integration` build tag, skipping when the tool is 
 ## Official plugins
 
 An official plugin lives in this repository as `cmd/lo-plugin-<name>` and ships with every lo release: add its name to `PLUGINS` in the Makefile, and
-`make release-plugins` builds it for every platform with the release's `checksums.txt`. Users then install it with
-`lo plugin install <name>`.
+`make release`, which the release workflow runs for each tag, builds it for every platform into the release's assets
+and `checksums.txt`. Users then install it with `lo plugin install <name>`.

@@ -28,6 +28,19 @@ skill (`lo skill`), an MCP server for coding agents that plugins add tools to (`
 with live CPU and memory, and discovery of how a repository without a Dockerfile runs (NestJS, Vite, Next.js, Go,
 FastAPI, Rails, Laravel, …).
 
+## Install
+
+From a [GitHub release](https://github.com/sanlilab/localspace/releases) (the repository is private, so through `gh`):
+
+```bash
+os=$(uname -s | tr A-Z a-z); arch=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
+gh release download --repo sanlilab/localspace --pattern "localspace_${os}_${arch}" --pattern checksums.txt
+shasum -a 256 --check --ignore-missing checksums.txt
+mkdir -p ~/.local/bin && install -m 755 "localspace_${os}_${arch}" ~/.local/bin/localspace && ln -sf localspace ~/.local/bin/lo
+```
+
+`gh release download` takes the latest release; give a tag (`gh release download v0.1.0 …`) for another.
+
 ## Development
 
 Needs Go 1.27 and golangci-lint 2.15 (`brew install golangci-lint`); Node 24 and pnpm for the dashboard (`web/`);
@@ -38,7 +51,7 @@ plugin's integration tests; `sqlc` and `protoc` only to regenerate code.
 make hooks             # once per clone: format and lint on commit, make check on push (lefthook)
 make build             # the dashboard (web/dist), then bin/localspace, bin/lo and the pm2 plugin bin/lo-plugin-pm2
 make fmt               # gofumpt, goimports, golines; prettier for web/
-make check             # what CI runs: format check, lint, type check, tests with -race
+make check             # what CI runs (.github/workflows/ci.yml): format check, lint, type check, tests with -race
 make test-integration  # every test, including Docker and the acceptance suite
 make types             # the dashboard's TypeScript types of internal/contract (tygo)
 make generate          # typed state queries (sqlc)
@@ -56,8 +69,9 @@ lo plugin install pm2                    # from the GitHub release of this lo's 
 lo plugin install ./bin/lo-plugin-pm2    # or one you built: go build -o bin/lo-plugin-pm2 ./cmd/lo-plugin-pm2
 ```
 
-New workspaces then run their process services as pm2 apps named `ls-<workspace id>-<service>`. `make release-plugins` builds the
-release assets. Writing one: [docs/plugins.md](docs/plugins.md).
+New workspaces then run their process services as pm2 apps named `ls-<workspace id>-<service>`. Releasing: push a tag
+`v<semver>`; the release workflow checks it, builds lo and the official plugins for every platform (`make release`)
+and creates the release. Writing a plugin: [docs/plugins.md](docs/plugins.md).
 
 ## Documentation
 
