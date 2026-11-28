@@ -17,7 +17,7 @@ import (
 func TestAContainerLocalspaceDidNotStartIsLeftUntouched(t *testing.T) {
 	t.Parallel()
 
-	var e docker.Engine
+	e := docker.New()
 
 	endpoint, err := e.Endpoint(t.Context())
 	if err != nil {

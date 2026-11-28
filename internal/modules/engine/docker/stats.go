@@ -22,7 +22,7 @@ type statsLine struct {
 // Stats implements [contract.Stater] with one `docker stats --no-stream` for all handles.
 func (e Engine) Stats(ctx context.Context, endpoint string, handles []contract.Handle) (map[int]contract.Stats, error) {
 	byID := map[string]int{}
-	args := []string{"stats", "--no-stream", "--no-trunc", "--format", "{{json .}}"}
+	args := []string{"stats", "--no-stream", "--no-trunc", formatFlag, "{{json .}}"}
 
 	for i, h := range handles {
 		if id := h[keyID]; id != "" {
@@ -87,7 +87,7 @@ func parseStats(s statsLine) contract.Stats {
 // Capacity implements [contract.Stater]: the CPUs and memory of the machine the Docker daemon runs on, which is a
 // VM on macOS.
 func (e Engine) Capacity(ctx context.Context, endpoint string) (contract.Capacity, error) {
-	out, err := e.run(ctx, endpoint, nil, nil, "info", "--format", "{{.NCPU}} {{.MemTotal}}")
+	out, err := e.run(ctx, endpoint, nil, nil, "info", formatFlag, "{{.NCPU}} {{.MemTotal}}")
 	if err != nil {
 		return contract.Capacity{}, err
 	}

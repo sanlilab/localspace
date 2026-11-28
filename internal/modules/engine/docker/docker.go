@@ -1,7 +1,7 @@
 // Package docker is the built-in engine for run: container services. It drives the user's own docker CLI, so the
-// Docker context they chose (OrbStack, Docker Desktop, colima) and Podman-compatible CLIs work as they do for them.
-// Every container, network and volume it creates carries localspace.owner and localspace.unit labels, checked
-// before anything is stopped or removed.
+// Docker context they chose (OrbStack, Docker Desktop, colima) and Podman-compatible CLIs work as they do for them;
+// only container reads go to the context's Engine API socket (api.go). Every container, network and volume it
+// creates carries localspace.owner and localspace.unit labels, checked before anything is stopped or removed.
 package docker
 
 import (
@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/http"
 	"os"
 	"os/exec"
 	"slices"
@@ -36,6 +37,7 @@ const (
 	labelService = "com.docker.compose.service"
 	ownGroup     = "localspace"
 	labelFlag    = "--label"
+	formatFlag   = "--format"
 	hostAlias    = "host.docker.internal"
 	keyID        = "id"
 	stopWait     = "10"
@@ -49,10 +51,10 @@ func (Module) Name() string { return ServiceName }
 
 // Register provides the engine and its doctor check.
 func (Module) Register(r *kernel.Registrar) error {
-	do.ProvideNamedValue[contract.Engine](r.Injector(), ServiceName, Engine{})
+	do.ProvideNamedValue[contract.Engine](r.Injector(), ServiceName, New())
 
 	r.Check("daemon", func(ctx context.Context, _ do.Injector) error {
-		_, err := Engine{}.run(ctx, "", nil, nil, "version", "--format", "{{.Server.Version}}")
+		_, err := Engine{}.run(ctx, "", nil, nil, "version", formatFlag, "{{.Server.Version}}")
 
 		return err
 	})
@@ -60,8 +62,16 @@ func (Module) Register(r *kernel.Registrar) error {
 	return nil
 }
 
-// Engine implements [contract.Engine] with the docker CLI.
-type Engine struct{}
+// Engine implements [contract.Engine] with the docker CLI. Its zero value reads containers through the CLI too;
+// [New] makes one that reads them through the Engine API.
+type Engine struct {
+	api *apiClients
+}
+
+// New returns an Engine that reads containers through the Engine API where the context allows it.
+func New() Engine {
+	return Engine{api: &apiClients{byEndpoint: map[string]*http.Client{}}}
+}
 
 // Name is the container's, image's and network's name for a unit: ls-<owner>-<name>.
 func Name(owner, name string) string {
@@ -153,7 +163,11 @@ type container struct {
 
 // inspect returns the container called ref (a name or an ID), or nil when there is none.
 func (e Engine) inspect(ctx context.Context, endpoint, ref string) (*container, error) {
-	out, err := e.run(ctx, endpoint, nil, nil, "container", "inspect", "--format", "{{json .}}", ref)
+	if c := e.apiClient(ctx, endpoint); c != nil {
+		return e.inspectAPI(ctx, c, endpoint, ref)
+	}
+
+	out, err := e.run(ctx, endpoint, nil, nil, "container", "inspect", formatFlag, "{{json .}}", ref)
 	if err != nil {
 		if strings.Contains(err.Error(), "No such") {
 			return nil, nil //nolint:nilnil // no container is an answer, not a failure
@@ -535,7 +549,7 @@ func (e Engine) RunOnce(ctx context.Context, u contract.Unit, argv []string, std
 
 // EnsureVolume implements [contract.Engine].
 func (e Engine) EnsureVolume(ctx context.Context, endpoint, owner, name string) (bool, error) {
-	out, err := e.run(ctx, endpoint, nil, nil, "volume", "inspect", "--format", "{{json .Labels}}", name)
+	out, err := e.run(ctx, endpoint, nil, nil, "volume", "inspect", formatFlag, "{{json .Labels}}", name)
 	if err == nil {
 		var labels map[string]string
 		_ = json.Unmarshal([]byte(out), &labels)
@@ -557,7 +571,7 @@ func (e Engine) EnsureVolume(ctx context.Context, endpoint, owner, name string) 
 
 // RemoveVolume implements [contract.Engine].
 func (e Engine) RemoveVolume(ctx context.Context, endpoint, owner, name string) error {
-	out, err := e.run(ctx, endpoint, nil, nil, "volume", "inspect", "--format", "{{json .Labels}}", name)
+	out, err := e.run(ctx, endpoint, nil, nil, "volume", "inspect", formatFlag, "{{json .Labels}}", name)
 	if err != nil {
 		if strings.Contains(err.Error(), "No such") {
 			return nil
@@ -587,7 +601,7 @@ func (e Engine) RemoveOwner(ctx context.Context, endpoint, owner string) error {
 	for _, kind := range []string{"network", "volume", "image"} {
 		args := []string{kind, "ls", "-q", "--filter", filter}
 		if kind == "image" {
-			args = []string{kind, "ls", "--filter", filter, "--format", "{{.Repository}}:{{.Tag}}"}
+			args = []string{kind, "ls", "--filter", filter, formatFlag, "{{.Repository}}:{{.Tag}}"}
 		}
 
 		out, err := e.run(ctx, endpoint, nil, nil, args...)
@@ -608,7 +622,7 @@ func (e Engine) RemoveOwner(ctx context.Context, endpoint, owner string) error {
 // VolumeSizes implements [contract.VolumeSizer] through `docker system df -v`, which measures every volume of the
 // endpoint at once and takes a second or two; callers ask for it on demand, never on every view.
 func (e Engine) VolumeSizes(ctx context.Context, endpoint string) (map[string]int64, error) {
-	out, err := e.run(ctx, endpoint, nil, nil, "system", "df", "-v", "--format", "{{json .Volumes}}")
+	out, err := e.run(ctx, endpoint, nil, nil, "system", "df", "-v", formatFlag, "{{json .Volumes}}")
 	if err != nil {
 		return nil, err
 	}
