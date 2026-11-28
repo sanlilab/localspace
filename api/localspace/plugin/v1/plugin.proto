@@ -45,6 +45,8 @@ message ToolSpec {
   string description = 2;
   // input_schema is the JSON Schema (draft 2020-12) of the arguments object.
   bytes input_schema = 3;
+  // effect is read, change or destroy; empty means it may change and destroy anything.
+  string effect = 4;
 }
 
 message InvokeRequest {

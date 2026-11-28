@@ -5,7 +5,7 @@ import { useMCP, useSetMCP } from "@/features/settings/api/mcp"
 import { Command } from "@/features/settings/components/machine-sections"
 import { Section } from "@/features/settings/components/section"
 import { sampleMCP } from "@/lib/samples"
-import type * as c from "@/types/api"
+import * as c from "@/types/api"
 import { Badge } from "@/components/ui/badge"
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Switch } from "@/components/ui/switch"
@@ -111,22 +111,36 @@ function Clients({ command }: { command: string }) {
   )
 }
 
+/** effects label what a tool does; a tool without one may change and destroy anything, as agents' clients assume. */
+const effects: Record<string, { label: string; className?: string }> = {
+  [c.ToolReads]: { label: "read only" },
+  [c.ToolChanges]: { label: "changes" },
+  [c.ToolDestroys]: { label: "destroys data", className: "border-red-500/40 text-red-600 dark:text-red-400" },
+}
+
 function ToolList({ tools }: { tools: c.MCPTool[] }) {
   return (
     <ul className="flex flex-col divide-y">
-      {tools.map((t) => (
-        <li key={t.name} className="flex flex-col gap-1 py-2.5 first:pt-0 last:pb-0">
-          <div className="flex items-center gap-2">
-            <code className="font-mono text-sm font-medium">{t.name}</code>
-            {t.plugin && (
-              <Badge variant="outline" className="font-mono">
-                plugin {t.plugin}
+      {tools.map((t) => {
+        const effect = effects[t.effect ?? ""] ?? effects[c.ToolDestroys]
+
+        return (
+          <li key={t.name} className="flex flex-col gap-1 py-2.5 first:pt-0 last:pb-0">
+            <div className="flex items-center gap-2">
+              <code className="font-mono text-sm font-medium">{t.name}</code>
+              <Badge variant="outline" className={effect.className}>
+                {effect.label}
               </Badge>
-            )}
-          </div>
-          <p className="text-sm text-muted-foreground">{t.description}</p>
-        </li>
-      ))}
+              {t.plugin && (
+                <Badge variant="outline" className="font-mono">
+                  plugin {t.plugin}
+                </Badge>
+              )}
+            </div>
+            <p className="text-sm text-muted-foreground">{t.description}</p>
+          </li>
+        )
+      })}
     </ul>
   )
 }

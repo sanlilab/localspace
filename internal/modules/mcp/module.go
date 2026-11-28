@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/samber/do/v2"
@@ -96,13 +97,28 @@ func newServer(i do.Injector) (*mcp.Server, error) {
 
 	for _, t := range ts {
 		spec := t.Spec()
-		s.AddTool(
-			&mcp.Tool{Name: spec.Name, Description: spec.Description, InputSchema: spec.InputSchema},
-			handler(t),
-		)
+		s.AddTool(&mcp.Tool{
+			Name: spec.Name, Description: spec.Description, InputSchema: spec.InputSchema,
+			Annotations: annotations(spec.Effect),
+		}, handler(t))
 	}
 
 	return s, nil
+}
+
+// annotations tell clients what a tool does, so they ask before a call that may lose data. No effect sends none:
+// MCP then assumes the tool may change and destroy anything.
+func annotations(e contract.ToolEffect) *mcp.ToolAnnotations {
+	destructive := e == contract.ToolDestroys
+
+	switch e {
+	case contract.ToolReads:
+		return &mcp.ToolAnnotations{ReadOnlyHint: true}
+	case contract.ToolChanges, contract.ToolDestroys:
+		return &mcp.ToolAnnotations{DestructiveHint: &destructive}
+	default:
+		return nil
+	}
 }
 
 // tools is every tool the injector holds now, lo's and the plugins', by name.
@@ -212,6 +228,7 @@ func (n info) Info(ctx context.Context) (contract.MCPInfo, error) {
 		spec := t.Spec()
 		out.Tools = append(out.Tools, contract.MCPTool{
 			Name: spec.Name, Description: spec.Description, Plugin: owners[contract.ToolPrefix+spec.Name],
+			Effect: spec.Effect,
 		})
 	}
 
@@ -232,7 +249,7 @@ func handler(t contract.Tool) mcp.ToolHandler {
 			input = json.RawMessage("{}")
 		}
 
-		out, err := t.Call(ctx, input)
+		out, err := t.Call(ctx, input, progress(ctx, req))
 		if err != nil {
 			return errorResult(err), nil
 		}
@@ -242,6 +259,30 @@ func handler(t contract.Tool) mcp.ToolHandler {
 		}
 
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(out)}}}, nil
+	}
+}
+
+// progress sends each step of a call as a progress notification, when the client gave the call a progress token.
+// Steps may come from several goroutines; each gets the next number.
+func progress(ctx context.Context, req *mcp.CallToolRequest) contract.ToolProgress {
+	token := req.Params.GetProgressToken()
+	if token == nil {
+		return func(string) {}
+	}
+
+	var (
+		mu   sync.Mutex
+		step float64
+	)
+
+	return func(message string) {
+		mu.Lock()
+		defer mu.Unlock()
+
+		step++
+		_ = req.Session.NotifyProgress(ctx, &mcp.ProgressNotificationParams{
+			ProgressToken: token, Message: message, Progress: step,
+		})
 	}
 }
 

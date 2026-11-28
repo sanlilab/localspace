@@ -13,8 +13,10 @@ import (
 )
 
 const (
-	// defaultTail is how many log lines a call returns when it names no count.
+	// defaultTail is how many of a kept run's last lines a call returns when it names no count.
 	defaultTail = 200
+	// defaultUnitTail is how many of each unit's last lines logs returns when it names no count.
+	defaultUnitTail = 50
 	// defaultCommits is how many commits `commits` returns when it names no count.
 	defaultCommits = 10
 	// outputLimit is how much of each of a command's stdout and stderr `exec` returns: its end, where test runners
@@ -63,7 +65,7 @@ type setArg struct {
 type logsArg struct {
 	Workspace string   `json:"workspace"       jsonschema:"the workspace's name"`
 	Units     []string `json:"units,omitempty" jsonschema:"services and resources to read; all when empty"`
-	Tail      int      `json:"tail,omitempty"  jsonschema:"how many of the last lines to return; 200 when 0"`
+	Tail      int      `json:"tail,omitempty"  jsonschema:"how many of each unit's last lines to return; 50 when 0"`
 }
 
 type runsArg struct {
@@ -103,62 +105,80 @@ type resourceArg struct {
 // builtins are lo's own tools: what the agent skill (`lo skill`) does with the CLI.
 func builtins(i do.Injector) []contract.Tool {
 	return []contract.Tool{
-		tool(i, "workspaces",
+		tool(i, "workspaces", contract.ToolReads,
 			"List every workspace: status, sources (each with the path it runs from), services (with hostPort and "+
 				"publicUrl) and resources.",
 			func(ctx context.Context, c contract.Core, _ none) ([]contract.Workspace, error) { return c.List(ctx) }),
-		tool(i, "workspace", "Get one workspace, by name or by a directory of its git worktree.", getWorkspace),
-		tool(i, "templates", "List the templates workspaces are created from.",
+		tool(i, "workspace", contract.ToolReads, "Get one workspace, by name or by a directory of its git worktree.",
+			getWorkspace),
+		tool(i, "templates", contract.ToolReads, "List the templates workspaces are created from.",
 			func(ctx context.Context, c contract.Core, _ none) ([]contract.TemplateSummary, error) {
 				return c.Templates(ctx)
 			}),
-		tool(i, "validate_template", "Check a template without starting anything; problems are in the report.",
+		tool(i, "validate_template", contract.ToolReads,
+			"Check a template without starting anything; problems are in the report.",
 			func(ctx context.Context, c contract.Core, a templateArg) (contract.TemplateReport, error) {
 				return c.ValidateTemplate(ctx, a.Template)
 			}),
-		tool(i, "new_workspace",
+		tool(i, "new_workspace", contract.ToolChanges,
 			"Create a workspace from a template, with a branch or checkout per service; starts nothing (call up).",
 			func(ctx context.Context, c contract.Core, a newArg) (contract.Workspace, error) {
 				return c.New(ctx, contract.NewRequest{Name: a.Name, Template: a.Template, Picks: a.Picks})
 			}),
-		tool(i, "up",
+		tool(i, "up", contract.ToolChanges,
 			"Start a workspace, or some of its services, and wait until each is ready. A git worktree's workspace "+
 				"(dir) is created first when new. Units that failed are in failed; read their logs.",
 			up),
-		tool(i, "down", "Stop a workspace's services, all or some; keeps worktrees, data and ports.", down),
-		tool(i, "restart", "Stop and start a workspace's services again, all or some.", restart),
-		tool(i, "set",
+		tool(i, "down", contract.ToolChanges,
+			"Stop a workspace's services, all or some; keeps worktrees, data and ports.", down),
+		tool(i, "restart", contract.ToolChanges, "Stop and start a workspace's services again, all or some.", restart),
+		tool(i, "checkout", contract.ToolChanges,
+			"Bind the template's own ports (such as 3000 or 5432) on this machine to a workspace, taking them from "+
+				"the workspace that had them: for apps with hard-coded ports or OAuth callback URLs. One workspace "+
+				"holds them at a time.",
+			func(ctx context.Context, c contract.Core, a findArg) (contract.CheckoutResult, error) {
+				name, err := find(ctx, c, a.Workspace, a.Dir, false)
+				if err != nil {
+					return contract.CheckoutResult{}, err
+				}
+
+				return c.Checkout(ctx, name)
+			}),
+		tool(i, "set", contract.ToolChanges,
 			"Switch services or repositories of a workspace to other branches or checkouts, keeping its data, and "+
 				"restart what ran from them. Refuses while a worktree it would replace holds unsaved work.",
 			func(ctx context.Context, c contract.Core, a setArg) (contract.SetResult, error) {
 				return c.Set(ctx, contract.SetRequest{Name: a.Workspace, Picks: a.Picks})
 			}),
-		tool(i, "remove_workspace",
+		tool(i, "remove_workspace", contract.ToolDestroys,
 			"Stop a workspace, drop its resources and worktrees and forget it. Refuses, removing nothing, while a "+
 				"worktree it created holds uncommitted or unpushed work: commit and push, then call it again.",
 			func(ctx context.Context, c contract.Core, a workspaceArg) (contract.Removal, error) {
 				return c.Remove(ctx, a.Workspace, false)
 			}),
-		tool(i, "env", "A service's resolved environment variables; secret values are masked.",
+		tool(i, "env", contract.ToolReads, "A service's resolved environment variables; secret values are masked.",
 			func(ctx context.Context, c contract.Core, a serviceArg) ([]contract.EnvVar, error) {
 				return c.Env(ctx, a.Workspace, a.Service, false)
 			}),
-		tool(i, "logs", "The last lines of a workspace's services' and resources' logs.", logs),
-		tool(i, "log_runs",
+		tool(i, "logs", contract.ToolReads,
+			"The last lines of each of a workspace's services and resources, unit by unit.", logs),
+		tool(i, "log_runs", contract.ToolReads,
 			"A unit's logs of earlier runs, kept each time it started again: list them, or read one to see why it "+
 				"crashed.",
 			logRuns),
-		tool(i, "exec",
+		// Any command can run in the service, deleting included.
+		tool(i, "exec", contract.ToolDestroys,
 			"Run a command in a service's directory with its env, or inside its container, such as its tests. "+
 				"Returns the exit code and the end of stdout and stderr.",
 			execTool),
-		tool(i, "stats", "The CPU (percent of one core) and memory (bytes) running units use now.", stats),
-		tool(i, "commits",
+		tool(i, "stats", contract.ToolReads,
+			"The CPU (percent of one core) and memory (bytes) running units use now.", stats),
+		tool(i, "commits", contract.ToolReads,
 			"The branch, checkout path, unsaved work and latest commits of the source a service runs.",
 			func(ctx context.Context, c contract.Core, a commitsArg) (contract.SourceHistory, error) {
 				return c.ServiceSource(ctx, a.Workspace, a.Service, cmpOr(a.Limit, defaultCommits))
 			}),
-		tool(i, "db_reset",
+		tool(i, "db_reset", contract.ToolDestroys,
 			"Re-create a workspace's resource, such as a database, from its seed; its data is lost.",
 			func(ctx context.Context, c contract.Core, a resourceArg) (contract.ResourceState, error) {
 				return c.DBReset(ctx, a.Workspace, a.Resource)
@@ -193,7 +213,7 @@ func up(ctx context.Context, c contract.Core, a servicesArg) (contract.UpResult,
 		return contract.UpResult{}, err
 	}
 
-	return c.Up(ctx, contract.UpRequest{Name: name, Services: a.Services})
+	return c.Up(ctx, contract.UpRequest{Name: name, Services: a.Services, Progress: upProgress(ctx)})
 }
 
 func down(ctx context.Context, c contract.Core, a servicesArg) (contract.Workspace, error) {
@@ -211,11 +231,18 @@ func restart(ctx context.Context, c contract.Core, a servicesArg) (contract.UpRe
 		return contract.UpResult{}, err
 	}
 
-	return c.Restart(ctx, contract.UpRequest{Name: name, Services: a.Services})
+	return c.Restart(ctx, contract.UpRequest{Name: name, Services: a.Services, Progress: upProgress(ctx)})
+}
+
+// upProgress tells each event of an up or a restart as a step, as `lo up` prints it on stderr.
+func upProgress(ctx context.Context) func(contract.Event) {
+	p := report(ctx)
+
+	return func(ev contract.Event) { p(strings.Join([]string{ev.Type, ev.Unit, ev.Message}, " ")) }
 }
 
 func logs(ctx context.Context, c contract.Core, a logsArg) ([]contract.LogLine, error) {
-	t := tail{max: cmpOr(a.Tail, defaultTail)}
+	t := newTail(cmpOr(a.Tail, defaultUnitTail))
 	err := c.Logs(ctx, a.Workspace, a.Units, false, t.add)
 
 	return t.lines(), err
@@ -226,7 +253,7 @@ func logRuns(ctx context.Context, c contract.Core, a runsArg) (any, error) {
 		return c.LogRuns(ctx, a.Workspace, a.Unit)
 	}
 
-	t := tail{max: cmpOr(a.Tail, defaultTail)}
+	t := newTail(cmpOr(a.Tail, defaultTail))
 	err := c.LogRun(ctx, a.Workspace, a.Unit, a.Run, t.add)
 
 	return t.lines(), err
@@ -270,29 +297,45 @@ func stats(ctx context.Context, c contract.Core, a statsArg) (contract.Usage, er
 	return u, nil
 }
 
-// tail keeps the last max log lines, without color codes.
+// tail keeps the last max lines of each unit, without color codes: one unit writing a lot leaves the others' lines
+// in. The units keep the order they first wrote in.
 type tail struct {
-	max int
-	buf []contract.LogLine
+	max   int
+	order []string
+	units map[string][]contract.LogLine
+}
+
+func newTail(maxLines int) *tail {
+	return &tail{max: maxLines, units: map[string][]contract.LogLine{}}
 }
 
 func (t *tail) add(l contract.LogLine) error {
 	l.Line = ansi.Strip(l.Line)
-	t.buf = append(t.buf, l)
 
-	if len(t.buf) >= 2*t.max {
-		t.buf = append(t.buf[:0], t.buf[len(t.buf)-t.max:]...)
+	buf, seen := t.units[l.Unit]
+	if !seen {
+		t.order = append(t.order, l.Unit)
 	}
+
+	buf = append(buf, l)
+	if len(buf) >= 2*t.max {
+		buf = append(buf[:0], buf[len(buf)-t.max:]...)
+	}
+
+	t.units[l.Unit] = buf
 
 	return nil
 }
 
 func (t *tail) lines() []contract.LogLine {
-	if len(t.buf) > t.max {
-		return t.buf[len(t.buf)-t.max:]
+	out := []contract.LogLine{}
+
+	for _, u := range t.order {
+		buf := t.units[u]
+		out = append(out, buf[max(0, len(buf)-t.max):]...)
 	}
 
-	return t.buf
+	return out
 }
 
 // limited keeps the last max bytes written to it.

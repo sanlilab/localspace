@@ -321,7 +321,12 @@ func (t *remoteTool) Shutdown(ctx context.Context) error { return t.p.Shutdown(c
 // Spec implements [contract.Tool] from the plugin's description, without starting it.
 func (t *remoteTool) Spec() contract.ToolSpec { return t.spec }
 
-func (t *remoteTool) Call(ctx context.Context, input json.RawMessage) (json.RawMessage, error) {
+// Call implements [contract.Tool]. The plugin protocol carries a tool's result, not its progress.
+func (t *remoteTool) Call(
+	ctx context.Context,
+	input json.RawMessage,
+	_ contract.ToolProgress,
+) (json.RawMessage, error) {
 	var out json.RawMessage
 	err := t.p.invoke(ctx, sdk.PointTool, t.spec.Name, "Call", sdk.Args{Input: input}, &out)
 

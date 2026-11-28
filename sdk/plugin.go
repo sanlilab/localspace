@@ -109,10 +109,27 @@ type Tool struct {
 	// be "object", or localspace refuses the plugin. Nil takes any object. lo does not validate the arguments
 	// against it: Run must.
 	InputSchema map[string]any
+	// Effect is what the tool does to the machine: [ToolReads], [ToolChanges] or [ToolDestroys]. Agents' clients
+	// run a reading tool without asking and ask before one that destroys. Empty means it may change and destroy
+	// anything.
+	Effect ToolEffect
 	// Run gets the arguments as a JSON object and returns the result, which the agent reads as JSON. An [*Error]
 	// reaches the agent as the tool's error, with its code.
 	Run func(ctx context.Context, input json.RawMessage) (any, error)
 }
+
+// ToolEffect is what a [Tool] does to the machine.
+type ToolEffect string
+
+// Tool effects.
+const (
+	// ToolReads changes nothing: it lists, reads and measures.
+	ToolReads ToolEffect = "read"
+	// ToolChanges changes state but loses no data: it starts, stops or creates.
+	ToolChanges ToolEffect = "change"
+	// ToolDestroys may lose data: it removes or re-creates.
+	ToolDestroys ToolEffect = "destroy"
+)
 
 // Plugin is everything a plugin provides, by name.
 type Plugin struct {
@@ -201,6 +218,7 @@ func (s *server) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1
 
 		d.Tools = append(d.Tools, &pluginv1.ToolSpec{
 			Name: name, Description: s.p.Tools[name].Description, InputSchema: b,
+			Effect: string(s.p.Tools[name].Effect),
 		})
 	}
 

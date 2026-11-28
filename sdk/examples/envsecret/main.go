@@ -97,7 +97,8 @@ func main() {
 					"properties": map[string]any{"path": map[string]any{"type": "string"}},
 					"required":   []string{"path"},
 				},
-				Run: envSecretTool,
+				Effect: sdk.ToolReads,
+				Run:    envSecretTool,
 			},
 		},
 	})

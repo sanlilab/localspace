@@ -58,9 +58,14 @@ const ToolPrefix = "tool."
 type Tool interface {
 	Spec() ToolSpec
 	// Call runs the tool with its arguments, a JSON object its input schema describes, and returns its result as
-	// JSON. An [Error] reaches the agent as the tool's error, with its code.
-	Call(ctx context.Context, input json.RawMessage) (json.RawMessage, error)
+	// JSON. An [Error] reaches the agent as the tool's error, with its code. A long call tells its steps to
+	// progress as they happen.
+	Call(ctx context.Context, input json.RawMessage, progress ToolProgress) (json.RawMessage, error)
 }
+
+// ToolProgress tells the agent one step of a long call, such as a unit starting; it does nothing when the agent's
+// client did not ask for progress.
+type ToolProgress func(message string)
 
 // ToolSpec is what an agent sees of a [Tool].
 type ToolSpec struct {
@@ -68,7 +73,22 @@ type ToolSpec struct {
 	Description string `json:"description"`
 	// InputSchema is the JSON Schema (draft 2020-12) of the arguments object.
 	InputSchema json.RawMessage `json:"inputSchema"`
+	// Effect is what the tool does to the machine; agents' clients ask before a call that may change or destroy.
+	Effect ToolEffect `json:"effect,omitempty"`
 }
+
+// ToolEffect is what a tool does to the machine, which lo mcp tells clients as the tool's MCP annotations.
+type ToolEffect string
+
+// Tool effects. A tool that declares none may change and destroy anything, as MCP assumes.
+const (
+	// ToolReads changes nothing: it lists, reads and measures.
+	ToolReads ToolEffect = "read"
+	// ToolChanges changes state but loses no data: it starts, stops or creates.
+	ToolChanges ToolEffect = "change"
+	// ToolDestroys may lose data: it removes or re-creates.
+	ToolDestroys ToolEffect = "destroy"
+)
 
 // MCPService is the injector name of the [MCP] the mcp module provides.
 const MCPService = "mcp"
@@ -96,5 +116,6 @@ type MCPTool struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	// Plugin is the plugin that adds it; empty for lo's own.
-	Plugin string `json:"plugin,omitempty"`
+	Plugin string     `json:"plugin,omitempty"`
+	Effect ToolEffect `json:"effect,omitempty"`
 }

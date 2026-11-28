@@ -626,7 +626,27 @@ export interface ToolSpec {
    * InputSchema is the JSON Schema (draft 2020-12) of the arguments object.
    */
   inputSchema: any /* json.RawMessage */;
+  /**
+   * Effect is what the tool does to the machine; agents' clients ask before a call that may change or destroy.
+   */
+  effect?: ToolEffect;
 }
+/**
+ * ToolEffect is what a tool does to the machine, which lo mcp tells clients as the tool's MCP annotations.
+ */
+export type ToolEffect = string;
+/**
+ * ToolReads changes nothing: it lists, reads and measures.
+ */
+export const ToolReads: ToolEffect = "read";
+/**
+ * ToolChanges changes state but loses no data: it starts, stops or creates.
+ */
+export const ToolChanges: ToolEffect = "change";
+/**
+ * ToolDestroys may lose data: it removes or re-creates.
+ */
+export const ToolDestroys: ToolEffect = "destroy";
 /**
  * MCPService is the injector name of the [MCP] the mcp module provides.
  */
@@ -657,6 +677,7 @@ export interface MCPTool {
    * Plugin is the plugin that adds it; empty for lo's own.
    */
   plugin?: string;
+  effect?: ToolEffect;
 }
 
 //////////

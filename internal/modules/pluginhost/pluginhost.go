@@ -120,9 +120,10 @@ type provided struct {
 }
 
 type toolSpec struct {
-	Name        string          `json:"name"`
-	Description string          `json:"description"`
-	InputSchema json.RawMessage `json:"inputSchema"`
+	Name        string              `json:"name"`
+	Description string              `json:"description"`
+	InputSchema json.RawMessage     `json:"inputSchema"`
+	Effect      contract.ToolEffect `json:"effect,omitempty"`
 }
 
 // toolName is what MCP clients and the models behind them accept as a tool's name.
@@ -294,9 +295,17 @@ func (p *process) describe() (description, error) {
 				t.GetName())
 		}
 
+		switch effect := contract.ToolEffect(t.GetEffect()); effect {
+		case "", contract.ToolReads, contract.ToolChanges, contract.ToolDestroys:
+		default:
+			return description{}, contract.Errorf(contract.Invalid,
+				"plugin %s: tool %s has effect %q, not read, change or destroy", p.name, t.GetName(), effect)
+		}
+
 		d.Provides = append(d.Provides, provided{Point: sdk.PointTool, Name: t.GetName()})
 		d.Tools = append(d.Tools, toolSpec{
 			Name: t.GetName(), Description: t.GetDescription(), InputSchema: t.GetInputSchema(),
+			Effect: contract.ToolEffect(t.GetEffect()),
 		})
 	}
 

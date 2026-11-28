@@ -20,6 +20,7 @@ const coreService = "core"
 type typed[In, Out any] struct {
 	i           do.Injector
 	name        string
+	effect      contract.ToolEffect
 	description string
 	run         func(ctx context.Context, c contract.Core, in In) (Out, error)
 	// schema is inferred on first use, so that a command other than `lo mcp` never pays for it.
@@ -33,11 +34,13 @@ type schema struct {
 
 func tool[In, Out any](
 	i do.Injector,
-	name, description string,
+	name string,
+	effect contract.ToolEffect,
+	description string,
 	run func(ctx context.Context, c contract.Core, in In) (Out, error),
 ) contract.Tool {
 	return &typed[In, Out]{
-		i: i, name: name, description: description, run: run,
+		i: i, name: name, effect: effect, description: description, run: run,
 		schema: sync.OnceValues(func() (schema, error) {
 			s, err := jsonschema.For[In](nil)
 			if err != nil {
@@ -60,11 +63,15 @@ func tool[In, Out any](
 func (t *typed[In, Out]) Spec() contract.ToolSpec {
 	s, _ := t.schema() // every In is a plain struct; a test infers them all.
 
-	return contract.ToolSpec{Name: t.name, Description: t.description, InputSchema: s.raw}
+	return contract.ToolSpec{Name: t.name, Description: t.description, InputSchema: s.raw, Effect: t.effect}
 }
 
 // Call implements [contract.Tool].
-func (t *typed[In, Out]) Call(ctx context.Context, input json.RawMessage) (json.RawMessage, error) {
+func (t *typed[In, Out]) Call(
+	ctx context.Context,
+	input json.RawMessage,
+	progress contract.ToolProgress,
+) (json.RawMessage, error) {
 	s, err := t.schema()
 	if err != nil {
 		return nil, err
@@ -89,11 +96,22 @@ func (t *typed[In, Out]) Call(ctx context.Context, input json.RawMessage) (json.
 		return nil, err
 	}
 
-	out, err := t.run(ctx, c, in)
+	out, err := t.run(context.WithValue(ctx, progressKey{}, progress), c, in)
 	if err != nil {
 		return nil, err
 	}
 
 	// json/v2, as the dashboard's API: an empty list is [], not null.
 	return jsonv2.Marshal(out)
+}
+
+type progressKey struct{}
+
+// report is the progress of the call ctx belongs to, for the tools that tell their steps.
+func report(ctx context.Context) contract.ToolProgress {
+	if p, ok := ctx.Value(progressKey{}).(contract.ToolProgress); ok && p != nil {
+		return p
+	}
+
+	return func(string) {}
 }

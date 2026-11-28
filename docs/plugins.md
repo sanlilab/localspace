@@ -96,6 +96,8 @@ and at boot. Nil takes any object. `Run` gets the arguments as JSON and must che
 passes them on unchecked. Its result is sent to the agent as JSON; an `*sdk.Error` reaches it as the tool's error
 with its code, as `lo --json` prints one. Describe what the tool does and when to call it: the description is all
 the model reads. Like a command, a tool runs in the plugin's process, which lives as long as `lo mcp`'s session.
+Set `Effect` to `sdk.ToolReads`, `sdk.ToolChanges` or `sdk.ToolDestroys`: agents' clients run a reading tool without
+asking and ask before one that destroys. A tool without an effect is treated as one that may destroy anything.
 
 ```go
 Tools: map[string]sdk.Tool{
@@ -106,7 +108,8 @@ Tools: map[string]sdk.Tool{
 			"properties": map[string]any{"path": map[string]any{"type": "string"}},
 			"required":   []string{"path"},
 		},
-		Run: func(ctx context.Context, input json.RawMessage) (any, error) { … },
+		Effect: sdk.ToolReads,
+		Run:    func(ctx context.Context, input json.RawMessage) (any, error) { … },
 	},
 },
 ```
