@@ -9,8 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 
+	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/discover"
 	"github.com/sanlilab/localspace/internal/core/source"
@@ -36,7 +36,7 @@ func sourceFiles(ctx context.Context, t template.Template, sources []contract.So
 				return os.DirFS(filepath.Join(s.Worktree, dir))
 			}
 
-			return source.Tree(ctx, source.ExpandHome(t.Repos[s.Repo]), s.Commit, dir)
+			return source.Tree(ctx, config.ExpandHome(t.Repos[s.Repo]), s.Commit, dir)
 		}
 
 		return nil
@@ -49,7 +49,7 @@ func stateFiles(ctx context.Context, t template.Template, sources []db.Source) f
 		dir := t.Services[service].Dir
 
 		for _, s := range sources {
-			if !slices.Contains(strings.Split(s.Services, servicesJoinSep), service) {
+			if !slices.Contains(servicesOf(s), service) {
 				continue
 			}
 
@@ -158,11 +158,7 @@ func effective(l *loaded) template.Template {
 	t.Services = maps.Clone(l.base.Services)
 
 	for name, s := range t.Services {
-		u, ok := l.units[name]
-		if p, shared := l.shared[name]; !ok && shared && p.hasUnit {
-			u, ok = p.unit, true
-		}
-
+		u, ok := l.serviceUnit(name)
 		if !ok || u.Run == "" {
 			continue
 		}

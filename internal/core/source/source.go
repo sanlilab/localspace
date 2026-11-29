@@ -307,6 +307,3 @@ func isPath(ref string) bool {
 	return strings.HasPrefix(ref, "/") || strings.HasPrefix(ref, "~/") ||
 		strings.HasPrefix(ref, "./") || strings.HasPrefix(ref, "../")
 }
-
-// ExpandHome is [config.ExpandHome]; internal/core/discovery.go still calls it from here.
-func ExpandHome(path string) string { return config.ExpandHome(path) }
