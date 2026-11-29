@@ -1,0 +1,8 @@
+# Headings in sentence case, like the rest of the text.
+extends: capitalization
+message: "Write the heading '%s' in sentence case."
+level: error
+scope: heading
+match: $sentence
+indicators:
+  - ":"

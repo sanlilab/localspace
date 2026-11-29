@@ -15,9 +15,10 @@ import (
 
 func settingsCommand(i do.Injector) *cobra.Command {
 	return &cobra.Command{
-		Use:   "settings",
-		Short: "Show the machine settings the dashboard's settings page edits: how public URLs are named, and the DNS they need",
-		Args:  cobra.NoArgs,
+		Use: "settings",
+		Short: "Show the machine settings that the dashboard's settings page edits: how public URLs are named, " +
+			"and the DNS that they must have",
+		Args: cobra.NoArgs,
 		RunE: kernel.Handle(
 			withCore(i, func(cmd *cobra.Command, c contract.Core, _ []string) (contract.Settings, error) {
 				return c.Settings(cmd.Context())
@@ -32,7 +33,7 @@ func aboutCommand(i do.Injector) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "about",
-		Short: "Show this localspace's version and where it keeps things; --check asks whether a newer release exists",
+		Short: "Show the version of this localspace and where it keeps things, and look for a newer release with --check",
 		Args:  cobra.NoArgs,
 		RunE: kernel.Handle(
 			withCore(i, func(cmd *cobra.Command, c contract.Core, _ []string) (contract.About, error) {
@@ -41,7 +42,7 @@ func aboutCommand(i do.Injector) *cobra.Command {
 			writeAbout,
 		),
 	}
-	cmd.Flags().BoolVar(&check, "check", false, "ask the release host for the newest release")
+	cmd.Flags().BoolVar(&check, "check", false, "look for the newest release on the release host")
 
 	return cmd
 }
@@ -69,7 +70,7 @@ func writeAbout(w io.Writer, a contract.About) error {
 func dnsCommand(i do.Injector) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "dns",
-		Short: "Show whether names under the domain reach this machine, and how to set that up",
+		Short: "Show if names in the domain reach this machine, and how to set that up",
 		Args:  cobra.NoArgs,
 		RunE: kernel.Handle(
 			withCore(i, func(cmd *cobra.Command, c contract.Core, _ []string) (contract.DNSStatus, error) {
@@ -89,7 +90,7 @@ func dnsCommand(i do.Injector) *cobra.Command {
 func dnsSetupCmd(i do.Injector) *cobra.Command {
 	return &cobra.Command{
 		Use:   "setup",
-		Short: "Send the domain's names to localspace's DNS server, once; asks for your password through sudo",
+		Short: "Send the domain's names to localspace's DNS server one time, with sudo and a password prompt",
 		Args:  cobra.NoArgs,
 		RunE: runCore(i, func(cmd *cobra.Command, c contract.Core, _ []string) error {
 			st, err := c.DNS(cmd.Context())
@@ -161,7 +162,7 @@ func runSudo(cmd *cobra.Command, intro, line string) error {
 func setupCmd(i do.Injector) *cobra.Command {
 	return &cobra.Command{
 		Use:   "setup",
-		Short: "Set this machine up once: names under the domain and HTTPS certificates; asks for your password through sudo",
+		Short: "Set up this machine one time for names in the domain and HTTPS certificates, with sudo and a password prompt",
 		Args:  cobra.NoArgs,
 		RunE: runCore(i, func(cmd *cobra.Command, c contract.Core, _ []string) error {
 			s, err := c.Settings(cmd.Context())
@@ -210,7 +211,7 @@ func setupCmd(i do.Injector) *cobra.Command {
 func trustCmd(i do.Injector) *cobra.Command {
 	return &cobra.Command{
 		Use:   "trust",
-		Short: "Trust the proxy's local CA on this machine, once, for HTTPS URLs; asks for your password through sudo",
+		Short: "Trust the local CA of the proxy on this machine one time, for HTTPS URLs, with sudo and a password prompt",
 		Args:  cobra.NoArgs,
 		RunE: runCore(i, func(cmd *cobra.Command, c contract.Core, _ []string) error {
 			ca, err := c.CA(cmd.Context())

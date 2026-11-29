@@ -88,7 +88,7 @@ func restartCommand(i do.Injector) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:               "restart <workspace>",
 		ValidArgsFunction: completeArgs(i),
-		Short:             "Stop and start a workspace again, every unit or the named services; containers are created anew",
+		Short:             "Stop and start the units of a workspace, or only the named services, and make new containers",
 		Args:              cobra.ExactArgs(1),
 		RunE: kernel.Handle(
 			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (contract.UpResult, error) {
@@ -103,7 +103,7 @@ func restartCommand(i do.Injector) *cobra.Command {
 		),
 	}
 
-	cmd.Flags().StringSliceVar(&services, "service", nil, "restart only these services")
+	cmd.Flags().StringSliceVar(&services, "service", nil, "restart only these `service`s")
 
 	return cmd
 }
@@ -129,7 +129,7 @@ func editCommand(i do.Injector) *cobra.Command {
 		),
 	}
 
-	cmd.Flags().StringVar(&editor, "in", "", "the app to open it in, by ID; empty takes the suggested IDE")
+	cmd.Flags().StringVar(&editor, "in", "", "the ID of the app to open the directory in (default: the suggested IDE)")
 
 	return cmd
 }
@@ -139,7 +139,7 @@ func editorsCommand(i do.Injector) *cobra.Command {
 	return &cobra.Command{
 		Use:               "editors <workspace> <service>",
 		ValidArgsFunction: completeArgs(i, servicesIn),
-		Short:             "List the apps on this machine lo edit can open a service's directory in",
+		Short:             "List the apps on this machine in which lo edit can open the directory of a service",
 		Args:              cobra.ExactArgs(2), //nolint:mnd // workspace and service
 		RunE: kernel.Handle(
 			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) ([]contract.Editor, error) {
@@ -167,7 +167,7 @@ func editorsCommand(i do.Injector) *cobra.Command {
 func graphCommand(i do.Injector) *cobra.Command {
 	return &cobra.Command{
 		Use:   "graph",
-		Short: "Show every workspace and shared instance with what its services reference",
+		Short: "Show each workspace and shared instance with the references of its services",
 		Args:  cobra.NoArgs,
 		RunE: kernel.Handle(
 			withCore(i, func(cmd *cobra.Command, c contract.Core, _ []string) (contract.Graph, error) {

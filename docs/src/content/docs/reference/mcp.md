@@ -1,0 +1,109 @@
+---
+title: MCP tools
+description: The tools that the lo MCP server offers to coding agents, with the effect and the arguments of each tool.
+---
+
+`lo mcp` serves the operations of localspace to a coding agent through the Model Context Protocol. This page gives the facts about the server and all its tools. For the steps to turn it on and register it, see [coding agents](/localspace/guides/coding-agents/).
+
+## Server
+
+| Item          | Value                                                                                                               |
+| ------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Command       | `lo mcp`                                                                                                            |
+| Transport     | stdio. The agent starts `lo mcp` and talks to it on stdin and stdout.                                               |
+| Server name   | `localspace`                                                                                                        |
+| Default state | Off. Turn it on in **Settings** › **MCP** of the dashboard, or set `mcp: {enabled: true}` in `config.yaml`.         |
+| If it is off  | `lo mcp` stops with a `conflict` error. A session that runs when you turn it off refuses each call.                 |
+| Tool list     | The list is fixed when the session starts. A plugin that you install after that adds its tools to the next session. |
+| Instructions  | The server sends a short guide to the client when it connects.                                                      |
+
+## Effects
+
+Each tool has an effect. The server sends the effect to the client as an MCP annotation. The client can use it to prompt you before a call.
+
+| Effect   | Meaning                                                 | Annotation               |
+| -------- | ------------------------------------------------------- | ------------------------ |
+| reads    | The tool changes nothing. It lists, reads and measures. | `readOnlyHint`           |
+| changes  | The tool changes state, but it does not lose data.      | `destructiveHint: false` |
+| destroys | The tool can delete data.                               | `destructiveHint: true`  |
+
+A tool of a plugin can have no effect. The server then sends no annotation, and MCP assumes that the tool can change and destroy anything.
+
+## Tools
+
+| Tool                | Effect   | Action                                                                                                                                                                                                      | Main arguments                             |
+| ------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `workspaces`        | reads    | Lists all workspaces with status, sources (each with the path that it runs from), services (with `hostPort` and `publicUrl`) and resources.                                                                 | None                                       |
+| `workspace`         | reads    | Gets one workspace.                                                                                                                                                                                         | `workspace` or `dir`                       |
+| `templates`         | reads    | Lists the templates.                                                                                                                                                                                        | None                                       |
+| `validate_template` | reads    | Checks a template and starts nothing. The problems are in the report.                                                                                                                                       | `template`                                 |
+| `new_workspace`     | changes  | Makes a workspace from a template. It starts nothing. Call `up` next.                                                                                                                                       | `name`, `template`, `picks`                |
+| `up`                | changes  | Starts a workspace, or some of its services, and waits until each is ready. It refuses if the machine has too little free memory or disk.                                                                   | `workspace` or `dir`, `services`, `anyway` |
+| `down`              | changes  | Stops the services of a workspace. It keeps the worktrees, the data and the ports.                                                                                                                          | `workspace` or `dir`, `services`           |
+| `restart`           | changes  | Stops and starts the services again.                                                                                                                                                                        | `workspace` or `dir`, `services`           |
+| `checkout_plan`     | reads    | Shows the effect of `checkout` and changes nothing.                                                                                                                                                         | `workspace` or `dir`                       |
+| `checkout`          | changes  | Binds the canonical ports of the template to a workspace. The workspace that had them stops receiving them.                                                                                                 | `workspace` or `dir`                       |
+| `release_checkout`  | changes  | Stops the binding of the canonical ports of the template. It returns the ports that it freed.                                                                                                               | None                                       |
+| `set`               | changes  | Switches services or repositories of a workspace to other branches or checkouts. It keeps the data and restarts the units that ran from them. It refuses if a worktree that it replaces holds unsaved work. | `workspace`, `picks`                       |
+| `remove_workspace`  | destroys | Stops a workspace, drops its resources and worktrees, and forgets it. It refuses if a worktree that localspace made holds uncommitted or unpushed work.                                                     | `workspace`                                |
+| `env`               | reads    | Gives the resolved env of a service. It masks the values of secrets.                                                                                                                                        | `workspace`, `service`                     |
+| `logs`              | reads    | Gives the last lines of the logs of the services and resources, unit by unit.                                                                                                                               | `workspace`, `units`, `tail`               |
+| `log_runs`          | reads    | Lists the logs of earlier runs of a unit, or reads one log.                                                                                                                                                 | `workspace`, `unit`, `run`, `tail`         |
+| `exec`              | destroys | Runs a command in the directory of a service with its env, or in its container.                                                                                                                             | `workspace`, `service`, `command`          |
+| `stats`             | reads    | Gives the CPU (percent of one core) and memory (bytes) of the units that run.                                                                                                                               | `workspace`                                |
+| `commits`           | reads    | Gives the branch, the checkout path, the unsaved work and the latest commits of the source of a service.                                                                                                    | `workspace`, `service`, `limit`            |
+| `db_reset`          | destroys | Makes a resource, such as a database, again from its seed. Its data is lost.                                                                                                                                | `workspace`, `resource`                    |
+
+:::note
+`exec` has the effect destroys because the command can delete anything in the service.
+:::
+
+## Arguments
+
+The arguments of a call are in a JSON object. The server checks them against the schema of the tool.
+
+| Argument    | Type            | Meaning                                                                                                                                                           |
+| ----------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `workspace` | string          | The name of the workspace.                                                                                                                                        |
+| `dir`       | string          | A directory in a git worktree of a repository with `.localspace.yaml`. It selects the workspace with the name of the branch. Use it when you give no `workspace`. |
+| `services`  | list of strings | Only these services, and the units that they use. All services when the list is empty.                                                                            |
+| `anyway`    | boolean         | Start although the machine has less free memory or disk than the workspace uses on average. Use it only after the user agrees.                                    |
+| `name`      | string          | The name of the new workspace.                                                                                                                                    |
+| `template`  | string          | The name of the template.                                                                                                                                         |
+| `picks`     | object          | A branch or a checkout path for each service or repository. `new_workspace` uses the default of the template for the others.                                      |
+| `service`   | string          | The name of the service.                                                                                                                                          |
+| `resource`  | string          | The name of the resource, such as a database.                                                                                                                     |
+| `units`     | list of strings | The services and resources to read. All when empty.                                                                                                               |
+| `unit`      | string          | The name of one service or resource.                                                                                                                              |
+| `run`       | string          | The ID of one earlier run. `log_runs` lists the runs when you give no `run`.                                                                                      |
+| `tail`      | integer         | The number of last lines to return. The default is `50` for `logs` and `200` for `log_runs`.                                                                      |
+| `limit`     | integer         | The number of latest commits. The default is `10`.                                                                                                                |
+| `command`   | list of strings | The program and its arguments. The server does not run them through a shell.                                                                                      |
+
+A tool with `workspace` or `dir` in the table takes one of the two. If you give none, the tool returns `invalid`.
+
+## Results
+
+A tool returns the result as JSON text. An empty list is `[]`.
+
+- `up` and `restart` send each step as a progress notification, if the client gives a progress token.
+- `logs`, `log_runs` and `exec` remove color codes from the output.
+- `exec` returns `exitCode`, `stdout` and `stderr`. It keeps the last 32 KiB of each output. If it cuts the start, the output starts with `[first <n> bytes cut]`.
+- `exec` gives the command an empty stdin.
+- `stats` with `workspace` gives only the units of that workspace.
+
+## Errors
+
+A failed call returns an error result, with the same JSON that `lo --json` prints:
+
+```json
+{ "error": { "code": "not_found", "message": "..." } }
+```
+
+The codes are `invalid`, `not_found`, `conflict` and `unavailable`. See [errors](/localspace/reference/errors/).
+
+If `up` refuses because of the start guard, the code is `conflict`. The message tells the agent to get the decision of the user, and to call `up` again with `anyway: true` only if the user agrees.
+
+## Plugin tools
+
+A plugin can add tools. They have the same form as the tools above, and they show in the **MCP** section of the dashboard with the name of the plugin. A plugin cannot give a tool the name of a tool of lo. See [write a plugin](/localspace/plugins/write/).

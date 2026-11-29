@@ -114,6 +114,12 @@ func (k *Kernel) Run(ctx context.Context, args []string) int {
 	return exitUsage
 }
 
+// Root is the command tree, every module's commands included, for tools that read it, such as the generator of
+// the command reference. Run it with [Kernel.Run].
+func (k *Kernel) Root() *cobra.Command {
+	return k.root
+}
+
 // ExitError ends a command with a command's own exit code, such as `lo exec`'s, and prints nothing.
 type ExitError struct {
 	Code int

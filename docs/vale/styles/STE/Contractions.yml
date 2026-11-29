@@ -1,0 +1,11 @@
+# STE 4.2: do not use contractions.
+extends: existence
+message: "Write '%s' in full (STE 4.2)."
+link: https://sanlilab.github.io/localspace/contribute/write-docs/#sentences
+level: error
+ignorecase: true
+tokens:
+  - "[a-z]+n['’]t"
+  - "(?:it|that|there|here|what|who|let)['’]s"
+  - "(?:i|you|we|they)['’](?:m|re|ll|ve|d)"
+  - "(?:it|that)['’]ll"

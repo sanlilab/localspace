@@ -1,0 +1,39 @@
+/* The look of the dashboard: Geist, neutral grays, and one accent for links and the current page. */
+:root {
+  --sl-font: "Geist Variable", system-ui, sans-serif;
+  --sl-font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --sl-content-width: 48rem;
+
+  /* Dark mode */
+  --sl-color-accent-low: hsl(158, 45%, 16%);
+  --sl-color-accent: hsl(158, 64%, 42%);
+  --sl-color-accent-high: hsl(158, 60%, 78%);
+  --sl-color-white: hsl(0, 0%, 100%);
+  --sl-color-gray-1: hsl(240, 5%, 94%);
+  --sl-color-gray-2: hsl(240, 4%, 80%);
+  --sl-color-gray-3: hsl(240, 4%, 60%);
+  --sl-color-gray-4: hsl(240, 4%, 38%);
+  --sl-color-gray-5: hsl(240, 5%, 22%);
+  --sl-color-gray-6: hsl(240, 7%, 12%);
+  --sl-color-black: hsl(240, 9%, 6%);
+}
+
+:root[data-theme="light"] {
+  --sl-color-accent-low: hsl(158, 60%, 90%);
+  --sl-color-accent: hsl(158, 80%, 28%);
+  --sl-color-accent-high: hsl(158, 85%, 18%);
+  --sl-color-white: hsl(240, 9%, 6%);
+  --sl-color-gray-1: hsl(240, 7%, 12%);
+  --sl-color-gray-2: hsl(240, 5%, 22%);
+  --sl-color-gray-3: hsl(240, 4%, 38%);
+  --sl-color-gray-4: hsl(240, 4%, 60%);
+  --sl-color-gray-5: hsl(240, 4%, 80%);
+  --sl-color-gray-6: hsl(240, 5%, 94%);
+  --sl-color-gray-7: hsl(240, 5%, 97%);
+  --sl-color-black: hsl(0, 0%, 100%);
+}
+
+/* Tables of options and fields: keep the first column on one line. */
+.sl-markdown-content td:first-child code {
+  white-space: nowrap;
+}

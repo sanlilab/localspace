@@ -33,4 +33,6 @@ runs:
       with:
         node-version: 24
         cache: pnpm
-        cache-dependency-path: internal/modules/ui/dashboard/pnpm-lock.yaml
+        cache-dependency-path: |
+          internal/modules/ui/dashboard/pnpm-lock.yaml
+          docs/pnpm-lock.yaml

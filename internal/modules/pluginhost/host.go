@@ -427,7 +427,7 @@ func (h *host) pluginCommand() *cobra.Command {
 
 	ls := &cobra.Command{
 		Use:   "ls",
-		Short: "List installed plugins, what each provides and the commands it adds",
+		Short: "List installed plugins, the providers that each supplies and the commands that it adds",
 		Args:  cobra.NoArgs,
 		RunE: kernel.Handle(
 			func(cmd *cobra.Command, _ []string) ([]contract.Plugin, error) { return h.List(cmd.Context()) },
@@ -447,11 +447,12 @@ func (h *host) pluginCommand() *cobra.Command {
 
 	install := &cobra.Command{
 		Use:   "install <name|url|file>",
-		Short: "Install a plugin: an official one by name from this lo's release, or a binary from a URL or a file",
-		Long: "Install a plugin into the plugins directory, replacing one of the same name.\n\n" +
-			"A name (pm2) downloads the plugin built for this machine from the GitHub release of this lo's version and\n" +
-			"checks it against the release's checksums.txt; GITHUB_TOKEN or GH_TOKEN is sent when set. A URL or a file\n" +
-			"path with a slash (./lo-plugin-pm2) installs that binary, checked against --sha256 when given.",
+		Short: "Install a plugin, an official one by name from the release of this lo, or a binary from a URL or a file",
+		Long: "Install a plugin into the plugins directory and replace a plugin of the same name.\n\n" +
+			"With a name such as `pm2`, lo downloads the plugin for this machine from the GitHub release of this version\n" +
+			"of lo. It checks the download against `checksums.txt` of the release. If `GITHUB_TOKEN` or `GH_TOKEN` is set,\n" +
+			"lo sends it. With a URL, or with a file path that has a slash, such as `./lo-plugin-pm2`, lo installs that\n" +
+			"binary. If you give `--sha256`, lo checks the binary against it.",
 		Args: cobra.ExactArgs(1),
 		RunE: kernel.Handle(
 			func(cmd *cobra.Command, args []string) (contract.Plugin, error) {
@@ -463,10 +464,10 @@ func (h *host) pluginCommand() *cobra.Command {
 		),
 	}
 	install.Flags().StringVar(&req.Name, "name", "",
-		"the plugin's name, for a URL or a file not named lo-plugin-<name>[_<os>_<arch>]")
-	install.Flags().StringVar(&req.SHA256, "sha256", "", "the sha256 a URL's or a file's binary must have")
+		"the name of the plugin, if the URL or the file is not named lo-plugin-<name>[_<os>_<arch>]")
+	install.Flags().StringVar(&req.SHA256, "sha256", "", "the sha256 that the binary of the URL or the file must have")
 	install.Flags().StringVar(&req.Release, "release", "",
-		"the release to install a named plugin from, such as v0.5.0; defaults to this lo's version")
+		"the release to install a named plugin from, such as v0.5.0 (default: the version of this lo)")
 
 	rm := &cobra.Command{
 		Use:   "rm <name>",

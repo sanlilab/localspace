@@ -21,6 +21,14 @@ updates:
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
 
+  - package-ecosystem: npm
+    directory: /docs
+    schedule:
+      interval: weekly
+    groups:
+      docs:
+        update-types: [minor, patch]
+
   - package-ecosystem: github-actions
     directories: ["/", "/.github/actions/setup"]
     schedule:

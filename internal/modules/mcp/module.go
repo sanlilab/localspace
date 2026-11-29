@@ -53,9 +53,9 @@ func (Module) Register(r *kernel.Registrar) error {
 	r.Command(&cobra.Command{
 		Use:   "mcp",
 		Short: "Serve lo's tools to a coding agent over MCP on stdin and stdout",
-		Long: "Serve lo's tools, and those plugins add, to a coding agent over the Model Context Protocol on stdin\n" +
-			"and stdout. Register it in the agent as a stdio server running `lo mcp`. It is off until turned on in\n" +
-			"the dashboard's Settings › MCP, or with mcp: {enabled: true} in config.yaml.",
+		Long: "Serve the tools of lo, and the tools that plugins add, to a coding agent over the Model Context Protocol on\n" +
+			"stdin and stdout. Register it in the agent as a stdio server that runs `lo mcp`. It is off until you turn it\n" +
+			"on in the dashboard's Settings › MCP, or with `mcp: {enabled: true}` in `config.yaml`.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := ensureEnabled(); err != nil {

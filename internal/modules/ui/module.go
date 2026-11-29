@@ -73,7 +73,7 @@ func uiCommand(i do.Injector) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "ui",
-		Short: "Open the web dashboard, starting lo ui serve when it is not running",
+		Short: "Open the web dashboard, and start lo ui serve if it is not running",
 		Args:  cobra.NoArgs,
 		RunE: kernel.Handle(
 			func(cmd *cobra.Command, _ []string) (opened, error) { return open(cmd.Context(), port) },
@@ -92,7 +92,7 @@ func uiCommand(i do.Injector) *cobra.Command {
 		RunE:  func(cmd *cobra.Command, _ []string) error { return serve(cmd, i, port) },
 	}
 
-	cmd.PersistentFlags().IntVar(&port, "port", 0, "port on 127.0.0.1; default ui.port of config.yaml, 7090")
+	cmd.PersistentFlags().IntVar(&port, "port", 0, "the port on 127.0.0.1 (default: ui.port of config.yaml, or 7090)")
 	cmd.AddCommand(serve)
 
 	return cmd

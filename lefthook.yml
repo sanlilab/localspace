@@ -21,6 +21,13 @@ pre-commit:
     - name: copied code
       glob: ["*.go", "*.ts", "*.tsx", ".jscpd.json", "Makefile", "lefthook.yml"]
       run: make dupes
+    - name: prose
+      glob: ["*.md", "*.mdx", ".vale.ini", "docs/vale/*", "Makefile", "lefthook.yml"]
+      run: make docs-lint
+    - name: docs format
+      root: docs/
+      glob: ["docs/*", "Makefile", "lefthook.yml"]
+      run: pnpm format:check
 
 pre-push:
   parallel: true
@@ -34,3 +41,6 @@ pre-push:
     - name: copied code
       glob: ["*.go", "*.ts", "*.tsx", ".jscpd.json", "Makefile", "lefthook.yml"]
       run: make dupes
+    - name: docs
+      glob: ["*.md", "*.mdx", ".vale.ini", "docs/*", "Makefile", "lefthook.yml"]
+      run: make check-docs

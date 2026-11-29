@@ -1,0 +1,8 @@
+# STE 6.6: no paragraph has more than six sentences.
+extends: occurrence
+message: "Write paragraphs of six sentences or fewer (STE 6.6)."
+link: https://sanlilab.github.io/localspace/contribute/write-docs/#paragraphs
+level: error
+scope: paragraph
+max: 6
+token: '[.!?](?=\s|$)'

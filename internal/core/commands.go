@@ -68,7 +68,7 @@ func envCommand(i do.Injector) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:               "env <workspace> <service>",
 		ValidArgsFunction: completeArgs(i, servicesIn),
-		Short:             "Print a service's resolved env, secrets masked",
+		Short:             "Print the resolved env of a service and mask the secrets",
 		Args:              cobra.ExactArgs(2), //nolint:mnd // workspace and service
 		RunE: kernel.Handle(
 			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) ([]contract.EnvVar, error) {
@@ -143,7 +143,7 @@ func templateCommand(i do.Injector) *cobra.Command {
 	parent := &cobra.Command{Use: "template", Short: "Work with templates"}
 	parent.AddCommand(&cobra.Command{
 		Use:   "ls",
-		Short: "List the templates in every template directory",
+		Short: "List the templates in all template directories",
 		Args:  cobra.NoArgs,
 		RunE: kernel.Handle(
 			withCore(i, func(cmd *cobra.Command, c contract.Core, _ []string) ([]contract.TemplateSummary, error) {
@@ -190,7 +190,7 @@ func templateBranchesCommand(i do.Injector) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:               "branches <template>",
 		ValidArgsFunction: completeTemplateArg(i),
-		Short:             "List each repo's branches and the one lo new would take",
+		Short:             "List the branches of each repo and the branch that lo new takes",
 		Args:              cobra.ExactArgs(1),
 		RunE: kernel.Handle(
 			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) ([]contract.RepoBranches, error) {
@@ -215,7 +215,7 @@ func templateBranchesCommand(i do.Injector) *cobra.Command {
 		),
 	}
 
-	cmd.Flags().StringVar(&match, "match", "", "the word lo new --match would get")
+	cmd.Flags().StringVar(&match, "match", "", "the `word` to give to lo new --match")
 
 	return cmd
 }
@@ -274,11 +274,11 @@ func newCommand(i do.Injector) *cobra.Command {
 
 	cmd.Flags().StringVar(&req.Template, "template", "", "the template the workspace copies")
 	_ = cmd.RegisterFlagCompletionFunc("template", completeTemplates(i))
-	cmd.Flags().StringVar(&req.Match, "match", "", "take each repo's only branch whose name contains this word")
+	cmd.Flags().StringVar(&req.Match, "match", "", "take the one branch of each repo that has this `word` in its name")
 	cmd.Flags().StringArrayVar(&isolation, "isolation", nil, "resource=instance|database, repeatable")
-	cmd.Flags().StringSliceVar(&req.Share, "share", nil, "services to use a shared instance of")
-	cmd.Flags().StringSliceVar(&req.Own, "own", nil, "services the template shares that this workspace runs itself")
-	cmd.Flags().StringArrayVar(&env, "env", nil, "service.KEY=value overriding the template, repeatable")
+	cmd.Flags().StringSliceVar(&req.Share, "share", nil, "services that use a shared instance")
+	cmd.Flags().StringSliceVar(&req.Own, "own", nil, "services that the template shares but this workspace runs itself")
+	cmd.Flags().StringArrayVar(&env, "env", nil, "service.KEY=value that replaces the template's value, repeatable")
 	_ = cmd.MarkFlagRequired("template")
 
 	return cmd

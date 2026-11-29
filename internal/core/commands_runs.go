@@ -26,7 +26,7 @@ func runsCommand(i do.Injector) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:               "runs <workspace> <unit> [<run>]",
 		ValidArgsFunction: completeArgs(i, unitsIn),
-		Short:             "List the logs of a unit's earlier runs, print one, or delete them with --rm",
+		Short:             "List the logs of the earlier runs of a unit, print one, or delete them with --rm",
 		Args:              cobra.RangeArgs(2, 3), //nolint:mnd // workspace, unit and an optional run
 		RunE: runCore(i, func(cmd *cobra.Command, c contract.Core, args []string) error {
 			switch {
@@ -56,7 +56,7 @@ func runsCommand(i do.Injector) *cobra.Command {
 		}),
 	}
 
-	cmd.Flags().BoolVar(&remove, "rm", false, "delete the named run, or every run of the unit")
+	cmd.Flags().BoolVar(&remove, "rm", false, "delete the named run, or all runs of the unit")
 
 	return cmd
 }

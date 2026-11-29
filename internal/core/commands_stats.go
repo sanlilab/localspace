@@ -23,7 +23,7 @@ func statsCommand(i do.Injector) *cobra.Command {
 	return &cobra.Command{
 		Use:               "stats [<workspace>]",
 		ValidArgsFunction: completeArgs(i),
-		Short:             "Show the CPU and memory every running service and resource uses, or one workspace's",
+		Short:             "Show the CPU and memory that each running service and resource uses, or those of one workspace",
 		Args:              cobra.MaximumNArgs(1),
 		RunE: kernel.Handle(
 			withCore(i, report),

@@ -20,9 +20,10 @@ func checkoutCommand(i do.Injector) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:               "checkout <workspace> | --release",
 		ValidArgsFunction: completeArgs(i),
-		Short:             "Forward the template's own ports (3000, 5432, ...) to this workspace, or stop forwarding them",
-		Long: "Forward the template's own ports (3000, 5432, ...) on 127.0.0.1 to this workspace, taking them from the\n" +
-			"workspace that has them; --release stops forwarding them. Each shows what it will change and asks first.",
+		Short:             "Forward the ports of the template (3000, 5432, ...) to this workspace, or stop forwarding them",
+		Long: "Forward the ports of the template (3000, 5432, ...) on 127.0.0.1 to this workspace, and take them from the\n" +
+			"workspace that has them. With --release, lo stops forwarding the ports. Before it changes anything, each\n" +
+			"form shows the changes and waits for a confirmation.",
 		Args: func(_ *cobra.Command, args []string) error {
 			if release && len(args) > 0 || !release && len(args) != 1 {
 				return contract.Errorf(contract.Invalid, "lo checkout takes a workspace, or --release and nothing else")
@@ -44,7 +45,7 @@ func checkoutCommand(i do.Injector) *cobra.Command {
 	}
 
 	cmd.Flags().BoolVar(&release, "release", false, "stop forwarding the template ports, whichever workspace has them")
-	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask")
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "skip the confirmation prompt")
 
 	return cmd
 }

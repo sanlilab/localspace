@@ -1,0 +1,10 @@
+# STE 3.6: use the active voice. A passive verb followed by "by" names its agent, so the agent can be the subject.
+extends: existence
+message: "Use the active voice: make the agent in '%s' the subject (STE 3.6)."
+link: https://sanlilab.github.io/localspace/contribute/write-docs/#verbs
+level: error
+ignorecase: true
+raw:
+  - '\b(?:am|is|are|was|were|be|been|being)\s+(?:\w+ly\s+)?'
+  - '(?:\w+ed|built|sent|set|run|found|held|made|kept|given|taken|shown|written|done|seen|known|put|chosen|'
+  - 'brought|lost|got|gotten|told|thrown|drawn|meant|paid|bound|hidden|split|read|left)\s+by\b'

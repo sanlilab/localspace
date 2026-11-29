@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 jobs:
-  # Each check runs only when what it checks changed: the Go side, the dashboard, or code jscpd reads. A change to
+  # Each check runs only when what it checks changed: the Go side, the dashboard, code jscpd reads, or the docs. A change to
   # the tooling (Makefile, .github) runs everything, and so do the weekly run and a release tag.
   changes:
     runs-on: ubuntu-latest
@@ -24,6 +24,7 @@ jobs:
       go: ${{ steps.all.outputs.run == 'true' || steps.filter.outputs.go == 'true' }}
       dashboard: ${{ steps.all.outputs.run == 'true' || steps.filter.outputs.dashboard == 'true' }}
       dupes: ${{ steps.all.outputs.run == 'true' || steps.filter.outputs.dupes == 'true' }}
+      docs: ${{ steps.all.outputs.run == 'true' || steps.filter.outputs.docs == 'true' }}
     steps:
       - id: all
         run: echo "run=${{ github.event_name == 'schedule' || startsWith(github.ref, 'refs/tags/') }}" >> "$GITHUB_OUTPUT"
@@ -50,6 +51,12 @@ jobs:
               - "**/*.ts"
               - "**/*.tsx"
               - ".jscpd.json"
+              - "Makefile"
+              - ".github/**"
+            docs:
+              - "docs/**"
+              - "**/*.md"
+              - ".vale.ini"
               - "Makefile"
               - ".github/**"
 
@@ -87,6 +94,19 @@ jobs:
         with:
           go: "false"
       - run: make dupes
+
+  docs:
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          go: "false"
+      - name: Install Vale
+        run: curl -fsSL https://github.com/errata-ai/vale/releases/download/v3.29.0/vale_3.29.0_Linux_64-bit.tar.gz | sudo tar -xz -C /usr/local/bin vale
+      - run: make check-docs
 
   vuln:
     needs: changes

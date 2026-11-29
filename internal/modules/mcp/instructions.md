@@ -1,17 +1,22 @@
-localspace runs isolated copies of a multi-repository system on this machine. Each copy is a workspace with its own
-sources, ports, databases and env; use one to run and test your change without colliding with other agents.
+localspace runs isolated copies of a multi-repository system on this machine. Each copy is a workspace with separate
+sources, ports, databases and env. Use a workspace to run and test your change. Your change does not collide with other
+agents.
 
-- Find your workspace with `workspaces`. Working in a git worktree of a repository that has `.localspace.yaml`, call
-  `up` with `dir` set to the worktree: it creates and starts the workspace named after your branch and runs your
-  worktree in place. Otherwise `new_workspace` from a template with your branch, then `up`.
-- `up` waits until every service is ready; units in `failed` did not start, so read them with `logs` and, for a
-  crash, `log_runs`.
-- `up` refuses, starting nothing, when this machine has less free memory or disk than the workspace used on average
-  before. Show the user its message and ask whether to start anyway; call `up` again with `anyway: true` only when
-  they agree.
-- Run tests with `exec` in the service: it has the service's env and directory, or runs inside its container.
-- A failed call returns {"error": {"code", "message"}}. `invalid`: fix the arguments; `not_found`: check the name with
-  `workspaces`; `conflict`: the state refuses it, read the message and do not work around it; `unavailable`: Docker,
-  a git remote or a plugin is down, report it.
-- `remove_workspace` refuses while a worktree it created holds uncommitted or unpushed work. Commit and push first;
-  never delete a worktree localspace did not create.
+- Find your workspace with `workspaces`.
+- If you work in a git worktree of a repository with `.localspace.yaml`, call `up` with `dir` set to the worktree. It
+  makes and starts the workspace with the name of your branch, and it runs your worktree in place.
+- In all other cases, call `new_workspace` from a template with your branch, then call `up`.
+- `up` waits until each service is ready. A unit in `failed` did not start. Read its output with `logs`. If it crashed,
+  read `log_runs`.
+- `up` refuses and starts nothing if this machine has less free memory or disk than the workspace used on average.
+  Show the message to the user and tell the user to decide if the workspace must start anyway. Call `up` again with
+  `anyway: true` only if the user agrees.
+- Run tests with `exec` in the service. The command has the env and the directory of the service, or it runs in the
+  container of the service.
+- If a call fails, it returns {"error": {"code", "message"}}. These are the codes:
+  - `invalid`: correct the arguments.
+  - `not_found`: find the name with `workspaces`.
+  - `conflict`: the state refuses the call. Read the message. Do not work around it.
+  - `unavailable`: Docker, a git remote or a plugin is down. Report it.
+- `remove_workspace` refuses if a worktree that it made holds uncommitted or unpushed work. Commit and push first. Do
+  not delete a worktree that localspace did not make.

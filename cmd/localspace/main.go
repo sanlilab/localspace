@@ -37,8 +37,20 @@ func main() {
 }
 
 func run(ctx context.Context) int {
-	k, err := kernel.New(
-		kernel.Options{Version: version, Stdout: os.Stdout, Stderr: os.Stderr},
+	k, err := newKernel(kernel.Options{Version: version, Stdout: os.Stdout, Stderr: os.Stderr}, pluginhost.Module{})
+	if err != nil {
+		_, _ = fmt.Fprintf(os.Stderr, "lo: %v\n", err)
+
+		return 1
+	}
+
+	return k.Run(ctx, os.Args[1:])
+}
+
+// newKernel is lo: the kernel with every built-in module, and plugins, the installed ones that the plugin host finds.
+func newKernel(opts kernel.Options, plugins pluginhost.Module) (*kernel.Kernel, error) {
+	return kernel.New(
+		opts,
 		core.Module{},
 		secretfile.Module(),
 		docker.Module(),
@@ -51,13 +63,6 @@ func run(ctx context.Context) int {
 		caddy.Module(),
 		ui.Module{},
 		mcp.Module{},
-		pluginhost.Module{}, // last: a plugin may not claim a built-in's name
+		plugins, // last: a plugin may not claim a built-in's name
 	)
-	if err != nil {
-		_, _ = fmt.Fprintf(os.Stderr, "lo: %v\n", err)
-
-		return 1
-	}
-
-	return k.Run(ctx, os.Args[1:])
 }

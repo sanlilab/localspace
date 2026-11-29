@@ -1,0 +1,21 @@
+/* Mermaid diagrams follow the site's theme: https://pele.run/theming#variables */
+.pele {
+  --pele-bg: var(--sl-color-bg);
+  --pele-fg: var(--sl-color-text);
+  --pele-muted: var(--sl-color-gray-3);
+  --pele-line: var(--sl-color-gray-3);
+  --pele-surface: var(--sl-color-gray-6);
+  --pele-surface-alt: var(--sl-color-gray-5);
+  --pele-border: var(--sl-color-gray-4);
+  --pele-accent: var(--sl-color-accent);
+  --pele-critical: var(--sl-color-red);
+  --pele-font: var(--sl-font);
+  --pele-font-mono: var(--sl-font-mono);
+}
+
+.sl-markdown-content svg.pele {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+}

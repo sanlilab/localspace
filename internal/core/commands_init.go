@@ -18,10 +18,10 @@ func initCommand(i do.Injector) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "init",
-		Short: "Draft a template from the git repositories under the current directory (experimental)",
-		Long: "Draft a template from the git repositories in the current directory and below it: compose files, " +
-			".env files, monorepo workspace files and each service's framework. Every guess is marked with a " +
-			"# lo init: comment in the file. Experimental: the result is a first draft to review before use.",
+		Short: "Draft a template from the git repositories in the current directory and below it (experimental)",
+		Long: "Draft a template from the git repositories in the current directory and below it. It reads compose files, " +
+			".env files, monorepo workspace files and the framework of each service. A `# lo init:` comment marks " +
+			"each guess in the file. This command is experimental. The result is a first draft, so review it before use.",
 		Args: cobra.NoArgs,
 		RunE: kernel.Handle(
 			func(cmd *cobra.Command, _ []string) (contract.TemplateDraft, error) {
@@ -46,9 +46,9 @@ func initCommand(i do.Injector) *cobra.Command {
 		),
 	}
 
-	cmd.Flags().StringVar(&req.Name, "name", "", "the template's name (default: the current directory's name)")
+	cmd.Flags().StringVar(&req.Name, "name", "", "the template name (default: the name of the current directory)")
 	cmd.Flags().BoolVar(&req.Force, "force", false, "replace a template of that name in the first template directory")
-	cmd.Flags().BoolVar(&req.DryRun, "dry-run", false, "print the draft instead of writing it")
+	cmd.Flags().BoolVar(&req.DryRun, "dry-run", false, "print the draft and do not write it")
 
 	return cmd
 }

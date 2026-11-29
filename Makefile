@@ -1,11 +1,16 @@
-# Development tasks. Needs Go 1.27, golangci-lint 2.15 (brew install golangci-lint), Node 24 and pnpm 12.
+# Development tasks. Needs Go 1.27, golangci-lint 2.15 (brew install golangci-lint), Node 24, pnpm 12 and, for the
+# documentation, Vale 3.29 (brew install vale).
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -X main.version=$(VERSION)
 # The dashboard: a Vite app the ui module embeds from its dist/.
 DASHBOARD := internal/modules/ui/dashboard
+# The documentation site: Starlight, deployed to GitHub Pages.
+DOCS := docs
+# The prose Vale checks against Simplified Technical English (.vale.ini).
+PROSE := README.md CONTRIBUTING.md $(DOCS)/src/content internal/core/skill.md internal/modules/mcp/instructions.md
 
-.PHONY: help build dashboard types test test-integration lint dupes fmt check check-go check-dashboard vuln tidy generate proto hooks release
+.PHONY: help build dashboard docs docs-dev docs-cli docs-lint check-docs types test test-integration lint dupes fmt check check-go check-dashboard vuln tidy generate proto hooks release
 
 ## help: list the targets
 help:
@@ -42,6 +47,26 @@ dashboard: $(DASHBOARD)/node_modules
 	cd $(DASHBOARD) && pnpm build
 	touch $(DASHBOARD)/dist/.gitkeep
 
+$(DOCS)/node_modules: $(DOCS)/package.json $(DOCS)/pnpm-lock.yaml
+	cd $(DOCS) && pnpm install --frozen-lockfile
+	touch $(DOCS)/node_modules
+
+## docs: build the documentation site into docs/dist; fails on a link to a page or heading that is not there
+docs: $(DOCS)/node_modules
+	cd $(DOCS) && pnpm build
+
+## docs-dev: serve the documentation site at http://localhost:4321/localspace/, updated on each change
+docs-dev: $(DOCS)/node_modules
+	cd $(DOCS) && pnpm dev
+
+## docs-cli: write the command reference (docs/src/content/docs/reference/cli) from lo's commands and their help text
+docs-cli:
+	UPDATE_CLI_DOCS=1 go test ./cmd/localspace -run TestCLIReference -count=1
+
+## docs-lint: check the prose against Simplified Technical English (Vale, .vale.ini)
+docs-lint:
+	vale $(PROSE)
+
 ## types: regenerate the dashboard's TypeScript types of internal/contract (tygo)
 types:
 	go tool tygo generate
@@ -71,8 +96,8 @@ fmt: $(DASHBOARD)/node_modules
 	cd sdk && golangci-lint fmt ./...
 	cd $(DASHBOARD) && pnpm format
 
-## check: what CI runs: fails on unformatted code, lint findings, copied code, type errors or failing tests
-check: check-go check-dashboard dupes
+## check: what CI runs: fails on unformatted code, lint findings, copied code, type errors, failing tests or prose that is not STE
+check: check-go check-dashboard check-docs dupes
 
 ## check-go: check's Go part (both modules): format, lint, tests with -race; needs no Node
 check-go:
@@ -86,6 +111,10 @@ check-go:
 ## check-dashboard: check's dashboard part: prettier, oxlint, tsc
 check-dashboard: $(DASHBOARD)/node_modules
 	cd $(DASHBOARD) && pnpm format:check && pnpm lint && pnpm typecheck
+
+## check-docs: check's documentation part: Vale, prettier, and a build of the site that checks its links
+check-docs: $(DOCS)/node_modules docs-lint
+	cd $(DOCS) && pnpm format:check && pnpm build
 
 ## vuln: report known vulnerabilities in code both modules call, the Go release included (govulncheck; needs the network, so not part of check)
 vuln:

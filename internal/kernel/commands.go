@@ -111,7 +111,7 @@ func writeJSON(w io.Writer, v any) error {
 func (k *Kernel) buildCommands() error {
 	k.root = &cobra.Command{
 		Use:           "lo",
-		Short:         "Isolated local environments for systems that span several repositories",
+		Short:         "Isolated local environments for systems that span many repositories",
 		SilenceErrors: true,
 		SilenceUsage:  true,
 	}
@@ -251,7 +251,7 @@ func (k *Kernel) moduleCommand() *cobra.Command {
 	parent := &cobra.Command{Use: "module", Short: "Inspect the modules built into lo"}
 	parent.AddCommand(&cobra.Command{
 		Use:   "ls",
-		Short: "List modules, the services they provide, and the commands and checks they add",
+		Short: "List modules, the providers that they supply, and the commands and checks that they add",
 		Args:  cobra.NoArgs,
 		RunE: Handle(
 			func(*cobra.Command, []string) ([]moduleInfo, error) { return k.moduleInfos(), nil },
@@ -340,7 +340,7 @@ func (rs checkResults) Failure() error {
 func (k *Kernel) doctorCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "doctor",
-		Short: "Run every module's checks",
+		Short: "Run the checks of all modules",
 		Args:  cobra.NoArgs,
 		RunE: Handle(
 			func(cmd *cobra.Command, _ []string) (checkResults, error) { return k.runChecks(cmd.Context()), nil },

@@ -1,50 +1,54 @@
 # localspace for coding agents
 
 localspace (`lo`) runs isolated copies of a multi-repository system on this machine. Each copy is a workspace with
-its own sources, ports, databases and env. Use it to run and test your change without colliding with other agents.
+separate sources, ports, databases and env. Use a workspace to run and test your change. Your change does not collide
+with other agents.
 
-If your client has lo's MCP server (`lo mcp`), its tools do the same as the commands below, with checked arguments.
+If your client has the MCP server of lo (`lo mcp`), its tools do the same as the commands below. The tools check the
+arguments.
 
-Every command takes `--json`; read stdout as JSON. A refusal exits non-zero and prints
-`{"error": {"code": ..., "message": ...}}`. Codes:
+Each command takes `--json`. Read stdout as JSON. If lo refuses a command, it exits with a non-zero code and prints
+`{"error": {"code": ..., "message": ...}}`. These are the codes:
 
-| Code | Meaning | What to do |
+| Code | Meaning | Action |
 | --- | --- | --- |
-| `invalid` | The request or the template is wrong | Fix the arguments or the template |
-| `not_found` | No such workspace, template, service or resource | Check the name with `lo ls --json` |
-| `conflict` | State refuses it: a name taken, unsaved work, a busy workspace | Read the message; do not force |
-| `unavailable` | Docker, a git remote or a plugin is down | Report it; retry later |
+| `invalid` | The request or the template is incorrect | Correct the arguments or the template |
+| `not_found` | There is no such workspace, template, service or resource | Find the name with `lo ls --json` |
+| `conflict` | The state refuses the request: a name is in use, there is unsaved work, or the workspace is busy | Read the message. Do not force it |
+| `unavailable` | Docker, a git remote or a plugin is down | Report it. Try again after some time |
 
 ## Find your workspace
 
-- `lo ls --json` lists every workspace: `name`, `status`, `sources` (each with `path`, the checkout it runs from),
-  `services` (with `hostPort` and `publicUrl`) and `resources`.
-- Working in a git worktree of a repository that has `.localspace.yaml`: run `lo up` there with no name. It creates
-  and starts the workspace named after your branch (`feature/x` becomes `feature-x`) and runs your worktree in place.
-- A workspace from a template: `lo new <name> --template <t> <service>=<your-branch>`, then `lo up <name>`. A branch
-  already checked out in your worktree is used in place.
+- `lo ls --json` lists all workspaces. A workspace has `name`, `status`, `sources`, `services` and `resources`.
+  Each source has a `path`, which is the checkout that it runs from. Each service has `hostPort` and `publicUrl`.
+- If you work in a git worktree of a repository with `.localspace.yaml`, run `lo up` there with no name. It makes and
+  starts the workspace with the name of your branch (`feature/x` becomes `feature-x`). It runs your worktree in place.
+- To use a template, run `lo new <name> --template <t> <service>=<your-branch>`, then `lo up <name>`. If your
+  worktree is on that branch, lo uses the worktree in place.
 
 ## Run, read, test
 
-- `lo up <ws>` starts everything and waits until each service is ready; progress goes to stderr. Exit 1 lists the
-  units that failed in `failed`.
-- When this machine has less free memory or disk than the workspace used on average, `lo up` refuses with
-  `conflict` and says what is short. Ask the user; run `lo up <ws> --yes` only if they agree to start it anyway.
-- `lo env <ws> <service> --json` prints a service's resolved env (secrets masked).
-- `lo logs <ws> [service ...] -f --json` streams log lines as one JSON object per line.
-- `lo stats <ws> --json` shows the CPU and memory each of its services and resources uses now.
-- `lo runs <ws> <service>` lists the logs of the service's earlier runs (kept each time it starts again); add a run
-  ID to print one, which shows why a run crashed.
+- `lo up <ws>` starts all units and waits until each service is ready. Progress goes to stderr. If a unit fails,
+  `lo up` exits with 1 and lists the unit in `failed`.
+- If this machine has less free memory or disk than the workspace used on average, `lo up` refuses with `conflict`
+  and tells which is short. Tell the user. Run `lo up <ws> --yes` only if the user agrees to start it anyway.
+- `lo env <ws> <service> --json` prints the resolved env of a service. It masks secrets.
+- `lo logs <ws> [service ...] -f --json` streams log lines, one JSON object for each line.
+- `lo stats <ws> --json` shows the CPU and memory that each service and resource uses now.
+- `lo runs <ws> <service>` lists the logs of earlier runs of the service. lo keeps a log each time the service starts
+  again. Add a run ID to print one log. The log shows the reason for a crash.
 - `lo restart <ws> --service <name>` stops and starts one service again.
-- `lo commits <ws> <service> --json` shows the branch, checkout, unsaved work and latest commits a service runs.
-- `lo exec <ws> <service> -- <command> [args ...]` runs your tests in the service's directory with its env, or inside
-  its container; lo exits with the command's exit code. `lo logs` output piped into a file has no color codes.
-- `lo db reset <ws> <resource> --yes` re-creates a database from its seed when your migrations need a clean start.
-- `lo down <ws>` stops everything and keeps worktrees and data.
+- `lo commits <ws> <service> --json` shows the branch, the checkout, the unsaved work and the latest commits of a
+  service.
+- `lo exec <ws> <service> -- <command> [args ...]` runs your tests in the directory of the service with its env, or in
+  its container. lo exits with the exit code of the command. `lo logs` output that goes to a file has no color codes.
+- `lo db reset <ws> <resource> --yes` makes a database again from its seed. Use it when your migrations must start
+  from a clean state.
+- `lo down <ws>` stops all units. It keeps the worktrees and the data.
 
 ## Clean up safely
 
-- `lo rm <ws>` refuses while a worktree it created has uncommitted or unpushed work, and lists it. Commit and push,
-  then run it again.
-- Never run `lo rm --force`: it deletes unsaved work. Never remove a worktree localspace did not create; it never
-  touches yours.
+- `lo rm <ws>` refuses if a worktree that lo made holds uncommitted or unpushed work, and it lists that work. Commit and
+  push, then run `lo rm` again.
+- Do not run `lo rm --force`. It deletes unsaved work. Do not remove a worktree that localspace did not make. lo does
+  not touch your worktrees.

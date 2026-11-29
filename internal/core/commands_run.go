@@ -54,7 +54,7 @@ func upCommand(i do.Injector) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:               "up [<workspace>]",
 		ValidArgsFunction: completeArgs(i),
-		Short:             "Materialize sources, provision resources and start services until they are ready",
+		Short:             "Get the sources, set up the resources and start the services until they are ready",
 		Args:              cobra.MaximumNArgs(1),
 		RunE: kernel.Handle(
 			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (contract.UpResult, error) {
@@ -112,10 +112,10 @@ func upCommand(i do.Injector) *cobra.Command {
 		),
 	}
 
-	cmd.Flags().StringSliceVar(&services, "service", nil, "start only these services and what they need")
+	cmd.Flags().StringSliceVar(&services, "service", nil, "start only these `service`s and their dependencies")
 	cmd.Flags().StringArrayVar(&envFlags, "env", nil, "service.KEY=value for this run, repeatable")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false,
-		"do not ask before a start this machine has less free memory or disk for than it uses on average")
+		"skip the prompt when this machine has less free memory or disk than the workspace uses on average")
 
 	return cmd
 }
@@ -141,7 +141,7 @@ func downCommand(i do.Injector) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:               "down [<workspace>]",
 		ValidArgsFunction: completeArgs(i),
-		Short:             "Stop a workspace's processes and containers; keep worktrees, data and ports",
+		Short:             "Stop the processes and containers of a workspace, and keep its worktrees, data and ports",
 		Args:              cobra.MaximumNArgs(1),
 		RunE: kernel.Handle(
 			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (contract.Workspace, error) {
@@ -156,7 +156,7 @@ func downCommand(i do.Injector) *cobra.Command {
 		),
 	}
 
-	cmd.Flags().StringSliceVar(&services, "service", nil, "stop only these services")
+	cmd.Flags().StringSliceVar(&services, "service", nil, "stop only these `service`s")
 
 	return cmd
 }
@@ -200,7 +200,7 @@ func dbCommand(i do.Injector) *cobra.Command {
 	reset := &cobra.Command{
 		Use:               "reset <workspace> <resource>",
 		ValidArgsFunction: completeArgs(i, resourcesIn),
-		Short:             "Re-create a resource from its seed; its data is lost",
+		Short:             "Reset a resource from its seed and delete its data",
 		Args:              cobra.ExactArgs(2), //nolint:mnd // workspace and resource
 		RunE: kernel.Handle(
 			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (contract.ResourceState, error) {
@@ -218,7 +218,7 @@ func dbCommand(i do.Injector) *cobra.Command {
 		),
 	}
 
-	reset.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask")
+	reset.Flags().BoolVarP(&yes, "yes", "y", false, "skip the confirmation prompt")
 
 	parent := &cobra.Command{Use: "db", Short: "Work with a workspace's resources"}
 	parent.AddCommand(reset, dbSizeCommand(i))
@@ -258,7 +258,7 @@ func execCommand(i do.Injector) *cobra.Command {
 	return &cobra.Command{
 		Use:               "exec <workspace> <service> -- <command> [args ...]",
 		ValidArgsFunction: completeArgs(i, servicesIn),
-		Short:             "Run a command in a service's directory with its env, or inside its container",
+		Short:             "Run a command in the directory of a service with its env, or in its container",
 		Args:              cobra.MinimumNArgs(3), //nolint:mnd // workspace, service and a command
 		RunE: runCore(i, func(cmd *cobra.Command, c contract.Core, args []string) error {
 			code, err := c.Exec(cmd.Context(), args[0], args[1], args[2:], contract.Stdio{
@@ -332,7 +332,7 @@ func proxyCommand(i do.Injector) *cobra.Command {
 func proxyRestartCmd(i do.Injector) *cobra.Command {
 	return &cobra.Command{
 		Use:   "restart",
-		Short: "Remove the proxy's and the DNS server's containers and start them again on the same ports",
+		Short: "Remove the containers of the proxy and the DNS server, and start them again on the same ports",
 		Args:  cobra.NoArgs,
 		RunE: kernel.Handle(
 			withCore(i, func(cmd *cobra.Command, c contract.Core, _ []string) (contract.ProxyRestart, error) {
@@ -364,7 +364,7 @@ func sharedCommand(i do.Injector) *cobra.Command {
 
 	rm := &cobra.Command{
 		Use:   "rm <service>@<ref>",
-		Short: "Stop a shared instance and drop its resources; refuses while any workspace uses it",
+		Short: "Stop a shared instance and drop its resources, but refuse while any workspace uses it",
 		Args:  cobra.ExactArgs(1),
 		RunE: kernel.Handle(
 			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (contract.Removal, error) {
@@ -379,10 +379,10 @@ func sharedCommand(i do.Injector) *cobra.Command {
 	}
 	rm.Flags().BoolVar(&force, "force", false, "remove owned worktrees even with uncommitted or unpushed work")
 
-	parent := &cobra.Command{Use: "shared", Short: "Work with service instances that several workspaces share"}
+	parent := &cobra.Command{Use: "shared", Short: "Work with service instances that some workspaces share"}
 	parent.AddCommand(&cobra.Command{
 		Use:   "ls",
-		Short: "List shared instances and the workspaces using them",
+		Short: "List shared instances and the workspaces that use them",
 		Args:  cobra.NoArgs,
 		RunE: kernel.Handle(
 			withCore(i, func(cmd *cobra.Command, c contract.Core, _ []string) ([]contract.SharedInstance, error) {
@@ -411,7 +411,7 @@ func setCommand(i do.Injector) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:               "set <workspace> service=ref|repo=ref|service=<path> ...",
 		ValidArgsFunction: completeArgs(i),
-		Short:             "Switch the sources of a workspace's repos; data is kept",
+		Short:             "Switch the sources of a workspace's repos and keep the data",
 		Args:              cobra.MinimumNArgs(2), //nolint:mnd // a workspace and at least one pick
 		RunE: kernel.Handle(
 			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (contract.SetResult, error) {

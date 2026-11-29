@@ -1,0 +1,28 @@
+---
+title: lo up
+description: "Get the sources, set up the resources and start the services until they are ready."
+sidebar:
+  label: up
+---
+
+<!-- Generated from lo's commands by `make docs-cli`. Change the command, not this file. -->
+
+Get the sources, set up the resources and start the services until they are ready.
+
+## Usage
+
+```sh
+lo up [<workspace>] [flags]
+```
+
+## Options
+
+| Option | Description |
+| --- | --- |
+| `--env strings` | service.KEY=value for this run, repeatable. |
+| `--service service` | Start only these services and their dependencies. |
+| `-y, --yes` | Skip the prompt when this machine has less free memory or disk than the workspace uses on average. |
+
+## See also
+
+- [lo](/localspace/reference/cli/lo/)
