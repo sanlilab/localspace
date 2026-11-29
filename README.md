@@ -21,7 +21,7 @@ lo ui                 # the web dashboard: every workspace, live, with the same 
 lo stats              # CPU and memory of every running service, Docker's VM and the machine
 ```
 
-Status: M1–M4 work: workspaces from templates and worktrees, Postgres, Redis, MongoDB, S3 and volume resources in both
+Status: working: workspaces from templates and worktrees, Postgres, Redis, MongoDB, S3 and volume resources in both
 isolations, services from prebuilt images, shared services, `lo set`, `lo checkout`, public URLs through a Caddy
 container that `lo up` starts, plugins over gRPC (`sdk/`) with a pm2 engine plugin (`cmd/lo-plugin-pm2`), the agent
 skill (`lo skill`), an MCP server for coding agents that plugins add tools to (`lo mcp`), the web dashboard (`lo ui`)

@@ -351,9 +351,9 @@ export const UnitExited = "exited";
  */
 export const UnitMissing = "missing";
 /**
- * Engine runs units. Stop, Remove and Status verify that the live entry still matches the handle
- * and carries localspace's owner marker; a mismatch is a Conflict error, except that the native engine's
- * Stop sends no signal and returns nil.
+ * Engine runs units. Stop, Remove and Status verify that the live entry still matches the handle and carries
+ * localspace's owner marker; a mismatch is a Conflict error, except that the native engine's Stop sends no signal
+ * and returns nil.
  */
 export type Engine = any;
 /**
@@ -663,8 +663,8 @@ export type Plugins = any;
  */
 export const ToolPrefix = "tool.";
 /**
- * Tool is a tool coding agents call through lo's MCP server, `lo mcp`. The mcp module provides
- * lo's own under tool.<name>, and plugins theirs; a name is taken once.
+ * Tool is a tool coding agents call through lo's MCP server, `lo mcp`. The mcp module provides lo's own under
+ * tool.<name>, and plugins theirs; a name is taken once.
  */
 export type Tool = any;
 /**
@@ -959,8 +959,7 @@ export interface CAStatus {
 // source: source.go
 
 /**
- * Source is where one repository's code comes from in a workspace. Every service of the repository runs
- * from it.
+ * Source is where one repository's code comes from in a workspace. Every service of the repository runs from it.
  */
 export interface Source {
   repo: string;
@@ -1319,8 +1318,8 @@ export interface ServiceState {
    */
   shared?: string;
   /**
-   * Framework is what discovery recognized in its source (nestjs, vite, go, …); Command is what
-   * starts it as a process, from the template or discovery.
+   * Framework is what discovery recognized in its source (nestjs, vite, go, …); Command is what starts it as a
+   * process, from the template or discovery.
    */
   framework?: string;
   command?: string;

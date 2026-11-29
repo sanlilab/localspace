@@ -21,8 +21,8 @@ func builtins() template.KindMap {
 	}
 }
 
-// The spec's example is the documented template format; if it stops validating, the docs and the code disagree.
-func TestSpecExampleIsValid(t *testing.T) {
+// The shopping template uses every part of the template format; if it stops validating, the format changed under it.
+func TestShoppingExampleIsValid(t *testing.T) {
 	t.Parallel()
 
 	report, err := template.Validate("testdata/shopping", builtins())

@@ -8,9 +8,9 @@ import (
 	"github.com/sanlilab/localspace/internal/core/template"
 )
 
-// One reference is a different address for each consumer: a container reaches another container by its
-// alias on the workspace's network, a host process reaches it on the published port, and a dev server that only
-// answered on ::1 must be dialled there.
+// One reference is a different address for each consumer: a container reaches another container by its alias on
+// the workspace's network, a host process reaches it on the published port, and a dev server that only answered on
+// ::1 must be dialled there, or the proxy answers 502.
 func TestInternalURLDependsOnTheConsumer(t *testing.T) {
 	t.Parallel()
 

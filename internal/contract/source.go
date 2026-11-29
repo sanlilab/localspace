@@ -1,7 +1,6 @@
 package contract
 
-// Source is where one repository's code comes from in a workspace. Every service of the repository runs
-// from it.
+// Source is where one repository's code comes from in a workspace. Every service of the repository runs from it.
 type Source struct {
 	Repo     string   `json:"repo"`
 	Services []string `json:"services"`

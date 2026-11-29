@@ -53,8 +53,8 @@ type Plugins interface {
 // ToolPrefix starts the injector name of every [Tool]: tool.<name>.
 const ToolPrefix = "tool."
 
-// Tool is a tool coding agents call through lo's MCP server, `lo mcp`. The mcp module provides
-// lo's own under tool.<name>, and plugins theirs; a name is taken once.
+// Tool is a tool coding agents call through lo's MCP server, `lo mcp`. The mcp module provides lo's own under
+// tool.<name>, and plugins theirs; a name is taken once.
 type Tool interface {
 	Spec() ToolSpec
 	// Call runs the tool with its arguments, a JSON object its input schema describes, and returns its result as

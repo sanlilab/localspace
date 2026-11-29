@@ -85,9 +85,9 @@ const (
 	UnitMissing = "missing"
 )
 
-// Engine runs units. Stop, Remove and Status verify that the live entry still matches the handle
-// and carries localspace's owner marker; a mismatch is a Conflict error, except that the native engine's
-// Stop sends no signal and returns nil.
+// Engine runs units. Stop, Remove and Status verify that the live entry still matches the handle and carries
+// localspace's owner marker; a mismatch is a Conflict error, except that the native engine's Stop sends no signal
+// and returns nil.
 type Engine interface {
 	// Runs lists the run kinds the engine supports.
 	Runs() []RunKind

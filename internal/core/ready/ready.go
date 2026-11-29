@@ -1,5 +1,4 @@
-// Package ready waits until a unit answers: its port on 127.0.0.1 or ::1, an HTTP path,
-// or a command.
+// Package ready waits until a unit answers: its port on 127.0.0.1 or ::1, an HTTP path, or a command.
 package ready
 
 import (

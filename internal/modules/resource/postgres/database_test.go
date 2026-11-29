@@ -34,7 +34,7 @@ func count(t *testing.T, url string) int {
 	return n
 }
 
-// Workspaces sharing one postgres server must not see each other's writes,
+// Workspaces sharing one postgres server must not see each other's writes with database isolation,
 // and a database whose marker no longer names the workspace must never be dropped.
 func TestDatabasesOnASharedServerAreIsolatedAndDroppedOnlyWithTheirMarker(t *testing.T) {
 	t.Parallel()

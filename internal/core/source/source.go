@@ -1,6 +1,6 @@
-// Package source decides where each repository's code comes from in a workspace and where that ref is
-// found. It only reads git state and fetches from origin; making worktrees is a later step, so a refusal
-// here leaves nothing half-made.
+// Package source decides where each repository's code comes from in a workspace and where that ref is found. It
+// only reads git state and fetches from origin; making worktrees is a later step, so a refusal here leaves nothing
+// half-made.
 package source
 
 import (

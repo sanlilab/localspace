@@ -53,8 +53,8 @@ type UISettings struct {
 	Port int `yaml:"port"`
 }
 
-// MCPSettings choose whether `lo mcp` serves coding agents. It is off until turned on: it lets an
-// agent start, stop and run commands in workspaces.
+// MCPSettings choose whether `lo mcp` serves coding agents. It is off until turned on: it lets an agent start,
+// stop and run commands in workspaces.
 type MCPSettings struct {
 	Enabled bool `yaml:"enabled"`
 }

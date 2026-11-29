@@ -1,7 +1,6 @@
 //go:build integration
 
-// Package acceptance_test runs lo's end-to-end cases against the lo binary, real git repositories
-// and Docker.
+// Package acceptance_test runs lo's end-to-end cases against the lo binary, real git repositories and Docker.
 package acceptance_test
 
 import (
@@ -102,14 +101,14 @@ func (e *env) shopping() {
 	writeFile(t, filepath.Join(dir, "localspace.yaml"), sprintf(shoppingTemplate, e.root))
 }
 
-// suite is the shared state of the M1 cases, which run in order.
+// suite is the shared state of the cases of TestAcceptance, which run in order.
 type suite struct {
 	e             *env
 	agentWorktree string
 }
 
 //nolint:paralleltest // the cases run in order on the same workspaces
-func TestAcceptanceM1(t *testing.T) {
+func TestAcceptance(t *testing.T) {
 	e := newEnv(t)
 	e.shopping()
 

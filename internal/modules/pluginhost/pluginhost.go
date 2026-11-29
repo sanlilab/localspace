@@ -1,6 +1,6 @@
 // Package pluginhost runs localspace's plugins: executables lo-plugin-* in ~/.localspace/plugins that provide
-// engines, resources, secret stores and proxies, and add commands, over the gRPC protocol of the sdk module.
-// A plugin's process starts when a command first needs it and stops when the command ends.
+// engines, resources, secret stores and proxies, and add commands, over the gRPC protocol of the sdk module. A
+// plugin's process starts when a command first needs it and stops when the command ends.
 package pluginhost
 
 import (
