@@ -52,7 +52,7 @@ make hooks             # once per clone: format and lint on commit, make check o
 make build             # the dashboard (web/dist), then bin/localspace, bin/lo and the pm2 plugin bin/lo-plugin-pm2
 make fmt               # gofumpt, goimports, golines; prettier for web/
 make check             # what CI runs (.github/workflows/ci.yml): format check, lint, type check, tests with -race
-make test-integration  # every test, including Docker and the acceptance suite
+make test-integration  # every test, including Docker and the acceptance suite (test/acceptance)
 make types             # the dashboard's TypeScript types of internal/contract (tygo)
 make generate          # typed state queries (sqlc)
 make proto             # plugin protocol code (protoc)

@@ -1,9 +1,9 @@
 # Writing a plugin
 
 A plugin adds an engine, a secret store, a proxy, a resource kind, commands or MCP tools to lo without changing lo
-itself. It is an ordinary executable that lo starts when a command needs it and talks to over gRPC. This guide writes one in Go with the `sdk` module.
-Worked examples: [`sdk/examples/envsecret`](../sdk/examples/envsecret/main.go) (a secret store, a command and an MCP
-tool) and [`cmd/lo-plugin-pm2`](../cmd/lo-plugin-pm2) (an engine).
+itself. It is an ordinary executable that lo starts when a command needs it and talks to over gRPC. This guide writes
+one in Go with the `sdk` module. Worked examples: [`sdk/examples/envsecret`](../sdk/examples/envsecret/main.go) (a
+secret store, a command and an MCP tool) and [`cmd/lo-plugin-pm2`](../cmd/lo-plugin-pm2) (an engine).
 
 ## The entry point is `main`
 
@@ -160,6 +160,6 @@ tested against it behind the `integration` build tag, skipping when the tool is 
 
 ## Official plugins
 
-An official plugin lives in this repository as `cmd/lo-plugin-<name>` and ships with every lo release: add its name to `PLUGINS` in the Makefile, and
-`make release`, which the release workflow runs for each tag, builds it for every platform into the release's assets
-and `checksums.txt`. Users then install it with `lo plugin install <name>`.
+An official plugin lives in this repository as `cmd/lo-plugin-<name>` and ships with every lo release: add its name
+to `PLUGINS` in the Makefile, and `make release`, which the release workflow runs for each tag, builds it for every
+platform into the release's assets and `checksums.txt`. Users then install it with `lo plugin install <name>`.
