@@ -7,6 +7,8 @@ import { Terminal, type ITerminalOptions } from "@xterm/xterm"
 import { useEffect, useRef, useState } from "react"
 import stripAnsi from "strip-ansi"
 
+import { hash } from "@/utils/hash"
+
 /** Level is how serious a log line reads. */
 export type Level = "error" | "warn" | "info"
 
@@ -58,12 +60,7 @@ const searchOptions: ISearchOptions = {
 const unitColors = [36, 33, 32, 35, 34, 96, 93, 92, 95, 94]
 
 function unitPrefix(unit: string) {
-  let h = 0
-  for (const ch of unit) {
-    h = (h * 31 + (ch.codePointAt(0) ?? 0)) >>> 0
-  }
-
-  return `\u001B[${String(unitColors[h % unitColors.length])}m${unit} |\u001B[0m `
+  return `\u001B[${String(unitColors[hash(unit) % unitColors.length])}m${unit} |\u001B[0m `
 }
 
 /** OpenTerminal is a terminal in the page with its search; fit sizes it to its box, dispose takes it down. */

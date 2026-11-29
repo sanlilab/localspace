@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 
 import { Card, CardContent } from "@/components/ui/card"
-import { cn } from "@/lib/utils"
+import { cn } from "cn"
 
 /**
  * TabCard frames a tab's content the way every other table on the dashboard is framed. flush runs a table to the

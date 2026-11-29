@@ -1,14 +1,13 @@
 import { RotateCcwIcon } from "lucide-react"
 
 import type * as c from "@/types/api"
-import { Confirm } from "@/components/confirm-dialog"
 import { FrameworkLogo, ServiceLogo, frameworkLabel } from "@/components/framework-logo"
 import { RepoAvatar } from "@/components/repo-avatar"
 import { RemoteHost, commitURL } from "@/components/repo-source"
 import { ImageSource } from "@/components/image-source"
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
-import { resetResource } from "@/features/workspaces/api/workspaces"
+import { ResetResource } from "@/features/workspaces/components/reset-resource"
 import { ServiceActions } from "@/features/workspaces/components/service-actions"
 import { formatSince } from "@/utils/time"
 import type { Unit } from "@/features/workspaces/components/unit-tabs"
@@ -72,15 +71,9 @@ export function UnitHeader({
         {unit.kind === "service" ? (
           <ServiceActions workspace={w.name} service={unit.state} />
         ) : (
-          <Confirm
-            title={`Reset ${s.name}?`}
-            description="It re-creates the resource from its seed; everything written to it is lost."
-            action="Reset"
-            run={async () => {
-              await resetResource(w.name, s.name)
-
-              return `${s.name} reset from its seed`
-            }}
+          <ResetResource
+            workspace={w.name}
+            resource={s.name}
             trigger={
               <Button variant="outline">
                 <RotateCcwIcon data-icon="inline-start" />

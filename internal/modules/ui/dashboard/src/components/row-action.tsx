@@ -2,7 +2,7 @@ import type { ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { cn } from "@/lib/utils"
+import { cn } from "cn"
 
 /** Tones color a row's actions by what they do, the same in every table. */
 export const tone = {

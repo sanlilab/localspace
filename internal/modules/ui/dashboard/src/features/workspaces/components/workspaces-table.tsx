@@ -17,7 +17,7 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useWorkspaceActions } from "@/features/workspaces/api/workspaces"
 import { RemoveWorkspace } from "@/features/workspaces/components/remove-workspace-dialog"
-import { UsageCell } from "@/features/workspaces/components/usage-cell"
+import { UsageCells } from "@/features/workspaces/components/usage-cell"
 import { useUsage } from "@/lib/usage"
 import type * as c from "@/types/api"
 import { stopRowClick } from "@/utils/rows"
@@ -72,12 +72,7 @@ export function WorkspaceTable({ workspaces }: { workspaces: c.Workspace[] }) {
             <TableCell>
               <StatusBadge status={w.status} />
             </TableCell>
-            <TableCell>
-              <UsageCell series={usage.owners([w.id], "cpu")} />
-            </TableCell>
-            <TableCell>
-              <UsageCell series={usage.owners([w.id], "memory")} />
-            </TableCell>
+            <UsageCells series={(metric) => usage.owners([w.id], metric)} />
             <TableCell onClick={stopRowClick}>
               <WorkspaceMenu workspace={w} />
             </TableCell>

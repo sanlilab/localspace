@@ -1,11 +1,11 @@
-import { useWorkspaces } from "@/api/workspaces"
+import { useWorkspaces, workspacesOf } from "@/api/workspaces"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { WorkspaceTable } from "@/features/workspaces/components/workspaces-table"
 
 /** TemplateWorkspaces lists the workspaces made from a template, as the workspaces page does. */
 export function TemplateWorkspaces({ template }: { template: string }) {
   const workspaces = useWorkspaces()
-  const users = (workspaces.data ?? []).filter((w) => w.template === template)
+  const users = workspacesOf(workspaces.data, template)
 
   return (
     <Card>

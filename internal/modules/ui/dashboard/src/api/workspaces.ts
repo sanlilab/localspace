@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type UseMutationOptions } from "@tanstack/react-query"
 
+import type * as c from "@/types/api"
 import { api, keys } from "@/lib/api-client"
 
 // Workspaces and shared instances, which the layout, several features and every state change use.
@@ -17,6 +18,27 @@ export function useWorkspace(name: string) {
 /** useSharedInstances is every shared instance and the workspaces that use it. */
 export function useSharedInstances() {
   return useQuery({ queryKey: keys.shared, queryFn: api.shared })
+}
+
+/** sharedName is how a shared instance is named: its service at its ref, as a unit that runs in it reports it. */
+export function sharedName(i: c.SharedInstance) {
+  return `${i.service}@${i.ref}`
+}
+
+/**
+ * useOwnerId gives the owner of a unit's usage, for a workspace: the workspace itself, or for a unit that runs in a
+ * shared instance (named by `shared`) the instance's ID, which the instance list holds.
+ */
+export function useOwnerId(workspaceId: string) {
+  const shared = useSharedInstances()
+
+  return (instance: string | undefined) =>
+    instance ? (shared.data?.find((i) => sharedName(i) === instance)?.id ?? "") : workspaceId
+}
+
+/** workspacesOf is the workspaces made from a template, none while they load. */
+export function workspacesOf(workspaces: c.Workspace[] | undefined, template: string) {
+  return (workspaces ?? []).filter((w) => w.template === template)
 }
 
 /**

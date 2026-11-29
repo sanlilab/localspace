@@ -26,7 +26,7 @@ import {
   type ServerData,
   type UnitData,
 } from "@/features/flow/utils/layout"
-import { cn } from "@/lib/utils"
+import { cn } from "cn"
 
 /** LaneFrame is the services or the resources half of a box, labelled. */
 function LaneFrame({ data }: NodeProps<Node<LaneData>>) {

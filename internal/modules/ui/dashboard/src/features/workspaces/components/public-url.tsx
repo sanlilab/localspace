@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { toasts } from "@/lib/toasts"
-import { cn } from "@/lib/utils"
+import { cn } from "cn"
 
 const bare = (url: string) => url.replace(/^https?:\/\//u, "")
 

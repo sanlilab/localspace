@@ -1,21 +1,16 @@
 import { HistoryIcon, RotateCcwIcon, ScrollTextIcon } from "lucide-react"
 
 import type * as c from "@/types/api"
-import { FrameworkLogo, frameworkLabel } from "@/components/framework-logo"
 import { RowAction, tone } from "@/components/row-action"
+import { UnitCell } from "@/components/unit-cell"
 
 export function ResourceName({ resource: r }: { resource: c.ResourceState }) {
   return (
-    <div className="flex items-center gap-2.5">
-      <FrameworkLogo framework={r.kind} />
-      <div className="min-w-0">
-        <div className="font-medium">{r.name}</div>
-        <div className="text-xs text-muted-foreground">
-          {frameworkLabel(r.kind)}
-          {r.hostPort === undefined ? "" : ` · :${String(r.hostPort)}`}
-        </div>
-      </div>
-    </div>
+    <UnitCell
+      framework={r.kind}
+      name={r.name}
+      details={[r.hostPort === undefined ? undefined : `:${String(r.hostPort)}`]}
+    />
   )
 }
 

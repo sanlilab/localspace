@@ -7,7 +7,7 @@ import { useFullscreen } from "@/hooks/use-fullscreen"
 import { PortalContainer } from "@/lib/portal-container"
 import { useTerminalAppearance } from "@/stores/terminal-settings"
 import { Button } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
+import { cn } from "cn"
 
 /** socketURL is a WebSocket on the server the page came from. */
 function socketURL(path: string) {

@@ -1,18 +1,18 @@
-import { useNavigate } from "@tanstack/react-router"
 import { useState } from "react"
 
-import { useSharedInstances } from "@/api/workspaces"
-import { resetResource, useDataSizes } from "@/features/workspaces/api/workspaces"
+import { useOwnerId } from "@/api/workspaces"
+import { useDataSizes } from "@/features/workspaces/api/workspaces"
 import type * as c from "@/types/api"
 import { useUsage } from "@/lib/usage"
-import { Confirm } from "@/components/confirm-dialog"
 import { StatusBadge } from "@/components/status-badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ResourceActions, ResourceName } from "@/features/workspaces/components/resource-actions"
 import { DataSize } from "@/features/workspaces/components/data-size"
-import { UsageCell } from "@/features/workspaces/components/usage-cell"
+import { ResetResource } from "@/features/workspaces/components/reset-resource"
+import { UsageCells } from "@/features/workspaces/components/usage-cell"
 import { Through } from "@/features/workspaces/components/resource-through"
 import { VolumesTable } from "@/features/workspaces/components/volumes-table"
+import { useOpenUnit } from "@/features/workspaces/hooks/use-open-unit"
 import { stopRowClick } from "@/utils/rows"
 
 /** isolationLabel says where a resource's data lives. */
@@ -35,20 +35,10 @@ interface ResourcesTabProps {
 /** ResourcesTab is a workspace's resources, or a service's: servers with status and usage, then volumes. */
 export function ResourcesTab({ workspace, resources = workspace.resources, uses }: ResourcesTabProps) {
   const usage = useUsage()
-  const navigate = useNavigate()
-  const shared = useSharedInstances()
+  const ownerOf = useOwnerId(workspace.id)
+  const open = useOpenUnit(workspace.name)
   const sizes = useDataSizes(workspace.name)
   const [resetting, setResetting] = useState<string | null>(null)
-
-  const ownerOf = (r: c.ResourceState) =>
-    r.shared ? (shared.data?.find((i) => `${i.service}@${i.ref}` === r.shared)?.id ?? "") : workspace.id
-  const open = (unit: string, tab?: string) => {
-    void navigate({
-      to: "/workspaces/$name/units/$unit",
-      params: { name: workspace.name, unit },
-      search: { tab },
-    })
-  }
 
   // Volumes hold data and run nothing: no status, usage or logs, so they get a table of their own.
   const servers = resources.filter((r) => r.kind !== "volume")
@@ -94,12 +84,7 @@ export function ResourcesTab({ workspace, resources = workspace.resources, uses 
                 <TableCell>
                   <StatusBadge status={r.status} />
                 </TableCell>
-                <TableCell>
-                  <UsageCell series={usage.unit(ownerOf(r), r.name, "cpu")} />
-                </TableCell>
-                <TableCell>
-                  <UsageCell series={usage.unit(ownerOf(r), r.name, "memory")} />
-                </TableCell>
+                <UsageCells series={(metric) => usage.unit(ownerOf(r.shared), r.name, metric)} />
                 <TableCell>
                   <DataSize resource={r} sizes={sizes.data} loading={sizes.isPending} />
                 </TableCell>
@@ -120,25 +105,15 @@ export function ResourcesTab({ workspace, resources = workspace.resources, uses 
         </Table>
       )}
       {volumes.length > 0 && <VolumesTable workspace={workspace.name} volumes={volumes} onReset={setResetting} />}
-      <Confirm
+      <ResetResource
+        workspace={workspace.name}
+        resource={resetting ?? ""}
+        volume={resettingVolume}
         open={resetting !== null}
         onOpenChange={(o) => {
           if (!o) {
             setResetting(null)
           }
-        }}
-        title={`Reset ${resetting ?? ""}?`}
-        description={
-          resettingVolume
-            ? "It empties the volume and unpacks its seed archive again, if it has one; everything written to it is lost."
-            : "It re-creates the resource from its seed; everything written to it is lost."
-        }
-        action="Reset"
-        run={async () => {
-          const name = resetting ?? ""
-          await resetResource(workspace.name, name)
-
-          return `${name} reset from its seed`
         }}
       />
     </>

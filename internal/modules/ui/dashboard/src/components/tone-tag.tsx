@@ -15,6 +15,23 @@ export const toneClass: Record<Tone, string> = {
   teal: "border-teal-600/30 bg-teal-50 text-teal-700 dark:bg-teal-950/40 dark:text-teal-400",
 }
 
+/** Signal is a tone that says how something is doing: well, on its way, or in trouble. */
+export type Signal = Extract<Tone, "ok" | "amber" | "bad">
+
+/** signalText colors a word or a number by its signal. */
+export const signalText: Record<Signal, string> = {
+  ok: "text-emerald-600 dark:text-emerald-400",
+  amber: "text-amber-600 dark:text-amber-400",
+  bad: "text-red-600 dark:text-red-400",
+}
+
+/** signalDot colors the dot that marks a status by its signal. */
+export const signalDot: Record<Signal, string> = {
+  ok: "bg-emerald-500",
+  amber: "bg-amber-500",
+  bad: "bg-red-500",
+}
+
 /** Tag is a small badge in a tone. */
 export function Tag({ tone, children }: { tone: Tone; children: ReactNode }) {
   return (

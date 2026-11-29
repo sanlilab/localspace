@@ -14,7 +14,7 @@ import { BusyIcon, Spinner } from "@/components/ui/spinner"
 import { useCheckout, useCheckoutPlan, useReleaseCheckout } from "@/features/workspaces/api/checkout"
 import type * as c from "@/types/api"
 import { toasts } from "@/lib/toasts"
-import { cn } from "@/lib/utils"
+import { cn } from "cn"
 
 interface DialogProps {
   open: boolean

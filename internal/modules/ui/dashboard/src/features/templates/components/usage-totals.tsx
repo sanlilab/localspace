@@ -2,7 +2,7 @@ import { HardDriveIcon, MemoryStickIcon } from "lucide-react"
 
 import type * as c from "@/types/api"
 import { formatBytes } from "@/lib/usage"
-import { cn } from "@/lib/utils"
+import { cn } from "cn"
 
 /**
  * UsageTotals is what a workspace of a template uses on average: the memory of everything running and the disk of

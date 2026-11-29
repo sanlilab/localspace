@@ -85,8 +85,6 @@ export const api = {
     request<c.SourceHistory>("GET", `${ws(name)}/services/${enc(service)}/source`),
   commit: (name: string, service: string, sha: string) =>
     request<c.CommitDetail>("GET", `${ws(name)}/services/${enc(service)}/commits/${enc(sha)}`),
-  restart: (name: string, service: string) =>
-    request<c.UpResult>("POST", `${ws(name)}/services/${enc(service)}/restart`),
   /** restartSome restarts these services in one down and one up; every unit of the workspace when none are named. */
   restartSome: (name: string, services: string[] = []) =>
     request<c.UpResult>(

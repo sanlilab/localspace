@@ -1,7 +1,7 @@
 import { ExternalLinkIcon, FolderGitIcon } from "lucide-react"
 
 import type * as c from "@/types/api"
-import { FrameworkLogo } from "@/components/framework-logo"
+import { FrameworkLogo, frameworkLabel } from "@/components/framework-logo"
 import { Button } from "@/components/ui/button"
 import { RepoAvatar } from "@/components/repo-avatar"
 import { stopRowClick } from "@/utils/rows"
@@ -15,18 +15,18 @@ function host(remote: c.Remote | undefined) {
   return remote?.url ? new URL(remote.url).host : "on this machine"
 }
 
-/** Code hosts by provider: their name and where a commit's page is under a repository's. */
-const hosts: Partial<Record<string, { label: string; commit: string }>> = {
-  github: { label: "GitHub", commit: "/commit/" },
-  gitlab: { label: "GitLab", commit: "/-/commit/" },
-  bitbucket: { label: "Bitbucket", commit: "/commits/" },
+/** Where a commit's page is under a repository's, by code host; the hosts are named by their logos' labels. */
+const commitPaths: Partial<Record<string, string>> = {
+  github: "/commit/",
+  gitlab: "/-/commit/",
+  bitbucket: "/commits/",
 }
 
 /** commitURL is a commit's page on the repository's code host; undefined when origin is not one localspace knows. */
 export function commitURL(remote: c.Remote | undefined, sha: string) {
-  const at = remote?.provider ? hosts[remote.provider] : undefined
+  const path = remote?.provider ? commitPaths[remote.provider] : undefined
 
-  return at && remote?.url ? `${remote.url}${at.commit}${sha}` : undefined
+  return path && remote?.url ? `${remote.url}${path}${sha}` : undefined
 }
 
 /** RemoteLink is a button to the repository's page on its host, with the host's logo; nothing for a local repository. */
@@ -35,7 +35,7 @@ export function RemoteLink({ remote }: { remote: c.Remote | undefined }) {
     return null
   }
 
-  const label = remote.provider ? (hosts[remote.provider]?.label ?? remote.provider) : new URL(remote.url).host
+  const label = remote.provider ? frameworkLabel(remote.provider) : new URL(remote.url).host
 
   return (
     <Button variant="outline" size="sm" asChild>

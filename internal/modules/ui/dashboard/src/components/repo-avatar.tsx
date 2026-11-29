@@ -1,7 +1,8 @@
 import { useState } from "react"
 
 import type * as c from "@/types/api"
-import { cn } from "@/lib/utils"
+import { hash } from "@/utils/hash"
+import { cn } from "cn"
 
 /** Tile colors for repositories without a picture; the same name always gets the same one. */
 const tiles = [
@@ -18,15 +19,6 @@ function initials(name: string) {
   const parts = name.split(/[-_.\s]+/u).filter((p) => p !== "")
 
   return (parts.length > 1 ? parts[0][0] + parts[1][0] : name.slice(0, 2)).toUpperCase()
-}
-
-function tileOf(name: string) {
-  let h = 0
-  for (const ch of name) {
-    h = (h * 31 + (ch.codePointAt(0) ?? 0)) >>> 0
-  }
-
-  return tiles[h % tiles.length]
 }
 
 interface RepoAvatarProps {
@@ -66,7 +58,7 @@ export function RepoAvatar({ remote, name, className }: RepoAvatarProps) {
       className={cn(
         size,
         "grid place-items-center text-[0.6rem] font-semibold text-white",
-        tileOf(remote?.name ?? name)
+        tiles[hash(remote?.name ?? name) % tiles.length]
       )}
     >
       {initials(remote?.name ?? name)}

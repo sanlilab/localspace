@@ -1,13 +1,14 @@
 import { useNavigate } from "@tanstack/react-router"
 import { Trash2Icon } from "lucide-react"
 
+import { sharedName } from "@/api/workspaces"
 import { Confirm } from "@/components/confirm-dialog"
-import { ServiceLogo, frameworkLabel } from "@/components/framework-logo"
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { UsageCell } from "@/features/workspaces/components/usage-cell"
+import { UnitCell } from "@/components/unit-cell"
+import { UsageCells } from "@/features/workspaces/components/usage-cell"
 import { removeSharedInstance } from "@/features/workspaces/api/workspaces"
 import { useUsage } from "@/lib/usage"
 import type * as c from "@/types/api"
@@ -41,7 +42,7 @@ export function SharedCard({ instances }: { instances: c.SharedInstance[] }) {
           </TableHeader>
           <TableBody>
             {instances.map((s) => {
-              const name = `${s.service}@${s.ref}`
+              const name = sharedName(s)
               // An instance has no page of its own: it opens as the service of the first workspace that uses it.
               const user = s.users.at(0)
 
@@ -56,15 +57,7 @@ export function SharedCard({ instances }: { instances: c.SharedInstance[] }) {
                   }}
                 >
                   <TableCell>
-                    <div className="flex items-center gap-2.5">
-                      <ServiceLogo framework={s.framework} run={s.run} />
-                      <div className="min-w-0">
-                        <div className="font-medium">{s.service}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {frameworkLabel(s.framework, s.run)} · {s.ref}
-                        </div>
-                      </div>
-                    </div>
+                    <UnitCell framework={s.framework} run={s.run} name={s.service} details={[s.ref]} />
                   </TableCell>
                   <TableCell className={s.users.length === 0 ? "text-muted-foreground" : undefined}>
                     {s.users.join(", ") || "nobody"}
@@ -72,12 +65,7 @@ export function SharedCard({ instances }: { instances: c.SharedInstance[] }) {
                   <TableCell>
                     <StatusBadge status={s.status} />
                   </TableCell>
-                  <TableCell>
-                    <UsageCell series={usage.owners([s.id], "cpu")} />
-                  </TableCell>
-                  <TableCell>
-                    <UsageCell series={usage.owners([s.id], "memory")} />
-                  </TableCell>
+                  <UsageCells series={(metric) => usage.owners([s.id], metric)} />
                   <TableCell onClick={stopRowClick}>
                     <Confirm
                       title={`Remove ${name}?`}

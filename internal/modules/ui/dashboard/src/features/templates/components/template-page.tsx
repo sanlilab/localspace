@@ -1,18 +1,18 @@
-import { Link } from "@tanstack/react-router"
-import { ArrowLeftIcon, BoxesIcon, DatabaseIcon, FolderGitIcon, ServerIcon, type LucideIcon } from "lucide-react"
+import { BoxesIcon, DatabaseIcon, FolderGitIcon, ServerIcon, type LucideIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import { Skeleton } from "skullet/react"
 
 import { useTemplates } from "@/api/templates"
-import { useWorkspaces } from "@/api/workspaces"
+import { useWorkspaces, workspacesOf } from "@/api/workspaces"
 import { TemplateHeader } from "@/features/templates/components/template-header"
 import { TemplateResources } from "@/features/templates/components/template-resources"
 import { TemplateServices } from "@/features/templates/components/template-services"
 import { sampleTemplates } from "@/lib/samples"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { BackLink } from "@/components/back-link"
 import { EmptyState } from "@/components/empty-state"
 import { toneClass, type Tone } from "@/components/tone-tag"
-import { cn } from "@/lib/utils"
+import { cn } from "cn"
 
 interface TemplatePageProps {
   name: string
@@ -35,17 +35,11 @@ export function TemplatePage({ name, children }: TemplatePageProps) {
   }
 
   const t = found ?? sampleTemplates[0]
-  const users = (workspaces.data ?? []).filter((w) => w.template === t.name)
+  const users = workspacesOf(workspaces.data, t.name)
 
   return (
     <>
-      <Link
-        to="/templates"
-        className="flex items-center gap-1.5 self-start text-sm text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeftIcon className="size-4" />
-        Templates
-      </Link>
+      <BackLink to="/templates">Templates</BackLink>
       <Skeleton loading={found === undefined} label="Loading the template">
         <div className="flex flex-col gap-6">
           <TemplateHeader template={t} />

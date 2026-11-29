@@ -2,6 +2,7 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { createContext, use, useEffect, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 
+import { sharedName } from "@/api/workspaces"
 import { api, keys } from "@/lib/api-client"
 import * as c from "@/types/api"
 import { decode } from "@/lib/decode"
@@ -84,9 +85,7 @@ async function notify(client: QueryClient, event: c.Event) {
     }),
   ]).catch(() => [[], []] as const)
   const instance = shared.find((s) => s.id === event.owner)
-  const owner =
-    workspaces.find((w) => w.id === event.owner)?.name ??
-    (instance ? `${instance.service}@${instance.ref}` : event.owner)
+  const owner = workspaces.find((w) => w.id === event.owner)?.name ?? (instance ? sharedName(instance) : event.owner)
   const what = event.unit ? `${owner}/${event.unit}` : owner
 
   switch (event.type) {

@@ -2,13 +2,14 @@ import { ExternalLinkIcon } from "lucide-react"
 import { Skeleton } from "skullet/react"
 
 import { commitURL } from "@/components/repo-source"
+import { Since } from "@/components/since"
+import { signalText } from "@/components/tone-tag"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { useCommit } from "@/features/workspaces/api/sources"
-import { cn } from "@/lib/utils"
+import { cn } from "cn"
 import type * as c from "@/types/api"
-import { formatSince } from "@/utils/time"
 
 const sample: c.CommitDetail = {
   sha: "0000000",
@@ -65,8 +66,7 @@ function CommitBody({ commit: d, url }: { commit: c.CommitDetail; url: string | 
       <DialogHeader>
         <DialogTitle className="pr-8">{d.subject}</DialogTitle>
         <DialogDescription>
-          <span className="font-mono">{d.sha.slice(0, 7)}</span> · {d.author} ·{" "}
-          <span title={new Date(d.at).toLocaleString()}>{formatSince(d.at)}</span>
+          <span className="font-mono">{d.sha.slice(0, 7)}</span> · {d.author} · <Since at={d.at} />
         </DialogDescription>
       </DialogHeader>
       {url && (
@@ -86,8 +86,7 @@ function CommitBody({ commit: d, url }: { commit: c.CommitDetail; url: string | 
               <span className="text-xs text-muted-foreground">binary</span>
             ) : (
               <span className="font-mono text-xs tabular-nums">
-                <span className="text-emerald-600 dark:text-emerald-400">+{f.added}</span>{" "}
-                <span className="text-red-600 dark:text-red-400">−{f.deleted}</span>
+                <span className={signalText.ok}>+{f.added}</span> <span className={signalText.bad}>−{f.deleted}</span>
               </span>
             )}
           </li>

@@ -24,8 +24,8 @@ func (a *api) serviceSource(r *http.Request) (any, error) {
 	return a.core.ServiceSource(r.Context(), r.PathValue("ws"), r.PathValue("svc"), limit)
 }
 
-func (a *api) restartServices(r *http.Request, services []string) (any, error) {
-	return a.core.Restart(detached(r), contract.UpRequest{Name: r.PathValue("ws"), Services: services})
+func (a *api) restart(r *http.Request) (any, error) {
+	return a.core.Restart(detached(r), contract.UpRequest{Name: r.PathValue("ws"), Services: r.URL.Query()["service"]})
 }
 
 // run sends one kept run's log as plain text, which the browser can also save.

@@ -34,7 +34,8 @@ import {
   type SimpleIcon,
 } from "simple-icons"
 
-import { cn } from "@/lib/utils"
+import { signalDot, type Signal } from "@/components/tone-tag"
+import { cn } from "cn"
 
 /** Logos by what discovery reports (internal/core/discover) and by resource kind; bundled, so they work offline. */
 const icons: Record<string, { icon: SimpleIcon; label: string }> = {
@@ -71,12 +72,7 @@ const icons: Record<string, { icon: SimpleIcon; label: string }> = {
 }
 
 /** Logos whose brand color is black would vanish on a dark background; they take the text color. */
-const dark: Record<string, true> = {
-  "000000": true,
-  "0A0A0A": true,
-  "092E20": true,
-  "181717": true,
-}
+const dark = new Set(["000000", "0A0A0A", "092E20", "181717"])
 
 /** frameworkLabel names what a service is built with, or how it runs when discovery recognized nothing. */
 export function frameworkLabel(framework: string | undefined, run?: string) {
@@ -124,12 +120,13 @@ export function ServiceLogo({ framework, run, className }: LogoProps) {
   )
 }
 
-const dots: Record<string, string> = {
-  running: "bg-emerald-500",
-  ready: "bg-emerald-500",
-  starting: "bg-amber-500",
-  failed: "bg-red-500",
-  exited: "bg-red-500",
+/** statusSignals are the statuses a unit's dot marks with a color; the dot of any other is gray. */
+const statusSignals: Partial<Record<string, Signal>> = {
+  running: "ok",
+  ready: "ok",
+  starting: "amber",
+  failed: "bad",
+  exited: "bad",
 }
 
 /**
@@ -143,6 +140,8 @@ export function UnitAvatar({
   className,
   ...props
 }: LogoProps & { status?: string } & Omit<ComponentProps<"span">, "className">) {
+  const signal = statusSignals[status ?? ""]
+
   return (
     <span className={cn("relative inline-grid size-7 shrink-0 place-items-center", className)} {...props}>
       <ServiceLogo framework={framework} run={run} />
@@ -150,7 +149,7 @@ export function UnitAvatar({
         <span
           className={cn(
             "absolute right-0 bottom-0 size-2 rounded-full ring-2 ring-card",
-            dots[status] ?? "bg-zinc-400"
+            signal === undefined ? "bg-zinc-400" : signalDot[signal]
           )}
         >
           {/* The dot's color is not the only cue: screen readers hear the status after the logo's name. */}
@@ -185,7 +184,7 @@ export function FrameworkLogo({ framework, run, className }: LogoProps) {
       role="img"
       aria-label={known.label}
       className={size}
-      fill={known.icon.hex in dark ? "currentColor" : `#${known.icon.hex}`}
+      fill={dark.has(known.icon.hex) ? "currentColor" : `#${known.icon.hex}`}
     >
       <title>{known.label}</title>
       <path d={known.icon.path} />

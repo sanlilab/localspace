@@ -98,3 +98,8 @@ export function formatBytes(bytes: number) {
 export function formatCPU(percent: number) {
   return `${percent.toFixed(1)}%`
 }
+
+/** peak is the highest of a series' values; zero when it has none. */
+export function peak(values: number[]) {
+  return Math.max(0, ...values)
+}

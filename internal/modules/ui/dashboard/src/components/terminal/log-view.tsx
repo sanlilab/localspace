@@ -5,7 +5,7 @@ import { useLogTerminal, type Filter, type Found, type Line } from "@/components
 import { FullscreenButton, TerminalSettingsButton } from "@/components/terminal/terminal-settings"
 import { useFullscreen } from "@/hooks/use-fullscreen"
 import { PortalContainer } from "@/lib/portal-container"
-import { cn } from "@/lib/utils"
+import { cn } from "cn"
 import { useTerminalAppearance } from "@/stores/terminal-settings"
 import { Segmented } from "@/components/segmented"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"

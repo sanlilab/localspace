@@ -3,7 +3,7 @@ import { CircleCheckIcon, FileWarningIcon, LayoutTemplateIcon, PlusIcon } from "
 import { Skeleton } from "skullet/react"
 
 import { useTemplates } from "@/api/templates"
-import { useWorkspaces } from "@/api/workspaces"
+import { workspacesOf, useWorkspaces } from "@/api/workspaces"
 import type * as c from "@/types/api"
 import { sampleTemplates } from "@/lib/samples"
 import { frameworkLabel } from "@/components/framework-logo"
@@ -107,7 +107,7 @@ function TemplateTable({ templates, workspaces }: { templates: c.TemplateSummary
                 count={t.resources.length}
               />
             </TableCell>
-            <TableCell className="tabular-nums">{workspaces.filter((w) => w.template === t.name).length}</TableCell>
+            <TableCell className="tabular-nums">{workspacesOf(workspaces, t.name).length}</TableCell>
             {usage && (
               <TableCell>{t.usage && <UsageTotals usage={t.usage} className="flex-col gap-y-0.5" />}</TableCell>
             )}

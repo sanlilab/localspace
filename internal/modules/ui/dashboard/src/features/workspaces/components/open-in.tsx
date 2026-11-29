@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { BusyIcon, Spinner } from "@/components/ui/spinner"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { cn } from "@/lib/utils"
+import { cn } from "cn"
 
 const kinds: { kind: string; label: string; icon: ReactNode }[] = [
   { kind: "ide", label: "IDEs", icon: <BracesIcon /> },

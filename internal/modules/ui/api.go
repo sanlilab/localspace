@@ -103,14 +103,9 @@ func (a *api) routes(mux *http.ServeMux) {
 		return core.ServiceCommit(r.Context(), r.PathValue("ws"), r.PathValue("svc"), r.PathValue("sha"))
 	}))
 
-	// Restart stops services and starts them again, `lo restart`: one service, or those in ?service= (every unit of
-	// the workspace when none is named), in one down and one up; their containers are created anew.
-	mux.HandleFunc("POST /api/workspaces/{ws}/services/{svc}/restart", handle(func(r *http.Request) (any, error) {
-		return a.restartServices(r, []string{r.PathValue("svc")})
-	}))
-	mux.HandleFunc("POST /api/workspaces/{ws}/restart", handle(func(r *http.Request) (any, error) {
-		return a.restartServices(r, r.URL.Query()["service"])
-	}))
+	// Restart stops services and starts them again, `lo restart`: those in ?service= (every unit of the workspace
+	// when none is named), in one down and one up; their containers are created anew.
+	mux.HandleFunc("POST /api/workspaces/{ws}/restart", handle(a.restart))
 	mux.HandleFunc("GET /api/workspaces/{ws}/services/{svc}/shell", a.shell)
 	mux.HandleFunc("GET /api/workspaces/{ws}/services/{svc}/editors", handle(func(r *http.Request) (any, error) {
 		return core.Editors(r.Context(), r.PathValue("ws"), r.PathValue("svc"))

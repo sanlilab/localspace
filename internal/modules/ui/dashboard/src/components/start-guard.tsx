@@ -11,9 +11,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { signalText } from "@/components/tone-tag"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { formatBytes } from "@/lib/usage"
-import { cn } from "@/lib/utils"
+import { cn } from "cn"
 
 /** Ask shows a start the machine looks short for and resolves to whether the user starts it anyway. */
 type Ask = (need: c.StartNeed) => Promise<boolean>
@@ -108,12 +109,7 @@ function Needs({ need }: { need: c.StartNeed }) {
           <TableRow key={r.label}>
             <TableCell className="font-medium">{r.label}</TableCell>
             <TableCell className="text-right tabular-nums">{formatBytes(r.needed)}</TableCell>
-            <TableCell
-              className={cn(
-                "text-right tabular-nums",
-                r.needed > r.free && "font-medium text-red-600 dark:text-red-400"
-              )}
-            >
+            <TableCell className={cn("text-right tabular-nums", r.needed > r.free && `font-medium ${signalText.bad}`)}>
               {formatBytes(r.free)}
             </TableCell>
           </TableRow>

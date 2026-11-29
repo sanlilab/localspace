@@ -16,7 +16,7 @@ import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useEnv } from "@/features/workspaces/api/services"
 import { sampleEnv } from "@/lib/samples"
-import { cn } from "@/lib/utils"
+import { cn } from "cn"
 
 /**
  * EnvDialog shows a service's resolved env, as `lo env`; secrets stay masked until revealed. labeled makes its button

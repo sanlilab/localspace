@@ -8,7 +8,8 @@ import { metrics, type Metric } from "@/features/workspaces/utils/metrics"
 import { Sparkline, UsageBar } from "@/components/sparkline"
 import { Card, CardContent } from "@/components/ui/card"
 import { chartTop } from "@/features/workspaces/components/usage-cell"
-import { cn } from "@/lib/utils"
+import { signalText, type Signal } from "@/components/tone-tag"
+import { cn } from "cn"
 
 interface StatProps {
   label: string
@@ -45,16 +46,22 @@ export function Stat({ label, metric, value, detail, chart, valueClass }: StatPr
   )
 }
 
-/** runningClass colors a count of running units: green when all run, amber when some do not, red on a failure. */
-function runningClass(running: number, total: number, failed: number) {
+const live = (s: string) => s === "running" || s === "ready"
+
+/**
+ * countUnits counts the units that run and those that failed. valueClass colors the count of running units: green when
+ * all run, amber when some do not, red on a failure.
+ */
+function countUnits(units: { status: string }[]) {
+  const running = units.filter((u) => live(u.status)).length
+  const failed = units.filter((u) => u.status === "failed").length
+  let signal: Signal = running === units.length ? "ok" : "amber"
   if (failed > 0) {
-    return "text-red-600 dark:text-red-400"
+    signal = "bad"
   }
 
-  return running === total ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"
+  return { running, failed, valueClass: signalText[signal] }
 }
-
-const live = (s: string) => s === "running" || s === "ready"
 
 /** UsageOverview is the machine at a glance: what every workspace uses, the container VM, and what runs. */
 export function UsageOverview({ workspaces, shared }: { workspaces: c.Workspace[]; shared: c.SharedInstance[] }) {
@@ -77,8 +84,7 @@ export function UsageOverview({ workspaces, shared }: { workspaces: c.Workspace[
       status: s.status === "up" ? "running" : s.status,
     })),
   ]
-  const failed = units.filter((u) => u.status === "failed").length
-  const running = units.filter((u) => live(u.status)).length
+  const { running, failed, valueClass } = countUnits(units)
 
   return (
     <Skeleton loading={loading} label="Measuring usage">
@@ -112,7 +118,7 @@ export function UsageOverview({ workspaces, shared }: { workspaces: c.Workspace[
           label="Running"
           metric="running"
           value={running}
-          valueClass={runningClass(running, units.length, failed)}
+          valueClass={valueClass}
           detail={`of ${String(units.length)} services and resources${failed > 0 ? ` · ${String(failed)} failed` : ""}`}
         />
       </div>
@@ -127,8 +133,7 @@ export function WorkspaceUsage({ workspace: w }: { workspace: c.Workspace }) {
   const memory = usage.owners([w.id], "memory")
   const own = [...w.services.filter((s) => !s.shared), ...w.resources.filter((r) => r.kind !== "volume")]
   const shared = w.services.filter((s) => s.shared).length
-  const running = own.filter((u) => live(u.status)).length
-  const failed = own.filter((u) => u.status === "failed").length
+  const { running, valueClass } = countUnits(own)
 
   return (
     <div className="grid grid-cols-3 gap-4">
@@ -154,7 +159,7 @@ export function WorkspaceUsage({ workspace: w }: { workspace: c.Workspace }) {
         label="Running"
         metric="running"
         value={running}
-        valueClass={runningClass(running, own.length, failed)}
+        valueClass={valueClass}
         detail={`of ${String(own.length)} services and resources${shared > 0 ? ` · ${String(shared)} shared` : ""}`}
       />
     </div>

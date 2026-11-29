@@ -20,7 +20,7 @@ export function useServiceActions(workspace: string, service: string) {
       () => `${service} stopped`
     ),
     restart: useAct(
-      () => api.restart(workspace, service),
+      () => api.restartSome(workspace, [service]),
       (r) => (r.failed.includes(service) ? `${service} failed` : `${service} restarted`)
     ),
   }

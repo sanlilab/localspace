@@ -1,10 +1,10 @@
 import { Link } from "@tanstack/react-router"
 
 import type * as c from "@/types/api"
-import { ServiceLogo, frameworkLabel } from "@/components/framework-logo"
 import { StatusBadge } from "@/components/status-badge"
 import { EmptyState } from "@/components/empty-state"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { UnitCell } from "@/components/unit-cell"
 import { ResourcesTab } from "@/features/workspaces/components/resources-tab"
 import { Through } from "@/features/workspaces/components/resource-through"
 
@@ -57,19 +57,19 @@ export function UsedByTab({ workspace, resource }: { workspace: c.Workspace; res
         {users.map(({ service: s, use }) => (
           <TableRow key={s.name}>
             <TableCell>
-              <div className="flex items-center gap-2.5">
-                <ServiceLogo framework={s.framework} run={s.run} />
-                <div className="min-w-0">
+              <UnitCell
+                framework={s.framework}
+                run={s.run}
+                name={
                   <Link
                     to="/workspaces/$name/units/$unit"
                     params={{ name: workspace.name, unit: s.name }}
-                    className="font-medium hover:underline"
+                    className="hover:underline"
                   >
                     {s.name}
                   </Link>
-                  <div className="text-xs text-muted-foreground">{frameworkLabel(s.framework, s.run)}</div>
-                </div>
-              </div>
+                }
+              />
             </TableCell>
             <TableCell>
               <Through use={use} />

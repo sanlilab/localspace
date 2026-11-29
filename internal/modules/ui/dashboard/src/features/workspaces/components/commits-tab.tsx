@@ -7,10 +7,10 @@ import { CommitDialog } from "@/features/workspaces/components/commit-dialog"
 import { sampleHistory } from "@/lib/samples"
 import { RepoAvatar } from "@/components/repo-avatar"
 import { RemoteHost, RemoteLink } from "@/components/repo-source"
+import { Since } from "@/components/since"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { formatSince } from "@/utils/time"
 
 /** CommitsTab is where a service's code comes from: its branch and checkout, unsaved work, and latest commits. */
 export function CommitsTab({ workspace, service }: { workspace: string; service: string }) {
@@ -94,8 +94,8 @@ export function CommitsTab({ workspace, service }: { workspace: string; service:
                 </TableCell>
                 <TableCell className="max-w-lg truncate">{cm.subject}</TableCell>
                 <TableCell className="text-muted-foreground">{cm.author}</TableCell>
-                <TableCell className="text-muted-foreground tabular-nums" title={new Date(cm.at).toLocaleString()}>
-                  {formatSince(cm.at)}
+                <TableCell className="text-muted-foreground tabular-nums">
+                  <Since at={cm.at} />
                 </TableCell>
               </TableRow>
             ))}

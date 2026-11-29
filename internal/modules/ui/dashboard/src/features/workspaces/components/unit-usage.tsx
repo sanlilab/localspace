@@ -1,10 +1,9 @@
-import { formatBytes, formatCPU, useUsage } from "@/lib/usage"
+import { formatBytes, formatCPU, peak, useUsage } from "@/lib/usage"
 import { Sparkline } from "@/components/sparkline"
 import { Stat } from "@/features/workspaces/components/usage-cards"
 import { chartTop } from "@/features/workspaces/components/usage-cell"
 import type { Unit } from "@/features/workspaces/components/unit-tabs"
 
-const peak = (values: number[]) => Math.max(0, ...values)
 const mean = (values: number[]) => (values.length > 0 ? values.reduce((a, v) => a + v, 0) / values.length : 0)
 
 /** UnitUsage is what the unit uses now and over the last two minutes. */

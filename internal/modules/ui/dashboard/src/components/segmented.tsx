@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode } from "react"
 
-import { cn } from "@/lib/utils"
+import { cn } from "cn"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
 /**

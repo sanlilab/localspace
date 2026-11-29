@@ -1,10 +1,11 @@
 import { LockIcon, ServerIcon, SproutIcon, UsersIcon } from "lucide-react"
 
 import * as c from "@/types/api"
-import { FrameworkLogo, frameworkLabel } from "@/components/framework-logo"
+import { frameworkLabel } from "@/components/framework-logo"
 import { UnitLogos } from "@/components/unit-logos"
 import { Tag } from "@/components/tone-tag"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
+import { UnitCell } from "@/components/unit-cell"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { AverageCell } from "@/features/templates/components/average-cell"
 import { UnitTableHead } from "@/features/templates/components/unit-table-head"
@@ -18,13 +19,7 @@ export function TemplateResources({ template: t }: { template: c.TemplateSummary
         {t.resources.map((r) => (
           <TableRow key={r.name}>
             <TableCell>
-              <div className="flex items-center gap-2.5">
-                <FrameworkLogo framework={r.kind} />
-                <div className="min-w-0">
-                  <div className="truncate font-medium">{r.name}</div>
-                  <div className="truncate text-xs text-muted-foreground">{frameworkLabel(r.kind)}</div>
-                </div>
-              </div>
+              <UnitCell framework={r.kind} name={r.name} truncate />
             </TableCell>
             <TableCell>
               <UsedBy names={r.usedBy} services={t.services} />
