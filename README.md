@@ -41,6 +41,10 @@ mkdir -p ~/.local/bin && install -m 755 "localspace_${os}_${arch}" ~/.local/bin/
 
 `gh release download` takes the latest release; give a tag (`gh release download v0.1.0 …`) for another.
 
+Shell completion, which also completes workspace, service and template names: `lo completion zsh` (or bash, fish,
+powershell) prints the script; `lo completion zsh --help` shows where to put it. `lo` exits 1 when a command fails
+and 2 when the command line is wrong (unknown command or flag, wrong arguments).
+
 ## Development
 
 Needs Go 1.27.4 or later and golangci-lint 2.15 (`brew install golangci-lint`); Node 24 and pnpm for the dashboard

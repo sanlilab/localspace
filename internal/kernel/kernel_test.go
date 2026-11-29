@@ -117,6 +117,67 @@ func TestFailedSubcommandStillShutsDownWhatItBuilt(t *testing.T) {
 	}
 }
 
+// Shells run `lo __complete` on every Tab; a completion that lists workspaces builds the core, and through it engine
+// plugins, which must not be left running.
+func TestCompletionShutsDownWhatItBuilt(t *testing.T) {
+	t.Parallel()
+
+	db := &container{}
+	core := module{name: "core", register: func(r *kernel.Registrar) {
+		do.ProvideNamed(r.Injector(), "db", func(do.Injector) (*container, error) { return db, nil })
+		r.Command(&cobra.Command{
+			Use: "up <workspace>",
+			ValidArgsFunction: func(*cobra.Command, []string, string) ([]cobra.Completion, cobra.ShellCompDirective) {
+				if _, err := do.InvokeNamed[*container](r.Injector(), "db"); err != nil {
+					return nil, cobra.ShellCompDirectiveError
+				}
+
+				return []cobra.Completion{"shop-a"}, cobra.ShellCompDirectiveNoFileComp
+			},
+			RunE: func(*cobra.Command, []string) error { return nil },
+		})
+	}}
+
+	code, stdout, _ := run(t, []kernel.Module{core}, cobra.ShellCompRequestCmd, "up", "")
+
+	if code != 0 || stdout != "shop-a\n:4\n" {
+		t.Errorf("got exit %d, stdout %q", code, stdout)
+	}
+
+	if !db.stopped {
+		t.Error("db was not shut down")
+	}
+}
+
+// Scripts tell a mistyped command line (exit 2, as Unix tools do) from a command that ran and failed (exit 1).
+func TestUsageMistakeExitsTwoAndFailureOne(t *testing.T) {
+	t.Parallel()
+
+	core := module{name: "core", register: func(r *kernel.Registrar) {
+		r.Command(
+			&cobra.Command{Use: "up <workspace>", Args: cobra.ExactArgs(1), RunE: func(*cobra.Command, []string) error {
+				return errors.New("port 3000 is taken")
+			}},
+		)
+	}}
+
+	for args, want := range map[string][]string{
+		"unknown command": {"upp"},
+		"unknown flag":    {"up", "shop-a", "--force"},
+		"wrong arg count": {"up"},
+		"run that failed": {"up", "shop-a"},
+	} {
+		wantCode := 2
+		if args == "run that failed" {
+			wantCode = 1
+		}
+
+		if code, _, stderr := run(t, []kernel.Module{core}, want...); code != wantCode {
+			t.Errorf("%s: got exit %d, want %d (stderr %q)", args, code, wantCode, stderr)
+		}
+	}
+}
+
 // Cobra accepts two commands with the same name and silently runs one; a plugin adding `up` must fail loudly.
 func TestCommandClaimedByTwoModulesIsRefused(t *testing.T) {
 	t.Parallel()

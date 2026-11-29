@@ -78,13 +78,21 @@ func New(opts Options, modules ...Module) (*Kernel, error) {
 	return k, nil
 }
 
-// Run executes the command line args and returns the process exit code. An error is printed as one line on stderr
-// and, with --json, also as {"error": {"code", "message"}} on stdout, the code coming from an error that has an
-// ErrorCode method, such as the core's; a failed result that was already printed (a [Failer]) is not repeated.
+// Run executes the command line args and returns the process exit code: 1 when a command ran and failed, 2 when the
+// command line itself was wrong (unknown command or flag, wrong arguments), as Unix tools do. An error is printed as
+// one line on stderr and, with --json, also as {"error": {"code", "message"}} on stdout, the code coming from an
+// error that has an ErrorCode method, such as the core's; a failed result that was already printed (a [Failer]) is
+// not repeated.
 func (k *Kernel) Run(ctx context.Context, args []string) int {
 	k.root.SetArgs(args)
 
-	err := k.root.ExecuteContext(ctx)
+	cmd, err := k.root.ExecuteContextC(ctx)
+	if cmd != nil && cmd.Name() == cobra.ShellCompRequestCmd {
+		// cobra adds its completion command as it runs, so withShutdown never saw it. The shell reads only the
+		// candidates, so a failed shutdown is not reported.
+		_ = k.shutdown(context.WithoutCancel(ctx))
+	}
+
 	if err == nil {
 		return 0
 	}
@@ -99,7 +107,11 @@ func (k *Kernel) Run(ctx context.Context, args []string) int {
 		_ = writeJSON(k.opts.Stdout, errorBody{Error: newErrorInfo(err)})
 	}
 
-	return 1
+	if _, ran := errors.AsType[runError](err); ran {
+		return 1
+	}
+
+	return exitUsage
 }
 
 // ExitError ends a command with a command's own exit code, such as `lo exec`'s, and prints nothing.
@@ -108,6 +120,14 @@ type ExitError struct {
 }
 
 func (e *ExitError) Error() string { return fmt.Sprintf("exit status %d", e.Code) }
+
+// exitUsage is the exit code of a wrong command line.
+const exitUsage = 2
+
+// runError marks an error returned by a command's run, as opposed to cobra refusing the command line before it.
+type runError struct{ error }
+
+func (r runError) Unwrap() error { return r.error }
 
 type errorBody struct {
 	Error errorInfo `json:"error"`
@@ -193,9 +213,12 @@ func (k *Kernel) withShutdown(c *cobra.Command) {
 	if run := runFunc(c); run != nil {
 		c.Run = nil
 		c.RunE = func(cmd *cobra.Command, args []string) error {
-			err := run(cmd, args)
+			err := errors.Join(run(cmd, args), k.shutdown(context.WithoutCancel(cmd.Context())))
+			if err != nil {
+				return runError{err}
+			}
 
-			return errors.Join(err, k.shutdown(context.WithoutCancel(cmd.Context())))
+			return nil
 		}
 	}
 

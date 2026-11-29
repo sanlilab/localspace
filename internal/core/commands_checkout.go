@@ -18,8 +18,9 @@ func checkoutCommand(i do.Injector) *cobra.Command {
 	var release, yes bool
 
 	cmd := &cobra.Command{
-		Use:   "checkout <workspace> | --release",
-		Short: "Forward the template's own ports (3000, 5432, ...) to this workspace, or stop forwarding them",
+		Use:               "checkout <workspace> | --release",
+		ValidArgsFunction: completeArgs(i),
+		Short:             "Forward the template's own ports (3000, 5432, ...) to this workspace, or stop forwarding them",
 		Long: "Forward the template's own ports (3000, 5432, ...) on 127.0.0.1 to this workspace, taking them from the\n" +
 			"workspace that has them; --release stops forwarding them. Each shows what it will change and asks first.",
 		Args: func(_ *cobra.Command, args []string) error {

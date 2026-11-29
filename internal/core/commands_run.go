@@ -25,9 +25,10 @@ import (
 // dbSizeCommand is `lo db size`: how much data each resource of a workspace holds in its volumes.
 func dbSizeCommand(i do.Injector) *cobra.Command {
 	return &cobra.Command{
-		Use:   "size <workspace>",
-		Short: "Show how much data each resource of a workspace holds in its volumes",
-		Args:  cobra.ExactArgs(1),
+		Use:               "size <workspace>",
+		ValidArgsFunction: completeArgs(i),
+		Short:             "Show how much data each resource of a workspace holds in its volumes",
+		Args:              cobra.ExactArgs(1),
 		RunE: kernel.Handle(
 			func(cmd *cobra.Command, args []string) ([]contract.DataSize, error) {
 				c, err := invoke(i)
@@ -57,9 +58,10 @@ func upCommand(i do.Injector) *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		Use:   "up [<workspace>]",
-		Short: "Materialize sources, provision resources and start services until they are ready",
-		Args:  cobra.MaximumNArgs(1),
+		Use:               "up [<workspace>]",
+		ValidArgsFunction: completeArgs(i),
+		Short:             "Materialize sources, provision resources and start services until they are ready",
+		Args:              cobra.MaximumNArgs(1),
 		RunE: kernel.Handle(
 			func(cmd *cobra.Command, args []string) (contract.UpResult, error) {
 				flags, err := parseEnv(envFlags)
@@ -148,9 +150,10 @@ func downCommand(i do.Injector) *cobra.Command {
 	var services []string
 
 	cmd := &cobra.Command{
-		Use:   "down [<workspace>]",
-		Short: "Stop a workspace's processes and containers; keep worktrees, data and ports",
-		Args:  cobra.MaximumNArgs(1),
+		Use:               "down [<workspace>]",
+		ValidArgsFunction: completeArgs(i),
+		Short:             "Stop a workspace's processes and containers; keep worktrees, data and ports",
+		Args:              cobra.MaximumNArgs(1),
 		RunE: kernel.Handle(
 			func(cmd *cobra.Command, args []string) (contract.Workspace, error) {
 				c, err := invoke(i)
@@ -178,9 +181,10 @@ func logsCommand(i do.Injector) *cobra.Command {
 	var follow bool
 
 	cmd := &cobra.Command{
-		Use:   "logs <workspace> [unit ...]",
-		Short: "Print the logs of a workspace's services and resources",
-		Args:  cobra.MinimumNArgs(1),
+		Use:               "logs <workspace> [unit ...]",
+		ValidArgsFunction: completeArgs(i, unitsIn),
+		Short:             "Print the logs of a workspace's services and resources",
+		Args:              cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := invoke(i)
 			if err != nil {
@@ -214,9 +218,10 @@ func dbCommand(i do.Injector) *cobra.Command {
 	var yes bool
 
 	reset := &cobra.Command{
-		Use:   "reset <workspace> <resource>",
-		Short: "Re-create a resource from its seed; its data is lost",
-		Args:  cobra.ExactArgs(2), //nolint:mnd // workspace and resource
+		Use:               "reset <workspace> <resource>",
+		ValidArgsFunction: completeArgs(i, resourcesIn),
+		Short:             "Re-create a resource from its seed; its data is lost",
+		Args:              cobra.ExactArgs(2), //nolint:mnd // workspace and resource
 		RunE: kernel.Handle(
 			func(cmd *cobra.Command, args []string) (contract.ResourceState, error) {
 				if err := confirm(cmd, yes, fmt.Sprintf("Re-create %s from its seed? [y/N] ", args[1])); err != nil {
@@ -276,9 +281,10 @@ func terminal(cmd *cobra.Command) (*os.File, bool) {
 
 func execCommand(i do.Injector) *cobra.Command {
 	return &cobra.Command{
-		Use:   "exec <workspace> <service> -- <command> [args ...]",
-		Short: "Run a command in a service's directory with its env, or inside its container",
-		Args:  cobra.MinimumNArgs(3), //nolint:mnd // workspace, service and a command
+		Use:               "exec <workspace> <service> -- <command> [args ...]",
+		ValidArgsFunction: completeArgs(i, servicesIn),
+		Short:             "Run a command in a service's directory with its env, or inside its container",
+		Args:              cobra.MinimumNArgs(3), //nolint:mnd // workspace, service and a command
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := invoke(i)
 			if err != nil {
@@ -308,9 +314,10 @@ type opened struct {
 
 func openCommand(i do.Injector) *cobra.Command {
 	return &cobra.Command{
-		Use:   "open <workspace> [service]",
-		Short: "Open a service's public URL in the browser",
-		Args:  cobra.RangeArgs(1, 2), //nolint:mnd // workspace and an optional service
+		Use:               "open <workspace> [service]",
+		ValidArgsFunction: completeArgs(i, servicesIn),
+		Short:             "Open a service's public URL in the browser",
+		Args:              cobra.RangeArgs(1, 2), //nolint:mnd // workspace and an optional service
 		RunE: kernel.Handle(
 			func(cmd *cobra.Command, args []string) (opened, error) {
 				c, err := invoke(i)
@@ -452,9 +459,10 @@ func setCommand(i do.Injector) *cobra.Command {
 	var req contract.SetRequest
 
 	cmd := &cobra.Command{
-		Use:   "set <workspace> service=ref|repo=ref|service=<path> ...",
-		Short: "Switch the sources of a workspace's repos; data is kept",
-		Args:  cobra.MinimumNArgs(2), //nolint:mnd // a workspace and at least one pick
+		Use:               "set <workspace> service=ref|repo=ref|service=<path> ...",
+		ValidArgsFunction: completeArgs(i),
+		Short:             "Switch the sources of a workspace's repos; data is kept",
+		Args:              cobra.MinimumNArgs(2), //nolint:mnd // a workspace and at least one pick
 		RunE: kernel.Handle(
 			func(cmd *cobra.Command, args []string) (contract.SetResult, error) {
 				req.Name = args[0]

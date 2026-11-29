@@ -36,9 +36,10 @@ func envCommand(i do.Injector) *cobra.Command {
 	var reveal bool
 
 	cmd := &cobra.Command{
-		Use:   "env <workspace> <service>",
-		Short: "Print a service's resolved env, secrets masked",
-		Args:  cobra.ExactArgs(2), //nolint:mnd // workspace and service
+		Use:               "env <workspace> <service>",
+		ValidArgsFunction: completeArgs(i, servicesIn),
+		Short:             "Print a service's resolved env, secrets masked",
+		Args:              cobra.ExactArgs(2), //nolint:mnd // workspace and service
 		RunE: kernel.Handle(
 			func(cmd *cobra.Command, args []string) ([]contract.EnvVar, error) {
 				c, err := invoke(i)
@@ -157,9 +158,10 @@ func templateCommand(i do.Injector) *cobra.Command {
 		),
 	})
 	parent.AddCommand(&cobra.Command{
-		Use:   "validate <template>",
-		Short: "Check a template's fields, values and references without starting anything",
-		Args:  cobra.ExactArgs(1),
+		Use:               "validate <template>",
+		ValidArgsFunction: completeTemplateArg(i),
+		Short:             "Check a template's fields, values and references without starting anything",
+		Args:              cobra.ExactArgs(1),
 		RunE: kernel.Handle(
 			func(cmd *cobra.Command, args []string) (contract.TemplateReport, error) {
 				c, err := invoke(i)
@@ -181,9 +183,10 @@ func templateBranchesCommand(i do.Injector) *cobra.Command {
 	var match string
 
 	cmd := &cobra.Command{
-		Use:   "branches <template>",
-		Short: "List each repo's branches and the one lo new would take",
-		Args:  cobra.ExactArgs(1),
+		Use:               "branches <template>",
+		ValidArgsFunction: completeTemplateArg(i),
+		Short:             "List each repo's branches and the one lo new would take",
+		Args:              cobra.ExactArgs(1),
 		RunE: kernel.Handle(
 			func(cmd *cobra.Command, args []string) ([]contract.RepoBranches, error) {
 				c, err := invoke(i)
@@ -251,9 +254,10 @@ func newCommand(i do.Injector) *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		Use:   "new <workspace> --template <template> [service=ref|repo=ref|service=<path> ...]",
-		Short: "Resolve a workspace's sources and resources and record it",
-		Args:  cobra.MinimumNArgs(1),
+		Use:               "new <workspace> --template <template> [service=ref|repo=ref|service=<path> ...]",
+		Short:             "Resolve a workspace's sources and resources and record it",
+		Args:              cobra.MinimumNArgs(1),
+		ValidArgsFunction: cobra.NoFileCompletions,
 		RunE: kernel.Handle(
 			func(cmd *cobra.Command, args []string) (contract.Workspace, error) {
 				req.Name = args[0]
@@ -283,6 +287,7 @@ func newCommand(i do.Injector) *cobra.Command {
 	}
 
 	cmd.Flags().StringVar(&req.Template, "template", "", "the template the workspace copies")
+	_ = cmd.RegisterFlagCompletionFunc("template", completeTemplates(i))
 	cmd.Flags().StringVar(&req.Match, "match", "", "take each repo's only branch whose name contains this word")
 	cmd.Flags().StringArrayVar(&isolation, "isolation", nil, "resource=instance|database, repeatable")
 	cmd.Flags().StringSliceVar(&req.Share, "share", nil, "services to use a shared instance of")
@@ -338,9 +343,10 @@ func rmCommand(i do.Injector) *cobra.Command {
 	var force bool
 
 	cmd := &cobra.Command{
-		Use:   "rm <workspace>",
-		Short: "Stop a workspace, drop its resources, remove its owned worktrees and forget it",
-		Args:  cobra.ExactArgs(1),
+		Use:               "rm <workspace>",
+		ValidArgsFunction: completeArgs(i),
+		Short:             "Stop a workspace, drop its resources, remove its owned worktrees and forget it",
+		Args:              cobra.ExactArgs(1),
 		RunE: kernel.Handle(
 			func(cmd *cobra.Command, args []string) (contract.Removal, error) {
 				c, err := invoke(i)

@@ -21,9 +21,10 @@ type usageReport struct {
 
 func statsCommand(i do.Injector) *cobra.Command {
 	return &cobra.Command{
-		Use:   "stats [<workspace>]",
-		Short: "Show the CPU and memory every running service and resource uses, or one workspace's",
-		Args:  cobra.MaximumNArgs(1),
+		Use:               "stats [<workspace>]",
+		ValidArgsFunction: completeArgs(i),
+		Short:             "Show the CPU and memory every running service and resource uses, or one workspace's",
+		Args:              cobra.MaximumNArgs(1),
 		RunE: kernel.Handle(
 			func(cmd *cobra.Command, args []string) (usageReport, error) {
 				c, err := invoke(i)

@@ -21,9 +21,10 @@ func commitsCommand(i do.Injector) *cobra.Command {
 	var limit int
 
 	cmd := &cobra.Command{
-		Use:   "commits <workspace> <service>",
-		Short: "Show where a service's code comes from, work not saved elsewhere, and its latest commits",
-		Args:  cobra.ExactArgs(2), //nolint:mnd // workspace and service
+		Use:               "commits <workspace> <service>",
+		ValidArgsFunction: completeArgs(i, servicesIn),
+		Short:             "Show where a service's code comes from, work not saved elsewhere, and its latest commits",
+		Args:              cobra.ExactArgs(2), //nolint:mnd // workspace and service
 		RunE: kernel.Handle(
 			func(cmd *cobra.Command, args []string) (contract.SourceHistory, error) {
 				c, err := invoke(i)
@@ -63,9 +64,10 @@ func commitsCommand(i do.Injector) *cobra.Command {
 // commitCommand is `lo commit`: one commit of a service's source, its message, changed files and patch.
 func commitCommand(i do.Injector) *cobra.Command {
 	return &cobra.Command{
-		Use:   "commit <workspace> <service> <sha>",
-		Short: "Show one commit of a service's source: its message, the files it changed and its patch",
-		Args:  cobra.ExactArgs(3), //nolint:mnd // workspace, service and commit
+		Use:               "commit <workspace> <service> <sha>",
+		ValidArgsFunction: completeArgs(i, servicesIn),
+		Short:             "Show one commit of a service's source: its message, the files it changed and its patch",
+		Args:              cobra.ExactArgs(3), //nolint:mnd // workspace, service and commit
 		RunE: kernel.Handle(
 			func(cmd *cobra.Command, args []string) (contract.CommitDetail, error) {
 				c, err := invoke(i)
@@ -94,9 +96,10 @@ func restartCommand(i do.Injector) *cobra.Command {
 	var services []string
 
 	cmd := &cobra.Command{
-		Use:   "restart <workspace>",
-		Short: "Stop and start a workspace again, every unit or the named services; containers are created anew",
-		Args:  cobra.ExactArgs(1),
+		Use:               "restart <workspace>",
+		ValidArgsFunction: completeArgs(i),
+		Short:             "Stop and start a workspace again, every unit or the named services; containers are created anew",
+		Args:              cobra.ExactArgs(1),
 		RunE: kernel.Handle(
 			func(cmd *cobra.Command, args []string) (contract.UpResult, error) {
 				c, err := invoke(i)
@@ -125,9 +128,10 @@ func editCommand(i do.Injector) *cobra.Command {
 	var editor string
 
 	cmd := &cobra.Command{
-		Use:   "edit <workspace> <service>",
-		Short: "Open a service's directory in an editor, IDE, file manager or terminal (lo editors lists them)",
-		Args:  cobra.ExactArgs(2), //nolint:mnd // workspace and service
+		Use:               "edit <workspace> <service>",
+		ValidArgsFunction: completeArgs(i, servicesIn),
+		Short:             "Open a service's directory in an editor, IDE, file manager or terminal (lo editors lists them)",
+		Args:              cobra.ExactArgs(2), //nolint:mnd // workspace and service
 		RunE: kernel.Handle(
 			func(cmd *cobra.Command, args []string) (contract.OpenedIn, error) {
 				c, err := invoke(i)
@@ -153,9 +157,10 @@ func editCommand(i do.Injector) *cobra.Command {
 // editorsCommand is `lo editors`: the apps lo edit can open a service's directory in.
 func editorsCommand(i do.Injector) *cobra.Command {
 	return &cobra.Command{
-		Use:   "editors <workspace> <service>",
-		Short: "List the apps on this machine lo edit can open a service's directory in",
-		Args:  cobra.ExactArgs(2), //nolint:mnd // workspace and service
+		Use:               "editors <workspace> <service>",
+		ValidArgsFunction: completeArgs(i, servicesIn),
+		Short:             "List the apps on this machine lo edit can open a service's directory in",
+		Args:              cobra.ExactArgs(2), //nolint:mnd // workspace and service
 		RunE: kernel.Handle(
 			func(cmd *cobra.Command, args []string) ([]contract.Editor, error) {
 				c, err := invoke(i)

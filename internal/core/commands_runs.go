@@ -25,9 +25,10 @@ func runsCommand(i do.Injector) *cobra.Command {
 	var remove bool
 
 	cmd := &cobra.Command{
-		Use:   "runs <workspace> <unit> [<run>]",
-		Short: "List the logs of a unit's earlier runs, print one, or delete them with --rm",
-		Args:  cobra.RangeArgs(2, 3), //nolint:mnd // workspace, unit and an optional run
+		Use:               "runs <workspace> <unit> [<run>]",
+		ValidArgsFunction: completeArgs(i, unitsIn),
+		Short:             "List the logs of a unit's earlier runs, print one, or delete them with --rm",
+		Args:              cobra.RangeArgs(2, 3), //nolint:mnd // workspace, unit and an optional run
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := invoke(i)
 			if err != nil {
