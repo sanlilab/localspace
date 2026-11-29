@@ -20,6 +20,7 @@ import (
 	"github.com/nxadm/tail"
 	"github.com/samber/do/v2"
 	"github.com/shirou/gopsutil/v4/process"
+	"golang.org/x/term"
 
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/kernel"
@@ -241,7 +242,14 @@ func (Engine) Logs(ctx context.Context, u contract.Unit, _ contract.Handle, foll
 	}
 }
 
-// Exec implements [contract.Engine]: argv runs in the service's directory with its env.
+// execWaitDelay is how long a cancelled exec waits for its output to close after its process group was killed:
+// a process that left the group may hold the pipes open.
+const execWaitDelay = 5 * time.Second
+
+// Exec implements [contract.Engine]: argv runs in the service's directory with its env. Without a terminal, as for
+// an agent through lo mcp, it runs in its own process group, killed whole when ctx ends: killing the command alone
+// would leave what it started, such as a test runner's workers, running. On a terminal it stays in the terminal's
+// foreground group, so an interactive shell keeps its input and Ctrl-C reaches every process.
 func (Engine) Exec(
 	ctx context.Context,
 	u contract.Unit,
@@ -257,6 +265,12 @@ func (Engine) Exec(
 	cmd.Dir = u.Dir
 	cmd.Env = environ(u.Env)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdio.In, stdio.Out, stdio.Err
+
+	if in, ok := stdio.In.(*os.File); !ok || !term.IsTerminal(int(in.Fd())) {
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+		cmd.WaitDelay = execWaitDelay
+	}
 
 	err := cmd.Run()
 	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {

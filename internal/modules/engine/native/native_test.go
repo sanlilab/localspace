@@ -1,9 +1,13 @@
 package native_test
 
 import (
+	"context"
 	"errors"
+	"io"
+	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -55,6 +59,50 @@ func TestStopEndsTheWholeProcessGroup(t *testing.T) {
 		_ = syscall.Kill(-pid, syscall.SIGKILL)
 
 		t.Fatal("processes of the group survived Stop")
+	}
+}
+
+// An agent gives up on a command through lo mcp by cancelling the call: the command must end with everything it
+// started. Killing the command alone left a test runner's children running, and holding its output open.
+func TestCancelledExecEndsWhatTheCommandStarted(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	pidFile := filepath.Join(dir, "pid")
+
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+
+	go func() {
+		_, err := native.Engine{}.Exec(ctx, contract.Unit{Dir: dir}, nil,
+			[]string{"sh", "-c", "echo $$ > " + pidFile + "; sleep 60 & sleep 60"},
+			contract.Stdio{In: strings.NewReader(""), Out: io.Discard, Err: io.Discard})
+		done <- err
+	}()
+
+	var pid int
+	for deadline := time.Now().Add(5 * time.Second); pid == 0 && time.Now().Before(deadline); {
+		time.Sleep(50 * time.Millisecond)
+		b, _ := os.ReadFile(pidFile)
+		pid, _ = strconv.Atoi(strings.TrimSpace(string(b)))
+	}
+
+	if pid == 0 {
+		t.Fatal("the command did not start")
+	}
+
+	cancel()
+
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("a cancelled exec did not return")
+	}
+
+	if groupAlive(pid) {
+		_ = syscall.Kill(-pid, syscall.SIGKILL)
+
+		t.Fatal("processes the command started survived its cancel")
 	}
 }
 

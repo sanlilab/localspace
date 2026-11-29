@@ -6,13 +6,14 @@ import (
 	"io"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/samber/do/v2"
 
 	"github.com/sanlilab/localspace/internal/config"
+	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/kernel"
 	lomcp "github.com/sanlilab/localspace/internal/modules/mcp"
 	"github.com/sanlilab/localspace/internal/modules/pluginhost"
@@ -24,54 +25,107 @@ import (
 func TestAgentCallsPluginToolsThroughLoMCP(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	refusedWhileOff(t)
+	turnOn(t, true)
 
-	if err := config.SaveMCP(config.MCPSettings{Enabled: true}); err != nil {
-		t.Fatal(err)
+	session := startMCP(t, envsecretPlugin(t))
+
+	if _, ok := tools(t, session)["workspaces"]; !ok {
+		t.Fatal("lo's own tools are missing beside the plugin's")
 	}
 
-	session := startMCP(t)
-
-	tools, err := session.ListTools(t.Context(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var names []string
-	for _, tool := range tools.Tools {
-		names = append(names, tool.Name)
-	}
-
-	if !slices.Contains(names, "env_secret") || !slices.Contains(names, "workspaces") {
-		t.Fatalf("tools %v, want env_secret and lo's own", names)
-	}
-
-	call := func(args map[string]any) (string, bool) {
-		res, callErr := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "env_secret", Arguments: args})
-		if callErr != nil {
-			t.Fatal(callErr)
-		}
-
-		text, _ := res.Content[0].(*mcp.TextContent)
-
-		return text.Text, res.IsError
-	}
-
-	if text, failed := call(map[string]any{"path": "strapi/app_keys"}); failed ||
+	if text, failed := call(t, session, "env_secret", map[string]any{"path": "strapi/app_keys"}); failed ||
 		text != `{"variable":"LOCALSPACE_SECRET_STRAPI_APP_KEYS","set":true}` {
 		t.Errorf("env_secret: %s (error %v)", text, failed)
 	}
 
-	if text, failed := call(map[string]any{}); !failed || !strings.Contains(text, `"code":"invalid"`) {
+	if text, failed := call(t, session, "env_secret", map[string]any{}); !failed ||
+		!strings.Contains(text, `"code":"invalid"`) {
 		t.Errorf("env_secret without a path: %s (error %v), want an invalid error", text, failed)
 	}
 
-	if err = config.SaveMCP(config.MCPSettings{Enabled: false}); err != nil {
-		t.Fatal(err)
-	}
+	turnOn(t, false)
 
-	if text, failed := call(map[string]any{"path": "strapi/app_keys"}); !failed ||
+	if text, failed := call(t, session, "env_secret", map[string]any{"path": "strapi/app_keys"}); !failed ||
 		!strings.Contains(text, `"code":"conflict"`) {
 		t.Errorf("env_secret after turning the server off: %s (error %v), want a conflict", text, failed)
+	}
+}
+
+// lo's own tools answer as an agent reads them: an empty list is [], which null once was; a refusal keeps the
+// core's code; arguments the schema does not allow are refused before the core is called; and a tool that may lose
+// data is marked so, which clients read to ask before calling it.
+func TestLoToolsAnswerAsAgentsReadThem(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	turnOn(t, true)
+
+	session := startMCP(t, coreModule{})
+	marks := tools(t, session)
+
+	if a := marks["workspaces"]; a == nil || !a.ReadOnlyHint {
+		t.Errorf("workspaces annotations %+v, want read only", a)
+	}
+
+	if a := marks["remove_workspace"]; a == nil || a.ReadOnlyHint || a.DestructiveHint == nil || !*a.DestructiveHint {
+		t.Errorf("remove_workspace annotations %+v, want destructive", a)
+	}
+
+	if text, failed := call(t, session, "workspaces", map[string]any{}); failed || text != "[]" {
+		t.Errorf("workspaces with none: %s (error %v), want []", text, failed)
+	}
+
+	if text, failed := call(t, session, "workspace", map[string]any{"workspace": "nope"}); !failed ||
+		!strings.Contains(text, `"code":"not_found"`) {
+		t.Errorf("an unknown workspace: %s (error %v), want not_found", text, failed)
+	}
+
+	if text, failed := call(t, session, "logs", map[string]any{"workspace": "ws", "follow": true}); !failed ||
+		!strings.Contains(text, `"code":"invalid"`) {
+		t.Errorf("logs with an argument it does not take: %s (error %v), want invalid", text, failed)
+	}
+}
+
+// fakeCore is a core with no workspaces; the tests call nothing else.
+type fakeCore struct{ contract.Core }
+
+func (fakeCore) List(context.Context) ([]contract.Workspace, error) { return nil, nil }
+
+func (fakeCore) Get(_ context.Context, name string) (contract.Workspace, error) {
+	return contract.Workspace{}, contract.Errorf(contract.NotFound, "no workspace %s", name)
+}
+
+// coreModule provides fakeCore where lo's tools invoke the core.
+type coreModule struct{}
+
+func (coreModule) Name() string { return "core" }
+
+func (coreModule) Register(r *kernel.Registrar) error {
+	do.ProvideNamedValue[contract.Core](r.Injector(), "core", fakeCore{})
+
+	return nil
+}
+
+// envsecretPlugin installs the sdk's example plugin in a directory of its own.
+func envsecretPlugin(t *testing.T) kernel.Module {
+	t.Helper()
+
+	dir := t.TempDir()
+
+	build := exec.CommandContext(t.Context(), "go", "build", "-o", filepath.Join(dir, "lo-plugin-envsecret"),
+		"./examples/envsecret")
+	build.Dir = filepath.Join("..", "..", "..", "sdk")
+
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build plugin: %v\n%s", err, out)
+	}
+
+	return pluginhost.Module{Dir: dir, Env: []string{"LOCALSPACE_SECRET_STRAPI_APP_KEYS=k1"}}
+}
+
+func turnOn(t *testing.T, on bool) {
+	t.Helper()
+
+	if err := config.SaveMCP(config.MCPSettings{Enabled: on}); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -91,28 +145,49 @@ func refusedWhileOff(t *testing.T) {
 	}
 }
 
-// startMCP runs `lo mcp` with the envsecret example plugin installed and connects a client to it; the session ends
-// with the test, and lo mcp must then exit cleanly.
-func startMCP(t *testing.T) *mcp.ClientSession {
+// tools lists the session's tools with their annotations, by name.
+func tools(t *testing.T, session *mcp.ClientSession) map[string]*mcp.ToolAnnotations {
 	t.Helper()
 
-	dir := t.TempDir()
-
-	build := exec.CommandContext(t.Context(), "go", "build", "-o", filepath.Join(dir, "lo-plugin-envsecret"),
-		"./examples/envsecret")
-	build.Dir = filepath.Join("..", "..", "..", "sdk")
-
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build plugin: %v\n%s", err, out)
+	list, err := session.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
 	}
+
+	out := map[string]*mcp.ToolAnnotations{}
+	for _, tool := range list.Tools {
+		out[tool.Name] = tool.Annotations
+	}
+
+	return out
+}
+
+// call calls a tool and returns its text and whether it is the tool's error.
+func call(t *testing.T, session *mcp.ClientSession, name string, args map[string]any) (string, bool) {
+	t.Helper()
+
+	res, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: name, Arguments: args})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	text, _ := res.Content[0].(*mcp.TextContent)
+
+	return text.Text, res.IsError
+}
+
+// startMCP runs `lo mcp` with the mcp module and modules, and connects a client to it; the session ends with the
+// test, and lo mcp must then exit cleanly.
+func startMCP(t *testing.T, modules ...kernel.Module) *mcp.ClientSession {
+	t.Helper()
 
 	toServer, fromClient := io.Pipe()
 	toClient, fromServer := io.Pipe()
 
 	var stderr bytes.Buffer
 
-	k, err := kernel.New(kernel.Options{Stdin: toServer, Stdout: fromServer, Stderr: &stderr}, lomcp.Module{},
-		pluginhost.Module{Dir: dir, Env: []string{"LOCALSPACE_SECRET_STRAPI_APP_KEYS=k1"}})
+	k, err := kernel.New(kernel.Options{Stdin: toServer, Stdout: fromServer, Stderr: &stderr},
+		append([]kernel.Module{lomcp.Module{}}, modules...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
