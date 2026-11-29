@@ -28,9 +28,6 @@ import (
 // ServiceName is the module's name.
 const ServiceName = "mcp"
 
-// pluginsService is the injector name of the installed plugins, which pluginhost provides.
-const pluginsService = "pluginhost"
-
 // instructions is what an agent's client reads when it connects.
 //
 //go:embed instructions.md
@@ -90,7 +87,7 @@ const recordEvery = 5 * time.Minute
 // recordUsage records what the running workspaces use while an agent works, now and every recordEvery, so their
 // templates' averages grow on a machine where the dashboard does not run.
 func recordUsage(ctx context.Context, i do.Injector) {
-	c, err := do.InvokeNamed[contract.Core](i, coreService)
+	c, err := do.InvokeNamed[contract.Core](i, contract.CoreService)
 	if err != nil {
 		return
 	}
@@ -230,7 +227,7 @@ func (n info) Info(ctx context.Context) (contract.MCPInfo, error) {
 
 	owners := map[string]string{}
 
-	plugins, err := do.InvokeNamed[contract.Plugins](n.i, pluginsService)
+	plugins, err := do.InvokeNamed[contract.Plugins](n.i, contract.PluginsService)
 	if err == nil {
 		list, listErr := plugins.List(ctx)
 		if listErr != nil {

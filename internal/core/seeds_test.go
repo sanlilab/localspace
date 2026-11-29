@@ -62,7 +62,7 @@ func TestSeedCommandRunsOnceAndAgainAfterAReset(t *testing.T) {
 	log := filepath.Join(root, "seed.log")
 
 	i := withProcessEngine()
-	do.ProvideNamedValue[contract.Engine](i, "engine.docker", containerEngine{})
+	do.ProvideNamedValue[contract.Engine](i, contract.DockerEngineService, containerEngine{})
 	do.ProvideNamedValue[contract.Resource](i, "resource.volume", emptyResource{})
 
 	c := newCore(t, i, "shopping", fmt.Sprintf(`

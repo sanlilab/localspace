@@ -24,7 +24,7 @@ import (
 )
 
 // ServiceName is the name the core is provided under in the kernel's injector.
-const ServiceName = "core"
+const ServiceName = contract.CoreService
 
 // Module plugs the core into the kernel.
 type Module struct{}

@@ -12,9 +12,6 @@ import (
 	"github.com/sanlilab/localspace/internal/contract"
 )
 
-// coreService is the injector name of the core.
-const coreService = "core"
-
 // typed is one of lo's tools: its arguments decode into In, after they are checked against the schema inferred from
 // In, and its result Out is sent as JSON.
 type typed[In, Out any] struct {
@@ -91,7 +88,7 @@ func (t *typed[In, Out]) Call(
 		return nil, contract.Errorf(contract.Invalid, "arguments: %w", err)
 	}
 
-	c, err := do.InvokeNamed[contract.Core](t.i, coreService)
+	c, err := do.InvokeNamed[contract.Core](t.i, contract.CoreService)
 	if err != nil {
 		return nil, err
 	}

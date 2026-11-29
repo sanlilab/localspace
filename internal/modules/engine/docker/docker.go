@@ -29,7 +29,7 @@ import (
 )
 
 // ServiceName is the name the engine is provided under.
-const ServiceName = "engine.docker"
+const ServiceName = contract.DockerEngineService
 
 const (
 	labelOwner = "localspace.owner"

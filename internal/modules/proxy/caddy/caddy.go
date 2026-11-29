@@ -68,7 +68,7 @@ func (Module) Register(r *kernel.Registrar) error {
 			return nil, err
 		}
 
-		engine, err := do.InvokeNamed[contract.Engine](i, "engine.docker")
+		engine, err := do.InvokeNamed[contract.Engine](i, contract.DockerEngineService)
 		if err != nil {
 			return nil, contract.Errorf(contract.Unavailable, "the caddy proxy runs on engine.docker: %w", err)
 		}

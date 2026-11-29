@@ -24,7 +24,7 @@ func TestProviderUsersNameTheWorkspacesThatNeedAProvider(t *testing.T) {
 	app := newRepo(t, root, "app")
 
 	i := withProcessEngine()
-	do.ProvideNamedValue[contract.Engine](i, "engine.docker", containerEngine{})
+	do.ProvideNamedValue[contract.Engine](i, contract.DockerEngineService, containerEngine{})
 	do.ProvideNamedValue[contract.Resource](i, "resource.volume", emptyResource{})
 
 	c := newCore(t, i, "shopping", fmt.Sprintf(`

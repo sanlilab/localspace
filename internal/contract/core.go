@@ -5,6 +5,9 @@ import (
 	"strings"
 )
 
+// CoreService is the injector name of the [Core] the core module provides.
+const CoreService = "core"
+
 // Core is the orchestration service. The CLI's commands and the ui module's API both call it and get the same
 // values back.
 type Core interface {

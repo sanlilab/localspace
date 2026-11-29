@@ -236,12 +236,12 @@ func serve(cmd *cobra.Command, i do.Injector, flagPort int) error {
 
 // services are the handler's options the other modules provide: the core, the plugins and the MCP server.
 func services(i do.Injector) (Options, error) {
-	core, err := do.InvokeNamed[contract.Core](i, "core")
+	core, err := do.InvokeNamed[contract.Core](i, contract.CoreService)
 	if err != nil {
 		return Options{}, err
 	}
 
-	plugins, err := do.InvokeNamed[contract.Plugins](i, "pluginhost")
+	plugins, err := do.InvokeNamed[contract.Plugins](i, contract.PluginsService)
 	if err != nil {
 		return Options{}, err
 	}

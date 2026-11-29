@@ -98,10 +98,10 @@ func (fakeCore) Get(_ context.Context, name string) (contract.Workspace, error) 
 // coreModule provides fakeCore where lo's tools invoke the core.
 type coreModule struct{}
 
-func (coreModule) Name() string { return "core" }
+func (coreModule) Name() string { return contract.CoreService }
 
 func (coreModule) Register(r *kernel.Registrar) error {
-	do.ProvideNamedValue[contract.Core](r.Injector(), "core", fakeCore{})
+	do.ProvideNamedValue[contract.Core](r.Injector(), contract.CoreService, fakeCore{})
 
 	return nil
 }

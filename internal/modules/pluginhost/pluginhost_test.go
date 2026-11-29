@@ -465,7 +465,7 @@ func (liveProbe) Name() string { return "live" }
 
 func (l liveProbe) Register(r *kernel.Registrar) error {
 	r.Command(&cobra.Command{Use: "live", RunE: func(cmd *cobra.Command, _ []string) error {
-		plugins, err := do.InvokeNamed[contract.Plugins](r.Injector(), "pluginhost")
+		plugins, err := do.InvokeNamed[contract.Plugins](r.Injector(), contract.PluginsService)
 		if err != nil {
 			return err
 		}

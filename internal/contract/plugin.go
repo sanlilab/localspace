@@ -41,6 +41,9 @@ type PluginInstall struct {
 	Release string `json:"release,omitempty"`
 }
 
+// PluginsService is the injector name of the [Plugins] the pluginhost module provides.
+const PluginsService = "pluginhost"
+
 // Plugins lists, installs and removes plugins. A plugin installed while lo runs, such as under `lo ui serve`,
 // provides its engines, resources, secret stores and proxies at once; one removed stops providing them at once.
 type Plugins interface {

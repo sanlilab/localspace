@@ -32,7 +32,7 @@ import (
 )
 
 // ServiceName is the module's name.
-const ServiceName = "pluginhost"
+const ServiceName = contract.PluginsService
 
 const (
 	filePrefix    = "lo-plugin-"

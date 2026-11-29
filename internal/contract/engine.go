@@ -85,6 +85,9 @@ const (
 	UnitMissing = "missing"
 )
 
+// DockerEngineService is the injector name of the docker [Engine], which the caddy proxy runs on.
+const DockerEngineService = "engine.docker"
+
 // Engine runs units. Stop, Remove and Status verify that the live entry still matches the handle and carries
 // localspace's owner marker; a mismatch is a Conflict error, except that the native engine's Stop sends no signal
 // and returns nil.
