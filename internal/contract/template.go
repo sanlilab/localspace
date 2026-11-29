@@ -1,5 +1,7 @@
 package contract
 
+import "strconv"
+
 // TemplateReport is the result of checking one template.
 type TemplateReport struct {
 	Template string    `json:"template"`
@@ -27,6 +29,19 @@ type Problem struct {
 	Column  int    `json:"column,omitzero"`
 	Path    string `json:"path,omitempty"` // such as "services.booking.env.DATABASE_URL"
 	Message string `json:"message"`
+}
+
+// At is where p is in file, such as localspace.yaml:11:5, as compilers print a position.
+func (p Problem) At(file string) string {
+	if p.Line > 0 {
+		file += ":" + strconv.Itoa(p.Line)
+	}
+
+	if p.Column > 0 {
+		file += ":" + strconv.Itoa(p.Column)
+	}
+
+	return file
 }
 
 // TemplateSummary is a template as a workspace form needs it: what can be picked, isolated and shared.

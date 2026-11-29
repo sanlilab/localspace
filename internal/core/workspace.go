@@ -76,20 +76,7 @@ func now() string {
 
 // templateError turns a template's problems into one error that lists them, as `lo template validate` would.
 func templateError(r contract.TemplateReport) error {
-	lines := make([]string, 0, len(r.Problems))
-
-	for _, p := range r.Problems {
-		pos := r.File
-		if p.Line > 0 {
-			pos = fmt.Sprintf("%s:%d", pos, p.Line)
-		}
-
-		if p.Column > 0 {
-			pos = fmt.Sprintf("%s:%d", pos, p.Column)
-		}
-
-		lines = append(lines, pos+": "+p.Message)
-	}
+	lines := lo.Map(r.Problems, func(p contract.Problem, _ int) string { return p.At(r.File) + ": " + p.Message })
 
 	return contract.Errorf(contract.Invalid, "%w:\n%s", r.Failure(), strings.Join(lines, "\n"))
 }

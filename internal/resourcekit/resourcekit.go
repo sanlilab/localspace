@@ -20,8 +20,12 @@ const (
 	ReadyPoll    = 300 * time.Millisecond
 )
 
-// Isolations are the isolations of a resource that runs a server: its own instance, or a database on a shared one.
-func Isolations() []contract.Isolation {
+// ServerIsolations gives a resource that runs a server, when embedded in it, the isolations such a resource offers:
+// its own instance, or a database on a shared one.
+type ServerIsolations struct{}
+
+// Isolations implements [contract.Resource].
+func (ServerIsolations) Isolations() []contract.Isolation {
 	return []contract.Isolation{contract.Instance, contract.Database}
 }
 

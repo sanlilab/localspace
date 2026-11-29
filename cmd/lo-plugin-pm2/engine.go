@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -15,8 +14,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/nxadm/tail"
-
+	"github.com/sanlilab/localspace/internal/hostproc"
 	"github.com/sanlilab/localspace/internal/procgroup"
 	"github.com/sanlilab/localspace/sdk"
 )
@@ -302,35 +300,12 @@ func (Engine) Remove(ctx context.Context, u sdk.Unit, h sdk.Handle) error {
 
 // Logs implements [sdk.Engine]: the log file the app appends to, as the native engine's.
 func (Engine) Logs(ctx context.Context, u sdk.Unit, _ sdk.Handle, follow bool, w io.Writer) error {
-	t, err := tail.TailFile(u.LogFile, tail.Config{
-		Follow: follow, ReOpen: follow, MustExist: !follow, Logger: tail.DiscardingLogger,
-	})
+	t, err := hostproc.TailLog(u.LogFile, follow)
 	if err != nil {
 		return &sdk.Error{Code: sdk.NotFound, Message: fmt.Sprintf("%s has no log yet: %v", u.Name, err)}
 	}
 
-	defer t.Cleanup()
-
-	for {
-		select {
-		case <-ctx.Done():
-			_ = t.Stop()
-
-			return nil
-		case line, ok := <-t.Lines:
-			if !ok {
-				return nil
-			}
-
-			if line.Err != nil {
-				return fmt.Errorf("read %s: %w", u.LogFile, line.Err)
-			}
-
-			if _, err = fmt.Fprintln(w, line.Text); err != nil {
-				return fmt.Errorf("write the log of %s: %w", u.Name, err)
-			}
-		}
-	}
+	return hostproc.CopyLines(ctx, t, w)
 }
 
 // Exec implements [sdk.Engine]: argv runs on the host in the service's directory with its env, as the native
@@ -340,27 +315,11 @@ func (Engine) Exec(ctx context.Context, u sdk.Unit, _ sdk.Handle, argv []string,
 		return 0, &sdk.Error{Code: sdk.Invalid, Message: "no command to run"}
 	}
 
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // G204: the user's own command.
-	cmd.Dir = u.Dir
-	cmd.Env = os.Environ()
-
-	for _, k := range slices.Sorted(maps.Keys(u.Env)) {
-		cmd.Env = append(cmd.Env, k+"="+u.Env[k])
-	}
-
+	cmd := hostproc.Command(ctx, u.Dir, u.Env, argv)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdio.In, stdio.Out, stdio.Err
 	sdk.EndGroupOnCancel(cmd)
 
-	err := cmd.Run()
-	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
-		return exitErr.ExitCode(), nil
-	}
-
-	if err != nil {
-		return 0, fmt.Errorf("run %s: %w", argv[0], err)
-	}
-
-	return 0, nil
+	return hostproc.ExitCode(cmd, cmd.Run())
 }
 
 // Stats implements [sdk.Stater]: each running app is its whole process group, as under the native engine.

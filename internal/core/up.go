@@ -26,6 +26,7 @@ import (
 	"github.com/sanlilab/localspace/internal/core/state"
 	"github.com/sanlilab/localspace/internal/core/state/db"
 	"github.com/sanlilab/localspace/internal/core/template"
+	"github.com/sanlilab/localspace/internal/hostproc"
 )
 
 // Resource statuses.
@@ -861,11 +862,7 @@ func (c *Core) runBefore(ctx context.Context, engine contract.Engine, u contract
 
 	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", command)
 	cmd.Dir = u.Dir
-	cmd.Env = os.Environ()
-
-	for _, k := range slices.Sorted(maps.Keys(u.Env)) {
-		cmd.Env = append(cmd.Env, k+"="+u.Env[k])
-	}
+	cmd.Env = hostproc.Environ(u.Env)
 
 	cmd.Stdout, cmd.Stderr = log, log
 

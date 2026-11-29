@@ -34,10 +34,7 @@ func Module() kernel.Module {
 }
 
 // Resource implements [contract.Resource] for redis.
-type Resource struct{}
-
-// Isolations implements [contract.Resource].
-func (Resource) Isolations() []contract.Isolation { return resourcekit.Isolations() }
+type Resource struct{ resourcekit.ServerIsolations }
 
 // DefaultPort implements [contract.Resource].
 func (Resource) DefaultPort() int { return defaultPort }

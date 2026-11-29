@@ -6,17 +6,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"net"
 	"net/http"
-	"os"
 	"os/exec"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/internal/hostproc"
 )
 
 const (
@@ -180,11 +178,7 @@ func get(ctx context.Context, loopback string, port int, path string) error {
 func command(ctx context.Context, c Check) error {
 	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", c.Ready) //nolint:gosec // G204: the template's ready command.
 	cmd.Dir = c.Dir
-	cmd.Env = os.Environ()
-
-	for _, k := range slices.Sorted(maps.Keys(c.Env)) {
-		cmd.Env = append(cmd.Env, k+"="+c.Env[k])
-	}
+	cmd.Env = hostproc.Environ(c.Env)
 
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("ready %q: %w: %s", c.Ready, err, strings.TrimSpace(string(out)))

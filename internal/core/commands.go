@@ -229,16 +229,7 @@ func writeTemplateReport(w io.Writer, r contract.TemplateReport) error {
 	}
 
 	for _, p := range r.Problems {
-		pos := r.File
-		if p.Line > 0 {
-			pos = fmt.Sprintf("%s:%d", pos, p.Line)
-		}
-
-		if p.Column > 0 {
-			pos = fmt.Sprintf("%s:%d", pos, p.Column)
-		}
-
-		if _, err := fmt.Fprintf(w, "%s: %s\n", pos, p.Message); err != nil {
+		if _, err := fmt.Fprintf(w, "%s: %s\n", p.At(r.File), p.Message); err != nil {
 			return err
 		}
 	}

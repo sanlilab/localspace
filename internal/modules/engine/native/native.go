@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,12 +16,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/nxadm/tail"
 	"github.com/samber/do/v2"
 	"github.com/shirou/gopsutil/v4/process"
 	"golang.org/x/term"
 
 	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/internal/hostproc"
 	"github.com/sanlilab/localspace/internal/kernel"
 	"github.com/sanlilab/localspace/sdk"
 )
@@ -81,7 +80,7 @@ func (Engine) Start(ctx context.Context, u contract.Unit) (contract.Handle, erro
 	// The process outlives this command, so it must not be tied to ctx.
 	cmd := exec.Command(shell, "-c", u.Command) //nolint:gosec,noctx // G204: the template's command is meant to run.
 	cmd.Dir = u.Dir
-	cmd.Env = environ(u.Env)
+	cmd.Env = hostproc.Environ(u.Env)
 	cmd.Stdout, cmd.Stderr = log, log
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 
@@ -98,15 +97,6 @@ func (Engine) Start(ctx context.Context, u contract.Unit) (contract.Handle, erro
 	}
 
 	return contract.Handle{keyPID: strconv.Itoa(cmd.Process.Pid), keyStart: strconv.FormatInt(created, 10)}, nil
-}
-
-func environ(env map[string]string) []string {
-	out := os.Environ()
-	for _, k := range slices.Sorted(maps.Keys(env)) {
-		out = append(out, k+"="+env[k])
-	}
-
-	return out
 }
 
 func createTime(ctx context.Context, pid int) (int64, error) {
@@ -204,35 +194,12 @@ func (e Engine) Remove(ctx context.Context, u contract.Unit, h contract.Handle) 
 
 // Logs implements [contract.Engine].
 func (Engine) Logs(ctx context.Context, u contract.Unit, _ contract.Handle, follow bool, w io.Writer) error {
-	t, err := tail.TailFile(u.LogFile, tail.Config{
-		Follow: follow, ReOpen: follow, MustExist: !follow, Logger: tail.DiscardingLogger,
-	})
+	t, err := hostproc.TailLog(u.LogFile, follow)
 	if err != nil {
 		return contract.Errorf(contract.NotFound, "%s has no log yet: %w", u.Name, err)
 	}
 
-	defer t.Cleanup()
-
-	for {
-		select {
-		case <-ctx.Done():
-			_ = t.Stop()
-
-			return nil
-		case line, ok := <-t.Lines:
-			if !ok {
-				return nil
-			}
-
-			if line.Err != nil {
-				return fmt.Errorf("read %s: %w", u.LogFile, line.Err)
-			}
-
-			if _, err = fmt.Fprintln(w, line.Text); err != nil {
-				return err
-			}
-		}
-	}
+	return hostproc.CopyLines(ctx, t, w)
 }
 
 // Exec implements [contract.Engine]: argv runs in the service's directory with its env. Without a terminal, as for
@@ -249,25 +216,14 @@ func (Engine) Exec(
 		return 0, contract.Errorf(contract.Invalid, "no command to run")
 	}
 
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // G204: the user's own command.
-	cmd.Dir = u.Dir
-	cmd.Env = environ(u.Env)
+	cmd := hostproc.Command(ctx, u.Dir, u.Env, argv)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdio.In, stdio.Out, stdio.Err
 
 	if in, ok := stdio.In.(*os.File); !ok || !term.IsTerminal(int(in.Fd())) {
 		sdk.EndGroupOnCancel(cmd)
 	}
 
-	err := cmd.Run()
-	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
-		return exitErr.ExitCode(), nil
-	}
-
-	if err != nil {
-		return 0, fmt.Errorf("run %s: %w", argv[0], err)
-	}
-
-	return 0, nil
+	return hostproc.ExitCode(cmd, cmd.Run())
 }
 
 // RunOnce implements [contract.Engine].

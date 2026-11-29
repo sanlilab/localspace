@@ -37,11 +37,7 @@ func Resolve(
 		return nil, err
 	}
 
-	r := resolver{defaultRef: t.Defaults.Ref}
-	if match != "" {
-		r.match = match
-		r.matcher = regexp.MustCompile(`(?i)(^|/)` + regexp.QuoteMeta(match) + `([-_./]|$)`)
-	}
+	r := newResolver(t, match)
 
 	sources := make([]contract.Source, 0, len(services))
 
@@ -105,6 +101,17 @@ type resolver struct {
 	defaultRef string
 	match      string
 	matcher    *regexp.Regexp
+}
+
+// newResolver picks refs for t's repositories: the branch that matches match, when one does, else the default.
+func newResolver(t template.Template, match string) resolver {
+	r := resolver{defaultRef: t.Defaults.Ref}
+	if match != "" {
+		r.match = match
+		r.matcher = regexp.MustCompile(`(?i)(^|/)` + regexp.QuoteMeta(match) + `([-_./]|$)`)
+	}
+
+	return r
 }
 
 func (r resolver) resolve(ctx context.Context, repo, dir, explicit string) (contract.Source, error) {

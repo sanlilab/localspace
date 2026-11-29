@@ -61,10 +61,7 @@ func checkPsql(context.Context, do.Injector) error {
 }
 
 // Resource implements [contract.Resource] for postgres.
-type Resource struct{}
-
-// Isolations implements [contract.Resource].
-func (Resource) Isolations() []contract.Isolation { return resourcekit.Isolations() }
+type Resource struct{ resourcekit.ServerIsolations }
 
 // DefaultPort implements [contract.Resource].
 func (Resource) DefaultPort() int { return defaultPort }

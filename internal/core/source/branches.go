@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"maps"
-	"regexp"
 	"slices"
 
 	"github.com/sanlilab/localspace/internal/contract"
@@ -15,11 +14,7 @@ import (
 // branch an empty choice takes with match. It reads git as it is, without fetching, so it stays fast for a form;
 // Resolve fetches when the workspace is created.
 func Branches(ctx context.Context, t template.Template, match string) ([]contract.RepoBranches, error) {
-	r := resolver{defaultRef: t.Defaults.Ref}
-	if match != "" {
-		r.match = match
-		r.matcher = regexp.MustCompile(`(?i)(^|/)` + regexp.QuoteMeta(match) + `([-_./]|$)`)
-	}
+	r := newResolver(t, match)
 
 	services := servicesByRepo(t)
 	out := make([]contract.RepoBranches, 0, len(services))

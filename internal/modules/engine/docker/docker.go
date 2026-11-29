@@ -25,6 +25,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/internal/hostproc"
 	"github.com/sanlilab/localspace/internal/kernel"
 )
 
@@ -93,11 +94,7 @@ func (Engine) run(
 	args ...string,
 ) (string, error) {
 	cmd := dockerCmd(ctx, endpoint, args...)
-	cmd.Env = os.Environ()
-
-	for _, k := range slices.Sorted(maps.Keys(env)) {
-		cmd.Env = append(cmd.Env, k+"="+env[k])
-	}
+	cmd.Env = hostproc.Environ(env)
 
 	var stdout, stderr bytes.Buffer
 
@@ -371,6 +368,19 @@ func runFlags(u contract.Unit, name string) []string {
 		}
 	}
 
+	args = append(args, passFlags(u)...)
+
+	if u.Command != "" {
+		args = append(args, "--entrypoint", "/bin/sh")
+	}
+
+	return args
+}
+
+// passFlags pass u's env, by name so that values stay off the command line, and its mounts to docker run.
+func passFlags(u contract.Unit) []string {
+	var args []string
+
 	for _, k := range slices.Sorted(maps.Keys(u.Env)) {
 		args = append(args, "-e", k)
 	}
@@ -382,10 +392,6 @@ func runFlags(u contract.Unit, name string) []string {
 		}
 
 		args = append(args, "-v", v)
-	}
-
-	if u.Command != "" {
-		args = append(args, "--entrypoint", "/bin/sh")
 	}
 
 	return args
@@ -552,18 +558,7 @@ func (e Engine) RunOnce(ctx context.Context, u contract.Unit, argv []string, std
 		args = append(args, "--network", network(u))
 	}
 
-	for _, k := range slices.Sorted(maps.Keys(u.Env)) {
-		args = append(args, "-e", k)
-	}
-
-	for _, m := range u.Mounts {
-		v := m.Source + ":" + m.Target
-		if m.ReadOnly {
-			v += ":ro"
-		}
-
-		args = append(args, "-v", v)
-	}
+	args = append(args, passFlags(u)...)
 
 	args = append(append(args, "--entrypoint", ""), image)
 	args = append(args, argv...)

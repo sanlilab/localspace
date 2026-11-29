@@ -68,35 +68,33 @@ func Handle[T any](
 
 // printResult writes v as indented JSON when --json is set and calls text otherwise.
 func printResult(cmd *cobra.Command, v any, text func(w io.Writer) error) error {
-	asJSON, err := cmd.Flags().GetBool(jsonFlag)
-	if err != nil {
-		return fmt.Errorf("read --%s: %w", jsonFlag, err)
-	}
-
-	if !asJSON {
-		return text(cmd.OutOrStdout())
-	}
-
-	return writeJSON(cmd.OutOrStdout(), v)
+	return render(cmd, text, func(w io.Writer) error { return writeJSON(w, v) })
 }
 
 // Emit prints one item of a stream, such as a log line: as one line of compact JSON with --json (NDJSON), through
 // text otherwise.
 func Emit(cmd *cobra.Command, v any, text func(w io.Writer) error) error {
-	asJSON, err := cmd.Flags().GetBool(jsonFlag)
+	return render(cmd, text, func(w io.Writer) error {
+		if err := json.NewEncoder(w).Encode(v); err != nil {
+			return fmt.Errorf("encode JSON: %w", err)
+		}
+
+		return nil
+	})
+}
+
+// render prints to cmd's output through asJSON when --json is set, else through text.
+func render(cmd *cobra.Command, text, asJSON func(w io.Writer) error) error {
+	on, err := cmd.Flags().GetBool(jsonFlag)
 	if err != nil {
 		return fmt.Errorf("read --%s: %w", jsonFlag, err)
 	}
 
-	if !asJSON {
-		return text(cmd.OutOrStdout())
+	if on {
+		return asJSON(cmd.OutOrStdout())
 	}
 
-	if err = json.NewEncoder(cmd.OutOrStdout()).Encode(v); err != nil {
-		return fmt.Errorf("encode JSON: %w", err)
-	}
-
-	return nil
+	return text(cmd.OutOrStdout())
 }
 
 func writeJSON(w io.Writer, v any) error {
