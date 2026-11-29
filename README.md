@@ -5,86 +5,197 @@
   </picture>
 </h1>
 
-Isolated local environments for systems that span several repositories. Command: `lo`.
+Run isolated copies of a system that spans several repositories, side by side on one machine. Command: `lo`.
 
-A **template** describes a system once: its services, the repository each one is built from, its databases, and how
-the services reach each other. A **workspace** is a running copy of a template in which every service can come from a
-different branch, with its own ports, databases and environment, side by side with any number of other workspaces.
+A system of a frontend, a few APIs and their databases is hard to run twice: ports collide, databases are shared,
+and every repository has to be on the right branch. localspace describes the system once, as a **template**, and
+runs any number of **workspaces** from it. Each workspace takes every service from the branch you choose, in a git
+worktree of its own, with its own ports, databases, env and URLs. A reviewer, a coding agent and you can each have
+one at the same time.
 
-```bash
-lo new shop-a --template shopping booking=feature/new-checkout frontend=feature/cart
-lo up shop-a          # worktrees, ports, databases, env, start
-lo ls                 # every workspace, its sources and URLs
-lo up                 # inside a git worktree of a repo with .localspace.yaml: that worktree's own environment
-lo rm shop-a          # refuses while a worktree it opened has uncommitted or unpushed work
-lo ui                 # the web dashboard: every workspace, live, with the same operations
-lo stats              # CPU and memory of every running service, Docker's VM and the machine
-```
+![The localspace dashboard with two workspaces of one template, on main and on a feature branch](assets/dashboard.png)
 
-Status: working: workspaces from templates and worktrees, Postgres, Redis, MongoDB, S3 and volume resources in both
-isolations, services from prebuilt images, shared services, `lo set`, `lo checkout`, public URLs through a Caddy
-container that `lo up` starts, plugins over gRPC (`sdk/`) with a pm2 engine plugin (`cmd/lo-plugin-pm2`), the agent
-skill (`lo skill`), an MCP server for coding agents that plugins add tools to (`lo mcp`), the web dashboard (`lo ui`)
-with live CPU and memory, and discovery of how a repository without a Dockerfile runs (NestJS, Vite, Next.js, Go,
-FastAPI, Rails, Laravel, …).
+## Features
+
+- **Workspaces from one template.** A `localspace.yaml` lists the repositories, the services built from them and
+  the resources they use. `lo new` picks a branch per service; `lo up` makes the worktrees, ports, databases and env,
+  and starts everything until it is ready.
+- **Your work is safe.** localspace only removes worktrees it created, and refuses while one holds uncommitted or
+  unpushed work.
+- **Containers and processes.** A service with a Dockerfile runs as a container, any other as a host process, in
+  the same template. Without a command, localspace finds how a repository runs (NestJS, Vite, Next.js, Go, FastAPI,
+  Rails, Laravel, …).
+- **Resources per workspace.** Postgres, Redis, MongoDB, S3 (SeaweedFS) and volumes, each as an instance of its own
+  or as a database on a shared server, seeded from a dump or by the application's own seeder.
+- **Wiring by reference.** `${orders.internal_url}`, `${orders.public_url}`, `${orders-db.url}` and
+  `${secret:stripe/key}` resolve per workspace and per consumer: a container and a host process each get the address
+  that works for them.
+- **Public URLs over HTTPS.** Every exposed service gets a URL such as `https://storefront.shop-a.lo:7443` through a
+  Caddy proxy with its own certificate authority. `lo checkout` gives the template's own ports (3000, 5432) to one
+  workspace, for apps with hard-coded ports or OAuth callbacks.
+- **Shared services.** A self-contained service can run once and serve several workspaces (`--share`).
+- **A web dashboard.** `lo ui`: every workspace live, with logs, shells, CPU and memory, the graph of what references
+  what, and the same operations as the CLI.
+- **Built for coding agents.** `lo skill` prints the guide an agent follows; `lo mcp` serves lo's operations as MCP
+  tools.
+- **Plugins.** Engines, resource kinds, secret stores, proxies, commands and MCP tools over gRPC; the official pm2
+  engine plugin ships with every release.
 
 ## Install
 
-From a [GitHub release](https://github.com/sanlilab/localspace/releases) (the repository is private, so through `gh`):
+localspace runs on macOS and Linux (amd64 and arm64). Containers and resources need Docker: OrbStack, Docker
+Desktop, colima or any `docker` CLI context.
 
 ```bash
 os=$(uname -s | tr A-Z a-z); arch=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
-gh release download --repo sanlilab/localspace --pattern "localspace_${os}_${arch}" --pattern checksums.txt
+base=https://github.com/sanlilab/localspace/releases/latest/download
+curl -fsSL -O "$base/localspace_${os}_${arch}" -O "$base/checksums.txt"
 shasum -a 256 --check --ignore-missing checksums.txt
-mkdir -p ~/.local/bin && install -m 755 "localspace_${os}_${arch}" ~/.local/bin/localspace && ln -sf localspace ~/.local/bin/lo
+mkdir -p ~/.local/bin && install -m 755 "localspace_${os}_${arch}" ~/.local/bin/localspace
+ln -sf localspace ~/.local/bin/lo
 ```
 
-`gh release download` takes the latest release; give a tag (`gh release download v0.1.0 …`) for another.
+Then, once per machine, `lo setup` makes names under `.lo` resolve to this machine and the proxy's certificates
+trusted; it asks for your password through sudo. `lo about --check` tells you when a newer release exists.
 
 Shell completion, which also completes workspace, service and template names: `lo completion zsh` (or bash, fish,
-powershell) prints the script; `lo completion zsh --help` shows where to put it. `lo` exits 1 when a command fails
-and 2 when the command line is wrong (unknown command or flag, wrong arguments).
+powershell) prints the script, and `lo completion zsh --help` shows where to put it.
 
-## Development
+## Quick start
 
-Needs Go 1.27.4 or later and golangci-lint 2.15 (`brew install golangci-lint`); Node 24 and pnpm for the dashboard
-(`internal/modules/ui/dashboard/`, which the ui module embeds); Docker (OrbStack, Docker Desktop or any `docker` CLI
-context) for containers and the integration tests; pm2 for the pm2 plugin's integration tests; `sqlc` and `protoc`
-only to regenerate code.
+A template is a directory holding `localspace.yaml`, under `~/.config/localspace/templates/`. This one runs a
+storefront and an orders API from two repositories, with a Postgres database and a Redis:
 
-```bash
-make hooks             # once per clone: lefthook checks on commit and on push, each only for the side (Go, dashboard) that changed
-make build             # the dashboard (its dist/), then bin/localspace, bin/lo and the pm2 plugin bin/lo-plugin-pm2
-make fmt               # gofumpt, goimports, golines; prettier for the dashboard
-make check             # everything CI can run: check-go, check-dashboard and dupes
-make check-go          # Go format check, lint and tests with -race (both modules); CI runs it when Go changed
-make check-dashboard   # prettier, oxlint and tsc; CI runs it when the dashboard changed
-make dupes             # code copied across Go and the dashboard (jscpd, .jscpd.json)
-make vuln              # known vulnerabilities in code lo calls, Go itself included (govulncheck; CI runs it weekly too)
-make test-integration  # every test, including Docker and the acceptance suite (test/acceptance)
-make types             # the dashboard's TypeScript types of internal/contract (tygo)
-make generate          # typed state queries (sqlc)
-make proto             # plugin protocol code (protoc)
+```yaml
+# ~/.config/localspace/templates/shop/localspace.yaml
+defaults:
+  ref: main                  # the branch a service takes when nothing else is chosen
+
+repos:
+  storefront: ~/code/storefront
+  orders-api: ~/code/orders-api
+
+services:
+  storefront:
+    repo: storefront
+    port: 3000               # the port the service listens on; it gets $PORT
+    expose: true             # reachable from the browser through a public URL
+    env:
+      ORDERS_URL: ${orders.public_url}
+
+  orders:
+    repo: orders-api
+    port: 8080
+    expose: true
+    setup: pnpm prisma migrate deploy    # runs before every start, after the install localspace found
+    env:
+      DATABASE_URL: ${orders-db.url}
+      REDIS_URL: ${cache.url}
+
+resources:
+  orders-db:
+    kind: postgres
+    version: 16
+    seed: seeds/orders.sql.gz    # optional; relative to the template
+  cache:
+    kind: redis
 ```
 
-Dashboard development: run `lo ui serve`, then `pnpm dev` in `internal/modules/ui/dashboard/` (hot reload, `/api`
-proxied to port 7090), and open `http://localhost:5173/#token=<the contents of ~/.localspace/ui.token>`.
-
-Process services under pm2 instead of the native supervisor: install pm2 (`npm install -g pm2`), then the plugin, and
-set `engines: {process: pm2}` in `~/.config/localspace/config.yaml`:
-
 ```bash
-lo plugin install pm2                    # from the GitHub release of this lo's version
-lo plugin install ./bin/lo-plugin-pm2    # or one you built: go build -o bin/lo-plugin-pm2 ./cmd/lo-plugin-pm2
+lo template validate shop     # every problem at its line, nothing started
+lo new shop-a --template shop                                   # every service on main
+lo new shop-b --template shop storefront=feature/new-checkout   # the storefront from a branch
+lo up shop-a                  # worktrees, ports, databases, env, start; waits until each service is ready
+lo ls                         # every workspace, its sources and URLs
+lo open shop-a storefront     # the storefront's public URL in the browser
+lo logs shop-a                # the last lines of every service and resource
+lo down shop-a                # stop; worktrees, data and ports are kept
+lo rm shop-a                  # drop it all; refuses while a worktree it made holds unsaved work
 ```
 
-New workspaces then run their process services as pm2 apps named `ls-<workspace id>-<service>`. Releasing: push a tag
-`v<semver>`; the release workflow checks it, builds lo and the official plugins for every platform (`make release`)
-and creates the release. Writing a plugin: [docs/plugins.md](docs/plugins.md).
+`lo new --match TICKET-12` takes each repository's branch whose name contains the word, and `lo set` switches a
+running workspace to other branches while keeping its data.
 
-## Documentation
+### One repository
 
-| Document | What it holds |
+A repository can carry its own `.localspace.yaml`. Run `lo up` inside any git worktree of it, such as one a coding
+agent made, and that worktree runs as it is, in a workspace named after its branch:
+
+```yaml
+# .localspace.yaml at the repository's root
+services:
+  api:
+    port: 8080
+    env:
+      DATABASE_URL: ${db.url}
+resources:
+  db:
+    kind: postgres
+```
+
+## Commands
+
+| Command | What it does |
 | --- | --- |
-| [Writing a plugin](docs/plugins.md) | Plugin entry point, extension points, ownership checks, errors, install and release |
-| [Glossary](docs/glossary.md) | The terms used everywhere else |
+| `lo new`, `lo up`, `lo down`, `lo restart`, `lo rm` | Create, start, stop and remove workspaces |
+| `lo ls`, `lo graph`, `lo stats` | Every workspace with its sources and URLs, what references what, CPU and memory |
+| `lo set` | Switch a workspace's repositories to other branches, keeping its data |
+| `lo logs`, `lo runs`, `lo env`, `lo exec` | Logs (and those of earlier runs), resolved env, a command in a service |
+| `lo open`, `lo edit`, `lo commits` | A service's URL in the browser, its directory in your editor, its latest commits |
+| `lo checkout` | Forward the template's own ports to one workspace |
+| `lo db reset`, `lo db size` | Re-create a resource from its seed, show what each one holds |
+| `lo shared`, `lo secret`, `lo template` | Shared instances, the values behind `${secret:…}`, templates and their branches |
+| `lo ui`, `lo skill`, `lo mcp` | The dashboard, the agent guide, the MCP server |
+| `lo plugin`, `lo settings`, `lo setup`, `lo doctor` | Plugins, machine settings, one-time setup, checks |
+
+Every command takes `--json`, and errors come as JSON too. `lo` exits 1 when a command fails and 2 when the command
+line is wrong.
+
+## Coding agents
+
+Give an agent `lo skill`'s guide, or connect it over MCP. The MCP server is off until you turn it on, in the
+dashboard's Settings › MCP or with `mcp: {enabled: true}` in `config.yaml`, because it lets an agent start, stop and
+run commands in workspaces. Then register it:
+
+```bash
+claude mcp add --scope user localspace -- lo mcp    # Claude Code
+codex mcp add localspace -- lo mcp                  # Codex
+```
+
+## Configuration
+
+Machine settings live in `~/.config/localspace/config.yaml`; every key is optional. What localspace creates
+(worktrees, state, logs, plugins, secrets) lives in `~/.localspace`, or `$LOCALSPACE_HOME`.
+
+```yaml
+engines:
+  container: docker          # what runs `run: container` services
+  process: native            # what runs `run: process` services; pm2 with the pm2 plugin
+ports: 20000-29999           # where host ports come from
+proxy:
+  domain: lo                 # public URLs are <service>.<workspace>.<domain>
+  https: true
+resources:
+  postgres: {isolation: database}   # a database on a shared server instead of a server per workspace
+templates:                   # template directories; default ~/.config/localspace/templates
+  - ~/work/templates
+```
+
+The dashboard's settings page edits the same file.
+
+## Plugins
+
+```bash
+lo plugin install pm2        # from the release of this lo's version; then engines: {process: pm2}
+```
+
+A plugin is an executable `lo-plugin-<name>` that lo starts over gRPC. [Writing a plugin](docs/plugins.md) covers the
+entry point, every extension point and how to ship one. Terms used across localspace: [glossary](docs/glossary.md).
+
+## Contributing
+
+Building, testing and the repository's layout: [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE)
