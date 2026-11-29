@@ -6,7 +6,6 @@ package ui
 import (
 	"crypto/subtle"
 	"encoding/json/v2"
-	"errors"
 	"io/fs"
 	"net/http"
 	"slices"
@@ -182,12 +181,7 @@ type errorBody struct {
 
 // statusOf maps an error's code to its HTTP status.
 func statusOf(err error) int {
-	var e *contract.Error
-	if !errors.As(err, &e) {
-		return http.StatusInternalServerError
-	}
-
-	switch e.Code {
+	switch asContractError(err).Code {
 	case contract.Invalid:
 		return http.StatusBadRequest
 	case contract.NotFound:

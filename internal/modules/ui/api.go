@@ -28,144 +28,178 @@ type api struct {
 	sampler *sampler
 }
 
+// routes are the workspace routes, then the machine's: shared instances, templates, settings, plugins and MCP.
 func (a *api) routes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/workspaces", a.list)
-	mux.HandleFunc("POST /api/workspaces", a.create)
-	mux.HandleFunc("GET /api/workspaces/{ws}", a.get)
-	mux.HandleFunc("DELETE /api/workspaces/{ws}", a.remove)
-	mux.HandleFunc("POST /api/workspaces/{ws}/up", a.up)
-	mux.HandleFunc("GET /api/workspaces/{ws}/need", a.need)
-	mux.HandleFunc("POST /api/workspaces/{ws}/down", a.down)
-	mux.HandleFunc("POST /api/workspaces/{ws}/set", a.set)
-	mux.HandleFunc("POST /api/workspaces/{ws}/checkout", a.checkout)
-	mux.HandleFunc("GET /api/workspaces/{ws}/checkout", a.checkoutPlan)
-	mux.HandleFunc("GET /api/checkouts", a.checkouts)
-	mux.HandleFunc("DELETE /api/checkouts", a.releaseCheckout)
-	mux.HandleFunc("POST /api/workspaces/{ws}/resources/{res}/reset", a.reset)
-	mux.HandleFunc("GET /api/workspaces/{ws}/data-sizes", a.dataSizes)
-	mux.HandleFunc("GET /api/workspaces/{ws}/services/{svc}/env", a.env)
-	mux.HandleFunc("GET /api/workspaces/{ws}/services/{svc}/source", a.serviceSource)
-	mux.HandleFunc("GET /api/workspaces/{ws}/services/{svc}/commits/{sha}", a.serviceCommit)
-	mux.HandleFunc("POST /api/workspaces/{ws}/services/{svc}/restart", a.restart)
-	mux.HandleFunc("POST /api/workspaces/{ws}/restart", a.restartSome)
+	core := a.core
+
+	// Reads use the request's context; what changes state uses detached, so a closed tab stops nothing halfway.
+	mux.HandleFunc("GET /api/workspaces", handle(func(r *http.Request) (any, error) { return core.List(r.Context()) }))
+	mux.HandleFunc("POST /api/workspaces", handleBody(func(r *http.Request, req contract.NewRequest) (any, error) {
+		return core.New(detached(r), req)
+	}))
+	mux.HandleFunc("GET /api/workspaces/{ws}", handle(func(r *http.Request) (any, error) {
+		return core.Get(r.Context(), r.PathValue("ws"))
+	}))
+	mux.HandleFunc("DELETE /api/workspaces/{ws}", handle(func(r *http.Request) (any, error) {
+		return core.Remove(detached(r), r.PathValue("ws"), flag(r, "force"))
+	}))
+	mux.HandleFunc("POST /api/workspaces/{ws}/up", handleBody(func(r *http.Request, req upRequest) (any, error) {
+		return core.Up(detached(r), contract.UpRequest{
+			Name: r.PathValue("ws"), Services: req.Services, Env: req.Env, Anyway: req.Anyway,
+		})
+	}))
+
+	// need is what up would take on average and what the machine has free, for the dialog that asks before a start
+	// the machine looks short for.
+	mux.HandleFunc("GET /api/workspaces/{ws}/need", handle(func(r *http.Request) (any, error) {
+		return core.StartNeed(
+			r.Context(),
+			contract.UpRequest{Name: r.PathValue("ws"), Services: r.URL.Query()["service"]},
+		)
+	}))
+	mux.HandleFunc("POST /api/workspaces/{ws}/down", handleBody(func(r *http.Request, req downRequest) (any, error) {
+		return core.Down(detached(r), r.PathValue("ws"), req.Services)
+	}))
+	mux.HandleFunc(
+		"POST /api/workspaces/{ws}/set",
+		handleBody(func(r *http.Request, in contract.SetRequest) (any, error) {
+			in.Name = r.PathValue("ws")
+
+			return core.Set(detached(r), in)
+		}),
+	)
+	mux.HandleFunc("POST /api/workspaces/{ws}/checkout", handle(func(r *http.Request) (any, error) {
+		return core.Checkout(detached(r), r.PathValue("ws"))
+	}))
+
+	// checkoutPlan is what POST would do, for the dialog that confirms it.
+	mux.HandleFunc("GET /api/workspaces/{ws}/checkout", handle(func(r *http.Request) (any, error) {
+		return core.CheckoutPlan(r.Context(), r.PathValue("ws"))
+	}))
+
+	// checkouts are the canonical ports forwarded now; DELETE is `lo checkout --release`.
+	mux.HandleFunc(
+		"GET /api/checkouts",
+		handle(func(r *http.Request) (any, error) { return core.Checkouts(r.Context()) }),
+	)
+	mux.HandleFunc("DELETE /api/checkouts", handle(func(r *http.Request) (any, error) {
+		return core.ReleaseCheckout(detached(r))
+	}))
+	mux.HandleFunc("POST /api/workspaces/{ws}/resources/{res}/reset", handle(func(r *http.Request) (any, error) {
+		return core.DBReset(detached(r), r.PathValue("ws"), r.PathValue("res"))
+	}))
+
+	// data-sizes is how much data each resource holds, `lo db size`; slow enough that the page asks for it on its own.
+	mux.HandleFunc("GET /api/workspaces/{ws}/data-sizes", handle(func(r *http.Request) (any, error) {
+		return core.DataSizes(r.Context(), r.PathValue("ws"))
+	}))
+	mux.HandleFunc("GET /api/workspaces/{ws}/services/{svc}/env", handle(func(r *http.Request) (any, error) {
+		return core.Env(r.Context(), r.PathValue("ws"), r.PathValue("svc"), flag(r, "reveal"))
+	}))
+	mux.HandleFunc("GET /api/workspaces/{ws}/services/{svc}/source", handle(a.serviceSource))
+
+	// One commit, `lo commit`.
+	mux.HandleFunc("GET /api/workspaces/{ws}/services/{svc}/commits/{sha}", handle(func(r *http.Request) (any, error) {
+		return core.ServiceCommit(r.Context(), r.PathValue("ws"), r.PathValue("svc"), r.PathValue("sha"))
+	}))
+
+	// Restart stops services and starts them again, `lo restart`: one service, or those in ?service= (every unit of
+	// the workspace when none is named), in one down and one up; their containers are created anew.
+	mux.HandleFunc("POST /api/workspaces/{ws}/services/{svc}/restart", handle(func(r *http.Request) (any, error) {
+		return a.restartServices(r, []string{r.PathValue("svc")})
+	}))
+	mux.HandleFunc("POST /api/workspaces/{ws}/restart", handle(func(r *http.Request) (any, error) {
+		return a.restartServices(r, r.URL.Query()["service"])
+	}))
 	mux.HandleFunc("GET /api/workspaces/{ws}/services/{svc}/shell", a.shell)
-	mux.HandleFunc("GET /api/workspaces/{ws}/services/{svc}/editors", a.editors)
-	mux.HandleFunc("POST /api/workspaces/{ws}/services/{svc}/open", a.openIn)
-	mux.HandleFunc("GET /api/workspaces/{ws}/units/{unit}/runs", a.runs)
+	mux.HandleFunc("GET /api/workspaces/{ws}/services/{svc}/editors", handle(func(r *http.Request) (any, error) {
+		return core.Editors(r.Context(), r.PathValue("ws"), r.PathValue("svc"))
+	}))
+
+	// open is `lo edit`: ?editor= names the app, else the suggested IDE opens.
+	mux.HandleFunc("POST /api/workspaces/{ws}/services/{svc}/open", handle(func(r *http.Request) (any, error) {
+		return core.OpenIn(r.Context(), r.PathValue("ws"), r.PathValue("svc"), r.URL.Query().Get("editor"))
+	}))
+	mux.HandleFunc("GET /api/workspaces/{ws}/units/{unit}/runs", handle(func(r *http.Request) (any, error) {
+		return core.LogRuns(r.Context(), r.PathValue("ws"), r.PathValue("unit"))
+	}))
 	mux.HandleFunc("GET /api/workspaces/{ws}/units/{unit}/runs/{run}", a.run)
-	mux.HandleFunc("DELETE /api/workspaces/{ws}/units/{unit}/runs", a.removeRuns)
-	mux.HandleFunc("DELETE /api/workspaces/{ws}/units/{unit}/runs/{run}", a.removeRuns)
+	mux.HandleFunc("DELETE /api/workspaces/{ws}/units/{unit}/runs", handle(a.removeRuns))
+	mux.HandleFunc("DELETE /api/workspaces/{ws}/units/{unit}/runs/{run}", handle(a.removeRuns))
 	mux.HandleFunc("GET /api/workspaces/{ws}/logs", a.logs)
-	mux.HandleFunc("GET /api/shared", a.sharedList)
-	mux.HandleFunc("DELETE /api/shared/{name}", a.sharedRemove)
-	mux.HandleFunc("GET /api/graph", a.graph)
-	mux.HandleFunc("GET /api/templates", a.templates)
-	mux.HandleFunc("GET /api/templates/{t}/validate", a.validate)
-	mux.HandleFunc("GET /api/templates/{t}/branches", a.branches)
-	mux.HandleFunc("GET /api/secrets", a.secrets)
-	mux.HandleFunc("PUT /api/secrets/{path...}", a.setSecret)
+
+	a.machineRoutes(mux)
+}
+
+func (a *api) machineRoutes(mux *http.ServeMux) {
+	core, plugins, mcp := a.core, a.plugins, a.mcp
+
+	mux.HandleFunc(
+		"GET /api/shared",
+		handle(func(r *http.Request) (any, error) { return core.SharedList(r.Context()) }),
+	)
+	mux.HandleFunc("DELETE /api/shared/{name}", handle(func(r *http.Request) (any, error) {
+		return core.SharedRemove(detached(r), r.PathValue("name"), flag(r, "force"))
+	}))
+	mux.HandleFunc("GET /api/graph", handle(func(r *http.Request) (any, error) { return core.Graph(r.Context()) }))
+	mux.HandleFunc(
+		"GET /api/templates",
+		handle(func(r *http.Request) (any, error) { return core.Templates(r.Context()) }),
+	)
+	mux.HandleFunc("GET /api/templates/{t}/validate", handle(func(r *http.Request) (any, error) {
+		return core.ValidateTemplate(r.Context(), r.PathValue("t"))
+	}))
+	mux.HandleFunc("GET /api/templates/{t}/branches", handle(func(r *http.Request) (any, error) {
+		return core.TemplateBranches(r.Context(), r.PathValue("t"), r.URL.Query().Get("match"))
+	}))
+	mux.HandleFunc("GET /api/secrets", handle(func(r *http.Request) (any, error) { return core.Secrets(r.Context()) }))
+	mux.HandleFunc("PUT /api/secrets/{path...}", handleBody(func(r *http.Request, req secretRequest) (any, error) {
+		path := r.PathValue("path")
+
+		return secretSet{Path: path}, core.SetSecret(r.Context(), path, req.Value)
+	}))
 	mux.HandleFunc("GET /api/events", a.events)
 	mux.HandleFunc("GET /api/usage", a.usage)
-	mux.HandleFunc("GET /api/settings", a.settings)
-	mux.HandleFunc("PUT /api/settings/proxy", a.setProxy)
-	mux.HandleFunc("PUT /api/settings/usage", a.setUsage)
-	mux.HandleFunc("POST /api/settings/proxy/restart", a.restartProxy)
+	mux.HandleFunc(
+		"GET /api/settings",
+		handle(func(r *http.Request) (any, error) { return core.Settings(r.Context()) }),
+	)
+	mux.HandleFunc("PUT /api/settings/proxy", handleBody(func(r *http.Request, req contract.ProxyConfig) (any, error) {
+		return core.SetProxy(detached(r), req)
+	}))
+
+	// usage says whether what workspaces use is recorded.
+	mux.HandleFunc("PUT /api/settings/usage", handleBody(func(r *http.Request, req contract.UsageConfig) (any, error) {
+		return core.SetUsage(detached(r), req)
+	}))
+	mux.HandleFunc("POST /api/settings/proxy/restart", handle(func(r *http.Request) (any, error) {
+		return core.RestartProxy(detached(r))
+	}))
+
+	// The terminal routes are WebSockets to `lo proxy dns setup`, `lo proxy trust` and `lo setup`.
 	mux.HandleFunc("GET /api/settings/dns/setup", a.dnsSetup)
 	mux.HandleFunc("GET /api/settings/ca/trust", a.caTrust)
 	mux.HandleFunc("GET /api/settings/setup", a.setup)
-	mux.HandleFunc("GET /api/about", a.about)
-	mux.HandleFunc("GET /api/plugins", a.pluginList)
-	mux.HandleFunc("POST /api/plugins", a.pluginInstall)
-	mux.HandleFunc("DELETE /api/plugins/{name}", a.pluginRemove)
-	mux.HandleFunc("GET /api/mcp", a.mcpInfo)
-	mux.HandleFunc("PUT /api/mcp", a.setMCP)
-}
 
-func (a *api) graph(w http.ResponseWriter, r *http.Request) {
-	v, err := a.core.Graph(r.Context())
-	respond(w, v, err)
-}
+	// about is the version and paths, and with ?check=true, the newest release.
+	mux.HandleFunc("GET /api/about", handle(func(r *http.Request) (any, error) {
+		return core.About(r.Context(), r.URL.Query().Get("check") == "true")
+	}))
 
-func (a *api) settings(w http.ResponseWriter, r *http.Request) {
-	v, err := a.core.Settings(r.Context())
-	respond(w, v, err)
-}
+	// Plugins: `lo plugin ls`, `install` (what it provides is usable at once) and `rm` (what it provided stops being).
+	mux.HandleFunc("GET /api/plugins", handle(func(r *http.Request) (any, error) { return plugins.List(r.Context()) }))
+	mux.HandleFunc("POST /api/plugins", handleBody(func(r *http.Request, req contract.PluginInstall) (any, error) {
+		return plugins.Install(detached(r), req)
+	}))
+	mux.HandleFunc("DELETE /api/plugins/{name}", handle(func(r *http.Request) (any, error) {
+		return plugins.Remove(detached(r), r.PathValue("name"))
+	}))
 
-// about is GET /api/about[?check=true]: the version and paths, and with check, the newest release.
-func (a *api) about(w http.ResponseWriter, r *http.Request) {
-	v, err := a.core.About(r.Context(), r.URL.Query().Get("check") == "true")
-	respond(w, v, err)
-}
-
-func (a *api) setProxy(w http.ResponseWriter, r *http.Request) {
-	var req contract.ProxyConfig
-	if err := decode(r, &req); err != nil {
-		respond(w, nil, err)
-
-		return
-	}
-
-	v, err := a.core.SetProxy(detached(r), req)
-	respond(w, v, err)
-}
-
-// setUsage is PUT /api/settings/usage: whether what workspaces use is recorded.
-func (a *api) setUsage(w http.ResponseWriter, r *http.Request) {
-	var req contract.UsageConfig
-	if err := decode(r, &req); err != nil {
-		respond(w, nil, err)
-
-		return
-	}
-
-	v, err := a.core.SetUsage(detached(r), req)
-	respond(w, v, err)
-}
-
-// need is GET /api/workspaces/{ws}/need[?service=...]: what up would take on average and what the machine has free,
-// for the dialog that asks before a start the machine looks short for.
-func (a *api) need(w http.ResponseWriter, r *http.Request) {
-	v, err := a.core.StartNeed(r.Context(), contract.UpRequest{
-		Name: r.PathValue("ws"), Services: r.URL.Query()["service"],
-	})
-	respond(w, v, err)
-}
-
-// restartProxy is POST /api/settings/proxy/restart: `lo proxy restart`.
-func (a *api) restartProxy(w http.ResponseWriter, r *http.Request) {
-	v, err := a.core.RestartProxy(detached(r))
-	respond(w, v, err)
-}
-
-// pluginList is GET /api/plugins: `lo plugin ls`.
-func (a *api) pluginList(w http.ResponseWriter, r *http.Request) {
-	v, err := a.plugins.List(r.Context())
-	respond(w, v, err)
-}
-
-// pluginInstall is POST /api/plugins: `lo plugin install`. What it provides is usable at once.
-func (a *api) pluginInstall(w http.ResponseWriter, r *http.Request) {
-	var req contract.PluginInstall
-	if err := decode(r, &req); err != nil {
-		respond(w, nil, err)
-
-		return
-	}
-
-	v, err := a.plugins.Install(detached(r), req)
-	respond(w, v, err)
-}
-
-// pluginRemove is DELETE /api/plugins/{name}: `lo plugin rm`. What it provided stops being usable at once.
-func (a *api) pluginRemove(w http.ResponseWriter, r *http.Request) {
-	v, err := a.plugins.Remove(detached(r), r.PathValue("name"))
-	respond(w, v, err)
-}
-
-// mcpInfo is GET /api/mcp: how to register `lo mcp` in an agent's client, and the tools it offers.
-func (a *api) mcpInfo(w http.ResponseWriter, r *http.Request) {
-	v, err := a.mcp.Info(r.Context())
-	respond(w, v, err)
+	// mcp tells how to register `lo mcp` in an agent's client and which tools it offers; PUT turns it on or off.
+	mux.HandleFunc("GET /api/mcp", handle(func(r *http.Request) (any, error) { return mcp.Info(r.Context()) }))
+	mux.HandleFunc("PUT /api/mcp", handleBody(func(r *http.Request, req mcpState) (any, error) {
+		return mcp.SetEnabled(detached(r), req.Enabled)
+	}))
 }
 
 // mcpState is what PUT /api/mcp takes.
@@ -173,17 +207,27 @@ type mcpState struct {
 	Enabled bool `json:"enabled"`
 }
 
-// setMCP is PUT /api/mcp: turn `lo mcp` on or off.
-func (a *api) setMCP(w http.ResponseWriter, r *http.Request) {
-	var req mcpState
-	if err := decode(r, &req); err != nil {
-		respond(w, nil, err)
-
-		return
+// handle adapts fn, which calls the core with what the request names, to a handler that writes what fn returns.
+func handle(fn func(r *http.Request) (any, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		v, err := fn(r)
+		respond(w, v, err)
 	}
+}
 
-	v, err := a.mcp.SetEnabled(detached(r), req.Enabled)
-	respond(w, v, err)
+// handleBody is handle for a request whose JSON body is decoded into a Req first; a bad body is refused.
+func handleBody[Req any](fn func(r *http.Request, req Req) (any, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req Req
+		if err := decode(r, &req); err != nil {
+			respond(w, nil, err)
+
+			return
+		}
+
+		v, err := fn(r, req)
+		respond(w, v, err)
+	}
 }
 
 // respond writes v, or the error with the status its code maps to.
@@ -222,33 +266,6 @@ func flag(r *http.Request, name string) bool {
 	return v
 }
 
-func (a *api) list(w http.ResponseWriter, r *http.Request) {
-	v, err := a.core.List(r.Context())
-	respond(w, v, err)
-}
-
-func (a *api) create(w http.ResponseWriter, r *http.Request) {
-	var req contract.NewRequest
-	if err := decode(r, &req); err != nil {
-		respond(w, nil, err)
-
-		return
-	}
-
-	v, err := a.core.New(detached(r), req)
-	respond(w, v, err)
-}
-
-func (a *api) get(w http.ResponseWriter, r *http.Request) {
-	v, err := a.core.Get(r.Context(), r.PathValue("ws"))
-	respond(w, v, err)
-}
-
-func (a *api) remove(w http.ResponseWriter, r *http.Request) {
-	v, err := a.core.Remove(detached(r), r.PathValue("ws"), flag(r, "force"))
-	respond(w, v, err)
-}
-
 // upRequest is the body of POST .../up.
 type upRequest struct {
 	Services []string                     `json:"services"`
@@ -257,117 +274,9 @@ type upRequest struct {
 	Anyway bool `json:"anyway"`
 }
 
-func (a *api) up(w http.ResponseWriter, r *http.Request) {
-	var req upRequest
-	if err := decode(r, &req); err != nil {
-		respond(w, nil, err)
-
-		return
-	}
-
-	v, err := a.core.Up(detached(r), contract.UpRequest{
-		Name: r.PathValue("ws"), Services: req.Services, Env: req.Env, Anyway: req.Anyway,
-	})
-	respond(w, v, err)
-}
-
 // downRequest is the body of POST .../down.
 type downRequest struct {
 	Services []string `json:"services"`
-}
-
-func (a *api) down(w http.ResponseWriter, r *http.Request) {
-	var req downRequest
-	if err := decode(r, &req); err != nil {
-		respond(w, nil, err)
-
-		return
-	}
-
-	v, err := a.core.Down(detached(r), r.PathValue("ws"), req.Services)
-	respond(w, v, err)
-}
-
-func (a *api) set(w http.ResponseWriter, r *http.Request) {
-	var req contract.SetRequest
-	if err := decode(r, &req); err != nil {
-		respond(w, nil, err)
-
-		return
-	}
-
-	req.Name = r.PathValue("ws")
-	v, err := a.core.Set(detached(r), req)
-	respond(w, v, err)
-}
-
-func (a *api) checkout(w http.ResponseWriter, r *http.Request) {
-	v, err := a.core.Checkout(detached(r), r.PathValue("ws"))
-	respond(w, v, err)
-}
-
-// checkoutPlan is GET /api/workspaces/{ws}/checkout: what POST would do, for the dialog that confirms it.
-func (a *api) checkoutPlan(w http.ResponseWriter, r *http.Request) {
-	v, err := a.core.CheckoutPlan(r.Context(), r.PathValue("ws"))
-	respond(w, v, err)
-}
-
-// checkouts is GET /api/checkouts: the canonical ports forwarded now.
-func (a *api) checkouts(w http.ResponseWriter, r *http.Request) {
-	v, err := a.core.Checkouts(r.Context())
-	respond(w, v, err)
-}
-
-// releaseCheckout is DELETE /api/checkouts: `lo checkout --release`.
-func (a *api) releaseCheckout(w http.ResponseWriter, r *http.Request) {
-	v, err := a.core.ReleaseCheckout(detached(r))
-	respond(w, v, err)
-}
-
-func (a *api) reset(w http.ResponseWriter, r *http.Request) {
-	v, err := a.core.DBReset(detached(r), r.PathValue("ws"), r.PathValue("res"))
-	respond(w, v, err)
-}
-
-// dataSizes is how much data each resource holds, `lo db size`; slow enough that the page asks for it on its own.
-func (a *api) dataSizes(w http.ResponseWriter, r *http.Request) {
-	v, err := a.core.DataSizes(r.Context(), r.PathValue("ws"))
-	respond(w, v, err)
-}
-
-func (a *api) env(w http.ResponseWriter, r *http.Request) {
-	v, err := a.core.Env(r.Context(), r.PathValue("ws"), r.PathValue("svc"), flag(r, "reveal"))
-	respond(w, v, err)
-}
-
-func (a *api) sharedList(w http.ResponseWriter, r *http.Request) {
-	v, err := a.core.SharedList(r.Context())
-	respond(w, v, err)
-}
-
-func (a *api) sharedRemove(w http.ResponseWriter, r *http.Request) {
-	v, err := a.core.SharedRemove(detached(r), r.PathValue("name"), flag(r, "force"))
-	respond(w, v, err)
-}
-
-func (a *api) templates(w http.ResponseWriter, r *http.Request) {
-	v, err := a.core.Templates(r.Context())
-	respond(w, v, err)
-}
-
-func (a *api) validate(w http.ResponseWriter, r *http.Request) {
-	v, err := a.core.ValidateTemplate(r.Context(), r.PathValue("t"))
-	respond(w, v, err)
-}
-
-func (a *api) branches(w http.ResponseWriter, r *http.Request) {
-	v, err := a.core.TemplateBranches(r.Context(), r.PathValue("t"), r.URL.Query().Get("match"))
-	respond(w, v, err)
-}
-
-func (a *api) secrets(w http.ResponseWriter, r *http.Request) {
-	v, err := a.core.Secrets(r.Context())
-	respond(w, v, err)
 }
 
 // secretRequest is the body of PUT /api/secrets/{path}.
@@ -378,18 +287,6 @@ type secretRequest struct {
 // secretSet is what PUT /api/secrets/{path} returns; never the value.
 type secretSet struct {
 	Path string `json:"path"`
-}
-
-func (a *api) setSecret(w http.ResponseWriter, r *http.Request) {
-	var req secretRequest
-	if err := decode(r, &req); err != nil {
-		respond(w, nil, err)
-
-		return
-	}
-
-	path := r.PathValue("path")
-	respond(w, secretSet{Path: path}, a.core.SetSecret(r.Context(), path, req.Value))
 }
 
 // sse writes server-sent events.
