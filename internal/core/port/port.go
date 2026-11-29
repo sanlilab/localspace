@@ -124,15 +124,6 @@ func candidates(prefer, lo, hi int) iter.Seq[int] {
 	}
 }
 
-// Release forgets every port of owner.
-func Release(ctx context.Context, q *db.Queries, owner string) error {
-	if err := q.DeletePortsByOwner(ctx, owner); err != nil {
-		return fmt.Errorf("release ports of %s: %w", owner, err)
-	}
-
-	return nil
-}
-
 // Free reports whether nothing listens on port on 127.0.0.1, nor on ::1 where the machine has IPv6.
 func Free(ctx context.Context, port int) bool {
 	var lc net.ListenConfig

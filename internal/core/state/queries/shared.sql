@@ -4,9 +4,6 @@ INSERT INTO shared_instances (id, template, service, ref, status) VALUES (?, ?, 
 -- name: GetSharedInstance :one
 SELECT id, template, service, ref, status FROM shared_instances WHERE template = ? AND service = ? AND ref = ?;
 
--- name: GetSharedInstanceByID :one
-SELECT id, template, service, ref, status FROM shared_instances WHERE id = ?;
-
 -- name: ListSharedInstances :many
 SELECT id, template, service, ref, status FROM shared_instances ORDER BY template, service, ref;
 

@@ -160,7 +160,7 @@ func (k *Kernel) register(modules []Module) error {
 
 		seen[name] = true
 
-		reg := &Registrar{module: name, injector: k.injector}
+		reg := &Registrar{injector: k.injector}
 		if err := k.registerOne(m, reg); err != nil {
 			return err
 		}

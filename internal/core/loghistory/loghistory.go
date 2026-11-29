@@ -164,8 +164,3 @@ func (s Store) Remove(workspace, unit string, ids []string) (int, error) {
 
 	return removed, nil
 }
-
-// RunID names a run started at started.
-func RunID(started time.Time) string {
-	return started.UTC().Format(idLayout)
-}

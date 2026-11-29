@@ -79,23 +79,6 @@ func (q *Queries) GetSharedInstance(ctx context.Context, arg GetSharedInstancePa
 	return i, err
 }
 
-const getSharedInstanceByID = `-- name: GetSharedInstanceByID :one
-SELECT id, template, service, ref, status FROM shared_instances WHERE id = ?
-`
-
-func (q *Queries) GetSharedInstanceByID(ctx context.Context, id string) (SharedInstance, error) {
-	row := q.db.QueryRowContext(ctx, getSharedInstanceByID, id)
-	var i SharedInstance
-	err := row.Scan(
-		&i.ID,
-		&i.Template,
-		&i.Service,
-		&i.Ref,
-		&i.Status,
-	)
-	return i, err
-}
-
 const insertSharedInstance = `-- name: InsertSharedInstance :exec
 INSERT INTO shared_instances (id, template, service, ref, status) VALUES (?, ?, ?, ?, ?)
 `

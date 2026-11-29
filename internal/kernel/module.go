@@ -25,7 +25,6 @@ type CheckFunc func(ctx context.Context, i do.Injector) error
 
 // Registrar collects what one module declares while it registers.
 type Registrar struct {
-	module   string
 	injector do.Injector
 	commands []*cobra.Command
 	checks   []check

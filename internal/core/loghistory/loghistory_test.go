@@ -55,8 +55,8 @@ func TestArchiveKeepsTheNewestRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if len(runs) != 2 || runs[0].ID != loghistory.RunID(start.Add(3*time.Minute)) ||
-		runs[1].ID != loghistory.RunID(start.Add(time.Minute)) {
+	if len(runs) != 2 || !runs[0].StartedAt.Equal(start.Add(3*time.Minute)) ||
+		!runs[1].StartedAt.Equal(start.Add(time.Minute)) {
 		t.Fatalf("got runs %+v, want the runs started at +3m and +1m, newest first", runs)
 	}
 

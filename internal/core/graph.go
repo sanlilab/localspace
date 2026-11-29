@@ -83,7 +83,7 @@ func (c *Core) Graph(ctx context.Context) (contract.Graph, error) {
 // graphProxy is the proxy as it is now: what its container does (running, stopped, or missing when it never started
 // or was removed) and the ports it listens on, or will listen on.
 func (c *Core) graphProxy(ctx context.Context) contract.GraphProxy {
-	p := contract.GraphProxy{Name: cmp.Or(c.proxySettings().Provider, "caddy"), Status: contract.UnitMissing}
+	p := contract.GraphProxy{Name: c.proxySettings().Provider, Status: contract.UnitMissing}
 	ports := c.proxyPorts(ctx)
 
 	if proxy, err := c.proxy(); err == nil {

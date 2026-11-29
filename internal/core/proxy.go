@@ -35,18 +35,9 @@ func (c *Core) setProxySettings(p config.ProxySettings) {
 	c.settings.Proxy = p
 }
 
-// proxyName is the proxy the machine settings name.
-func (c *Core) proxyName() string {
-	if name := c.proxySettings().Provider; name != "" {
-		return name
-	}
-
-	return "caddy"
-}
-
 // proxy returns the proxy the machine settings name.
 func (c *Core) proxy() (contract.Proxy, error) {
-	name := c.proxyName()
+	name := c.proxySettings().Provider
 
 	p, err := do.InvokeNamed[contract.Proxy](c.i, "proxy."+name)
 	if err != nil {
@@ -68,7 +59,8 @@ func (c *Core) RestartProxy(ctx context.Context) (contract.ProxyRestart, error) 
 	remover, ok := p.(contract.ProxyRemover)
 	if !ok {
 		return contract.ProxyRestart{}, contract.Errorf(contract.Invalid,
-			"the %s proxy cannot be restarted from lo; restart it the way its plugin says", c.proxyName())
+			"the %s proxy cannot be restarted from lo; restart it the way its plugin says",
+			c.proxySettings().Provider)
 	}
 
 	dnsRan, err := c.removeDNSContainer(ctx)
