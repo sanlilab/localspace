@@ -170,13 +170,16 @@ export function SettingsPage({ section: param }: { section: string }) {
   )
 }
 
-/** needsSetup is a section whose one-time setup is not done: DNS the system does not send, a CA it does not trust. */
+/**
+ * needsSetup is a section whose one-time setup is not done: DNS the system does not send, a CA it does not trust
+ * while a public URL is HTTPS.
+ */
 function needsSetup(section: SectionName, s: c.Settings) {
   if (section === "dns") {
     return s.dns.needed && !(s.dns.running && s.dns.resolver)
   }
 
-  return section === "https" && s.ca !== undefined && !s.ca.trusted
+  return section === "https" && s.ca !== undefined && s.ca.needed && !s.ca.trusted
 }
 
 /** Restart names the workspaces whose running services still answer at the public URLs they started with. */

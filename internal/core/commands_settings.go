@@ -175,7 +175,7 @@ func setupCmd(i do.Injector) *cobra.Command {
 				lines = append(lines, s.DNS.Runs)
 			}
 
-			if s.CA != nil && !s.CA.Trusted && s.CA.Runs != "" {
+			if s.CA != nil && s.CA.Needed && !s.CA.Trusted && s.CA.Runs != "" {
 				lines = append(lines, s.CA.Runs)
 			}
 

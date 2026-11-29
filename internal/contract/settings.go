@@ -56,6 +56,9 @@ type CAStatus struct {
 	// Path is the CA certificate, exported from the proxy.
 	Path    string `json:"path"`
 	Trusted bool   `json:"trusted"`
+	// Needed is false while no public URL is HTTPS: in ip mode, or when HTTPS is off by default and no workspace's
+	// template turns it on. The one-time setup asks to trust the CA only when it is needed.
+	Needed bool `json:"needed"`
 	// Setup is the one-time command that trusts it, `lo proxy trust`; empty once trusted.
 	Setup string `json:"setup"`
 	// Runs is what Setup runs with sudo, shown so nobody types their password blind.

@@ -15,7 +15,7 @@ function pending(s: c.Settings) {
     left.push(`names under .${s.dns.domain}`)
   }
 
-  if (s.ca !== undefined && !s.ca.trusted) {
+  if (s.ca !== undefined && s.ca.needed && !s.ca.trusted) {
     left.push("HTTPS certificates")
   }
 

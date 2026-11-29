@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"runtime"
 
+	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
 )
 
@@ -30,12 +31,41 @@ func (c *Core) CA(ctx context.Context) (*contract.CAStatus, error) {
 		return nil, err
 	}
 
-	status := &contract.CAStatus{Path: t.Path, Trusted: caTrusted(ctx, runtime.GOOS, t.Path)}
+	status := &contract.CAStatus{
+		Path: t.Path, Trusted: caTrusted(ctx, runtime.GOOS, t.Path), Needed: c.httpsUsed(ctx),
+	}
 	if !status.Trusted {
 		status.Setup, status.Runs = caTrustCommand, t.Command
 	}
 
 	return status, nil
+}
+
+// httpsUsed reports whether any public URL is HTTPS: in domain mode, when HTTPS is the settings' default or a
+// workspace's template asks for it. State it cannot read counts as using it, so the setup still offers the CA.
+func (c *Core) httpsUsed(ctx context.Context) bool {
+	set := c.proxySettings()
+	if set.Address == config.AddressIP {
+		return false
+	}
+
+	if set.HTTPS {
+		return true
+	}
+
+	rows, err := c.store.Q().ListWorkspaces(ctx)
+	if err != nil {
+		return true
+	}
+
+	for _, row := range rows {
+		l, loadErr := c.load(ctx, row)
+		if loadErr == nil && l.t.TLS(false) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // caTrusted reports whether the system trusts the CA certificate at path: on macOS the keychain verifies it, on Linux
