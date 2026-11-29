@@ -2,6 +2,7 @@ package core
 
 import (
 	"github.com/samber/do/v2"
+	"github.com/samber/lo"
 	"github.com/spf13/cobra"
 
 	"github.com/sanlilab/localspace/internal/contract"
@@ -29,10 +30,7 @@ func completeArgs(i do.Injector, next ...namesIn) cobra.CompletionFunc {
 				return nil, cobra.ShellCompDirectiveError
 			}
 
-			names := make([]cobra.Completion, 0, len(all))
-			for _, ws := range all {
-				names = append(names, ws.Name)
-			}
+			names := lo.Map(all, func(ws contract.Workspace, _ int) cobra.Completion { return ws.Name })
 
 			return names, cobra.ShellCompDirectiveNoFileComp
 		}
@@ -47,21 +45,11 @@ func completeArgs(i do.Injector, next ...namesIn) cobra.CompletionFunc {
 }
 
 func servicesIn(ws contract.Workspace) []string {
-	names := make([]string, 0, len(ws.Services))
-	for _, s := range ws.Services {
-		names = append(names, s.Name)
-	}
-
-	return names
+	return lo.Map(ws.Services, func(s contract.ServiceState, _ int) string { return s.Name })
 }
 
 func resourcesIn(ws contract.Workspace) []string {
-	names := make([]string, 0, len(ws.Resources))
-	for _, r := range ws.Resources {
-		names = append(names, r.Name)
-	}
-
-	return names
+	return lo.Map(ws.Resources, func(r contract.ResourceState, _ int) string { return r.Name })
 }
 
 // unitsIn are a workspace's services and resources, the units logs and runs name.
@@ -95,10 +83,7 @@ func completeTemplates(i do.Injector) cobra.CompletionFunc {
 			return nil, cobra.ShellCompDirectiveError
 		}
 
-		names := make([]cobra.Completion, 0, len(all))
-		for _, t := range all {
-			names = append(names, t.Name)
-		}
+		names := lo.Map(all, func(t contract.TemplateSummary, _ int) cobra.Completion { return t.Name })
 
 		return names, cobra.ShellCompDirectiveNoFileComp
 	}

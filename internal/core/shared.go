@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/samber/lo"
+
 	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/ref"
@@ -184,16 +186,8 @@ func resourceShareProblem(shared []string, uses map[string][]string, name, res s
 // subset is t restricted to services and the resources they own.
 func subset(t template.Template, services []string, resources []string) template.Template {
 	out := t
-	out.Services = map[string]template.Service{}
-	out.Resources = map[string]template.Resource{}
-
-	for _, s := range services {
-		out.Services[s] = t.Services[s]
-	}
-
-	for _, r := range resources {
-		out.Resources[r] = t.Resources[r]
-	}
+	out.Services = lo.SliceToMap(services, func(s string) (string, template.Service) { return s, t.Services[s] })
+	out.Resources = lo.SliceToMap(resources, func(r string) (string, template.Resource) { return r, t.Resources[r] })
 
 	return out
 }
@@ -320,10 +314,7 @@ func (c *Core) upShared(ctx context.Context, consumer *loaded, ru *run) error {
 		return fmt.Errorf("read shared instances: %w", err)
 	}
 
-	byService := map[string]db.SharedInstance{}
-	for _, inst := range instances {
-		byService[inst.Service] = inst
-	}
+	byService := lo.KeyBy(instances, func(inst db.SharedInstance) string { return inst.Service })
 
 	for _, svc := range order(consumer.t, slices.Collect(maps.Keys(byService))) {
 		if err = c.upOneShared(ctx, byService[svc], consumer, ru); err != nil {
@@ -631,10 +622,7 @@ func (c *Core) SharedRemove(ctx context.Context, name string, force bool) (contr
 	}
 
 	if len(users) > 0 {
-		names := make([]string, 0, len(users))
-		for _, u := range users {
-			names = append(names, u.Name)
-		}
+		names := lo.Map(users, func(u db.ListSharedUsersRow, _ int) string { return u.Name })
 
 		return contract.Removal{}, contract.Errorf(contract.Conflict, "%s is used by %s; remove them first",
 			name, strings.Join(names, ", "))

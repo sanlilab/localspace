@@ -18,6 +18,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"github.com/samber/lo"
 
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/kernel"
@@ -313,10 +314,9 @@ func emptyBucket(ctx context.Context, c *awss3.Client, name string) error {
 			continue
 		}
 
-		ids := make([]types.ObjectIdentifier, 0, len(page.Contents))
-		for _, o := range page.Contents {
-			ids = append(ids, types.ObjectIdentifier{Key: o.Key})
-		}
+		ids := lo.Map(page.Contents, func(o types.Object, _ int) types.ObjectIdentifier {
+			return types.ObjectIdentifier{Key: o.Key}
+		})
 
 		if _, err = c.DeleteObjects(ctx, &awss3.DeleteObjectsInput{
 			Bucket: &name, Delete: &types.Delete{Objects: ids, Quiet: aws.Bool(true)},

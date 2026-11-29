@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/samber/lo"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/sanlilab/localspace/internal/contract"
@@ -98,15 +99,9 @@ func (s Service) FromSource() bool {
 
 // SourceServices are the template's services that run code from a source, sorted.
 func (t Template) SourceServices() []string {
-	var out []string
-
-	for _, name := range slices.Sorted(maps.Keys(t.Services)) {
-		if t.Services[name].FromSource() {
-			out = append(out, name)
-		}
-	}
-
-	return out
+	return lo.Filter(slices.Sorted(maps.Keys(t.Services)), func(name string, _ int) bool {
+		return t.Services[name].FromSource()
+	})
 }
 
 // RunKind is the run kind the service's unit records: a workspace's effective template names it for every

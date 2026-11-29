@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"io"
 
+	"github.com/samber/lo"
+
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/sdk"
 )
@@ -106,10 +108,7 @@ func (e *remoteEngine) Stats(
 	endpoint string,
 	handles []contract.Handle,
 ) (map[int]contract.Stats, error) {
-	hs := make([]sdk.Handle, len(handles))
-	for i, h := range handles {
-		hs[i] = handleArg(h)
-	}
+	hs := lo.Map(handles, func(h contract.Handle, _ int) sdk.Handle { return handleArg(h) })
 
 	var out map[int]contract.Stats
 	err := e.call(ctx, "Stats", sdk.Args{Endpoint: endpoint, Handles: hs}, &out)

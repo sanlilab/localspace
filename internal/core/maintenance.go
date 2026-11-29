@@ -6,6 +6,8 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/samber/lo"
+
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/state"
 	"github.com/sanlilab/localspace/internal/core/state/db"
@@ -136,15 +138,7 @@ func (c *Core) volumesOf(provider contract.Resource, spec contract.ResourceSpec)
 		return []string{contract.UnitName(spec.Owner, spec.Name)}
 	}
 
-	var volumes []string
-
-	for _, m := range u.Mounts {
-		if !m.Bind {
-			volumes = append(volumes, m.Source)
-		}
-	}
-
-	return volumes
+	return lo.FilterMap(u.Mounts, func(m contract.Mount, _ int) (string, bool) { return m.Source, !m.Bind })
 }
 
 // DataSizes implements [contract.Core]: each instance resource's volumes, measured by its pinned engine when that

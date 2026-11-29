@@ -9,6 +9,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/samber/lo"
+
 	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/state"
@@ -137,16 +139,8 @@ func (c *Core) startProxyWith(ctx context.Context, p contract.Proxy, planned []c
 		return err
 	}
 
-	have := map[string]bool{}
-	for _, r := range routes {
-		have[r.Host] = true
-	}
-
-	for _, r := range planned {
-		if !have[r.Host] {
-			routes = append(routes, r)
-		}
-	}
+	have := lo.SliceToMap(routes, func(r contract.Route) (string, bool) { return r.Host, true })
+	routes = append(routes, lo.Filter(planned, func(r contract.Route, _ int) bool { return !have[r.Host] })...)
 
 	ports, err := c.reserveProxyPorts(ctx, p, false)
 	if err != nil {

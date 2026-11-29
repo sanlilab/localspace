@@ -3,6 +3,8 @@ package native
 import (
 	"context"
 
+	"github.com/samber/lo"
+
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/procgroup"
 )
@@ -22,10 +24,9 @@ func (Engine) Stats(ctx context.Context, _ string, handles []contract.Handle) (m
 
 	usage, err := procgroup.Measure(ctx, pgids)
 
-	out := map[int]contract.Stats{}
-	for pgid, u := range usage {
-		out[groups[pgid]] = contract.Stats{CPU: u.CPU, Memory: u.Memory}
-	}
+	out := lo.MapEntries(usage, func(pgid int, u procgroup.Usage) (int, contract.Stats) {
+		return groups[pgid], contract.Stats{CPU: u.CPU, Memory: u.Memory}
+	})
 
 	return out, err
 }

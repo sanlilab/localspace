@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/samber/lo"
 	"github.com/shirou/gopsutil/v4/cpu"
 	"github.com/shirou/gopsutil/v4/mem"
 
@@ -57,11 +58,7 @@ func (c *Core) Usage(ctx context.Context) (contract.Usage, error) {
 func (c *Core) measureAll(ctx context.Context, units []db.Unit) ([]contract.EngineUsage, []contract.UnitUsage) {
 	type key struct{ engine, endpoint string }
 
-	groups := map[key][]db.Unit{}
-	for _, u := range units {
-		k := key{u.Engine, u.Endpoint}
-		groups[k] = append(groups[k], u)
-	}
+	groups := lo.GroupBy(units, func(u db.Unit) key { return key{u.Engine, u.Endpoint} })
 
 	var (
 		wg      sync.WaitGroup
@@ -106,10 +103,7 @@ func (c *Core) measure(
 		return contract.EngineUsage{}, nil, false
 	}
 
-	handles := make([]contract.Handle, len(units))
-	for i, u := range units {
-		handles[i] = handleOf(u)
-	}
+	handles := lo.Map(units, func(u db.Unit, _ int) contract.Handle { return handleOf(u) })
 
 	stats, err := stater.Stats(ctx, endpoint, handles)
 	if err != nil && len(stats) == 0 {

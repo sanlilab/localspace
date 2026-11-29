@@ -17,6 +17,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/samber/do/v2"
+	"github.com/samber/lo"
 	"github.com/spf13/cobra"
 
 	"github.com/sanlilab/localspace/internal/config"
@@ -139,13 +140,9 @@ func annotations(e contract.ToolEffect) *mcp.ToolAnnotations {
 
 // tools is every tool the injector holds now, lo's and the plugins', by name.
 func tools(i do.Injector) ([]contract.Tool, error) {
-	var names []string
-
-	for _, svc := range i.ListProvidedServices() {
-		if strings.HasPrefix(svc.Service, contract.ToolPrefix) {
-			names = append(names, svc.Service)
-		}
-	}
+	names := lo.FilterMap(i.ListProvidedServices(), func(svc do.ServiceDescription, _ int) (string, bool) {
+		return svc.Service, strings.HasPrefix(svc.Service, contract.ToolPrefix)
+	})
 
 	slices.Sort(names)
 

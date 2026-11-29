@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/samber/do/v2"
+	"github.com/samber/lo"
 
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/env"
@@ -81,22 +82,14 @@ func (c *Core) refresh(ctx context.Context, l *loaded) error {
 		return fmt.Errorf("read units: %w", err)
 	}
 
-	clear(l.units)
-
-	for _, u := range units {
-		l.units[u.Name] = u
-	}
+	l.units = lo.KeyBy(units, func(u db.Unit) string { return u.Name })
 
 	resources, err := q.ListResources(ctx, l.row.ID)
 	if err != nil {
 		return fmt.Errorf("read resources: %w", err)
 	}
 
-	clear(l.resources)
-
-	for _, r := range resources {
-		l.resources[r.Name] = r
-	}
+	l.resources = lo.KeyBy(resources, func(r db.Resource) string { return r.Name })
 
 	if l.sources, err = q.ListSources(ctx, l.row.ID); err != nil {
 		return fmt.Errorf("read sources: %w", err)

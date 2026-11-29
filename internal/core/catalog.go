@@ -9,6 +9,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/samber/lo"
+
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/discover"
 	"github.com/sanlilab/localspace/internal/core/source"
@@ -139,15 +141,12 @@ func (c *Core) summarize(
 
 // usersOf lists, by name, the services of t that refer to resource res in their env or mount it.
 func usersOf(t template.Template, res string) []string {
-	users := []string{}
-
-	for _, name := range slices.Sorted(maps.Keys(t.Services)) {
-		if slices.ContainsFunc(resourceUses(t, name), func(u contract.ResourceUse) bool { return u.Resource == res }) {
-			users = append(users, name)
-		}
-	}
-
-	return users
+	return lo.Filter(slices.Sorted(maps.Keys(t.Services)), func(name string, _ int) bool {
+		return slices.ContainsFunc(
+			resourceUses(t, name),
+			func(u contract.ResourceUse) bool { return u.Resource == res },
+		)
+	})
 }
 
 // defaultIsolation is what a resource of kind gets when lo new names none: this machine's default, else instance.

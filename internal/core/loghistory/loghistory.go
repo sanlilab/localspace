@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/samber/lo"
+
 	"github.com/sanlilab/localspace/internal/contract"
 )
 
@@ -69,10 +71,7 @@ func (s Store) prune(workspace, unit string) error {
 		return err
 	}
 
-	ids := make([]string, 0, len(runs)-s.Keep)
-	for _, r := range runs[s.Keep:] {
-		ids = append(ids, r.ID)
-	}
+	ids := lo.Map(runs[s.Keep:], func(r contract.LogRun, _ int) string { return r.ID })
 
 	_, err = s.Remove(workspace, unit, ids)
 

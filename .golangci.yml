@@ -319,6 +319,19 @@ linters:
       # Default: false
       allow-empty-blank-assignments: true
 
+    forbidigo:
+      # Resolve the package of each identifier, so that an import alias cannot hide one.
+      analyze-types: true
+      forbid:
+        # The linter's default: print through the command's writers, never to stdout directly.
+        - pattern: ^(fmt\.Print(|f|ln)|print|println)$
+        # samber/lo is for what the standard library lacks: Map, Filter, FilterMap, KeyBy, SliceToMap, GroupBy,
+        # UniqBy and their kin. Where slices, maps or cmp already has the function, or a helper hides control flow
+        # or errors, use plain Go.
+        - pattern: ^lo\.(Contains|ContainsBy|IndexOf|LastIndexOf|Keys|Values|Max|MaxBy|Min|MinBy|Reverse|Flatten|Chunk|Every|Some|Find|FindIndexOf|Sum|Coalesce.*|ToPtr|FromPtr.*|EmptyableToPtr|Ternary.*|If|Switch|Must\d?|Try.*|Async.*|Attempt.*|Debounce.*|Synchronize)$
+          pkg: ^github\.com/samber/lo$
+          msg: use the standard library (slices, maps, cmp, new(v)) or plain Go
+
     funcorder:
       # Checks if the exported methods of a structure are placed before the non-exported ones.
       # Default: true

@@ -20,6 +20,7 @@ require (
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/redis/go-redis/v9 v9.24.0
 	github.com/samber/do/v2 v2.1.0
+	github.com/samber/lo v1.53.0
 	github.com/sanlilab/localspace/sdk v0.0.0
 	github.com/shirou/gopsutil/v4 v4.26.10
 	github.com/spf13/cobra v1.10.2

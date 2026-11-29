@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
@@ -321,15 +322,7 @@ func stats(ctx context.Context, c contract.Core, a statsArg) (contract.Usage, er
 		return contract.Usage{}, err
 	}
 
-	own := u.Units[:0]
-
-	for _, unit := range u.Units {
-		if unit.Owner == ws.ID {
-			own = append(own, unit)
-		}
-	}
-
-	u.Units = own
+	u.Units = slices.DeleteFunc(u.Units, func(unit contract.UnitUsage) bool { return unit.Owner != ws.ID })
 
 	return u, nil
 }

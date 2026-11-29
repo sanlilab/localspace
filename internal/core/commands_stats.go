@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"io"
+	"slices"
 
 	"github.com/docker/go-units"
 	"github.com/samber/do/v2"
@@ -66,14 +67,7 @@ func report(cmd *cobra.Command, c contract.Core, args []string) (usageReport, er
 		return r, err
 	}
 
-	own := r.Usage.Units[:0]
-	for _, u := range r.Usage.Units {
-		if u.Owner == ws.ID {
-			own = append(own, u)
-		}
-	}
-
-	r.Usage.Units = own
+	r.Usage.Units = slices.DeleteFunc(r.Usage.Units, func(u contract.UnitUsage) bool { return u.Owner != ws.ID })
 
 	return r, nil
 }

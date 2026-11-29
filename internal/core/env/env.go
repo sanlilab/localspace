@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/samber/lo"
+
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/ref"
 	"github.com/sanlilab/localspace/internal/core/template"
@@ -128,10 +130,7 @@ func Build(in Input) ([]contract.EnvVar, error) {
 		}
 	}
 
-	out := make([]contract.EnvVar, 0, len(b.vars))
-	for _, name := range slices.Sorted(maps.Keys(b.vars)) {
-		out = append(out, b.vars[name])
-	}
+	out := lo.Map(slices.Sorted(maps.Keys(b.vars)), func(name string, _ int) contract.EnvVar { return b.vars[name] })
 
 	return out, nil
 }
@@ -283,10 +282,5 @@ func Mask(vars []contract.EnvVar, reveal bool) []contract.EnvVar {
 
 // Map turns vars into a name → value map, as engines take env.
 func Map(vars []contract.EnvVar) map[string]string {
-	m := make(map[string]string, len(vars))
-	for _, v := range vars {
-		m[v.Name] = v.Value
-	}
-
-	return m
+	return lo.SliceToMap(vars, func(v contract.EnvVar) (string, string) { return v.Name, v.Value })
 }

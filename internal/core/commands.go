@@ -7,6 +7,7 @@ import (
 
 	"github.com/docker/go-units"
 	"github.com/samber/do/v2"
+	"github.com/samber/lo"
 	"github.com/spf13/cobra"
 
 	"github.com/sanlilab/localspace/internal/contract"
@@ -426,12 +427,7 @@ func parseIsolation(args []string) (map[string]contract.Isolation, error) {
 		return nil, err
 	}
 
-	out := make(map[string]contract.Isolation, len(pairs))
-	for k, v := range pairs {
-		out[k] = contract.Isolation(v)
-	}
-
-	return out, nil
+	return lo.MapValues(pairs, func(v, _ string) contract.Isolation { return contract.Isolation(v) }), nil
 }
 
 // parseEnv reads service.KEY=value arguments into service → key → value.

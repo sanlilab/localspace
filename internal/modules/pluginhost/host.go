@@ -16,6 +16,7 @@ import (
 	"sync"
 
 	"github.com/samber/do/v2"
+	"github.com/samber/lo"
 	"github.com/spf13/cobra"
 
 	"github.com/sanlilab/localspace/internal/contract"
@@ -53,10 +54,7 @@ func (h *host) List(ctx context.Context) ([]contract.Plugin, error) {
 		return nil, err
 	}
 
-	out := make([]contract.Plugin, 0, len(h.plugins))
-	for _, p := range h.plugins {
-		out = append(out, infoOf(p, users))
-	}
+	out := lo.Map(h.plugins, func(p *process, _ int) contract.Plugin { return infoOf(p, users) })
 
 	return out, nil
 }

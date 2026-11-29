@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/samber/lo"
 	psnet "github.com/shirou/gopsutil/v4/net"
 	"github.com/shirou/gopsutil/v4/process"
 
@@ -163,10 +164,7 @@ func (c *Core) CheckoutPlan(ctx context.Context, name string) (contract.Checkout
 		return contract.CheckoutPlan{}, err
 	}
 
-	byPort := map[int]contract.HeldPort{}
-	for _, h := range held {
-		byPort[h.Port] = h
-	}
+	byPort := lo.KeyBy(held, func(h contract.HeldPort) int { return h.Port })
 
 	plan := contract.CheckoutPlan{Workspace: name, Ports: []contract.PlannedPort{}, Skipped: skipped}
 
@@ -326,22 +324,10 @@ func splitShared(all []canonical) ([]canonical, []contract.CheckoutConflict) {
 		units[p.port] = append(units[p.port], p.unit)
 	}
 
-	var (
-		ports  []canonical
-		shared []contract.CheckoutConflict
-	)
-
-	for _, p := range all {
-		if len(units[p.port]) == 1 {
-			ports = append(ports, p)
-		}
-	}
-
-	for _, n := range slices.Sorted(maps.Keys(units)) {
-		if len(units[n]) > 1 {
-			shared = append(shared, contract.CheckoutConflict{Port: n, Units: units[n]})
-		}
-	}
+	ports := lo.Filter(all, func(p canonical, _ int) bool { return len(units[p.port]) == 1 })
+	shared := lo.FilterMap(slices.Sorted(maps.Keys(units)), func(n, _ int) (contract.CheckoutConflict, bool) {
+		return contract.CheckoutConflict{Port: n, Units: units[n]}, len(units[n]) > 1
+	})
 
 	return ports, shared
 }

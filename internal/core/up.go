@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/samber/lo"
+
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/env"
 	"github.com/sanlilab/localspace/internal/core/port"
@@ -443,10 +445,7 @@ func references(s template.Service) map[string]bool {
 
 // order sorts services so that each comes after the services it references; a cycle is broken by name order.
 func order(t template.Template, services []string) []string {
-	want := map[string]bool{}
-	for _, s := range services {
-		want[s] = true
-	}
+	want := lo.SliceToMap(services, func(s string) (string, bool) { return s, true })
 
 	var (
 		out   []string
@@ -1311,10 +1310,7 @@ func (c *Core) reachableUnits(ctx context.Context, row db.Workspace) ([]ownedUni
 		return nil, fmt.Errorf("read units: %w", err)
 	}
 
-	out := make([]ownedUnit, 0, len(own))
-	for _, u := range own {
-		out = append(out, ownedUnit{row: row, unit: u})
-	}
+	out := lo.Map(own, func(u db.Unit, _ int) ownedUnit { return ownedUnit{row: row, unit: u} })
 
 	instances, err := q.ListSharedOf(ctx, row.ID)
 	if err != nil {

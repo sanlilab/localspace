@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/samber/lo"
+
 	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/state/db"
@@ -185,10 +187,7 @@ func (c *Core) rowAddresses(
 	t template.Template,
 	units []db.Unit,
 ) map[string]publicAddr {
-	l := &loaded{row: row, t: t, units: make(map[string]db.Unit, len(units))}
-	for _, u := range units {
-		l.units[u.Name] = u
-	}
+	l := &loaded{row: row, t: t, units: lo.KeyBy(units, func(u db.Unit) string { return u.Name })}
 
 	return c.addresses(ctx, l)
 }

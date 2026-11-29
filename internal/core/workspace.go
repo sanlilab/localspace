@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/samber/do/v2"
+	"github.com/samber/lo"
 
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/ref"
@@ -825,10 +826,5 @@ func resourceUses(t template.Template, name string) []contract.ResourceUse {
 		use(res).Mount = p
 	}
 
-	out := make([]contract.ResourceUse, 0, len(byRes))
-	for _, res := range slices.Sorted(maps.Keys(byRes)) {
-		out = append(out, *byRes[res])
-	}
-
-	return out
+	return lo.Map(slices.Sorted(maps.Keys(byRes)), func(res string, _ int) contract.ResourceUse { return *byRes[res] })
 }

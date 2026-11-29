@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/docker/go-units"
+	"github.com/samber/lo"
 	"github.com/shirou/gopsutil/v4/disk"
 	"github.com/shirou/gopsutil/v4/mem"
 
@@ -47,10 +48,7 @@ func (c *Core) RecordUsage(ctx context.Context) error {
 		return fmt.Errorf("read workspaces: %w", err)
 	}
 
-	byID := make(map[string]db.Workspace, len(rows))
-	for _, r := range rows {
-		byID[r.ID] = r
-	}
+	byID := lo.KeyBy(rows, func(r db.Workspace) string { return r.ID })
 
 	units, err := q.ListRunningUnits(ctx)
 	if err != nil {

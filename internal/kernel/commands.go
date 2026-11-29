@@ -12,6 +12,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/samber/do/v2"
+	"github.com/samber/lo"
 	"github.com/spf13/cobra"
 )
 
@@ -147,10 +148,9 @@ func (k *Kernel) buildCommands() error {
 	k.root.InitDefaultHelpCmd()
 	k.root.InitDefaultCompletionCmd()
 
-	var names Commands
-	for _, c := range k.root.Commands() {
-		names = append(names, append([]string{c.Name()}, c.Aliases...)...)
-	}
+	names := Commands(lo.FlatMap(k.root.Commands(), func(c *cobra.Command, _ int) []string {
+		return append([]string{c.Name()}, c.Aliases...)
+	}))
 
 	k.current = kernelOwner
 	do.ProvideNamedValue(k.injector, CommandsService, names)

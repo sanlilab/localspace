@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/samber/lo"
+
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/template"
 )
@@ -200,15 +202,7 @@ func (r resolver) matching(ctx context.Context, g repoGit, hasOrigin bool) ([]st
 }
 
 func (r resolver) filter(branches []string) []string {
-	var found []string
-
-	for _, b := range branches {
-		if r.matcher.MatchString(b) {
-			found = append(found, b)
-		}
-	}
-
-	return found
+	return lo.Filter(branches, func(b string, _ int) bool { return r.matcher.MatchString(b) })
 }
 
 // locateDefault takes the default ref from origin, where it is always current, or from the local branch in a

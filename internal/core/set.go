@@ -6,6 +6,8 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/samber/lo"
+
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/source"
 	"github.com/sanlilab/localspace/internal/core/state"
@@ -104,13 +106,9 @@ func (c *Core) resolveSwitch(ctx context.Context, l *loaded, picks map[string]st
 		repos[repo] = true
 	}
 
-	var services []string
-
-	for name, s := range l.t.Services {
-		if repos[s.Repo] {
-			services = append(services, name)
-		}
-	}
+	services := lo.FilterMapToSlice(l.t.Services, func(name string, s template.Service) (string, bool) {
+		return name, repos[s.Repo]
+	})
 
 	resolved, err := source.Resolve(ctx, subset(l.t, services, nil), picks, "")
 	if err != nil {

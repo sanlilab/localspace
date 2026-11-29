@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/samber/do/v2"
+	"github.com/samber/lo"
 
 	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
@@ -393,13 +394,9 @@ func (c *Core) OpenURL(ctx context.Context, name, svc string) (string, error) {
 	}
 
 	if svc == "" {
-		var exposed []string
-
-		for _, s := range slices.Sorted(maps.Keys(l.t.Services)) {
-			if l.t.Services[s].Expose {
-				exposed = append(exposed, s)
-			}
-		}
+		exposed := lo.Filter(slices.Sorted(maps.Keys(l.t.Services)), func(s string, _ int) bool {
+			return l.t.Services[s].Expose
+		})
 
 		switch len(exposed) {
 		case 0:

@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strconv"
 
+	"github.com/samber/lo"
+
 	"github.com/sanlilab/localspace/internal/contract"
 )
 
@@ -153,10 +155,7 @@ func Unsaved(ctx context.Context, path string) ([]string, error) {
 		return nil, err
 	}
 
-	out := make([]string, 0, len(status)+1)
-	for _, line := range status {
-		out = append(out, "uncommitted: "+line)
-	}
+	out := lo.Map(status, func(line string, _ int) string { return "uncommitted: " + line })
 
 	count, err := g.run(ctx, "rev-list", "--count", "HEAD", "--not", "--remotes")
 	if err != nil {
