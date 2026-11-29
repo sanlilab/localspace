@@ -43,7 +43,7 @@ mkdir -p ~/.local/bin && install -m 755 "localspace_${os}_${arch}" ~/.local/bin/
 
 ## Development
 
-Needs Go 1.27 and golangci-lint 2.15 (`brew install golangci-lint`); Node 24 and pnpm for the dashboard
+Needs Go 1.27.4 or later and golangci-lint 2.15 (`brew install golangci-lint`); Node 24 and pnpm for the dashboard
 (`internal/modules/ui/dashboard/`, which the ui module embeds); Docker (OrbStack, Docker Desktop or any `docker` CLI
 context) for containers and the integration tests; pm2 for the pm2 plugin's integration tests; `sqlc` and `protoc`
 only to regenerate code.
@@ -53,6 +53,7 @@ make hooks             # once per clone: format and lint on commit, make check o
 make build             # the dashboard (its dist/), then bin/localspace, bin/lo and the pm2 plugin bin/lo-plugin-pm2
 make fmt               # gofumpt, goimports, golines; prettier for the dashboard
 make check             # what CI runs (.github/workflows/ci.yml): format check, lint, type check, tests with -race
+make vuln              # known vulnerabilities in code lo calls, Go itself included (govulncheck; CI runs it weekly too)
 make test-integration  # every test, including Docker and the acceptance suite (test/acceptance)
 make types             # the dashboard's TypeScript types of internal/contract (tygo)
 make generate          # typed state queries (sqlc)

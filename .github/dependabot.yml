@@ -1,0 +1,26 @@
+# Weekly update PRs, one per ecosystem: minor and patch versions grouped, each major on its own.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directories: ["/", "/sdk"]
+    schedule:
+      interval: weekly
+    groups:
+      go:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /internal/modules/ui/dashboard
+    schedule:
+      interval: weekly
+    groups:
+      dashboard:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directories: ["/", "/.github/actions/setup"]
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        update-types: [minor, patch]

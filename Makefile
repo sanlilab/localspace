@@ -5,7 +5,7 @@ LDFLAGS := -X main.version=$(VERSION)
 # The dashboard: a Vite app the ui module embeds from its dist/.
 DASHBOARD := internal/modules/ui/dashboard
 
-.PHONY: help build dashboard types test test-integration lint fmt check tidy generate proto hooks release
+.PHONY: help build dashboard types test test-integration lint fmt check vuln tidy generate proto hooks release
 
 ## help: list the targets
 help:
@@ -76,6 +76,11 @@ check: $(DASHBOARD)/node_modules
 	cd $(DASHBOARD) && pnpm format:check && pnpm lint && pnpm typecheck
 	go test -race ./...
 	cd sdk && go test -race ./...
+
+## vuln: report known vulnerabilities in code both modules call, the Go release included (govulncheck; needs the network, so not part of check)
+vuln:
+	go tool govulncheck ./...
+	go tool govulncheck -C sdk ./...
 
 ## tidy: tidy go.mod and go.sum of both modules
 tidy:
