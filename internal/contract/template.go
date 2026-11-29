@@ -109,3 +109,48 @@ type TemplateResource struct {
 	// Shared says only shared services use it, so it lives with their shared instance rather than per workspace.
 	Shared bool `json:"shared"`
 }
+
+// TemplateDraft is what `lo init` drafted from the repositories under a directory: the template's YAML, every guess
+// in it marked with a `# lo init:` comment, and what validating it found.
+type TemplateDraft struct {
+	Template string `json:"template"`
+	// File is where the draft was written; empty for a dry run, which only prints it.
+	File string `json:"file,omitempty"`
+	YAML string `json:"yaml"`
+	// Steps are what was found and what was left out, in order.
+	Steps []DraftStep `json:"steps"`
+	// Guesses is how many `# lo init:` comments the YAML holds, the places a person must review.
+	Guesses  int       `json:"guesses"`
+	Problems []Problem `json:"problems"`
+}
+
+// Failure reports a draft that does not pass the template's own validation, so `lo init` exits non-zero after
+// printing it rather than leaving a template that `lo new` would refuse.
+func (d TemplateDraft) Failure() error {
+	if len(d.Problems) == 0 {
+		return nil
+	}
+
+	return Errorf(Invalid, "the draft of %s has %d validation problems; see lo template validate %s",
+		d.Template, len(d.Problems), d.Template)
+}
+
+// DraftStatus says how sure a step of `lo init` is.
+type DraftStatus string
+
+// Draft statuses.
+const (
+	// DraftRunning is a step under way; it is followed by the same step finished.
+	DraftRunning DraftStatus = "running"
+	// DraftCertain is read from a file as it is written.
+	DraftCertain DraftStatus = "certain"
+	// DraftGuess is inferred, or something left out, for a person to review; what it put in the YAML carries a
+	// `# lo init:` comment.
+	DraftGuess DraftStatus = "guess"
+)
+
+// DraftStep is one step of drafting a template, as `lo init` prints it.
+type DraftStep struct {
+	Status DraftStatus `json:"status"`
+	Text   string      `json:"text"`
+}

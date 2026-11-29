@@ -22,7 +22,7 @@ func commands(i do.Injector) []*cobra.Command {
 		proxyCommand(i), sharedCommand(i), setCommand(i), checkoutCommand(i), skillCommand(), statsCommand(i),
 		runsCommand(i), commitsCommand(i), commitCommand(i), restartCommand(i), editCommand(i), editorsCommand(i),
 		graphCommand(i),
-		settingsCommand(i), aboutCommand(i), setupCmd(i),
+		settingsCommand(i), aboutCommand(i), setupCmd(i), initCommand(i),
 	}
 }
 

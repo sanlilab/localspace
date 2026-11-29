@@ -1185,6 +1185,51 @@ export interface TemplateResource {
    */
   shared: boolean;
 }
+/**
+ * TemplateDraft is what `lo init` drafted from the repositories under a directory: the template's YAML, every guess
+ * in it marked with a `# lo init:` comment, and what validating it found.
+ */
+export interface TemplateDraft {
+  template: string;
+  /**
+   * File is where the draft was written; empty for a dry run, which only prints it.
+   */
+  file?: string;
+  yaml: string;
+  /**
+   * Steps are what was found and what was left out, in order.
+   */
+  steps: DraftStep[];
+  /**
+   * Guesses is how many `# lo init:` comments the YAML holds, the places a person must review.
+   */
+  guesses: number /* int */;
+  problems: Problem[];
+}
+/**
+ * DraftStatus says how sure a step of `lo init` is.
+ */
+export type DraftStatus = string;
+/**
+ * DraftRunning is a step under way; it is followed by the same step finished.
+ */
+export const DraftRunning: DraftStatus = "running";
+/**
+ * DraftCertain is read from a file as it is written.
+ */
+export const DraftCertain: DraftStatus = "certain";
+/**
+ * DraftGuess is inferred, or something left out, for a person to review; what it put in the YAML carries a
+ * `# lo init:` comment.
+ */
+export const DraftGuess: DraftStatus = "guess";
+/**
+ * DraftStep is one step of drafting a template, as `lo init` prints it.
+ */
+export interface DraftStep {
+  status: DraftStatus;
+  text: string;
+}
 
 //////////
 // source: usage.go
