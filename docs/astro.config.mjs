@@ -19,9 +19,10 @@ export default defineConfig({
     starlight({
       title: "localspace",
       description: "Run isolated copies of a system that spans several repositories, side by side on one machine.",
+      // Copies of assets/logo-on-*.svg without their animation, which would play again on each page.
       logo: {
-        light: "../assets/logo-on-light.svg",
-        dark: "../assets/logo-on-dark.svg",
+        light: "./src/assets/logo-on-light.svg",
+        dark: "./src/assets/logo-on-dark.svg",
         replacesTitle: true,
       },
       favicon: "/favicon.svg",
