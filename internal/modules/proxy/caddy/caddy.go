@@ -342,7 +342,7 @@ func (p *Proxy) TrustCA(ctx context.Context) (contract.CATrust, error) {
 	h := p.handle()
 	if h == nil {
 		return contract.CATrust{}, contract.Errorf(contract.Conflict,
-			"the proxy has not run yet; lo up a workspace from a template with https: true first")
+			"the proxy has not run yet; lo up a workspace with an HTTPS public URL first")
 	}
 
 	// The CA lives in the data volume, which outlives containers but not the one using it: while the same container
@@ -370,7 +370,7 @@ func (p *Proxy) TrustCA(ctx context.Context) (contract.CATrust, error) {
 
 	if code != 0 {
 		return contract.CATrust{}, contract.Errorf(contract.Conflict,
-			"the proxy has no local CA yet; lo up a workspace from a template with https: true first: %s",
+			"the proxy has no local CA yet; lo up a workspace with an HTTPS public URL first: %s",
 			errOut.String())
 	}
 
