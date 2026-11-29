@@ -10,7 +10,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"syscall"
@@ -33,8 +32,6 @@ const (
 	shell       = "/bin/sh"
 	stopTimeout = 10 * time.Second
 	stopPoll    = 200 * time.Millisecond
-	dirMode     = 0o700
-	fileMode    = 0o600
 	keyPID      = "pid"
 	keyStart    = "start"
 )
@@ -66,13 +63,9 @@ func (Engine) HostAlias() string { return "" }
 
 // Start implements [contract.Engine]. The core starts a unit only when its recorded handle no longer runs.
 func (Engine) Start(ctx context.Context, u contract.Unit) (contract.Handle, error) {
-	if err := os.MkdirAll(filepath.Dir(u.LogFile), dirMode); err != nil {
-		return nil, fmt.Errorf("create %s: %w", filepath.Dir(u.LogFile), err)
-	}
-
-	log, err := os.OpenFile(u.LogFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, fileMode)
+	log, err := hostproc.OpenLog(u.LogFile)
 	if err != nil {
-		return nil, fmt.Errorf("open %s: %w", u.LogFile, err)
+		return nil, err
 	}
 
 	defer func() { _ = log.Close() }()

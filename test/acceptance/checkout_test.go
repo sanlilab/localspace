@@ -3,6 +3,7 @@
 package acceptance_test
 
 import (
+	"fmt"
 	"path/filepath"
 	"testing"
 )
@@ -23,7 +24,7 @@ func TestCheckoutMovesTheCanonicalPort(t *testing.T) {
 
 	const canonical = 18911
 
-	writeFile(t, filepath.Join(e.templates, "solo", "localspace.yaml"), sprintf(`
+	writeFile(t, filepath.Join(e.templates, "solo", "localspace.yaml"), fmt.Sprintf(`
 defaults: {ref: develop}
 repos: {frontend: %s/frontend}
 services:

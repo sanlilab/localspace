@@ -22,13 +22,12 @@ func convert[T any](from any) T {
 	return to
 }
 
-func unitArg(u contract.Unit) *sdk.Unit {
-	v := convert[sdk.Unit](u)
+// convertPtr is [convert] for an optional argument, which sdk.Args holds by pointer.
+func convertPtr[T any](from any) *T {
+	to := convert[T](from)
 
-	return &v
+	return &to
 }
-
-func handleArg(h contract.Handle) sdk.Handle { return sdk.Handle(h) }
 
 // remoteEngine is a plugin's engine.
 type remoteEngine struct {
@@ -66,29 +65,29 @@ func (e *remoteEngine) HostAlias() string {
 
 func (e *remoteEngine) Start(ctx context.Context, u contract.Unit) (contract.Handle, error) {
 	var h contract.Handle
-	err := e.call(ctx, "Start", sdk.Args{Unit: unitArg(u)}, &h)
+	err := e.call(ctx, "Start", sdk.Args{Unit: convertPtr[sdk.Unit](u)}, &h)
 
 	return h, err
 }
 
 func (e *remoteEngine) Status(ctx context.Context, u contract.Unit, h contract.Handle) (string, error) {
 	var status string
-	err := e.call(ctx, "Status", sdk.Args{Unit: unitArg(u), Handle: handleArg(h)}, &status)
+	err := e.call(ctx, "Status", sdk.Args{Unit: convertPtr[sdk.Unit](u), Handle: sdk.Handle(h)}, &status)
 
 	return status, err
 }
 
 func (e *remoteEngine) Stop(ctx context.Context, u contract.Unit, h contract.Handle) error {
-	return e.call(ctx, "Stop", sdk.Args{Unit: unitArg(u), Handle: handleArg(h)}, nil)
+	return e.call(ctx, "Stop", sdk.Args{Unit: convertPtr[sdk.Unit](u), Handle: sdk.Handle(h)}, nil)
 }
 
 func (e *remoteEngine) Remove(ctx context.Context, u contract.Unit, h contract.Handle) error {
-	return e.call(ctx, "Remove", sdk.Args{Unit: unitArg(u), Handle: handleArg(h)}, nil)
+	return e.call(ctx, "Remove", sdk.Args{Unit: convertPtr[sdk.Unit](u), Handle: sdk.Handle(h)}, nil)
 }
 
 func (e *remoteEngine) Logs(ctx context.Context, u contract.Unit, h contract.Handle, follow bool, w io.Writer) error {
 	return e.p.stream(ctx, sdk.PointEngine, e.name, "Logs",
-		sdk.Args{Unit: unitArg(u), Handle: handleArg(h), Follow: follow}, w)
+		sdk.Args{Unit: convertPtr[sdk.Unit](u), Handle: sdk.Handle(h), Follow: follow}, w)
 }
 
 func (e *remoteEngine) Exec(
@@ -98,7 +97,7 @@ func (e *remoteEngine) Exec(
 	argv []string,
 	stdio contract.Stdio,
 ) (int, error) {
-	return e.p.exec(ctx, e.name, sdk.Args{Unit: unitArg(u), Handle: handleArg(h), Argv: argv}, stdio)
+	return e.p.exec(ctx, e.name, sdk.Args{Unit: convertPtr[sdk.Unit](u), Handle: sdk.Handle(h), Argv: argv}, stdio)
 }
 
 // Stats implements [contract.Stater]. A plugin's engine that does not measure answers unavailable, which leaves its
@@ -108,7 +107,7 @@ func (e *remoteEngine) Stats(
 	endpoint string,
 	handles []contract.Handle,
 ) (map[int]contract.Stats, error) {
-	hs := lo.Map(handles, func(h contract.Handle, _ int) sdk.Handle { return handleArg(h) })
+	hs := lo.Map(handles, func(h contract.Handle, _ int) sdk.Handle { return sdk.Handle(h) })
 
 	var out map[int]contract.Stats
 	err := e.call(ctx, "Stats", sdk.Args{Endpoint: endpoint, Handles: hs}, &out)
@@ -228,12 +227,6 @@ func (r *remoteResource) call(ctx context.Context, method string, a sdk.Args, ou
 	return r.p.invoke(ctx, sdk.PointResource, r.name, method, a, out)
 }
 
-func specArg(s contract.ResourceSpec) *sdk.ResourceSpec {
-	v := convert[sdk.ResourceSpec](s)
-
-	return &v
-}
-
 func provisionArg(p contract.Provision) *sdk.Provision {
 	return &sdk.Provision{
 		Endpoint: p.Endpoint, Server: convert[sdk.Server](p.Server), Unit: convert[sdk.Unit](p.Unit),
@@ -257,7 +250,7 @@ func (r *remoteResource) DefaultPort() int {
 
 func (r *remoteResource) Instance(s contract.ResourceSpec, home string) (*contract.Unit, error) {
 	var u *contract.Unit
-	err := r.call(context.Background(), "Instance", sdk.Args{Spec: specArg(s), Home: home}, &u)
+	err := r.call(context.Background(), "Instance", sdk.Args{Spec: convertPtr[sdk.ResourceSpec](s), Home: home}, &u)
 
 	return u, err
 }
@@ -275,7 +268,7 @@ func (r *remoteResource) Provide(
 	p contract.Provision,
 ) (map[string]string, error) {
 	var d map[string]string
-	err := r.call(ctx, "Provide", sdk.Args{Spec: specArg(s), Provision: provisionArg(p)}, &d)
+	err := r.call(ctx, "Provide", sdk.Args{Spec: convertPtr[sdk.ResourceSpec](s), Provision: provisionArg(p)}, &d)
 
 	return d, err
 }
@@ -293,8 +286,9 @@ func (r *remoteResource) References(
 	a contract.Address,
 ) map[string]string {
 	var refs map[string]string
-	addr := convert[sdk.Address](a)
-	_ = r.call(context.Background(), "References", sdk.Args{Spec: specArg(s), Details: d, Address: &addr}, &refs)
+	_ = r.call(context.Background(), "References", sdk.Args{
+		Spec: convertPtr[sdk.ResourceSpec](s), Details: d, Address: convertPtr[sdk.Address](a),
+	}, &refs)
 
 	return refs
 }
@@ -305,7 +299,12 @@ func (r *remoteResource) Drop(
 	p contract.Provision,
 	d map[string]string,
 ) error {
-	return r.call(ctx, "Drop", sdk.Args{Spec: specArg(s), Provision: provisionArg(p), Details: d}, nil)
+	return r.call(
+		ctx,
+		"Drop",
+		sdk.Args{Spec: convertPtr[sdk.ResourceSpec](s), Provision: provisionArg(p), Details: d},
+		nil,
+	)
 }
 
 // remoteTool is a plugin's MCP tool.

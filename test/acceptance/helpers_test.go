@@ -172,10 +172,6 @@ func (e *env) command(args ...string) *exec.Cmd {
 	return cmd
 }
 
-func sprintf(format string, args ...any) string {
-	return fmt.Sprintf(format, args...)
-}
-
 // lo runs the binary and returns stdout, stderr and the exit code.
 func (e *env) lo(args ...string) (string, string, int) {
 	e.t.Helper()

@@ -132,7 +132,7 @@ func (h *host) activate(p, old *process) {
 func (h *host) unbind(p *process) {
 	if p.bound {
 		for _, pr := range p.desc.Provides {
-			_ = do.ShutdownNamed(h.injector, pr.Point+"."+pr.Name)
+			_ = do.ShutdownNamed(h.injector, pr.service())
 		}
 
 		p.bound = false
@@ -144,7 +144,7 @@ func (h *host) unbind(p *process) {
 // bind provides pr of plugin p, replacing an earlier binding of the same service.
 func bind(i do.Injector, p *process, pr provided) error {
 	p.bound = true
-	service := pr.Point + "." + pr.Name
+	service := pr.service()
 
 	switch pr.Point {
 	case sdk.PointEngine:
@@ -290,7 +290,7 @@ func (h *host) put(ctx context.Context, name string, body io.Reader, sum string)
 // command lo already has: lo would not start with both, so not even to remove the plugin.
 func (h *host) collides(name string, d description) error {
 	for _, pr := range d.Provides {
-		service := pr.Point + "." + pr.Name
+		service := pr.service()
 		if h.builtins[service] {
 			return contract.Errorf(
 				contract.Conflict,
@@ -404,7 +404,7 @@ func infoOf(p *process, users map[string][]string) contract.Plugin {
 	}
 
 	for _, pr := range p.desc.Provides {
-		service := pr.Point + "." + pr.Name
+		service := pr.service()
 		info.Provides = append(info.Provides, service)
 
 		for _, u := range users[service] {

@@ -3,6 +3,7 @@
 package acceptance_test
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -25,7 +26,7 @@ func TestPublicURLReachesAServerOnIPv6Only(t *testing.T) {
 	git(t, repo, "commit", "--quiet", "--message", "init")
 	git(t, repo, "push", "--quiet", "origin", "develop")
 
-	writeFile(t, filepath.Join(e.templates, "site", "localspace.yaml"), sprintf(`
+	writeFile(t, filepath.Join(e.templates, "site", "localspace.yaml"), fmt.Sprintf(`
 defaults: {ref: develop}
 repos: {site: %s}
 services:

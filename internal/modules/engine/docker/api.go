@@ -60,10 +60,6 @@ func (a *apiClients) forget(endpoint string) {
 
 // apiClient returns the client of endpoint's socket, or nil to use the CLI.
 func (e Engine) apiClient(ctx context.Context, endpoint string) *http.Client {
-	if e.api == nil {
-		return nil
-	}
-
 	if c, ok := e.api.get(endpoint); ok {
 		return c
 	}

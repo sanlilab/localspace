@@ -123,6 +123,9 @@ type provided struct {
 	Name  string `json:"name"`
 }
 
+// service is the name the injector knows what pr provides by.
+func (pr provided) service() string { return pr.Point + "." + pr.Name }
+
 type toolSpec struct {
 	Name        string              `json:"name"`
 	Description string              `json:"description"`
@@ -247,14 +250,14 @@ func (p *process) connect() (*plugin.Client, pluginv1.PluginClient, error) {
 	if err != nil {
 		client.Kill()
 
-		return nil, nil, contract.Errorf(contract.Unavailable, "plugin %s: %w", p.name, err)
+		return nil, nil, p.unavailable(err)
 	}
 
 	raw, err := rpc.Dispense(sdk.PluginName)
 	if err != nil {
 		client.Kill()
 
-		return nil, nil, contract.Errorf(contract.Unavailable, "plugin %s: %w", p.name, err)
+		return nil, nil, p.unavailable(err)
 	}
 
 	pc, ok := raw.(pluginv1.PluginClient)
@@ -293,7 +296,7 @@ func (p *process) describe() (description, error) {
 
 	resp, err := rpc.Describe(ctx, &pluginv1.DescribeRequest{})
 	if err != nil {
-		return description{}, contract.Errorf(contract.Unavailable, "plugin %s: describe: %w", p.name, err)
+		return description{}, p.unavailable(fmt.Errorf("describe: %w", err))
 	}
 
 	var d description
@@ -343,21 +346,36 @@ func objectSchema(b []byte) bool {
 	return json.Unmarshal(b, &s) == nil && s["type"] == "object"
 }
 
-// invoke calls method of the provider point.name and decodes its result into out.
-func (p *process) invoke(ctx context.Context, point, name, method string, args sdk.Args, out any) error {
+// open starts the plugin and encodes the arguments of a call of method.
+func (p *process) open(method string, args sdk.Args) (pluginv1.PluginClient, []byte, error) {
 	rpc, err := p.start()
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 
 	payload, err := json.Marshal(args)
 	if err != nil {
-		return fmt.Errorf("plugin %s: encode %s: %w", p.name, method, err)
+		return nil, nil, fmt.Errorf("plugin %s: encode %s: %w", p.name, method, err)
+	}
+
+	return rpc, payload, nil
+}
+
+// unavailable is err as the plugin being unreachable.
+func (p *process) unavailable(err error) error {
+	return contract.Errorf(contract.Unavailable, "plugin %s: %w", p.name, err)
+}
+
+// invoke calls method of the provider point.name and decodes its result into out.
+func (p *process) invoke(ctx context.Context, point, name, method string, args sdk.Args, out any) error {
+	rpc, payload, err := p.open(method, args)
+	if err != nil {
+		return err
 	}
 
 	resp, err := rpc.Invoke(ctx, &pluginv1.InvokeRequest{Point: point, Name: name, Method: method, Payload: payload})
 	if err != nil {
-		return contract.Errorf(contract.Unavailable, "plugin %s: %w", p.name, err)
+		return p.unavailable(err)
 	}
 
 	if err = remoteError(p.name, resp.GetErrorCode(), resp.GetErrorMessage()); err != nil {
@@ -377,19 +395,14 @@ func (p *process) invoke(ctx context.Context, point, name, method string, args s
 
 // stream calls a streaming method and copies its output to w.
 func (p *process) stream(ctx context.Context, point, name, method string, args sdk.Args, w io.Writer) error {
-	rpc, err := p.start()
+	rpc, payload, err := p.open(method, args)
 	if err != nil {
 		return err
 	}
 
-	payload, err := json.Marshal(args)
-	if err != nil {
-		return fmt.Errorf("plugin %s: encode %s: %w", p.name, method, err)
-	}
-
 	s, err := rpc.Stream(ctx, &pluginv1.InvokeRequest{Point: point, Name: name, Method: method, Payload: payload})
 	if err != nil {
-		return contract.Errorf(contract.Unavailable, "plugin %s: %w", p.name, err)
+		return p.unavailable(err)
 	}
 
 	for {
@@ -399,7 +412,7 @@ func (p *process) stream(ctx context.Context, point, name, method string, args s
 		}
 
 		if recvErr != nil {
-			return contract.Errorf(contract.Unavailable, "plugin %s: %w", p.name, recvErr)
+			return p.unavailable(recvErr)
 		}
 
 		if err = remoteError(p.name, chunk.GetErrorCode(), chunk.GetErrorMessage()); err != nil {
@@ -420,14 +433,9 @@ const execCancelGrace = 15 * time.Second
 // and stdio.Err. When ctx ends, the plugin is told to cancel over the stream, and exec returns once it has ended the
 // command, as the Engine contract asks; dropping the stream would return while the plugin still kills it.
 func (p *process) exec(ctx context.Context, name string, args sdk.Args, stdio contract.Stdio) (int, error) {
-	rpc, err := p.start()
+	rpc, payload, err := p.open("Exec", args)
 	if err != nil {
 		return 0, err
-	}
-
-	payload, err := json.Marshal(args)
-	if err != nil {
-		return 0, fmt.Errorf("plugin %s: encode Exec: %w", p.name, err)
 	}
 
 	// The stream outlives ctx, to carry the cancel. Ending it also ends sendStdin when it still waits to send.
@@ -441,7 +449,7 @@ func (p *process) exec(ctx context.Context, name string, args sdk.Args, stdio co
 	}
 
 	if err != nil {
-		return 0, contract.Errorf(contract.Unavailable, "plugin %s: %w", p.name, err)
+		return 0, p.unavailable(err)
 	}
 
 	send := &execSender{s: s}
@@ -483,7 +491,7 @@ func (p *process) receive(s pluginv1.Plugin_ExecClient, stdio contract.Stdio) (i
 		}
 
 		if err != nil {
-			return 0, contract.Errorf(contract.Unavailable, "plugin %s: %w", p.name, err)
+			return 0, p.unavailable(err)
 		}
 
 		if out.GetDone() {
@@ -559,7 +567,7 @@ func remoteError(plugin, code, message string) error {
 // provide declares the plugin's providers and commands, refusing a name something else already claimed.
 func (p *process) provide(r *kernel.Registrar, claimed map[string]string) error {
 	for _, pr := range p.desc.Provides {
-		service := pr.Point + "." + pr.Name
+		service := pr.service()
 		if other, taken := claimed[service]; taken {
 			return fmt.Errorf("%s is provided by both %s and plugin %s", service, other, p.path)
 		}

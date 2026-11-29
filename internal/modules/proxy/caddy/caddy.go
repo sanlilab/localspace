@@ -34,8 +34,7 @@ const (
 	configName = "caddy.json"
 	dirMode    = 0o700
 	// fileMode lets the container's caddy user read the bind-mounted configuration; it holds no secrets.
-	fileMode  = 0o644
-	hostAlias = "host.docker.internal"
+	fileMode = 0o644
 	// adminAddr is a socket inside the container: a TCP admin port would be shared by every proxy on a Linux host,
 	// where the container uses the host's network.
 	adminAddr  = "unix//run/caddy-admin.sock"
@@ -52,11 +51,6 @@ const (
 // Module plugs the proxy, which runs on the docker engine, into the kernel.
 func Module() kernel.Module {
 	return kernel.ProvideLazy(ServiceName, func(i do.Injector) (contract.Proxy, error) {
-		settings, err := config.Load()
-		if err != nil {
-			return nil, err
-		}
-
 		home, err := config.Home()
 		if err != nil {
 			return nil, err
@@ -67,11 +61,7 @@ func Module() kernel.Module {
 			return nil, contract.Errorf(contract.Unavailable, "the caddy proxy runs on engine.docker: %w", err)
 		}
 
-		return &Proxy{
-			engine: engine, dir: filepath.Join(home, "proxy"), home: home,
-			// A proxy started before ports were recorded used the configured ones.
-			legacy: contract.ProxyPorts{HTTP: settings.Proxy.HTTPPort, HTTPS: settings.Proxy.HTTPSPort},
-		}, nil
+		return &Proxy{engine: engine, dir: filepath.Join(home, "proxy"), home: home}, nil
 	})
 }
 
@@ -80,7 +70,6 @@ type Proxy struct {
 	engine contract.Engine
 	dir    string
 	home   string
-	legacy contract.ProxyPorts
 
 	// mu guards ca.
 	mu sync.Mutex
@@ -111,7 +100,7 @@ func (p *Proxy) Upstream(loopback string, hostPort int) contract.Address {
 		return contract.Address{Host: loopback, Port: hostPort}
 	}
 
-	return contract.Address{Host: hostAlias, Port: hostPort}
+	return contract.Address{Host: p.engine.HostAlias(), Port: hostPort}
 }
 
 func (p *Proxy) unit(ctx context.Context, ports contract.ProxyPorts) (contract.Unit, error) {
@@ -155,13 +144,9 @@ func (p *Proxy) handle() contract.Handle {
 }
 
 // portsOf are the ports the container of handle h was started with.
-func (p *Proxy) portsOf(h contract.Handle) contract.ProxyPorts {
-	httpPort, httpErr := strconv.Atoi(h[keyHTTP])
-	httpsPort, httpsErr := strconv.Atoi(h[keyHTTPS])
-
-	if httpErr != nil || httpsErr != nil {
-		return p.legacy
-	}
+func portsOf(h contract.Handle) contract.ProxyPorts {
+	httpPort, _ := strconv.Atoi(h[keyHTTP])
+	httpsPort, _ := strconv.Atoi(h[keyHTTPS])
 
 	return contract.ProxyPorts{HTTP: httpPort, HTTPS: httpsPort}
 }
@@ -173,7 +158,7 @@ func (p *Proxy) Status(ctx context.Context) (contract.ProxyStatus, error) {
 		return contract.ProxyStatus{State: contract.UnitMissing}, nil
 	}
 
-	ports := p.portsOf(h)
+	ports := portsOf(h)
 
 	u, err := p.unit(ctx, ports)
 	if err != nil {
@@ -203,7 +188,7 @@ func (p *Proxy) Remove(ctx context.Context) error {
 		return nil
 	}
 
-	u, err := p.unit(ctx, p.portsOf(h))
+	u, err := p.unit(ctx, portsOf(h))
 	if err != nil {
 		return err
 	}
@@ -247,8 +232,7 @@ func (p *Proxy) Apply(ctx context.Context, routes []contract.Route, ports contra
 			return p.reload(ctx, u, h)
 		}
 
-		// Started by an earlier localspace (its ports and admin address were not recorded) or on other ports:
-		// replace it; routes come back with the new configuration.
+		// Started on other ports: replace it; routes come back with the new configuration.
 		if err = p.engine.Remove(ctx, u, h); err != nil {
 			return fmt.Errorf("replace the proxy: %w", err)
 		}
@@ -371,7 +355,7 @@ func (p *Proxy) TrustCA(ctx context.Context) (contract.CATrust, error) {
 		}
 	}
 
-	u, err := p.unit(ctx, p.portsOf(h))
+	u, err := p.unit(ctx, portsOf(h))
 	if err != nil {
 		return contract.CATrust{}, err
 	}

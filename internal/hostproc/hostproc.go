@@ -10,9 +10,15 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 
 	"github.com/nxadm/tail"
+)
+
+const (
+	logDirMode  = 0o700
+	logFileMode = 0o600
 )
 
 // Environ is this process's environment with env added in key order, so that env wins over a variable of the same
@@ -46,6 +52,20 @@ func ExitCode(cmd *exec.Cmd, err error) (int, error) {
 	}
 
 	return 0, nil
+}
+
+// OpenLog opens the log file at path for appending, creating it and its directory, readable by the user only.
+func OpenLog(path string) (*os.File, error) {
+	if err := os.MkdirAll(filepath.Dir(path), logDirMode); err != nil {
+		return nil, fmt.Errorf("create %s: %w", filepath.Dir(path), err)
+	}
+
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, logFileMode)
+	if err != nil {
+		return nil, fmt.Errorf("open %s: %w", path, err)
+	}
+
+	return f, nil
 }
 
 // TailLog opens the log file; with follow it goes on reading what is appended, and waits for a file that does not

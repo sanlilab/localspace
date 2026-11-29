@@ -38,17 +38,17 @@ type findArg struct {
 	Dir       string `json:"dir,omitempty"       jsonschema:"a directory in a git worktree of a repository with .localspace.yaml, for the workspace named after its branch"`
 }
 
+// servicesArg is findArg and the services to act on.
 type servicesArg struct {
-	Workspace string   `json:"workspace,omitempty" jsonschema:"the workspace's name; omit it to give dir instead"`
-	Dir       string   `json:"dir,omitempty"       jsonschema:"a directory in a git worktree of a repository with .localspace.yaml, for the workspace named after its branch"`
-	Services  []string `json:"services,omitempty"  jsonschema:"only these services, and what they need; all when empty"`
+	findArg
+
+	Services []string `json:"services,omitempty" jsonschema:"only these services, and what they need; all when empty"`
 }
 
 type upArg struct {
-	Workspace string   `json:"workspace,omitempty" jsonschema:"the workspace's name; omit it to give dir instead"`
-	Dir       string   `json:"dir,omitempty"       jsonschema:"a directory in a git worktree of a repository with .localspace.yaml, for the workspace named after its branch"`
-	Services  []string `json:"services,omitempty"  jsonschema:"only these services, and what they need; all when empty"`
-	Anyway    bool     `json:"anyway,omitempty"    jsonschema:"start although this machine has less free memory or disk than the workspace uses on average; only after the user agreed"`
+	servicesArg
+
+	Anyway bool `json:"anyway,omitempty" jsonschema:"start although this machine has less free memory or disk than the workspace uses on average; only after the user agreed"`
 }
 
 type serviceArg struct {
@@ -148,24 +148,14 @@ func builtins(i do.Injector) []contract.Tool {
 				"from which workspace (from), those a program localspace did not start holds (busyBy, which refuse "+
 				"it), those skipped and those it would free. Show it to the user before checkout.",
 			func(ctx context.Context, c contract.Core, a findArg) (contract.CheckoutPlan, error) {
-				name, err := find(ctx, c, a.Workspace, a.Dir, false)
-				if err != nil {
-					return contract.CheckoutPlan{}, err
-				}
-
-				return c.CheckoutPlan(ctx, name)
+				return atWorkspace(ctx, c, a, false, c.CheckoutPlan)
 			}),
 		tool(i, "checkout", contract.ToolChanges,
 			"Bind the template's own ports (such as 3000 or 5432) on this machine to a workspace, taking them from "+
 				"the workspace that had them, which stops reaching them: for apps with hard-coded ports or OAuth "+
 				"callback URLs. Call checkout_plan first. A port several of its units listen on is skipped.",
 			func(ctx context.Context, c contract.Core, a findArg) (contract.CheckoutResult, error) {
-				name, err := find(ctx, c, a.Workspace, a.Dir, false)
-				if err != nil {
-					return contract.CheckoutResult{}, err
-				}
-
-				return c.Checkout(ctx, name)
+				return atWorkspace(ctx, c, a, false, c.Checkout)
 			}),
 		tool(i, "release_checkout", contract.ToolChanges,
 			"Stop binding the template's own ports to the workspace checkout gave them to, which stops reaching "+
@@ -215,35 +205,45 @@ func builtins(i do.Injector) []contract.Tool {
 	}
 }
 
-// find is the workspace a call names, or the one of the git worktree dir is in, recorded first with create.
-func find(ctx context.Context, c contract.Core, workspace, dir string, create bool) (string, error) {
+// atWorkspace runs call on the workspace a names, or on the one of the git worktree a.Dir is in, recorded first
+// with create.
+func atWorkspace[R any](
+	ctx context.Context,
+	c contract.Core,
+	a findArg,
+	create bool,
+	call func(ctx context.Context, name string) (R, error),
+) (R, error) {
+	var err error
+
+	name := a.Workspace
+
 	switch {
-	case workspace != "":
-		return workspace, nil
-	case dir != "":
-		return c.WorkspaceAt(ctx, dir, create)
+	case name != "":
+	case a.Dir != "":
+		name, err = c.WorkspaceAt(ctx, a.Dir, create)
 	default:
-		return "", contract.Errorf(contract.Invalid, "name a workspace or a dir")
+		err = contract.Errorf(contract.Invalid, "name a workspace or a dir")
 	}
+
+	if err != nil {
+		var none R
+
+		return none, err
+	}
+
+	return call(ctx, name)
 }
 
 func getWorkspace(ctx context.Context, c contract.Core, a findArg) (contract.Workspace, error) {
-	name, err := find(ctx, c, a.Workspace, a.Dir, false)
-	if err != nil {
-		return contract.Workspace{}, err
-	}
-
-	return c.Get(ctx, name)
+	return atWorkspace(ctx, c, a, false, c.Get)
 }
 
 func up(ctx context.Context, c contract.Core, a upArg) (contract.UpResult, error) {
-	name, err := find(ctx, c, a.Workspace, a.Dir, true)
-	if err != nil {
-		return contract.UpResult{}, err
-	}
-
-	res, err := c.Up(ctx, contract.UpRequest{
-		Name: name, Services: a.Services, Anyway: a.Anyway, Progress: upProgress(ctx),
+	res, err := atWorkspace(ctx, c, a.findArg, true, func(ctx context.Context, name string) (contract.UpResult, error) {
+		return c.Up(ctx, contract.UpRequest{
+			Name: name, Services: a.Services, Anyway: a.Anyway, Progress: upProgress(ctx),
+		})
 	})
 	if short, ok := errors.AsType[*contract.ShortError](err); ok {
 		return res, contract.Errorf(contract.Conflict,
@@ -255,21 +255,15 @@ func up(ctx context.Context, c contract.Core, a upArg) (contract.UpResult, error
 }
 
 func down(ctx context.Context, c contract.Core, a servicesArg) (contract.Workspace, error) {
-	name, err := find(ctx, c, a.Workspace, a.Dir, false)
-	if err != nil {
-		return contract.Workspace{}, err
-	}
-
-	return c.Down(ctx, name, a.Services)
+	return atWorkspace(ctx, c, a.findArg, false, func(ctx context.Context, name string) (contract.Workspace, error) {
+		return c.Down(ctx, name, a.Services)
+	})
 }
 
 func restart(ctx context.Context, c contract.Core, a servicesArg) (contract.UpResult, error) {
-	name, err := find(ctx, c, a.Workspace, a.Dir, false)
-	if err != nil {
-		return contract.UpResult{}, err
-	}
-
-	return c.Restart(ctx, contract.UpRequest{Name: name, Services: a.Services, Progress: upProgress(ctx)})
+	return atWorkspace(ctx, c, a.findArg, false, func(ctx context.Context, name string) (contract.UpResult, error) {
+		return c.Restart(ctx, contract.UpRequest{Name: name, Services: a.Services, Progress: upProgress(ctx)})
+	})
 }
 
 // upProgress tells each event of an up or a restart as a step, as `lo up` prints it on stderr.

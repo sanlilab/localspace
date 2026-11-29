@@ -41,10 +41,9 @@ func TestReadonlyRoleSelectsButCannotInsert(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var (
-		engine docker.Engine
-		pg     postgres.Resource
-	)
+	var pg postgres.Resource
+
+	engine := docker.New()
 
 	endpoint, err := engine.Endpoint(t.Context())
 	if err != nil {

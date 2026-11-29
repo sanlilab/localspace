@@ -3,7 +3,10 @@
 // identical JSON, which is what crosses the wire (api/localspace/plugin/v1/plugin.proto).
 package sdk
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"fmt"
+)
 
 // ProtocolVersion is the plugin protocol's version; localspace refuses a plugin built for another.
 const ProtocolVersion = 1
@@ -26,6 +29,11 @@ type Error struct {
 }
 
 func (e *Error) Error() string { return e.Message }
+
+// Errorf is an [*Error] with code and a formatted message.
+func Errorf(code Code, format string, a ...any) *Error {
+	return &Error{Code: code, Message: fmt.Sprintf(format, a...)}
+}
 
 // RunKind is how a service runs.
 type RunKind string

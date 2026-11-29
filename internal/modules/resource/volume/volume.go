@@ -23,8 +23,8 @@ func Module() kernel.Module {
 // Resource implements [contract.Resource] for volumes.
 type Resource struct{}
 
-// Name is the volume's name, which services' mounts use too.
-func Name(r contract.ResourceSpec) string {
+// volumeName is the volume's name, which services' mounts use too.
+func volumeName(r contract.ResourceSpec) string {
 	return contract.UnitName(r.Owner, r.Name)
 }
 
@@ -46,7 +46,7 @@ func (Resource) SharedServer(int) (*contract.Unit, error) {
 
 // Provide implements [contract.Resource]: creates the volume and, the first time, extracts the seed into it.
 func (Resource) Provide(ctx context.Context, r contract.ResourceSpec, p contract.Provision) (map[string]string, error) {
-	name := Name(r)
+	name := volumeName(r)
 
 	created, err := p.Engine.EnsureVolume(ctx, p.Endpoint, r.Owner, name)
 	if err != nil {
@@ -75,7 +75,7 @@ func (Resource) Attributes() []string { return []string{attrName} }
 
 // References implements [contract.Resource].
 func (Resource) References(r contract.ResourceSpec, _ map[string]string, _ contract.Address) map[string]string {
-	return map[string]string{attrName: Name(r)}
+	return map[string]string{attrName: volumeName(r)}
 }
 
 // Drop implements [contract.Resource]: the core removes the volume through the engine, which checks its label.

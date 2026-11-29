@@ -27,17 +27,14 @@ func variable(path string) string {
 func (envSecret) Resolve(_ context.Context, path string) (string, error) {
 	v, ok := os.LookupEnv(variable(path))
 	if !ok {
-		return "", &sdk.Error{
-			Code:    sdk.NotFound,
-			Message: fmt.Sprintf("secret %s: %s is not set", path, variable(path)),
-		}
+		return "", sdk.Errorf(sdk.NotFound, "secret %s: %s is not set", path, variable(path))
 	}
 
 	return v, nil
 }
 
 func (envSecret) Set(context.Context, string, string) error {
-	return &sdk.Error{Code: sdk.Invalid, Message: "the env secret store is read-only; export the variable instead"}
+	return sdk.Errorf(sdk.Invalid, "the env secret store is read-only; export the variable instead")
 }
 
 func (envSecret) List(context.Context) ([]string, error) {
@@ -67,7 +64,7 @@ func envSecretTool(_ context.Context, input json.RawMessage) (any, error) {
 	}
 
 	if err := json.Unmarshal(input, &args); err != nil || args.Path == "" {
-		return nil, &sdk.Error{Code: sdk.Invalid, Message: "path is required, such as strapi/app_keys"}
+		return nil, sdk.Errorf(sdk.Invalid, "path is required, such as strapi/app_keys")
 	}
 
 	_, set := os.LookupEnv(variable(args.Path))

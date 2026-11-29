@@ -27,8 +27,6 @@ const (
 	// killTimeout is how long pm2 waits for the shim after its stop signal before SIGKILL, in ms: longer than the
 	// shim's own stopWait.
 	killTimeout = "15000"
-	dirMode     = 0o700
-	fileMode    = 0o600
 )
 
 // Engine implements [sdk.Engine] with the pm2 CLI. Its endpoint is the PM2_HOME of the daemon its units run under.
@@ -71,13 +69,9 @@ func owns(e *entry, u sdk.Unit) bool {
 }
 
 func notOurs(u sdk.Unit, e *entry) error {
-	return &sdk.Error{Code: sdk.Conflict, Message: fmt.Sprintf(
+	return sdk.Errorf(sdk.Conflict,
 		"pm2 app %d (%s) is not the unit localspace started (it lacks env %s=%s); left untouched",
-		e.ID, e.Name, envOwner, marker(u))}
-}
-
-func unavailable(format string, a ...any) error {
-	return &sdk.Error{Code: sdk.Unavailable, Message: fmt.Sprintf(format, a...)}
+		e.ID, e.Name, envOwner, marker(u))
 }
 
 // Runs implements [sdk.Engine].
@@ -86,7 +80,7 @@ func (Engine) Runs() []sdk.RunKind { return []sdk.RunKind{sdk.RunProcess} }
 // Endpoint implements [sdk.Engine]: the PM2_HOME pm2 uses, ~/.pm2 unless the environment says otherwise.
 func (Engine) Endpoint(context.Context) (string, error) {
 	if _, err := exec.LookPath("pm2"); err != nil {
-		return "", unavailable("pm2 is not on PATH; install it with npm install -g pm2")
+		return "", sdk.Errorf(sdk.Unavailable, "pm2 is not on PATH; install it with npm install -g pm2")
 	}
 
 	if h := os.Getenv("PM2_HOME"); h != "" {
@@ -95,7 +89,7 @@ func (Engine) Endpoint(context.Context) (string, error) {
 
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return "", unavailable("find the home directory: %v", err)
+		return "", sdk.Errorf(sdk.Unavailable, "find the home directory: %v", err)
 	}
 
 	return filepath.Join(home, ".pm2"), nil
@@ -148,7 +142,7 @@ func verify(ctx context.Context, u sdk.Unit, h sdk.Handle) (*entry, error) {
 
 	id, err := strconv.Atoi(h[keyID])
 	if err != nil {
-		return nil, &sdk.Error{Code: sdk.Invalid, Message: fmt.Sprintf("pm2 handle %v has no app id", h)}
+		return nil, sdk.Errorf(sdk.Invalid, "pm2 handle %v has no app id", h)
 	}
 
 	entries, err := list(ctx, u.Endpoint)
@@ -181,7 +175,7 @@ func (e Engine) Start(ctx context.Context, u sdk.Unit) (sdk.Handle, error) {
 	}
 
 	if e.Shim == "" {
-		return nil, unavailable("the pm2 engine has no shim binary")
+		return nil, sdk.Errorf(sdk.Unavailable, "the pm2 engine has no shim binary")
 	}
 
 	args := []string{
@@ -215,18 +209,14 @@ func (e Engine) Start(ctx context.Context, u sdk.Unit) (sdk.Handle, error) {
 		}
 	}
 
-	return nil, unavailable("pm2 started %s but does not list it", appName(u))
+	return nil, sdk.Errorf(sdk.Unavailable, "pm2 started %s but does not list it", appName(u))
 }
 
 // createLog creates the log file pm2 appends to, readable by the user only.
 func createLog(path string) error {
-	if err := os.MkdirAll(filepath.Dir(path), dirMode); err != nil {
-		return fmt.Errorf("create %s: %w", filepath.Dir(path), err)
-	}
-
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, fileMode)
+	f, err := hostproc.OpenLog(path)
 	if err != nil {
-		return fmt.Errorf("open %s: %w", path, err)
+		return err
 	}
 
 	return f.Close()
@@ -302,7 +292,7 @@ func (Engine) Remove(ctx context.Context, u sdk.Unit, h sdk.Handle) error {
 func (Engine) Logs(ctx context.Context, u sdk.Unit, _ sdk.Handle, follow bool, w io.Writer) error {
 	t, err := hostproc.TailLog(u.LogFile, follow)
 	if err != nil {
-		return &sdk.Error{Code: sdk.NotFound, Message: fmt.Sprintf("%s has no log yet: %v", u.Name, err)}
+		return sdk.Errorf(sdk.NotFound, "%s has no log yet: %v", u.Name, err)
 	}
 
 	return hostproc.CopyLines(ctx, t, w)
@@ -312,7 +302,7 @@ func (Engine) Logs(ctx context.Context, u sdk.Unit, _ sdk.Handle, follow bool, w
 // engine's; pm2 has no part in it. Its whole process group ends with ctx, as the contract asks.
 func (Engine) Exec(ctx context.Context, u sdk.Unit, _ sdk.Handle, argv []string, stdio sdk.Stdio) (int, error) {
 	if len(argv) == 0 {
-		return 0, &sdk.Error{Code: sdk.Invalid, Message: "no command to run"}
+		return 0, sdk.Errorf(sdk.Invalid, "no command to run")
 	}
 
 	cmd := hostproc.Command(ctx, u.Dir, u.Env, argv)
@@ -359,12 +349,12 @@ func (Engine) Capacity(context.Context, string) (sdk.Capacity, error) { return s
 
 // EnsureVolume implements [sdk.Engine].
 func (Engine) EnsureVolume(context.Context, string, string, string) (bool, error) {
-	return false, &sdk.Error{Code: sdk.Invalid, Message: "the pm2 engine runs no containers"}
+	return false, sdk.Errorf(sdk.Invalid, "the pm2 engine runs no containers")
 }
 
 // RemoveVolume implements [sdk.Engine].
 func (Engine) RemoveVolume(context.Context, string, string, string) error {
-	return &sdk.Error{Code: sdk.Invalid, Message: "the pm2 engine has no volumes"}
+	return sdk.Errorf(sdk.Invalid, "the pm2 engine has no volumes")
 }
 
 // RemoveOwner implements [sdk.Engine]: apps own no networks or volumes.

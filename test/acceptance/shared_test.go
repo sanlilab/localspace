@@ -3,6 +3,7 @@
 package acceptance_test
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -24,7 +25,7 @@ func TestSharedServiceRunsOnceAndOutlivesItsFirstUser(t *testing.T) {
 		_, _, _ = e.lo("shared", "rm", "customer@develop", "--force")
 	})
 
-	writeFile(t, filepath.Join(e.templates, "pair", "localspace.yaml"), sprintf(`
+	writeFile(t, filepath.Join(e.templates, "pair", "localspace.yaml"), fmt.Sprintf(`
 defaults: {ref: develop}
 repos: {customer-service: %[1]s/customer-service, frontend: %[1]s/frontend}
 services:

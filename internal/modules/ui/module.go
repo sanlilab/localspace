@@ -26,6 +26,7 @@ import (
 
 	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/internal/hostproc"
 	"github.com/sanlilab/localspace/internal/kernel"
 )
 
@@ -359,13 +360,9 @@ func startServer(files paths, port int) error {
 		return fmt.Errorf("find lo: %w", err)
 	}
 
-	if err = os.MkdirAll(filepath.Dir(files.log), dirMode); err != nil {
-		return fmt.Errorf("create %s: %w", filepath.Dir(files.log), err)
-	}
-
-	log, err := os.OpenFile(files.log, os.O_CREATE|os.O_WRONLY|os.O_APPEND, fileMode)
+	log, err := hostproc.OpenLog(files.log)
 	if err != nil {
-		return fmt.Errorf("open %s: %w", files.log, err)
+		return err
 	}
 
 	defer func() { _ = log.Close() }()

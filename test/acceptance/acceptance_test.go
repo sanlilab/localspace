@@ -4,6 +4,7 @@
 package acceptance_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -98,7 +99,7 @@ func (e *env) shopping() {
 		writeFile(t, filepath.Join(dir, "seeds", name+".sql"), seed)
 	}
 
-	writeFile(t, filepath.Join(dir, "localspace.yaml"), sprintf(shoppingTemplate, e.root))
+	writeFile(t, filepath.Join(dir, "localspace.yaml"), fmt.Sprintf(shoppingTemplate, e.root))
 }
 
 // suite is the shared state of the cases of TestAcceptance, which run in order.
@@ -284,14 +285,14 @@ func (s *suite) refusals(t *testing.T) {
 func (s *suite) badReference(t *testing.T) {
 	e := s.e
 	file := filepath.Join(e.templates, "tiny", "localspace.yaml")
-	tiny := sprintf("defaults: {ref: develop}\nrepos: {frontend: %s/frontend}\n"+
+	tiny := fmt.Sprintf("defaults: {ref: develop}\nrepos: {frontend: %s/frontend}\n"+
 		"services:\n  web: {repo: frontend, run: process, command: ./svc, port: 3000, env: {X: %%s}}\n", e.root)
 
-	writeFile(t, file, sprintf(tiny, "plain"))
+	writeFile(t, file, fmt.Sprintf(tiny, "plain"))
 	e.must("new", "shop-c", "--template", "tiny")
 
 	for _, bad := range []string{"${nosuch.url}", "${web.public_url}"} {
-		writeFile(t, file, sprintf(tiny, `"`+bad+`"`))
+		writeFile(t, file, fmt.Sprintf(tiny, `"`+bad+`"`))
 
 		stdout, _, code := e.lo("up", "shop-c", "--json")
 		if code == 0 || !strings.Contains(stdout, `"invalid"`) {

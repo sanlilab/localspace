@@ -48,29 +48,25 @@ const (
 
 // Module plugs the engine and its doctor check into the kernel.
 func Module() kernel.Module {
-	return kernel.Provide[contract.Engine](ServiceName, New(), kernel.WithCheck("daemon", checkDaemon))
+	e := New()
+
+	return kernel.Provide[contract.Engine](ServiceName, e, kernel.WithCheck("daemon",
+		func(ctx context.Context, _ do.Injector) error {
+			_, err := e.run(ctx, "", nil, nil, "version", formatFlag, "{{.Server.Version}}")
+
+			return err
+		}))
 }
 
-func checkDaemon(ctx context.Context, _ do.Injector) error {
-	_, err := Engine{}.run(ctx, "", nil, nil, "version", formatFlag, "{{.Server.Version}}")
-
-	return err
-}
-
-// Engine implements [contract.Engine] with the docker CLI. Its zero value reads containers through the CLI too;
-// [New] makes one that reads them through the Engine API.
+// Engine implements [contract.Engine] with the docker CLI, reading containers through the Engine API where the
+// context allows it. Make one with [New].
 type Engine struct {
 	api *apiClients
 }
 
-// New returns an Engine that reads containers through the Engine API where the context allows it.
+// New returns an Engine.
 func New() Engine {
 	return Engine{api: &apiClients{byEndpoint: map[string]*http.Client{}}}
-}
-
-// Name is the container's, image's and network's name for a unit: ls-<owner>-<name>.
-func Name(owner, name string) string {
-	return contract.UnitName(owner, name)
 }
 
 // Runs implements [contract.Engine].
@@ -201,12 +197,12 @@ func owns(c *container, u contract.Unit) bool {
 func notOurs(u contract.Unit, c *container) error {
 	return contract.Errorf(contract.Conflict,
 		"%s is not the unit localspace started (container %.12s lacks labels %s=%s, %s=%s); left untouched",
-		Name(u.Owner, u.Name), c.ID, labelOwner, u.Owner, labelUnit, u.Name)
+		contract.UnitName(u.Owner, u.Name), c.ID, labelOwner, u.Owner, labelUnit, u.Name)
 }
 
 // Start implements [contract.Engine].
 func (e Engine) Start(ctx context.Context, u contract.Unit) (contract.Handle, error) {
-	name := Name(u.Owner, u.Name)
+	name := contract.UnitName(u.Owner, u.Name)
 
 	image, err := e.image(ctx, u)
 	if err != nil {
@@ -287,7 +283,7 @@ func (e Engine) image(ctx context.Context, u contract.Unit) (string, error) {
 		return u.Image, nil
 	}
 
-	image := Name(u.Owner, u.Name) + ":latest"
+	image := contract.UnitName(u.Owner, u.Name) + ":latest"
 
 	args := []string{"build", labelFlag, labelOwner + "=" + u.Owner, "-t", image}
 	if u.NoCache {
@@ -566,13 +562,23 @@ func (e Engine) RunOnce(ctx context.Context, u contract.Unit, argv []string, std
 	return e.run(ctx, u.Endpoint, u.Env, stdin, args...)
 }
 
+// volumeLabels inspects volume name and returns its labels; docker's error says when there is no such volume.
+func (e Engine) volumeLabels(ctx context.Context, endpoint, name string) (map[string]string, error) {
+	out, err := e.run(ctx, endpoint, nil, nil, "volume", "inspect", formatFlag, "{{json .Labels}}", name)
+	if err != nil {
+		return nil, err
+	}
+
+	var labels map[string]string
+	_ = json.Unmarshal([]byte(out), &labels)
+
+	return labels, nil
+}
+
 // EnsureVolume implements [contract.Engine].
 func (e Engine) EnsureVolume(ctx context.Context, endpoint, owner, name string) (bool, error) {
-	out, err := e.run(ctx, endpoint, nil, nil, "volume", "inspect", formatFlag, "{{json .Labels}}", name)
+	labels, err := e.volumeLabels(ctx, endpoint, name)
 	if err == nil {
-		var labels map[string]string
-		_ = json.Unmarshal([]byte(out), &labels)
-
 		if labels[labelOwner] != owner {
 			return false, contract.Errorf(contract.Conflict,
 				"volume %s exists without label %s=%s; localspace did not create it", name, labelOwner, owner)
@@ -590,7 +596,7 @@ func (e Engine) EnsureVolume(ctx context.Context, endpoint, owner, name string) 
 
 // RemoveVolume implements [contract.Engine].
 func (e Engine) RemoveVolume(ctx context.Context, endpoint, owner, name string) error {
-	out, err := e.run(ctx, endpoint, nil, nil, "volume", "inspect", formatFlag, "{{json .Labels}}", name)
+	labels, err := e.volumeLabels(ctx, endpoint, name)
 	if err != nil {
 		if strings.Contains(err.Error(), "No such") {
 			return nil
@@ -598,9 +604,6 @@ func (e Engine) RemoveVolume(ctx context.Context, endpoint, owner, name string) 
 
 		return err
 	}
-
-	var labels map[string]string
-	_ = json.Unmarshal([]byte(out), &labels)
 
 	if labels[labelOwner] != owner {
 		return contract.Errorf(contract.Conflict, "volume %s lacks label %s=%s; left untouched", name, labelOwner,

@@ -82,7 +82,7 @@ An engine never stops, removes or reports on something by name alone. `Start` re
 the one the plugin started for that unit, by a marker it set at start (a label, an env value), before acting:
 
 - the entry is gone: `Status` answers `sdk.UnitMissing`, `Stop` and `Remove` do nothing;
-- the entry is someone else's: return `&sdk.Error{Code: sdk.Conflict, …}` and leave it alone;
+- the entry is someone else's: return `sdk.Errorf(sdk.Conflict, …)` and leave it alone;
 - `Start` may replace a stopped entry of its own under the unit's name, never one it did not create.
 
 Name entries `ls-<owner>-<unit>` as the built-in engines do, so two workspaces never share a name. See
@@ -130,8 +130,8 @@ Tools: map[string]sdk.Tool{
 
 ## Errors
 
-Return `&sdk.Error{Code: …, Message: …}` to give lo a code it reports as its own, in the CLI, in `--json` and in the
-dashboard's API:
+Return `sdk.Errorf(code, format, args…)` (an `*sdk.Error`) to give lo a code it reports as its own, in the CLI, in
+`--json` and in the dashboard's API:
 
 | Code | Means |
 | --- | --- |

@@ -228,17 +228,12 @@ func (s *server) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1
 }
 
 func (s *server) Invoke(ctx context.Context, req *pluginv1.InvokeRequest) (*pluginv1.InvokeResponse, error) {
-	var a Args
-
-	var err error
-	if len(req.GetPayload()) > 0 {
-		err = json.Unmarshal(req.GetPayload(), &a)
+	a, err := decodeArgs(req.GetPayload())
+	if err != nil {
+		return failed(err), nil
 	}
 
-	var result any
-	if err == nil {
-		result, err = s.dispatch(ctx, req.GetPoint(), req.GetName(), req.GetMethod(), a)
-	}
+	result, err := s.dispatch(ctx, req.GetPoint(), req.GetName(), req.GetMethod(), a)
 	if err != nil {
 		return failed(err), nil
 	}
@@ -262,7 +257,7 @@ func failed(err error) *pluginv1.InvokeResponse {
 }
 
 func unknown(point, name, method string) error {
-	return &Error{Code: NotFound, Message: fmt.Sprintf("no %s %s method %s", point, name, method)}
+	return Errorf(NotFound, "no %s %s method %s", point, name, method)
 }
 
 func (s *server) dispatch(ctx context.Context, point, name, method string, a Args) (any, error) {
@@ -292,12 +287,27 @@ func (s *server) dispatch(ctx context.Context, point, name, method string, a Arg
 	return nil, unknown(point, name, method)
 }
 
-func unit(a Args) Unit {
-	if a.Unit == nil {
-		return Unit{}
+// deref is what p points to, or the zero value of an argument the caller left out.
+func deref[T any](p *T) T {
+	if p == nil {
+		var zero T
+
+		return zero
 	}
 
-	return *a.Unit
+	return *p
+}
+
+// decodeArgs reads a call's arguments from its payload; an empty payload carries none.
+func decodeArgs(payload []byte) (Args, error) {
+	var a Args
+	if len(payload) > 0 {
+		if err := json.Unmarshal(payload, &a); err != nil {
+			return Args{}, &Error{Code: Invalid, Message: err.Error()}
+		}
+	}
+
+	return a, nil
 }
 
 func engineCall(ctx context.Context, e Engine, method string, a Args) (any, error) {
@@ -309,13 +319,13 @@ func engineCall(ctx context.Context, e Engine, method string, a Args) (any, erro
 	case "HostAlias":
 		return e.HostAlias(), nil
 	case "Start":
-		return e.Start(ctx, unit(a))
+		return e.Start(ctx, deref(a.Unit))
 	case "Status":
-		return e.Status(ctx, unit(a), a.Handle)
+		return e.Status(ctx, deref(a.Unit), a.Handle)
 	case "Stop":
-		return nil, e.Stop(ctx, unit(a), a.Handle)
+		return nil, e.Stop(ctx, deref(a.Unit), a.Handle)
 	case "Remove":
-		return nil, e.Remove(ctx, unit(a), a.Handle)
+		return nil, e.Remove(ctx, deref(a.Unit), a.Handle)
 	case "EnsureVolume":
 		return e.EnsureVolume(ctx, a.Endpoint, a.Owner, a.Name)
 	case "RemoveVolume":
@@ -332,7 +342,7 @@ func engineCall(ctx context.Context, e Engine, method string, a Args) (any, erro
 func staterCall(ctx context.Context, e Engine, method string, a Args) (any, error) {
 	s, ok := e.(Stater)
 	if !ok {
-		return nil, &Error{Code: Unavailable, Message: "the engine does not measure its units"}
+		return nil, Errorf(Unavailable, "the engine does not measure its units")
 	}
 
 	if method == "Stats" {
@@ -342,22 +352,6 @@ func staterCall(ctx context.Context, e Engine, method string, a Args) (any, erro
 	return s.Capacity(ctx, a.Endpoint)
 }
 
-func spec(a Args) ResourceSpec {
-	if a.Spec == nil {
-		return ResourceSpec{}
-	}
-
-	return *a.Spec
-}
-
-func provision(a Args) Provision {
-	if a.Provision == nil {
-		return Provision{}
-	}
-
-	return *a.Provision
-}
-
 func resourceCall(ctx context.Context, r Resource, method string, a Args) (any, error) {
 	switch method {
 	case "Isolations":
@@ -365,22 +359,17 @@ func resourceCall(ctx context.Context, r Resource, method string, a Args) (any, 
 	case "DefaultPort":
 		return r.DefaultPort(), nil
 	case "Instance":
-		return r.Instance(spec(a), a.Home)
+		return r.Instance(deref(a.Spec), a.Home)
 	case "SharedServer":
 		return r.SharedServer(a.Version)
 	case "Provide":
-		return r.Provide(ctx, spec(a), provision(a))
+		return r.Provide(ctx, deref(a.Spec), deref(a.Provision))
 	case "Attributes":
 		return r.Attributes(), nil
 	case "References":
-		var addr Address
-		if a.Address != nil {
-			addr = *a.Address
-		}
-
-		return r.References(spec(a), a.Details, addr), nil
+		return r.References(deref(a.Spec), a.Details, deref(a.Address)), nil
 	case "Drop":
-		return nil, r.Drop(ctx, spec(a), provision(a), a.Details)
+		return nil, r.Drop(ctx, deref(a.Spec), deref(a.Provision), a.Details)
 	default:
 		return nil, unknown(PointResource, "", method)
 	}
@@ -440,33 +429,34 @@ func (w chunkWriter) Write(p []byte) (int, error) {
 }
 
 func (s *server) Stream(req *pluginv1.InvokeRequest, stream grpc.ServerStreamingServer[pluginv1.Chunk]) error {
-	var a Args
-	if len(req.GetPayload()) > 0 {
-		if err := json.Unmarshal(req.GetPayload(), &a); err != nil {
-			return stream.Send(&pluginv1.Chunk{ErrorCode: string(Invalid), ErrorMessage: err.Error()})
-		}
+	a, err := decodeArgs(req.GetPayload())
+	if err != nil {
+		return sendFailure(stream, err)
 	}
 
 	ctx, w := stream.Context(), chunkWriter{stream: stream}
-
-	var err error
 
 	switch {
 	case req.GetPoint() == PointCommand && s.p.Commands[req.GetMethod()].Run != nil:
 		err = s.p.Commands[req.GetMethod()].Run(ctx, a.CommandArgs, w)
 	case req.GetPoint() == PointEngine && req.GetMethod() == "Logs" && s.p.Engines[req.GetName()] != nil:
-		err = s.p.Engines[req.GetName()].Logs(ctx, unit(a), a.Handle, a.Follow, w)
+		err = s.p.Engines[req.GetName()].Logs(ctx, deref(a.Unit), a.Handle, a.Follow, w)
 	default:
 		err = unknown(req.GetPoint(), req.GetName(), req.GetMethod())
 	}
 
 	if err != nil {
-		resp := failed(err)
-
-		return stream.Send(&pluginv1.Chunk{ErrorCode: resp.GetErrorCode(), ErrorMessage: resp.GetErrorMessage()})
+		return sendFailure(stream, err)
 	}
 
 	return nil
+}
+
+// sendFailure ends a stream with err as its last chunk.
+func sendFailure(stream grpc.ServerStreamingServer[pluginv1.Chunk], err error) error {
+	resp := failed(err)
+
+	return stream.Send(&pluginv1.Chunk{ErrorCode: resp.GetErrorCode(), ErrorMessage: resp.GetErrorMessage()})
 }
 
 // Exec runs an engine's Exec with the stream as its stdio.
@@ -484,11 +474,9 @@ func (s *server) Exec(stream grpc.BidiStreamingServer[pluginv1.ExecInput, plugin
 		return out.done(0, unknown(call.GetPoint(), call.GetName(), call.GetMethod()))
 	}
 
-	var a Args
-	if len(call.GetPayload()) > 0 {
-		if err = json.Unmarshal(call.GetPayload(), &a); err != nil {
-			return out.done(0, &Error{Code: Invalid, Message: err.Error()})
-		}
+	a, err := decodeArgs(call.GetPayload())
+	if err != nil {
+		return out.done(0, err)
 	}
 
 	// An OS pipe rather than an io.Pipe: see [Stdio].
@@ -505,7 +493,7 @@ func (s *server) Exec(stream grpc.BidiStreamingServer[pluginv1.ExecInput, plugin
 
 	go feedStdin(stream, feed, cancel)
 
-	code, err := e.Exec(ctx, unit(a), a.Handle, a.Argv, Stdio{
+	code, err := e.Exec(ctx, deref(a.Unit), a.Handle, a.Argv, Stdio{
 		In: stdin, Out: execWriter{o: out}, Err: execWriter{o: out, stderr: true},
 	})
 
