@@ -7,6 +7,7 @@ package docker
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/docker/go-units"
 	"github.com/samber/do/v2"
@@ -471,7 +473,25 @@ func (e Engine) Logs(ctx context.Context, u contract.Unit, h contract.Handle, fo
 	return nil
 }
 
-// Exec implements [contract.Engine].
+// execMarker is the variable every exec's command gets, with a value of its own; the processes it starts inherit it.
+const execMarker = "LOCALSPACE_EXEC"
+
+// killMarked kills, inside a container, every process whose environment holds $1 (execMarker=value). Without sh,
+// tr or grep in the image it kills nothing, as before there was a way.
+const killMarked = `for e in /proc/[0-9]*/environ; do
+  if tr '\0' '\n' < "$e" 2>/dev/null | grep -qx "$1"; then p=${e%/environ}; kill -KILL "${p#/proc/}" 2>/dev/null; fi
+done`
+
+const (
+	// execStopTimeout bounds the exec that kills a cancelled command's processes.
+	execStopTimeout = 10 * time.Second
+	// execWaitDelay is how long a cancelled exec waits for docker exec to close its output.
+	execWaitDelay = 5 * time.Second
+)
+
+// Exec implements [contract.Engine]. When ctx ends, killing docker exec is not enough: Docker has no way to stop
+// an exec, so the command would keep running in the container (moby/moby#9098). Every process the command starts
+// inherits its marker, and a second exec kills those that carry it.
 func (e Engine) Exec(
 	ctx context.Context,
 	u contract.Unit,
@@ -493,8 +513,20 @@ func (e Engine) Exec(
 		args = append(args, "-t")
 	}
 
-	cmd := dockerCmd(ctx, u.Endpoint, append(append(args, c.ID), argv...)...)
+	marker := execMarker + "=" + rand.Text()
+	args = append(args, "--env", marker, c.ID)
+
+	cmd := dockerCmd(ctx, u.Endpoint, append(args, argv...)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdio.In, stdio.Out, stdio.Err
+	cmd.WaitDelay = execWaitDelay
+	cmd.Cancel = func() error {
+		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), execStopTimeout)
+		defer cancel()
+
+		_ = dockerCmd(stopCtx, u.Endpoint, "exec", c.ID, "sh", "-c", killMarked, "sh", marker).Run()
+
+		return cmd.Process.Kill()
+	}
 
 	err = cmd.Run()
 	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {

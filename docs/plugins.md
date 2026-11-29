@@ -88,6 +88,20 @@ the one the plugin started for that unit, by a marker it set at start (a label, 
 Name entries `ls-<owner>-<unit>` as the built-in engines do, so two workspaces never share a name. See
 `cmd/lo-plugin-pm2/engine.go` for a complete engine with its integration tests.
 
+### Engines must end a cancelled exec
+
+When the context of `Exec` ends, as when an agent gives up on a call through `lo mcp`, `Exec` must end the command
+and every process it started before returning: a test runner's workers or a server the command launched must not
+outlive the call. lo sends the cancel over the `Exec` stream and waits up to 15 seconds for the plugin to say it is
+done; your `Exec` sees it as its `ctx` ending.
+
+- An engine that runs the command on this machine calls `sdk.EndGroupOnCancel(cmd)` on its `exec.CommandContext`:
+  the command runs in a process group of its own, killed whole when `ctx` ends. Killing the command alone, which
+  is what `exec.CommandContext` does by itself, leaves its children running.
+- An engine whose units run elsewhere (a container, a VM, a remote machine) must end them there. Killing a local
+  client is rarely enough: a killed `docker exec` leaves its command running in the container (moby/moby#9098). lo's
+  Docker engine gives each exec a marker variable its processes inherit, and kills those that carry it.
+
 ### MCP tools
 
 `lo mcp` serves every tool to an agent's MCP client. A tool's `InputSchema` is the JSON Schema (draft 2020-12) of

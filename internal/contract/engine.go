@@ -103,7 +103,10 @@ type Engine interface {
 	Stop(ctx context.Context, u Unit, h Handle) error
 	Remove(ctx context.Context, u Unit, h Handle) error
 	Logs(ctx context.Context, u Unit, h Handle, follow bool, w io.Writer) error
-	// Exec runs argv in the unit and returns its exit code.
+	// Exec runs argv in the unit and returns its exit code. When ctx ends, as when an agent gives up on a call, Exec
+	// ends argv and every process argv started before it returns: a test runner's workers or a server it launched
+	// must not outlive the call that asked for them. On a terminal (stdio.In a terminal), it may leave that to the
+	// terminal, whose interrupt reaches the whole foreground group.
 	Exec(ctx context.Context, u Unit, h Handle, argv []string, stdio Stdio) (int, error)
 	// RunOnce runs argv in a throwaway container built from u, removed afterwards, and returns its output.
 	RunOnce(ctx context.Context, u Unit, argv []string, stdin io.Reader) (string, error)

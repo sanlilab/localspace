@@ -39,7 +39,9 @@ type Engine interface {
 	Stop(ctx context.Context, u Unit, h Handle) error
 	Remove(ctx context.Context, u Unit, h Handle) error
 	Logs(ctx context.Context, u Unit, h Handle, follow bool, w io.Writer) error
-	// Exec runs argv in the unit and returns its exit code. Stdin is not a terminal.
+	// Exec runs argv in the unit and returns its exit code. Stdin is not a terminal. When ctx ends, as when an agent
+	// gives up on a call, Exec must end argv and every process argv started before it returns; an engine that runs
+	// argv on this machine gets that from [EndGroupOnCancel].
 	Exec(ctx context.Context, u Unit, h Handle, argv []string, stdio Stdio) (int, error)
 	EnsureVolume(ctx context.Context, endpoint, owner, name string) (bool, error)
 	RemoveVolume(ctx context.Context, endpoint, owner, name string) error
@@ -498,27 +500,52 @@ func (s *server) Exec(stream grpc.BidiStreamingServer[pluginv1.ExecInput, plugin
 	// Closing stdin also ends feedStdin when it waits to write what the command never reads.
 	defer func() { _ = stdin.Close() }()
 
-	go feedStdin(stream, feed)
+	ctx, cancel := context.WithCancel(stream.Context())
+	defer cancel()
 
-	code, err := e.Exec(stream.Context(), unit(a), a.Handle, a.Argv, Stdio{
+	go feedStdin(stream, feed, cancel)
+
+	code, err := e.Exec(ctx, unit(a), a.Handle, a.Argv, Stdio{
 		In: stdin, Out: execWriter{o: out}, Err: execWriter{o: out, stderr: true},
 	})
 
 	return out.done(code, err)
 }
 
-// feedStdin writes the stdin the stream carries to feed, and closes feed when stdin or the stream ends.
-func feedStdin(stream grpc.BidiStreamingServer[pluginv1.ExecInput, pluginv1.ExecOutput], feed *os.File) {
-	defer func() { _ = feed.Close() }()
+// feedStdin writes the stdin the stream carries to feed and closes feed when stdin ends; it keeps reading after
+// that, until the stream ends, for a cancel, on which it calls cancel.
+func feedStdin(
+	stream grpc.BidiStreamingServer[pluginv1.ExecInput, pluginv1.ExecOutput],
+	feed *os.File,
+	cancel context.CancelFunc,
+) {
+	open := true
+
+	defer func() {
+		if open {
+			_ = feed.Close()
+		}
+	}()
 
 	for {
 		in, err := stream.Recv()
-		if err != nil || in.GetStdinClosed() {
-			return
-		}
 
-		if _, err = feed.Write(in.GetStdin()); err != nil {
+		switch {
+		case err != nil:
 			return
+		case in.GetCancel():
+			cancel()
+
+			return
+		case !open:
+		case in.GetStdinClosed():
+			_ = feed.Close()
+			open = false
+		default:
+			if _, err = feed.Write(in.GetStdin()); err != nil {
+				_ = feed.Close()
+				open = false
+			}
 		}
 	}
 }

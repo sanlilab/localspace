@@ -389,8 +389,13 @@ func (p *process) stream(ctx context.Context, point, name, method string, args s
 	}
 }
 
+// execCancelGrace is how long a cancelled exec waits for the plugin to end the command and say so. A plugin that
+// predates cancel is cut off then, which ends its call's context.
+const execCancelGrace = 15 * time.Second
+
 // exec runs the Exec of the engine called name: stdio.In becomes the command's stdin, its output goes to stdio.Out
-// and stdio.Err.
+// and stdio.Err. When ctx ends, the plugin is told to cancel over the stream, and exec returns once it has ended the
+// command, as the Engine contract asks; dropping the stream would return while the plugin still kills it.
 func (p *process) exec(ctx context.Context, name string, args sdk.Args, stdio contract.Stdio) (int, error) {
 	rpc, err := p.start()
 	if err != nil {
@@ -402,11 +407,11 @@ func (p *process) exec(ctx context.Context, name string, args sdk.Args, stdio co
 		return 0, fmt.Errorf("plugin %s: encode Exec: %w", p.name, err)
 	}
 
-	// Ending the stream also ends sendStdin when it still waits to send.
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
+	// The stream outlives ctx, to carry the cancel. Ending it also ends sendStdin when it still waits to send.
+	streamCtx, end := context.WithCancel(context.WithoutCancel(ctx))
+	defer end()
 
-	s, err := rpc.Exec(ctx)
+	s, err := rpc.Exec(streamCtx)
 	if err == nil {
 		call := &pluginv1.InvokeRequest{Point: sdk.PointEngine, Name: name, Method: "Exec", Payload: payload}
 		err = s.Send(&pluginv1.ExecInput{Call: call})
@@ -416,16 +421,46 @@ func (p *process) exec(ctx context.Context, name string, args sdk.Args, stdio co
 		return 0, contract.Errorf(contract.Unavailable, "plugin %s: %w", p.name, err)
 	}
 
-	go sendStdin(s, stdio.In)
+	send := &execSender{s: s}
 
+	go sendStdin(send, stdio.In)
+	go cancelWhenDone(ctx, streamCtx, send, end)
+
+	return p.receive(s, stdio)
+}
+
+// cancelWhenDone tells the plugin to cancel once ctx ends, and ends the stream if the plugin has not finished within
+// execCancelGrace.
+func cancelWhenDone(ctx, stream context.Context, send *execSender, end context.CancelFunc) {
+	select {
+	case <-stream.Done():
+		return
+	case <-ctx.Done():
+	}
+
+	// Sending may wait behind stdin the plugin does not read; the grace runs meanwhile.
+	go func() { _ = send.send(&pluginv1.ExecInput{Cancel: true}) }()
+
+	grace := time.NewTimer(execCancelGrace)
+	defer grace.Stop()
+
+	select {
+	case <-stream.Done():
+	case <-grace.C:
+		end()
+	}
+}
+
+// receive copies the command's output until the plugin says it is done.
+func (p *process) receive(s pluginv1.Plugin_ExecClient, stdio contract.Stdio) (int, error) {
 	for {
-		out, recvErr := s.Recv()
-		if errors.Is(recvErr, io.EOF) {
+		out, err := s.Recv()
+		if errors.Is(err, io.EOF) {
 			return 0, contract.Errorf(contract.Unavailable, "plugin %s: exec ended without an exit code", p.name)
 		}
 
-		if recvErr != nil {
-			return 0, contract.Errorf(contract.Unavailable, "plugin %s: %w", p.name, recvErr)
+		if err != nil {
+			return 0, contract.Errorf(contract.Unavailable, "plugin %s: %w", p.name, err)
 		}
 
 		if out.GetDone() {
@@ -442,22 +477,35 @@ func (p *process) exec(ctx context.Context, name string, args sdk.Args, stdio co
 	}
 }
 
+// execSender sends on an exec stream one message at a time, for the goroutines that send stdin and the cancel.
+type execSender struct {
+	mu sync.Mutex
+	s  pluginv1.Plugin_ExecClient
+}
+
+func (e *execSender) send(m *pluginv1.ExecInput) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	return e.s.Send(m)
+}
+
 // sendStdin sends in as the command's stdin, then its end. A read that never returns, as from a terminal, outlives
 // the command; the stream it sends on has ended by then.
-func sendStdin(s pluginv1.Plugin_ExecClient, in io.Reader) {
+func sendStdin(s *execSender, in io.Reader) {
 	if in != nil {
 		_, _ = io.Copy(stdinWriter{s: s}, in)
 	}
 
-	_ = s.Send(&pluginv1.ExecInput{StdinClosed: true})
+	_ = s.send(&pluginv1.ExecInput{StdinClosed: true})
 }
 
 type stdinWriter struct {
-	s pluginv1.Plugin_ExecClient
+	s *execSender
 }
 
 func (w stdinWriter) Write(b []byte) (int, error) {
-	if err := w.s.Send(&pluginv1.ExecInput{Stdin: b}); err != nil {
+	if err := w.s.send(&pluginv1.ExecInput{Stdin: b}); err != nil {
 		return 0, fmt.Errorf("send stdin: %w", err)
 	}
 

@@ -31,6 +31,7 @@ func (engine) Logs(context.Context, sdk.Unit, sdk.Handle, bool, io.Writer) error
 func (engine) Exec(ctx context.Context, _ sdk.Unit, _ sdk.Handle, argv []string, stdio sdk.Stdio) (int, error) {
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdio.In, stdio.Out, stdio.Err
+	sdk.EndGroupOnCancel(cmd)
 
 	err := cmd.Run()
 	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {

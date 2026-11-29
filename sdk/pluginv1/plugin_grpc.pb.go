@@ -39,8 +39,8 @@ type PluginClient interface {
 	Invoke(ctx context.Context, in *InvokeRequest, opts ...grpc.CallOption) (*InvokeResponse, error)
 	// Stream calls a method whose output is a stream: engine logs, and commands (point "command").
 	Stream(ctx context.Context, in *InvokeRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[Chunk], error)
-	// Exec runs a command in an engine's unit: the first input is the call, later ones carry the command's stdin; the
-	// outputs carry its stdout and stderr, and the last one its exit code or error.
+	// Exec runs a command in an engine's unit: the first input is the call, later ones carry the command's stdin, or
+	// cancel; the outputs carry its stdout and stderr, and the last one its exit code or error.
 	Exec(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[ExecInput, ExecOutput], error)
 }
 
@@ -114,8 +114,8 @@ type PluginServer interface {
 	Invoke(context.Context, *InvokeRequest) (*InvokeResponse, error)
 	// Stream calls a method whose output is a stream: engine logs, and commands (point "command").
 	Stream(*InvokeRequest, grpc.ServerStreamingServer[Chunk]) error
-	// Exec runs a command in an engine's unit: the first input is the call, later ones carry the command's stdin; the
-	// outputs carry its stdout and stderr, and the last one its exit code or error.
+	// Exec runs a command in an engine's unit: the first input is the call, later ones carry the command's stdin, or
+	// cancel; the outputs carry its stdout and stderr, and the last one its exit code or error.
 	Exec(grpc.BidiStreamingServer[ExecInput, ExecOutput]) error
 	mustEmbedUnimplementedPluginServer()
 }

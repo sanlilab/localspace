@@ -334,7 +334,7 @@ func (Engine) Logs(ctx context.Context, u sdk.Unit, _ sdk.Handle, follow bool, w
 }
 
 // Exec implements [sdk.Engine]: argv runs on the host in the service's directory with its env, as the native
-// engine's; pm2 has no part in it.
+// engine's; pm2 has no part in it. Its whole process group ends with ctx, as the contract asks.
 func (Engine) Exec(ctx context.Context, u sdk.Unit, _ sdk.Handle, argv []string, stdio sdk.Stdio) (int, error) {
 	if len(argv) == 0 {
 		return 0, &sdk.Error{Code: sdk.Invalid, Message: "no command to run"}
@@ -349,6 +349,7 @@ func (Engine) Exec(ctx context.Context, u sdk.Unit, _ sdk.Handle, argv []string,
 	}
 
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdio.In, stdio.Out, stdio.Err
+	sdk.EndGroupOnCancel(cmd)
 
 	err := cmd.Run()
 	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {

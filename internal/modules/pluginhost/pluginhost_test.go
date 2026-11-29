@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,8 +16,10 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -161,8 +164,9 @@ func (probe) Register(r *kernel.Registrar) error {
 }
 
 // An engine plugin's exec must carry stdin and keep stdout, stderr and the exit code apart, and must return when the
-// command ignores a stdin that never ends, as a terminal's does not. Its stats must reach the core as a Stater's: the
-// usage sample drops units that fail to measure without saying so.
+// command ignores a stdin that never ends, as a terminal's does not. A cancelled call must reach the plugin and end
+// what the command started. Its stats must reach the core as a Stater's: the usage sample drops units that fail to
+// measure without saying so.
 func TestPluginEngineExecsAndMeasures(t *testing.T) {
 	t.Parallel()
 
@@ -187,6 +191,8 @@ func TestPluginEngineExecsAndMeasures(t *testing.T) {
 			t.Errorf("exec with an endless stdin: code %d, err %v", code, err)
 		}
 
+		cancelledExecEnds(ctx, t, e)
+
 		stater, ok := e.(contract.Stater)
 		if !ok {
 			t.Fatal("a plugin's engine is no contract.Stater")
@@ -207,6 +213,51 @@ func TestPluginEngineExecsAndMeasures(t *testing.T) {
 
 	if code := k.Run(t.Context(), []string{"engineprobe"}); code != 0 {
 		t.Fatalf("engineprobe: exit %d, %s", code, out.String())
+	}
+}
+
+// cancelledExecEnds cancels an exec whose command started a child and checks that both are gone.
+func cancelledExecEnds(ctx context.Context, t *testing.T, e contract.Engine) {
+	t.Helper()
+
+	pidFile := filepath.Join(t.TempDir(), "pid")
+	execCtx, cancel := context.WithCancel(ctx)
+	done := make(chan error, 1)
+
+	go func() {
+		_, err := e.Exec(
+			execCtx,
+			contract.Unit{},
+			nil,
+			[]string{"sh", "-c", "echo $$ > " + pidFile + "; sleep 60 & sleep 60"},
+			contract.Stdio{In: strings.NewReader(""), Out: io.Discard, Err: io.Discard},
+		)
+		done <- err
+	}()
+
+	var pid int
+	for deadline := time.Now().Add(10 * time.Second); pid == 0 && time.Now().Before(deadline); {
+		time.Sleep(50 * time.Millisecond)
+		b, _ := os.ReadFile(pidFile)
+		pid, _ = strconv.Atoi(strings.TrimSpace(string(b)))
+	}
+
+	cancel()
+
+	select {
+	case <-done:
+	case <-time.After(15 * time.Second):
+		t.Fatal("a cancelled exec through the plugin did not return")
+	}
+
+	if pid == 0 {
+		t.Fatal("the command did not start")
+	}
+
+	if !errors.Is(syscall.Kill(-pid, 0), syscall.ESRCH) {
+		_ = syscall.Kill(-pid, syscall.SIGKILL)
+
+		t.Error("a cancelled exec through the plugin left the command's processes running")
 	}
 }
 
