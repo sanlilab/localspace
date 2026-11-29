@@ -56,7 +56,8 @@ only to regenerate code.
 make hooks             # once per clone: format and lint on commit, make check on push (lefthook)
 make build             # the dashboard (its dist/), then bin/localspace, bin/lo and the pm2 plugin bin/lo-plugin-pm2
 make fmt               # gofumpt, goimports, golines; prettier for the dashboard
-make check             # what CI runs (.github/workflows/ci.yml): format check, lint, type check, tests with -race
+make check             # what CI runs (.github/workflows/ci.yml): format check, lint, copy-paste check, type check, tests with -race
+make dupes             # code copied across Go and the dashboard (jscpd, .jscpd.json); part of check
 make vuln              # known vulnerabilities in code lo calls, Go itself included (govulncheck; CI runs it weekly too)
 make test-integration  # every test, including Docker and the acceptance suite (test/acceptance)
 make types             # the dashboard's TypeScript types of internal/contract (tygo)

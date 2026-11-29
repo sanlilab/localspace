@@ -1,0 +1,32 @@
+{
+  "path": [
+    "cmd",
+    "internal",
+    "sdk"
+  ],
+  "format": [
+    "go",
+    "typescript",
+    "tsx"
+  ],
+  "minTokens": 60,
+  "threshold": 0,
+  "gitignore": true,
+  "ignore": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/*_test.go",
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "**/testdata/**",
+    "**/*.pb.go",
+    "**/internal/core/state/db/**",
+    "**/route-tree.gen.ts",
+    "**/src/types/api.ts",
+    "**/src/components/ui/**"
+  ],
+  "reporters": [
+    "console"
+  ],
+  "exitCode": 1
+}

@@ -262,6 +262,11 @@ linters:
             - pkg: github.com/spf13/cobra
               desc: contract types carry no presentation; the CLI renders them
 
+    dupl:
+      # Tokens a clone needs before it is reported. The default, 150, let 18-line copies through.
+      # Default: 150
+      threshold: 80
+
     embeddedstructfieldcheck:
       # Checks that sync.Mutex and sync.RWMutex are not used as embedded fields.
       # Default: false

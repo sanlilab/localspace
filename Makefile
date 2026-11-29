@@ -5,7 +5,7 @@ LDFLAGS := -X main.version=$(VERSION)
 # The dashboard: a Vite app the ui module embeds from its dist/.
 DASHBOARD := internal/modules/ui/dashboard
 
-.PHONY: help build dashboard types test test-integration lint fmt check vuln tidy generate proto hooks release
+.PHONY: help build dashboard types test test-integration lint dupes fmt check vuln tidy generate proto hooks release
 
 ## help: list the targets
 help:
@@ -55,11 +55,15 @@ test:
 test-integration:
 	go test -race -tags integration -count=1 ./...
 
-## lint: run every linter in .golangci.yml, and oxlint for the dashboard
-lint: $(DASHBOARD)/node_modules
+## lint: run every linter in .golangci.yml, oxlint for the dashboard, and the copy-paste check
+lint: $(DASHBOARD)/node_modules dupes
 	golangci-lint run ./...
 	cd sdk && golangci-lint run ./...
 	cd $(DASHBOARD) && pnpm lint
+
+## dupes: fail on code copied across Go and the dashboard (jscpd, .jscpd.json; tests and generated code are left out)
+dupes: $(DASHBOARD)/node_modules
+	$(DASHBOARD)/node_modules/.bin/jscpd
 
 ## fmt: format the code (gofumpt, goimports, golines; prettier for the dashboard)
 fmt: $(DASHBOARD)/node_modules
@@ -67,8 +71,8 @@ fmt: $(DASHBOARD)/node_modules
 	cd sdk && golangci-lint fmt ./...
 	cd $(DASHBOARD) && pnpm format
 
-## check: what CI runs: fails on unformatted code, lint findings, type errors or failing tests
-check: $(DASHBOARD)/node_modules
+## check: what CI runs: fails on unformatted code, lint findings, copied code, type errors or failing tests
+check: $(DASHBOARD)/node_modules dupes
 	golangci-lint fmt --diff ./...
 	cd sdk && golangci-lint fmt --diff ./...
 	golangci-lint run ./...
