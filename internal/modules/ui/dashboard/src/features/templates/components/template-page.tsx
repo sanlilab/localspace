@@ -5,6 +5,7 @@ import { Skeleton } from "skullet/react"
 import { useTemplates } from "@/api/templates"
 import { useWorkspaces, workspacesOf } from "@/api/workspaces"
 import { TemplateHeader } from "@/features/templates/components/template-header"
+import { TemplateRepos } from "@/features/templates/components/template-repos"
 import { TemplateResources } from "@/features/templates/components/template-resources"
 import { TemplateServices } from "@/features/templates/components/template-services"
 import { sampleTemplates } from "@/lib/samples"
@@ -71,6 +72,20 @@ export function TemplatePage({ name, children }: TemplatePageProps) {
               </CardHeader>
               <CardContent>
                 <TemplateResources template={t} />
+              </CardContent>
+            </Card>
+          )}
+          {t.repos.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Repos</CardTitle>
+                <CardDescription>
+                  Where the code of the services comes from; each workspace gets one worktree of every repo, however
+                  many services run from it.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <TemplateRepos template={t} />
               </CardContent>
             </Card>
           )}

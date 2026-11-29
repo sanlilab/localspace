@@ -27,7 +27,8 @@ export function TemplateServices({ template: t }: { template: c.TemplateSummary 
             {t.usage && (
               <>
                 <AverageCell usage={t.usage} unit={s.name} kind={c.UsageMemory} />
-                <AverageCell usage={t.usage} unit={s.repo} kind={c.UsageWorktree} />
+                {/* A worktree is a repo's, and several services can run from one: the repos table holds its size. */}
+                <TableCell />
               </>
             )}
             <TableCell>

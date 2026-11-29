@@ -1,14 +1,13 @@
 import { LockIcon, ServerIcon, SproutIcon, UsersIcon } from "lucide-react"
 
 import * as c from "@/types/api"
-import { frameworkLabel } from "@/components/framework-logo"
-import { UnitLogos } from "@/components/unit-logos"
 import { Tag } from "@/components/tone-tag"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { UnitCell } from "@/components/unit-cell"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { AverageCell } from "@/features/templates/components/average-cell"
 import { UnitTableHead } from "@/features/templates/components/unit-table-head"
+import { UsedBy } from "@/features/templates/components/used-by"
 
 /** TemplateResources lists a template's resources as the services table lists services: who uses each, its version, and how it is isolated. */
 export function TemplateResources({ template: t }: { template: c.TemplateSummary }) {
@@ -40,24 +39,6 @@ export function TemplateResources({ template: t }: { template: c.TemplateSummary
         ))}
       </TableBody>
     </Table>
-  )
-}
-
-/** UsedBy is the services that refer to a resource, in the same logo cell every table lists services with. */
-function UsedBy({ names, services }: { names: string[]; services: c.TemplateService[] }) {
-  if (names.length === 0) {
-    return <span className="text-xs text-muted-foreground">no service</span>
-  }
-
-  return (
-    <UnitLogos
-      items={names.map((n) => {
-        const s = services.find((x) => x.name === n)
-
-        return { key: n, label: `${n} · ${frameworkLabel(s?.framework, s?.run)}`, framework: s?.framework, run: s?.run }
-      })}
-      count={names.length}
-    />
   )
 }
 
