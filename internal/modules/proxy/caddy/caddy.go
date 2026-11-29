@@ -1,5 +1,6 @@
-// Package caddy is the built-in proxy: Caddy in a container that localspace starts itself, serving
-// http://<service>.<workspace>.localhost:<port> and, for templates with https: true, HTTPS from Caddy's local CA.
+// Package caddy is the built-in proxy: Caddy in a container that localspace starts itself. It serves each exposed
+// service at <service>.<workspace>.<domain> (proxy.domain, lo by default) or, in ip mode, at an address and the
+// service's own host port, over HTTPS from Caddy's local CA unless proxy.https or the template's https: says false.
 // localspace owns the whole configuration file; Caddy only realizes its routes.
 package caddy
 
