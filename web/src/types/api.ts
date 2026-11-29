@@ -50,12 +50,9 @@ export interface Release {
  */
 export type Core = any;
 /**
- * CheckoutResult is the canonical ports that reach a workspace, or that a release freed.
+ * CheckoutResult is the canonical ports that reach a workspace after a checkout.
  */
 export interface CheckoutResult {
-  /**
-   * Workspace holds the ports; for a release, it is the one that held them, empty when none did.
-   */
   workspace: string;
   ports: CheckoutPort[];
   /**
@@ -77,6 +74,45 @@ export interface CheckoutPort {
 export interface CheckoutConflict {
   port: number /* int */;
   units: string[];
+}
+/**
+ * HeldPort is a canonical port a checkout forwards, and the unit of the workspace it reaches.
+ */
+export interface HeldPort {
+  port: number /* int */;
+  workspace: string;
+  unit: string;
+}
+/**
+ * CheckoutPlan is what a checkout would do: it takes ports on this machine, which may break what reaches them now.
+ */
+export interface CheckoutPlan {
+  workspace: string;
+  ports: PlannedPort[];
+  /**
+   * Skipped are the ports several units of the workspace listen on, which forward to none of them.
+   */
+  skipped?: CheckoutConflict[];
+  /**
+   * Released are the ports an earlier checkout forwards that this one does not take, which it frees.
+   */
+  released?: HeldPort[];
+}
+/**
+ * PlannedPort is one canonical port a checkout would forward to a unit of the workspace.
+ */
+export interface PlannedPort {
+  port: number /* int */;
+  unit: string;
+  /**
+   * From is where the port goes now, through an earlier checkout, which stops reaching it; nil when unforwarded.
+   */
+  from?: HeldPort;
+  /**
+   * BusyBy names the program localspace did not start that listens on the port, such as "postgres (pid 812)";
+   * checkout refuses while one does, and never stops it.
+   */
+  busyBy?: string;
 }
 /**
  * ProxyRestart is what `lo proxy restart` left running.

@@ -55,6 +55,9 @@ export const api = {
   set: (name: string, picks: Record<string, string>, force: boolean) =>
     request<c.SetResult>("POST", `${ws(name)}/set`, { picks, force }),
   checkout: (name: string) => request<c.CheckoutResult>("POST", `${ws(name)}/checkout`),
+  checkoutPlan: (name: string) => request<c.CheckoutPlan>("GET", `${ws(name)}/checkout`),
+  checkouts: () => request<c.HeldPort[]>("GET", "/api/checkouts"),
+  releaseCheckout: () => request<c.HeldPort[]>("DELETE", "/api/checkouts"),
   reset: (name: string, resource: string) =>
     request<c.ResourceState>("POST", `${ws(name)}/resources/${enc(resource)}/reset`),
   dataSizes: (name: string) => request<c.DataSize[]>("GET", `${ws(name)}/data-sizes`),
@@ -151,4 +154,7 @@ export const keys = {
   plugins: ["plugins"] as const,
   // A plugin's tools join lo mcp's list, so installing or removing one refreshes it.
   mcp: ["mcp"] as const,
+  // The ports checkout forwards; a checkout or a release in this dashboard refreshes them.
+  checkouts: ["checkouts"] as const,
+  checkoutPlan: (name: string) => ["checkout-plan", name] as const,
 }

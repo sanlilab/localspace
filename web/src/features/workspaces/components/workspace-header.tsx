@@ -1,13 +1,15 @@
 import { useNavigate } from "@tanstack/react-router"
-import { ArrowRightLeftIcon, PlayIcon, RotateCwIcon, SquareIcon, Trash2Icon } from "lucide-react"
+import { ArrowRightLeftIcon, PlayIcon, RotateCwIcon, SquareIcon, Trash2Icon, UnplugIcon } from "lucide-react"
 import { useState } from "react"
 
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import { BusyIcon } from "@/components/ui/spinner"
+import { CheckoutDialog, ReleaseDialog } from "@/features/workspaces/components/checkout-dialog"
 import { MovedNotice } from "@/features/workspaces/components/public-url"
 import { RemoveWorkspace } from "@/features/workspaces/components/remove-workspace-dialog"
 import { WorkspaceUsage } from "@/features/workspaces/components/usage-cards"
+import { useCheckouts } from "@/features/workspaces/api/checkout"
 import { useWorkspaceActions } from "@/features/workspaces/api/workspaces"
 import type * as c from "@/types/api"
 
@@ -33,11 +35,14 @@ export function WorkspaceHeader({ workspace: w }: { workspace: c.Workspace }) {
   )
 }
 
-/** WorkspaceActions are the header's buttons: lo up, lo down, lo restart, lo checkout and lo rm. */
+/** WorkspaceActions are the header's buttons: lo up, lo down, lo restart, lo checkout (and --release) and lo rm. */
 function WorkspaceActions({ name }: { name: string }) {
   const navigate = useNavigate()
   const [removing, setRemoving] = useState(false)
-  const { up, down, restart, checkout } = useWorkspaceActions(name)
+  const [checkingOut, setCheckingOut] = useState(false)
+  const [releasing, setReleasing] = useState(false)
+  const { up, down, restart } = useWorkspaceActions(name)
+  const held = useCheckouts().data?.filter((h) => h.workspace === name) ?? []
 
   return (
     <div className="ml-auto flex flex-wrap gap-2">
@@ -79,17 +84,28 @@ function WorkspaceActions({ name }: { name: string }) {
       </Button>
       <Button
         variant="outline"
-        disabled={checkout.isPending}
-        title="Forward the template's own ports to this workspace"
+        title="Forward the template's own ports to this workspace, after showing what that takes"
         onClick={() => {
-          checkout.mutate()
+          setCheckingOut(true)
         }}
       >
-        <BusyIcon busy={checkout.isPending} data-icon="inline-start">
-          <ArrowRightLeftIcon data-icon="inline-start" />
-        </BusyIcon>
+        <ArrowRightLeftIcon data-icon="inline-start" />
         Checkout ports
       </Button>
+      {held.length > 0 && (
+        <Button
+          variant="outline"
+          title={`Stop forwarding ${held.map((h) => String(h.port)).join(", ")} to this workspace`}
+          onClick={() => {
+            setReleasing(true)
+          }}
+        >
+          <UnplugIcon data-icon="inline-start" />
+          Release ports
+        </Button>
+      )}
+      <CheckoutDialog name={name} open={checkingOut} onOpenChange={setCheckingOut} />
+      <ReleaseDialog held={held} open={releasing} onOpenChange={setReleasing} />
       <Button
         variant="destructive"
         onClick={() => {

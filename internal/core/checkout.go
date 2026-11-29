@@ -11,6 +11,9 @@ import (
 	"slices"
 	"strconv"
 
+	psnet "github.com/shirou/gopsutil/v4/net"
+	"github.com/shirou/gopsutil/v4/process"
+
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/port"
 	"github.com/sanlilab/localspace/internal/core/state"
@@ -115,25 +118,125 @@ func (c *Core) Checkout(ctx context.Context, name string) (contract.CheckoutResu
 }
 
 // ReleaseCheckout implements [contract.Core].
-func (c *Core) ReleaseCheckout(ctx context.Context) (contract.CheckoutResult, error) {
+func (c *Core) ReleaseCheckout(ctx context.Context) ([]contract.HeldPort, error) {
 	unlock, err := state.Lock(ctx, c.home, checkoutOwner)
 	if err != nil {
-		return contract.CheckoutResult{}, err
+		return nil, err
 	}
 	defer unlock()
 
 	released, err := c.releaseAll(ctx)
-	result := contract.CheckoutResult{Ports: []contract.CheckoutPort{}}
 
-	for _, r := range released {
-		result.Ports = append(result.Ports, contract.CheckoutPort{Port: int(r.Port), Unit: r.Unit})
+	return c.held(ctx, released), err
+}
 
-		if ws, getErr := c.store.Q().GetWorkspaceByID(ctx, r.WorkspaceID); getErr == nil {
-			result.Workspace = ws.Name
+// Checkouts implements [contract.Core].
+func (c *Core) Checkouts(ctx context.Context) ([]contract.HeldPort, error) {
+	rows, err := c.store.Q().ListCheckouts(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read checkouts: %w", err)
+	}
+
+	return c.held(ctx, rows), nil
+}
+
+// CheckoutPlan implements [contract.Core]: what Checkout would forward, take from another workspace, free and
+// refuse for, read without the checkout lock, since it changes nothing.
+func (c *Core) CheckoutPlan(ctx context.Context, name string) (contract.CheckoutPlan, error) {
+	row, err := c.workspaceRow(ctx, c.store.Q(), name)
+	if err != nil {
+		return contract.CheckoutPlan{}, err
+	}
+
+	l, err := c.load(ctx, row)
+	if err != nil {
+		return contract.CheckoutPlan{}, err
+	}
+
+	ports, skipped, err := c.canonicalPorts(l)
+	if err != nil {
+		return contract.CheckoutPlan{}, err
+	}
+
+	held, err := c.Checkouts(ctx)
+	if err != nil {
+		return contract.CheckoutPlan{}, err
+	}
+
+	byPort := map[int]contract.HeldPort{}
+	for _, h := range held {
+		byPort[h.Port] = h
+	}
+
+	plan := contract.CheckoutPlan{Workspace: name, Ports: []contract.PlannedPort{}, Skipped: skipped}
+
+	for _, p := range ports {
+		planned := contract.PlannedPort{Port: p.port, Unit: p.unit}
+
+		if h, ok := byPort[p.port]; ok {
+			if h.Workspace != name || h.Unit != p.unit {
+				planned.From = &h
+			}
+
+			delete(byPort, p.port)
+		} else if !port.Free(ctx, p.port) {
+			planned.BusyBy = listener(ctx, p.port)
+		}
+
+		plan.Ports = append(plan.Ports, planned)
+	}
+
+	for _, h := range held {
+		if _, untaken := byPort[h.Port]; untaken {
+			plan.Released = append(plan.Released, h)
 		}
 	}
 
-	return result, err
+	return plan, nil
+}
+
+// held names the workspace of each checkout row.
+func (c *Core) held(ctx context.Context, rows []db.Checkout) []contract.HeldPort {
+	names := map[string]string{}
+	out := make([]contract.HeldPort, 0, len(rows))
+
+	for _, r := range rows {
+		if _, ok := names[r.WorkspaceID]; !ok {
+			names[r.WorkspaceID] = r.WorkspaceID
+			if ws, err := c.store.Q().GetWorkspaceByID(ctx, r.WorkspaceID); err == nil {
+				names[r.WorkspaceID] = ws.Name
+			}
+		}
+
+		out = append(out, contract.HeldPort{Port: int(r.Port), Workspace: names[r.WorkspaceID], Unit: r.Unit})
+	}
+
+	return out
+}
+
+// listener names the program that listens on port p, as "postgres (pid 812)", or "another program" when this
+// user may not see it.
+func listener(ctx context.Context, p int) string {
+	conns, err := psnet.ConnectionsWithContext(ctx, "tcp")
+	if err != nil {
+		return "another program"
+	}
+
+	for _, conn := range conns {
+		if conn.Status != "LISTEN" || int(conn.Laddr.Port) != p || conn.Pid <= 0 {
+			continue
+		}
+
+		if proc, procErr := process.NewProcessWithContext(ctx, conn.Pid); procErr == nil {
+			if name, nameErr := proc.NameWithContext(ctx); nameErr == nil {
+				return fmt.Sprintf("%s (pid %d)", name, conn.Pid)
+			}
+		}
+
+		return fmt.Sprintf("pid %d", conn.Pid)
+	}
+
+	return "another program"
 }
 
 // releaseAll removes every forwarder and returns what they forwarded.
@@ -253,8 +356,9 @@ func (c *Core) checkPortsFree(ctx context.Context, ports []canonical) error {
 		case !errors.Is(err, sql.ErrNoRows):
 			return fmt.Errorf("read checkouts: %w", err)
 		case !port.Free(ctx, p.port):
-			return contract.Errorf(contract.Conflict, "port %d is in use by something localspace did not start",
-				p.port)
+			return contract.Errorf(contract.Conflict,
+				"port %d is in use by %s, which localspace did not start; stop it to check the port out", p.port,
+				listener(ctx, p.port))
 		}
 	}
 

@@ -132,10 +132,22 @@ func builtins(i do.Injector) []contract.Tool {
 		tool(i, "down", contract.ToolChanges,
 			"Stop a workspace's services, all or some; keeps worktrees, data and ports.", down),
 		tool(i, "restart", contract.ToolChanges, "Stop and start a workspace's services again, all or some.", restart),
+		tool(i, "checkout_plan", contract.ToolReads,
+			"What checkout of a workspace would do, changing nothing: the ports it would take on this machine and "+
+				"from which workspace (from), those a program localspace did not start holds (busyBy, which refuse "+
+				"it), those skipped and those it would free. Show it to the user before checkout.",
+			func(ctx context.Context, c contract.Core, a findArg) (contract.CheckoutPlan, error) {
+				name, err := find(ctx, c, a.Workspace, a.Dir, false)
+				if err != nil {
+					return contract.CheckoutPlan{}, err
+				}
+
+				return c.CheckoutPlan(ctx, name)
+			}),
 		tool(i, "checkout", contract.ToolChanges,
 			"Bind the template's own ports (such as 3000 or 5432) on this machine to a workspace, taking them from "+
-				"the workspace that had them: for apps with hard-coded ports or OAuth callback URLs. One workspace "+
-				"holds them at a time; a port several of its units listen on is skipped and listed in skipped.",
+				"the workspace that had them, which stops reaching them: for apps with hard-coded ports or OAuth "+
+				"callback URLs. Call checkout_plan first. A port several of its units listen on is skipped.",
 			func(ctx context.Context, c contract.Core, a findArg) (contract.CheckoutResult, error) {
 				name, err := find(ctx, c, a.Workspace, a.Dir, false)
 				if err != nil {
@@ -145,8 +157,9 @@ func builtins(i do.Injector) []contract.Tool {
 				return c.Checkout(ctx, name)
 			}),
 		tool(i, "release_checkout", contract.ToolChanges,
-			"Stop binding the template's own ports to whichever workspace checkout gave them; lists what it freed.",
-			func(ctx context.Context, c contract.Core, _ none) (contract.CheckoutResult, error) {
+			"Stop binding the template's own ports to the workspace checkout gave them to, which stops reaching "+
+				"them; returns what it freed.",
+			func(ctx context.Context, c contract.Core, _ none) ([]contract.HeldPort, error) {
 				return c.ReleaseCheckout(ctx)
 			}),
 		tool(i, "set", contract.ToolChanges,

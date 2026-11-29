@@ -37,6 +37,9 @@ func (a *api) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/workspaces/{ws}/down", a.down)
 	mux.HandleFunc("POST /api/workspaces/{ws}/set", a.set)
 	mux.HandleFunc("POST /api/workspaces/{ws}/checkout", a.checkout)
+	mux.HandleFunc("GET /api/workspaces/{ws}/checkout", a.checkoutPlan)
+	mux.HandleFunc("GET /api/checkouts", a.checkouts)
+	mux.HandleFunc("DELETE /api/checkouts", a.releaseCheckout)
 	mux.HandleFunc("POST /api/workspaces/{ws}/resources/{res}/reset", a.reset)
 	mux.HandleFunc("GET /api/workspaces/{ws}/data-sizes", a.dataSizes)
 	mux.HandleFunc("GET /api/workspaces/{ws}/services/{svc}/env", a.env)
@@ -272,6 +275,24 @@ func (a *api) set(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) checkout(w http.ResponseWriter, r *http.Request) {
 	v, err := a.core.Checkout(detached(r), r.PathValue("ws"))
+	respond(w, v, err)
+}
+
+// checkoutPlan is GET /api/workspaces/{ws}/checkout: what POST would do, for the dialog that confirms it.
+func (a *api) checkoutPlan(w http.ResponseWriter, r *http.Request) {
+	v, err := a.core.CheckoutPlan(r.Context(), r.PathValue("ws"))
+	respond(w, v, err)
+}
+
+// checkouts is GET /api/checkouts: the canonical ports forwarded now.
+func (a *api) checkouts(w http.ResponseWriter, r *http.Request) {
+	v, err := a.core.Checkouts(r.Context())
+	respond(w, v, err)
+}
+
+// releaseCheckout is DELETE /api/checkouts: `lo checkout --release`.
+func (a *api) releaseCheckout(w http.ResponseWriter, r *http.Request) {
+	v, err := a.core.ReleaseCheckout(detached(r))
 	respond(w, v, err)
 }
 

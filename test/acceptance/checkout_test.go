@@ -33,7 +33,7 @@ services:
 	for _, ws := range []string{"shop-a", "shop-b"} {
 		e.must("new", ws, "--template", "solo")
 		e.must("up", ws)
-		e.must("checkout", ws)
+		e.must("checkout", ws, "--yes")
 
 		if got := callEventually(t, canonical, "/env/LOCALSPACE_WORKSPACE"); got != ws {
 			t.Fatalf("after lo checkout %s, port %d answers from %q", ws, canonical, got)

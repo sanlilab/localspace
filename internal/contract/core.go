@@ -86,9 +86,13 @@ type Core interface {
 	// Checkout forwards the template's own ports to a workspace, taking them from the workspace that had them: one
 	// workspace holds the checkout at a time. A port that several of its units listen on is skipped and reported.
 	Checkout(ctx context.Context, name string) (CheckoutResult, error)
-	// ReleaseCheckout stops forwarding the template ports, whichever workspace holds them, and reports what it
+	// CheckoutPlan is what Checkout of workspace name would do, changing nothing, for the user to confirm first.
+	CheckoutPlan(ctx context.Context, name string) (CheckoutPlan, error)
+	// Checkouts are the canonical ports forwarded now and where each goes.
+	Checkouts(ctx context.Context) ([]HeldPort, error)
+	// ReleaseCheckout stops forwarding the canonical ports, whichever workspace holds them, and returns what it
 	// released.
-	ReleaseCheckout(ctx context.Context) (CheckoutResult, error)
+	ReleaseCheckout(ctx context.Context) ([]HeldPort, error)
 	// Events returns up to limit events recorded after seq after, oldest first; a negative after means the newest
 	// limit events.
 	Events(ctx context.Context, after int64, limit int) ([]Event, error)
@@ -109,9 +113,8 @@ type Core interface {
 	ServiceCommit(ctx context.Context, name, service, sha string) (CommitDetail, error)
 }
 
-// CheckoutResult is the canonical ports that reach a workspace, or that a release freed.
+// CheckoutResult is the canonical ports that reach a workspace after a checkout.
 type CheckoutResult struct {
-	// Workspace holds the ports; for a release, it is the one that held them, empty when none did.
 	Workspace string         `json:"workspace"`
 	Ports     []CheckoutPort `json:"ports"`
 	// Skipped are the ports several units of the workspace listen on, which forward to none of them.
@@ -129,6 +132,34 @@ type CheckoutPort struct {
 type CheckoutConflict struct {
 	Port  int      `json:"port"`
 	Units []string `json:"units"`
+}
+
+// HeldPort is a canonical port a checkout forwards, and the unit of the workspace it reaches.
+type HeldPort struct {
+	Port      int    `json:"port"`
+	Workspace string `json:"workspace"`
+	Unit      string `json:"unit"`
+}
+
+// CheckoutPlan is what a checkout would do: it takes ports on this machine, which may break what reaches them now.
+type CheckoutPlan struct {
+	Workspace string        `json:"workspace"`
+	Ports     []PlannedPort `json:"ports"`
+	// Skipped are the ports several units of the workspace listen on, which forward to none of them.
+	Skipped []CheckoutConflict `json:"skipped,omitempty"`
+	// Released are the ports an earlier checkout forwards that this one does not take, which it frees.
+	Released []HeldPort `json:"released,omitempty"`
+}
+
+// PlannedPort is one canonical port a checkout would forward to a unit of the workspace.
+type PlannedPort struct {
+	Port int    `json:"port"`
+	Unit string `json:"unit"`
+	// From is where the port goes now, through an earlier checkout, which stops reaching it; nil when unforwarded.
+	From *HeldPort `json:"from,omitempty"`
+	// BusyBy names the program localspace did not start that listens on the port, such as "postgres (pid 812)";
+	// checkout refuses while one does, and never stops it.
+	BusyBy string `json:"busyBy,omitempty"`
 }
 
 // ProxyRestart is what `lo proxy restart` left running.

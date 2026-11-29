@@ -13,7 +13,7 @@ export function useDataSizes(name: string) {
   })
 }
 
-/** useWorkspaceActions are lo up, lo down, lo restart and lo checkout of one workspace, each reporting its outcome. */
+/** useWorkspaceActions are lo up, lo down and lo restart of one workspace, each reporting its outcome. */
 export function useWorkspaceActions(name: string) {
   return {
     up: useAct(
@@ -27,12 +27,6 @@ export function useWorkspaceActions(name: string) {
     restart: useAct(
       () => api.restartSome(name),
       (r) => (r.failed.length > 0 ? `${name}: ${r.failed.join(", ")} failed` : `${name} restarted`)
-    ),
-    checkout: useAct(
-      () => api.checkout(name),
-      (r) =>
-        `${r.workspace} now has ${r.ports.map((p) => `${p.unit} on ${String(p.port)}`).join(", ") || "no ports"}` +
-        (r.skipped ?? []).map((s) => `; skipped ${String(s.port)}, which ${s.units.join(", ")} all listen on`).join("")
     ),
   }
 }
