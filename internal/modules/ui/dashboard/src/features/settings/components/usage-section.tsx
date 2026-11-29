@@ -1,12 +1,10 @@
-import { toast } from "sonner"
 import { Skeleton } from "skullet/react"
 
 import { useSettings } from "@/api/settings"
 import { useSetUsage } from "@/features/settings/api/settings"
+import { SwitchField } from "@/features/settings/components/form-controls"
 import { Section } from "@/features/settings/components/section"
 import { sampleSettings } from "@/lib/samples"
-import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field"
-import { Switch } from "@/components/ui/switch"
 
 /**
  * UsageSection is the switch for recording what workspaces use: the memory of their services and resources, and the
@@ -31,29 +29,17 @@ function RecordField({ record }: { record: boolean }) {
   const set = useSetUsage()
 
   return (
-    <Field orientation="horizontal">
-      <Switch
-        id="usage-record"
-        checked={record}
-        disabled={set.isPending}
-        onCheckedChange={(on) => {
-          set.mutate(
-            { record: on },
-            {
-              onSuccess: () => {
-                toast.success(on ? "Recording usage" : "Not recording usage")
-              },
-              onError: (error) => {
-                toast.error(error.message)
-              },
-            }
-          )
-        }}
-      />
-      <FieldContent>
-        <FieldLabel htmlFor="usage-record">Record usage</FieldLabel>
-        <FieldDescription>On by default.</FieldDescription>
-      </FieldContent>
-    </Field>
+    <SwitchField
+      id="usage-record"
+      label="Record usage"
+      checked={record}
+      pending={set.isPending}
+      messages={{ off: "Not recording usage", on: "Recording usage" }}
+      onSet={(on, outcome) => {
+        set.mutate({ record: on }, outcome)
+      }}
+    >
+      On by default.
+    </SwitchField>
   )
 }

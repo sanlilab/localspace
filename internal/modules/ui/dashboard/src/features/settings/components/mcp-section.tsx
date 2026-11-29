@@ -1,14 +1,12 @@
-import { toast } from "sonner"
 import { Skeleton } from "skullet/react"
 
 import { useMCP, useSetMCP } from "@/features/settings/api/mcp"
 import { Command } from "@/features/settings/components/machine-sections"
+import { SwitchField } from "@/features/settings/components/form-controls"
 import { Section } from "@/features/settings/components/section"
 import { sampleMCP } from "@/lib/samples"
 import * as c from "@/types/api"
 import { Badge } from "@/components/ui/badge"
-import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field"
-import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 /**
@@ -51,30 +49,19 @@ function EnabledField({ enabled }: { enabled: boolean }) {
   const set = useSetMCP()
 
   return (
-    <Field orientation="horizontal">
-      <Switch
-        id="mcp-enabled"
-        checked={enabled}
-        disabled={set.isPending}
-        onCheckedChange={(on) => {
-          set.mutate(on, {
-            onSuccess: () => {
-              toast.success(on ? "MCP server on" : "MCP server off")
-            },
-            onError: (error) => {
-              toast.error(error.message)
-            },
-          })
-        }}
-      />
-      <FieldContent>
-        <FieldLabel htmlFor="mcp-enabled">Serve coding agents</FieldLabel>
-        <FieldDescription>
-          Off by default. Off, lo mcp does not start and sessions already running refuse every call. It never deletes
-          unsaved work or shows secret values.
-        </FieldDescription>
-      </FieldContent>
-    </Field>
+    <SwitchField
+      id="mcp-enabled"
+      label="Serve coding agents"
+      checked={enabled}
+      pending={set.isPending}
+      messages={{ off: "MCP server off", on: "MCP server on" }}
+      onSet={(on, outcome) => {
+        set.mutate(on, outcome)
+      }}
+    >
+      Off by default. Off, lo mcp does not start and sessions already running refuse every call. It never deletes
+      unsaved work or shows secret values.
+    </SwitchField>
   )
 }
 

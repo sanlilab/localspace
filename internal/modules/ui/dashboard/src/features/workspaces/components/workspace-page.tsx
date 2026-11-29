@@ -2,7 +2,7 @@ import { Skeleton } from "skullet/react"
 
 import { useWorkspace } from "@/api/workspaces"
 import { TabCard } from "@/components/tab-card"
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
+import { EmptyState } from "@/components/empty-state"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ActivityTab } from "@/features/workspaces/components/activity-tab"
 import { LogsTab } from "@/features/workspaces/components/logs-tab"
@@ -25,14 +25,7 @@ export function WorkspacePage({ name, tab, unit, onTab }: WorkspacePageProps) {
   const workspace = useWorkspace(name)
 
   if (workspace.error) {
-    return (
-      <Empty>
-        <EmptyHeader>
-          <EmptyTitle>{name}</EmptyTitle>
-          <EmptyDescription>{workspace.error.message}</EmptyDescription>
-        </EmptyHeader>
-      </Empty>
-    )
+    return <EmptyState title={name}>{workspace.error.message}</EmptyState>
   }
 
   if (workspace.data === undefined) {

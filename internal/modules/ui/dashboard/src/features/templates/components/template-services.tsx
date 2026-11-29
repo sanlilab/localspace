@@ -5,28 +5,15 @@ import { ServiceLogo, frameworkLabel } from "@/components/framework-logo"
 import { ImageSource } from "@/components/image-source"
 import { RepoSource } from "@/components/repo-source"
 import { Tag } from "@/components/tone-tag"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { AverageCell } from "@/features/templates/components/average-cell"
-import { columns } from "@/features/templates/components/template-columns"
+import { UnitTableHead } from "@/features/templates/components/unit-table-head"
 
 /** TemplateServices lists a template's services: where their code comes from, their port, what they use on average, and what each offers. */
 export function TemplateServices({ template: t }: { template: c.TemplateSummary }) {
   return (
     <Table className="table-fixed">
-      <TableHeader>
-        <TableRow>
-          <TableHead className={columns.name}>Service</TableHead>
-          <TableHead className={t.usage ? columns.sourceWithUsage : columns.source}>Source</TableHead>
-          <TableHead className={columns.detail}>Port</TableHead>
-          {t.usage && (
-            <>
-              <TableHead className={columns.average}>Avg memory</TableHead>
-              <TableHead className={columns.average}>Avg disk</TableHead>
-            </>
-          )}
-          <TableHead />
-        </TableRow>
-      </TableHeader>
+      <UnitTableHead name="Service" source="Source" detail="Port" usage={t.usage !== undefined} />
       <TableBody>
         {t.services.map((s) => (
           <TableRow key={s.name}>

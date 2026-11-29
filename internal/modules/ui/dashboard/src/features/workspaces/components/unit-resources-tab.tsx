@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router"
 import type * as c from "@/types/api"
 import { ServiceLogo, frameworkLabel } from "@/components/framework-logo"
 import { StatusBadge } from "@/components/status-badge"
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
+import { EmptyState } from "@/components/empty-state"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ResourcesTab } from "@/features/workspaces/components/resources-tab"
 import { Through } from "@/features/workspaces/components/resource-through"
@@ -17,14 +17,9 @@ export function UsesTab({ workspace, service }: { workspace: c.Workspace; servic
 
   if (uses.length === 0) {
     return (
-      <Empty>
-        <EmptyHeader>
-          <EmptyTitle>No resources</EmptyTitle>
-          <EmptyDescription>
-            {service.name} refers to no database, cache or volume in its env, and mounts none.
-          </EmptyDescription>
-        </EmptyHeader>
-      </Empty>
+      <EmptyState title="No resources">
+        {service.name} refers to no database, cache or volume in its env, and mounts none.
+      </EmptyState>
     )
   }
 
@@ -46,14 +41,7 @@ export function UsedByTab({ workspace, resource }: { workspace: c.Workspace; res
   })
 
   if (users.length === 0) {
-    return (
-      <Empty>
-        <EmptyHeader>
-          <EmptyTitle>No services</EmptyTitle>
-          <EmptyDescription>No service refers to {resource.name} in its env or mounts it.</EmptyDescription>
-        </EmptyHeader>
-      </Empty>
-    )
+    return <EmptyState title="No services">No service refers to {resource.name} in its env or mounts it.</EmptyState>
   }
 
   return (

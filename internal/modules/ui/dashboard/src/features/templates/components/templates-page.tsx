@@ -12,7 +12,7 @@ import { UsageTotals } from "@/features/templates/components/usage-totals"
 import { Tag } from "@/components/tone-tag"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
+import { EmptyState } from "@/components/empty-state"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { stopRowClick } from "@/utils/rows"
 
@@ -33,12 +33,7 @@ export function TemplatesPage() {
         <Skeleton data={templates.data} sample={sampleTemplates} label="Loading templates">
           {(list) =>
             list.length === 0 ? (
-              <Empty>
-                <EmptyHeader>
-                  <EmptyTitle>No templates</EmptyTitle>
-                  <EmptyDescription>Add a directory with a localspace.yaml to one of them.</EmptyDescription>
-                </EmptyHeader>
-              </Empty>
+              <EmptyState title="No templates">Add a directory with a localspace.yaml to one of them.</EmptyState>
             ) : (
               <TemplateTable templates={list} workspaces={workspaces.data ?? []} />
             )

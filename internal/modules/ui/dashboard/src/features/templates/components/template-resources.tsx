@@ -4,29 +4,16 @@ import * as c from "@/types/api"
 import { FrameworkLogo, frameworkLabel } from "@/components/framework-logo"
 import { UnitLogos } from "@/components/unit-logos"
 import { Tag } from "@/components/tone-tag"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { AverageCell } from "@/features/templates/components/average-cell"
-import { columns } from "@/features/templates/components/template-columns"
+import { UnitTableHead } from "@/features/templates/components/unit-table-head"
 
 /** TemplateResources lists a template's resources as the services table lists services: who uses each, its version, and how it is isolated. */
 export function TemplateResources({ template: t }: { template: c.TemplateSummary }) {
   return (
     <Table className="table-fixed">
-      <TableHeader>
-        <TableRow>
-          <TableHead className={columns.name}>Resource</TableHead>
-          <TableHead className={t.usage ? columns.sourceWithUsage : columns.source}>Used by</TableHead>
-          <TableHead className={columns.detail}>Version</TableHead>
-          {t.usage && (
-            <>
-              <TableHead className={columns.average}>Avg memory</TableHead>
-              <TableHead className={columns.average}>Avg disk</TableHead>
-            </>
-          )}
-          <TableHead />
-        </TableRow>
-      </TableHeader>
+      <UnitTableHead name="Resource" source="Used by" detail="Version" usage={t.usage !== undefined} />
       <TableBody>
         {t.resources.map((r) => (
           <TableRow key={r.name}>

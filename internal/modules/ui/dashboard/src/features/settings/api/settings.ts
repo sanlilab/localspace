@@ -1,20 +1,29 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query"
 
 import { api, keys } from "@/lib/api-client"
 import type * as c from "@/types/api"
 
-/** useSaveProxy writes the public URL settings; every public URL changes with them, so the lists refresh. */
-export function useSaveProxy() {
+/**
+ * useSaveSettings is a change to the settings that answers with the settings now in force, which replace the cached
+ * ones; the queries it changes, such as a list of what the settings affect, refresh.
+ */
+function useSaveSettings<V>(save: (value: V) => Promise<c.Settings>, affected: QueryKey[]) {
   const client = useQueryClient()
 
   return useMutation({
-    mutationFn: (p: c.ProxyConfig) => api.saveProxy(p),
+    mutationFn: save,
     onSuccess: (s) => {
       client.setQueryData(keys.settings, s)
-      void client.invalidateQueries({ queryKey: keys.workspaces })
-      void client.invalidateQueries({ queryKey: keys.graph })
+      for (const queryKey of affected) {
+        void client.invalidateQueries({ queryKey })
+      }
     },
   })
+}
+
+/** useSaveProxy writes the public URL settings; every public URL changes with them, so the lists refresh. */
+export function useSaveProxy() {
+  return useSaveSettings((p: c.ProxyConfig) => api.saveProxy(p), [keys.workspaces, keys.graph])
 }
 
 /**
@@ -22,15 +31,7 @@ export function useSaveProxy() {
  * templates refresh.
  */
 export function useSetUsage() {
-  const client = useQueryClient()
-
-  return useMutation({
-    mutationFn: (u: c.UsageConfig) => api.setUsage(u),
-    onSuccess: (s) => {
-      client.setQueryData(keys.settings, s)
-      void client.invalidateQueries({ queryKey: keys.templates })
-    },
-  })
+  return useSaveSettings((u: c.UsageConfig) => api.setUsage(u), [keys.templates])
 }
 
 /** useRestartProxy is lo proxy restart: the proxy and the DNS server run again in new containers. */

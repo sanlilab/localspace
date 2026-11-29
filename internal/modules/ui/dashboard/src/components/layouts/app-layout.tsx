@@ -9,7 +9,7 @@ import { LiveEvents, useLive } from "@/lib/live"
 import { UsageStream } from "@/lib/usage"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { EmptyState } from "@/components/empty-state"
 import { Separator } from "@/components/ui/separator"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Logo } from "@/components/logo"
@@ -109,16 +109,8 @@ function Connection() {
 
 function SignedOut() {
   return (
-    <Empty className="min-h-svh">
-      <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <TerminalIcon />
-        </EmptyMedia>
-        <EmptyTitle>Open the dashboard from the terminal</EmptyTitle>
-        <EmptyDescription>
-          This browser has no session. Run <code>lo ui</code>; it opens this page signed in.
-        </EmptyDescription>
-      </EmptyHeader>
-    </Empty>
+    <EmptyState icon={TerminalIcon} title="Open the dashboard from the terminal" className="min-h-svh">
+      This browser has no session. Run <code>lo ui</code>; it opens this page signed in.
+    </EmptyState>
   )
 }

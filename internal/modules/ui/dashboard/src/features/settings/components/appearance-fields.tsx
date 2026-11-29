@@ -1,7 +1,7 @@
 import { useTheme } from "next-themes"
 
+import { Segmented } from "@/components/segmented"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { setTextSize, textSizes, useTextSize } from "@/stores/display-settings"
 
 const themes = [
@@ -17,24 +17,7 @@ export function ThemeField() {
   return (
     <Field>
       <FieldLabel id="theme">Theme</FieldLabel>
-      <ToggleGroup
-        type="single"
-        variant="outline"
-        aria-labelledby="theme"
-        value={theme ?? "system"}
-        onValueChange={(v) => {
-          // A click on the chosen item unselects it; keep the theme instead.
-          if (v !== "") {
-            setTheme(v)
-          }
-        }}
-      >
-        {themes.map((t) => (
-          <ToggleGroupItem key={t.value} value={t.value}>
-            {t.label}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+      <Segmented aria-labelledby="theme" value={theme ?? "system"} options={themes} onValueChange={setTheme} />
       <FieldDescription>System follows your computer&apos;s light or dark appearance.</FieldDescription>
     </Field>
   )
@@ -47,24 +30,7 @@ export function TextSizeField() {
   return (
     <Field>
       <FieldLabel id="text-size">Text size</FieldLabel>
-      <ToggleGroup
-        type="single"
-        variant="outline"
-        aria-labelledby="text-size"
-        value={size}
-        onValueChange={(v) => {
-          const picked = textSizes.find((s) => s.value === v)
-          if (picked) {
-            setTextSize(picked.value)
-          }
-        }}
-      >
-        {textSizes.map((s) => (
-          <ToggleGroupItem key={s.value} value={s.value}>
-            {s.label}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+      <Segmented aria-labelledby="text-size" value={size} options={textSizes} onValueChange={setTextSize} />
       <FieldDescription>Scales all text and spacing, on top of your browser&apos;s font size.</FieldDescription>
     </Field>
   )

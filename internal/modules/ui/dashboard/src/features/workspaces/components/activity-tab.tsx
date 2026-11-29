@@ -1,6 +1,6 @@
 import type * as c from "@/types/api"
 import { useLive } from "@/lib/live"
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
+import { EmptyState } from "@/components/empty-state"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 
 /** ActivityTab lists the workspace's events the page has seen, newest first, as `lo` records them. */
@@ -10,12 +10,9 @@ export function ActivityTab({ workspace }: { workspace: c.Workspace }) {
 
   if (own.length === 0) {
     return (
-      <Empty>
-        <EmptyHeader>
-          <EmptyTitle>Nothing happened yet</EmptyTitle>
-          <EmptyDescription>Starts, stops and failures show here as they happen, from the CLI too.</EmptyDescription>
-        </EmptyHeader>
-      </Empty>
+      <EmptyState title="Nothing happened yet">
+        Starts, stops and failures show here as they happen, from the CLI too.
+      </EmptyState>
     )
   }
 

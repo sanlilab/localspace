@@ -1,6 +1,5 @@
-import type { MouseEvent } from "react"
-
 import { FrameworkLogo } from "@/components/framework-logo"
+import { stopRowClick } from "@/utils/rows"
 
 /** splitImage parts an image reference into its name and tag: chrislusf/seaweedfs:4.55 → chrislusf/seaweedfs, 4.55. */
 function splitImage(image: string) {
@@ -9,10 +8,6 @@ function splitImage(image: string) {
   return at > image.lastIndexOf("/")
     ? { name: image.slice(0, at), tag: image.slice(at + 1) }
     : { name: image, tag: "latest" }
-}
-
-const stop = (e: MouseEvent) => {
-  e.stopPropagation()
 }
 
 /**
@@ -47,7 +42,7 @@ export function ImageSource({ image, inline = false }: { image: string; inline?:
         rel="noreferrer"
         title={`Open ${image} on ${at.label}`}
         className="flex items-center gap-2 text-sm"
-        onClick={stop}
+        onClick={stopRowClick}
       >
         <FrameworkLogo framework="docker" className="size-5" />
         <span className="font-medium hover:underline">{name}</span>
@@ -65,7 +60,7 @@ export function ImageSource({ image, inline = false }: { image: string; inline?:
       title={`Open ${image} on ${at.label}`}
       className="group flex w-fit items-center gap-2"
       // The link opens the registry's page, not the row it sits in.
-      onClick={stop}
+      onClick={stopRowClick}
     >
       <FrameworkLogo framework="docker" className="size-6" />
       <div className="min-w-0">

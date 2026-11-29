@@ -1,11 +1,29 @@
 import { MaximizeIcon, MinimizeIcon, MinusIcon, PlusIcon, Settings2Icon } from "lucide-react"
 
+import { Segmented } from "@/components/segmented"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Switch } from "@/components/ui/switch"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { maxFont, minFont, updateTerminalSettings, useTerminalSettings } from "@/stores/terminal-settings"
+import {
+  maxFont,
+  minFont,
+  updateTerminalSettings,
+  useTerminalSettings,
+  type TerminalSettings,
+} from "@/stores/terminal-settings"
+
+const themes: { value: TerminalSettings["theme"]; label: string }[] = [
+  { value: "dark", label: "Dark" },
+  { value: "light", label: "Light" },
+  { value: "app", label: "Like the app" },
+]
+
+const cursors: { value: TerminalSettings["cursor"]; label: string }[] = [
+  { value: "block", label: "Block" },
+  { value: "bar", label: "Bar" },
+  { value: "underline", label: "Underline" },
+]
 
 /** TerminalSettingsButton opens the settings every terminal shares: theme, font size and cursor. */
 export function TerminalSettingsButton() {
@@ -40,21 +58,14 @@ export function TerminalFields() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
         <Label>Theme</Label>
-        <ToggleGroup
-          type="single"
-          variant="outline"
+        <Segmented
           size="sm"
           value={settings.theme}
-          onValueChange={(v) => {
-            if (v === "app" || v === "dark" || v === "light") {
-              updateTerminalSettings({ theme: v })
-            }
+          options={themes}
+          onValueChange={(theme) => {
+            updateTerminalSettings({ theme })
           }}
-        >
-          <ToggleGroupItem value="dark">Dark</ToggleGroupItem>
-          <ToggleGroupItem value="light">Light</ToggleGroupItem>
-          <ToggleGroupItem value="app">Like the app</ToggleGroupItem>
-        </ToggleGroup>
+        />
       </div>
       <div className="flex items-center justify-between">
         <Label>Font size</Label>
@@ -86,21 +97,14 @@ export function TerminalFields() {
       </div>
       <div className="flex flex-col gap-2">
         <Label>Cursor</Label>
-        <ToggleGroup
-          type="single"
-          variant="outline"
+        <Segmented
           size="sm"
           value={settings.cursor}
-          onValueChange={(v) => {
-            if (v === "block" || v === "bar" || v === "underline") {
-              updateTerminalSettings({ cursor: v })
-            }
+          options={cursors}
+          onValueChange={(cursor) => {
+            updateTerminalSettings({ cursor })
           }}
-        >
-          <ToggleGroupItem value="block">Block</ToggleGroupItem>
-          <ToggleGroupItem value="bar">Bar</ToggleGroupItem>
-          <ToggleGroupItem value="underline">Underline</ToggleGroupItem>
-        </ToggleGroup>
+        />
       </div>
       <div className="flex items-center justify-between">
         <Label htmlFor="cursor-blink">Blinking cursor</Label>

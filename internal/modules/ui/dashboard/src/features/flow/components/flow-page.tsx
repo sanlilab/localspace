@@ -4,7 +4,7 @@ import { Background, Controls, ReactFlow } from "@xyflow/react"
 import { BoxesIcon } from "lucide-react"
 import { useTheme } from "next-themes"
 
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { EmptyState } from "@/components/empty-state"
 import { useGraph, useGraphLayout } from "@/features/flow/api/get-graph"
 import { nodeTypes } from "@/features/flow/components/flow-nodes"
 import { edgeTypes } from "@/features/flow/components/routed-edge"
@@ -19,15 +19,9 @@ export function FlowPage() {
 
   if (graph.data?.groups.length === 0) {
     return (
-      <Empty>
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <BoxesIcon />
-          </EmptyMedia>
-          <EmptyTitle>Nothing to draw yet</EmptyTitle>
-          <EmptyDescription>Create a workspace; its services and what they use appear here.</EmptyDescription>
-        </EmptyHeader>
-      </Empty>
+      <EmptyState icon={BoxesIcon} title="Nothing to draw yet">
+        Create a workspace; its services and what they use appear here.
+      </EmptyState>
     )
   }
 

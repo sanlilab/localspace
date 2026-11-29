@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from "react"
-import { toast } from "sonner"
 
 import { useWorkspaceChange } from "@/api/workspaces"
 import { ApiError } from "@/lib/api-client"
+import { toastError, toasts } from "@/lib/toasts"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -43,10 +43,12 @@ export function Confirm({ trigger, title, description, action, run, ...control }
   }
 
   const change = useWorkspaceChange(run, {
-    onSuccess: (message) => {
-      toast.success(message)
-      setOpen(false)
-    },
+    ...toasts<string>(
+      (message) => message,
+      () => {
+        setOpen(false)
+      }
+    ),
     onError: (error) => {
       if (error instanceof ApiError && error.conflict && refusal === null) {
         setRefusal(error.message)
@@ -54,7 +56,7 @@ export function Confirm({ trigger, title, description, action, run, ...control }
         return
       }
 
-      toast.error(error.message)
+      toastError(error)
       setOpen(false)
     },
   })

@@ -1,8 +1,8 @@
 import { Controller, type Control } from "react-hook-form"
 
 import type * as c from "@/types/api"
+import { TextField } from "@/components/text-field"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { Form } from "@/features/new-workspace/utils/form"
 
@@ -41,31 +41,19 @@ export function WorkspaceStep({ control, templates, loading }: WorkspaceStepProp
           </Field>
         )}
       />
-      <Controller
+      <TextField
         control={control}
         name="name"
-        render={({ field, fieldState }) => (
-          <Field data-invalid={fieldState.invalid}>
-            <FieldLabel htmlFor="name">Name</FieldLabel>
-            <Input id="name" placeholder="shop-a" aria-invalid={fieldState.invalid} {...field} />
-            <FieldDescription>Used in URLs and container names; letters, digits, dots and dashes.</FieldDescription>
-            {fieldState.error && <FieldError>{fieldState.error.message}</FieldError>}
-          </Field>
-        )}
+        label="Name"
+        placeholder="shop-a"
+        description="Used in URLs and container names; letters, digits, dots and dashes."
       />
-      <Controller
+      <TextField
         control={control}
         name="match"
-        render={({ field }) => (
-          <Field>
-            <FieldLabel htmlFor="match">Match branches</FieldLabel>
-            <Input id="match" placeholder="checkout-redesign" {...field} />
-            <FieldDescription>
-              One word for a feature that spans repos: each repo takes its only branch whose name contains it, and the
-              others stay on the default. The next step shows what each service takes.
-            </FieldDescription>
-          </Field>
-        )}
+        label="Match branches"
+        placeholder="checkout-redesign"
+        description="One word for a feature that spans repos: each repo takes its only branch whose name contains it, and the others stay on the default. The next step shows what each service takes."
       />
     </FieldGroup>
   )

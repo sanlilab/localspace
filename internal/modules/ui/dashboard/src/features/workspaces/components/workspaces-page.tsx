@@ -3,7 +3,7 @@ import { Skeleton } from "skullet/react"
 
 import { useSharedInstances, useWorkspaces } from "@/api/workspaces"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { EmptyState } from "@/components/empty-state"
 import { SharedCard } from "@/features/workspaces/components/shared-card"
 import { UsageOverview } from "@/features/workspaces/components/usage-cards"
 import { WorkspaceTable } from "@/features/workspaces/components/workspaces-table"
@@ -38,16 +38,8 @@ export function WorkspacesPage() {
 
 function NoWorkspaces() {
   return (
-    <Empty>
-      <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <BoxesIcon />
-        </EmptyMedia>
-        <EmptyTitle>No workspaces yet</EmptyTitle>
-        <EmptyDescription>
-          Create one with New workspace, or run <code>lo new</code>.
-        </EmptyDescription>
-      </EmptyHeader>
-    </Empty>
+    <EmptyState icon={BoxesIcon} title="No workspaces yet">
+      Create one with New workspace, or run <code>lo new</code>.
+    </EmptyState>
   )
 }

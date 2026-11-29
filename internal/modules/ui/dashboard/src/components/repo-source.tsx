@@ -4,6 +4,7 @@ import type * as c from "@/types/api"
 import { FrameworkLogo } from "@/components/framework-logo"
 import { Button } from "@/components/ui/button"
 import { RepoAvatar } from "@/components/repo-avatar"
+import { stopRowClick } from "@/utils/rows"
 
 /** host names where a repository is hosted: the code host's owner/name, another host's name, or this machine. */
 function host(remote: c.Remote | undefined) {
@@ -91,9 +92,7 @@ export function RepoSource({ repo, remote }: { repo: string; remote?: c.Remote }
       title={`Open ${host(remote)}`}
       className="group flex w-fit items-center gap-2"
       // The link opens the host's page, not the row it sits in.
-      onClick={(e) => {
-        e.stopPropagation()
-      }}
+      onClick={stopRowClick}
     >
       {body}
     </a>

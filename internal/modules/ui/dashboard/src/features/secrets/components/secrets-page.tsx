@@ -1,17 +1,17 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { KeyRoundIcon } from "lucide-react"
-import { Controller, useForm } from "react-hook-form"
-import { toast } from "sonner"
+import { useForm } from "react-hook-form"
 import { Skeleton } from "skullet/react"
 import { z } from "zod"
 
 import { useSecrets, useSetSecret } from "@/features/secrets/api/secrets"
 import { sampleSecrets } from "@/lib/samples"
+import { toasts } from "@/lib/toasts"
+import { EmptyState } from "@/components/empty-state"
+import { TextField } from "@/components/text-field"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
+import { FieldGroup } from "@/components/ui/field"
 import { BusyIcon } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 
@@ -44,15 +44,9 @@ export function SecretsPage() {
           <Skeleton data={secrets.data} sample={sampleSecrets} label="Loading secrets">
             {(paths) =>
               paths.length === 0 ? (
-                <Empty>
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                      <KeyRoundIcon />
-                    </EmptyMedia>
-                    <EmptyTitle>No secrets yet</EmptyTitle>
-                    <EmptyDescription>Store one with the form.</EmptyDescription>
-                  </EmptyHeader>
-                </Empty>
+                <EmptyState icon={KeyRoundIcon} title="No secrets yet">
+                  Store one with the form.
+                </EmptyState>
               ) : (
                 <Table>
                   <TableBody>
@@ -76,42 +70,28 @@ export function SecretsPage() {
         <form
           onSubmit={(e) => {
             void form.handleSubmit((f) => {
-              save.mutate(f, {
-                onSuccess: (r) => {
-                  toast.success(`${r.path} saved`)
-                  form.reset()
-                },
-                onError: (error) => {
-                  toast.error(error.message)
-                },
-              })
+              save.mutate(
+                f,
+                toasts(
+                  (r) => `${r.path} saved`,
+                  () => {
+                    form.reset()
+                  }
+                )
+              )
             })(e)
           }}
         >
           <CardContent>
             <FieldGroup>
-              <Controller
-                control={form.control}
-                name="path"
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor="path">Path</FieldLabel>
-                    <Input id="path" placeholder="stripe/test_key" aria-invalid={fieldState.invalid} {...field} />
-                    {fieldState.error && <FieldError>{fieldState.error.message}</FieldError>}
-                  </Field>
-                )}
-              />
-              <Controller
+              <TextField control={form.control} name="path" label="Path" placeholder="stripe/test_key" />
+              <TextField
                 control={form.control}
                 name="value"
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor="value">Value</FieldLabel>
-                    <Input id="value" type="password" autoComplete="off" aria-invalid={fieldState.invalid} {...field} />
-                    <FieldDescription>Sent once to lo ui serve; the dashboard never shows it again.</FieldDescription>
-                    {fieldState.error && <FieldError>{fieldState.error.message}</FieldError>}
-                  </Field>
-                )}
+                label="Value"
+                type="password"
+                autoComplete="off"
+                description="Sent once to lo ui serve; the dashboard never shows it again."
               />
             </FieldGroup>
           </CardContent>

@@ -1,10 +1,10 @@
 import { GlobeIcon, NetworkIcon } from "lucide-react"
 import { Controller, type Control } from "react-hook-form"
 
+import { Segmented } from "@/components/segmented"
 import { Field, FieldContent, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Choice, PortField } from "@/features/settings/components/form-controls"
 import { domains, example, hosts, type Form } from "@/features/settings/utils/proxy-form"
 
@@ -90,23 +90,12 @@ export function DomainFields({ control, values }: { control: Control<Form>; valu
           <Field data-invalid={fieldState.invalid}>
             <FieldLabel htmlFor="domain">Domain</FieldLabel>
             <div className="flex flex-wrap items-center gap-2">
-              <ToggleGroup
-                type="single"
-                variant="outline"
+              <Segmented
                 aria-label="Common domains"
                 value={domains.includes(field.value) ? field.value : ""}
-                onValueChange={(v) => {
-                  if (v !== "") {
-                    field.onChange(v)
-                  }
-                }}
-              >
-                {domains.map((d) => (
-                  <ToggleGroupItem key={d} value={d}>
-                    .{d}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
+                options={domains.map((d) => ({ value: d, label: `.${d}` }))}
+                onValueChange={field.onChange}
+              />
               <Input
                 id="domain"
                 className="w-40 font-mono"

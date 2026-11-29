@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react"
+import { createStore, useStore } from "@/lib/store"
 
 /**
  * TextSize scales every text of the dashboard. Sizes are shares of the browser's own font size, never pixels, so the
@@ -13,42 +13,26 @@ export const textSizes: { value: TextSize; label: string; scale: string }[] = [
   { value: "x-large", label: "X-Large", scale: "125%" },
 ]
 
-const key = "lo.display"
-const listeners = new Set<() => void>()
-let current = read()
-
-function read(): TextSize {
-  const stored = localStorage.getItem(key)
-
-  return textSizes.find((s) => s.value === stored)?.value ?? "medium"
-}
+const store = createStore(
+  "lo.display",
+  (stored) => textSizes.find((s) => s.value === stored)?.value ?? "medium",
+  (size) => size
+)
 
 /** applyTextSize sizes the root element, which every rem in the dashboard follows. */
-export function applyTextSize(size: TextSize = current) {
+export function applyTextSize(size: TextSize = store.get()) {
   document.documentElement.style.fontSize = textSizes.find((s) => s.value === size)?.scale ?? "100%"
 }
 
 /** setTextSize keeps the text size in this browser and applies it. */
 export function setTextSize(size: TextSize) {
-  current = size
-  localStorage.setItem(key, size)
+  store.set(size)
   applyTextSize(size)
-  for (const l of listeners) {
-    l()
-  }
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener)
-
-  return () => {
-    listeners.delete(listener)
-  }
 }
 
 /** useTextSize is the chosen text size, following changes. */
 export function useTextSize() {
-  return useSyncExternalStore(subscribe, () => current)
+  return useStore(store)
 }
 
 /**

@@ -10,7 +10,7 @@ import { TemplateResources } from "@/features/templates/components/template-reso
 import { TemplateServices } from "@/features/templates/components/template-services"
 import { sampleTemplates } from "@/lib/samples"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
+import { EmptyState } from "@/components/empty-state"
 import { toneClass, type Tone } from "@/components/tone-tag"
 import { cn } from "@/lib/utils"
 
@@ -28,14 +28,9 @@ export function TemplatePage({ name, children }: TemplatePageProps) {
   const found = templates.data?.find((t) => t.name === name)
   if (templates.data !== undefined && found === undefined) {
     return (
-      <Empty>
-        <EmptyHeader>
-          <EmptyTitle>No template {name}</EmptyTitle>
-          <EmptyDescription>
-            Templates live in the directories <code>templates</code> lists in config.yaml.
-          </EmptyDescription>
-        </EmptyHeader>
-      </Empty>
+      <EmptyState title={`No template ${name}`}>
+        Templates live in the directories <code>templates</code> lists in config.yaml.
+      </EmptyState>
     )
   }
 

@@ -1,8 +1,9 @@
 import type { ITerminalOptions, ITheme } from "@xterm/xterm"
 import { useTheme } from "next-themes"
-import { useMemo, useSyncExternalStore } from "react"
+import { useMemo } from "react"
 
 import { decode } from "@/lib/decode"
+import { createStore, useStore } from "@/lib/store"
 
 /** TerminalSettings are how every terminal of the dashboard looks, logs and shells alike; this browser keeps them. */
 export interface TerminalSettings {
@@ -13,7 +14,6 @@ export interface TerminalSettings {
   cursorBlink: boolean
 }
 
-const key = "lo.terminal"
 const defaults: TerminalSettings = { theme: "dark", fontSize: 12, cursor: "block", cursorBlink: true }
 export const minFont = 10
 export const maxFont = 20
@@ -51,14 +51,10 @@ const light: ITheme = {
   brightWhite: "#27272a",
 }
 
-const listeners = new Set<() => void>()
-let current = read()
-
-/** read takes the stored settings, keeping each field only when it is valid. */
-function read(): TerminalSettings {
+/** parse takes the stored settings, keeping each field only when it is valid. */
+function parse(raw: string | null): TerminalSettings {
   let stored: Partial<Record<keyof TerminalSettings, unknown>> = {}
   try {
-    const raw = localStorage.getItem(key)
     if (raw !== null) {
       stored = decode<typeof stored>(raw)
     }
@@ -76,26 +72,16 @@ function read(): TerminalSettings {
   }
 }
 
+const store = createStore("lo.terminal", parse, (settings) => JSON.stringify(settings))
+
 /** updateTerminalSettings keeps a change in this browser; every terminal applies it. */
 export function updateTerminalSettings(patch: Partial<TerminalSettings>) {
-  current = { ...current, ...patch }
-  localStorage.setItem(key, JSON.stringify(current))
-  for (const l of listeners) {
-    l()
-  }
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener)
-
-  return () => {
-    listeners.delete(listener)
-  }
+  store.set({ ...store.get(), ...patch })
 }
 
 /** useTerminalSettings is the settings as they are now, following changes. */
 export function useTerminalSettings() {
-  return useSyncExternalStore(subscribe, () => current)
+  return useStore(store)
 }
 
 /** Appearance is what a terminal takes from the settings: its xterm options and the background around it. */

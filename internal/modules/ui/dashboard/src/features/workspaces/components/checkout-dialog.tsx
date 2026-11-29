@@ -1,5 +1,4 @@
 import type { ReactNode } from "react"
-import { toast } from "sonner"
 
 import {
   AlertDialog,
@@ -14,6 +13,7 @@ import { Button } from "@/components/ui/button"
 import { BusyIcon, Spinner } from "@/components/ui/spinner"
 import { useCheckout, useCheckoutPlan, useReleaseCheckout } from "@/features/workspaces/api/checkout"
 import type * as c from "@/types/api"
+import { toasts } from "@/lib/toasts"
 import { cn } from "@/lib/utils"
 
 interface DialogProps {
@@ -48,15 +48,15 @@ export function CheckoutDialog({ name, open, onOpenChange }: DialogProps & { nam
           <Button
             disabled={!plan.data || busy.length > 0 || checkout.isPending}
             onClick={() => {
-              checkout.mutate(undefined, {
-                onSuccess: (r) => {
-                  toast.success(`${r.workspace} now has ${r.ports.map((p) => String(p.port)).join(", ")}`)
-                  onOpenChange(false)
-                },
-                onError: (error) => {
-                  toast.error(error.message)
-                },
-              })
+              checkout.mutate(
+                undefined,
+                toasts(
+                  (r) => `${r.workspace} now has ${r.ports.map((p) => String(p.port)).join(", ")}`,
+                  () => {
+                    onOpenChange(false)
+                  }
+                )
+              )
             }}
           >
             <BusyIcon busy={checkout.isPending} data-icon="inline-start" />
@@ -133,15 +133,15 @@ export function ReleaseDialog({ held, open, onOpenChange }: DialogProps & { held
             variant="destructive"
             disabled={release.isPending}
             onClick={() => {
-              release.mutate(undefined, {
-                onSuccess: (freed) => {
-                  toast.success(`Released ${freed.map((h) => String(h.port)).join(", ") || "nothing"}`)
-                  onOpenChange(false)
-                },
-                onError: (error) => {
-                  toast.error(error.message)
-                },
-              })
+              release.mutate(
+                undefined,
+                toasts(
+                  (freed) => `Released ${freed.map((h) => String(h.port)).join(", ") || "nothing"}`,
+                  () => {
+                    onOpenChange(false)
+                  }
+                )
+              )
             }}
           >
             <BusyIcon busy={release.isPending} data-icon="inline-start" />

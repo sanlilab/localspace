@@ -1,6 +1,6 @@
 import { RotateCwIcon } from "lucide-react"
-import { toast } from "sonner"
 
+import { toasts } from "@/lib/toasts"
 import { Button } from "@/components/ui/button"
 import { BusyIcon } from "@/components/ui/spinner"
 import { useRestartProxy } from "@/features/settings/api/settings"
@@ -20,14 +20,7 @@ export function ProxyRestartSection() {
         variant="outline"
         disabled={restart.isPending}
         onClick={() => {
-          restart.mutate(undefined, {
-            onSuccess: (r) => {
-              toast.success(outcome(r))
-            },
-            onError: (error) => {
-              toast.error(error.message)
-            },
-          })
+          restart.mutate(undefined, toasts(outcome))
         }}
       >
         <BusyIcon busy={restart.isPending} data-icon="inline-start">

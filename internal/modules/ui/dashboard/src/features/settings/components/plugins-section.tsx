@@ -1,19 +1,19 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { PuzzleIcon, Trash2Icon } from "lucide-react"
-import { Controller, useForm } from "react-hook-form"
-import { toast } from "sonner"
+import { useForm } from "react-hook-form"
 import { Skeleton } from "skullet/react"
 import { z } from "zod"
 
 import { useInstallPlugin, usePlugins, useRemovePlugin } from "@/features/settings/api/plugins"
 import { Confirm } from "@/components/confirm-dialog"
 import { samplePlugins } from "@/lib/samples"
+import { toasts } from "@/lib/toasts"
 import type * as c from "@/types/api"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
+import { EmptyState } from "@/components/empty-state"
+import { TextField } from "@/components/text-field"
+import { FieldGroup } from "@/components/ui/field"
 import { BusyIcon } from "@/components/ui/spinner"
 import { Section } from "@/features/settings/components/section"
 
@@ -48,15 +48,9 @@ export function PluginsSection() {
 function PluginList({ plugins }: { plugins: c.Plugin[] }) {
   if (plugins.length === 0) {
     return (
-      <Empty>
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <PuzzleIcon />
-          </EmptyMedia>
-          <EmptyTitle>No plugins installed</EmptyTitle>
-          <EmptyDescription>Install one with the form below, such as pm2.</EmptyDescription>
-        </EmptyHeader>
-      </Empty>
+      <EmptyState icon={PuzzleIcon} title="No plugins installed">
+        Install one with the form below, such as pm2.
+      </EmptyState>
     )
   }
 
@@ -144,58 +138,34 @@ function InstallForm() {
         void form.handleSubmit(({ source, sha256 }) => {
           install.mutate(
             { source, sha256: sha256 || undefined },
-            {
-              onSuccess: (p) => {
-                toast.success(`${p.name} installed`)
+            toasts(
+              (p) => `${p.name} installed`,
+              () => {
                 form.reset()
-              },
-              onError: (error) => {
-                toast.error(error.message)
-              },
-            }
+              }
+            )
           )
         })(e)
       }}
     >
       <FieldGroup>
-        <Controller
+        <TextField
           control={form.control}
           name="source"
-          render={({ field, fieldState }) => (
-            <Field data-invalid={fieldState.invalid}>
-              <FieldLabel htmlFor="plugin-source">Plugin</FieldLabel>
-              <Input
-                id="plugin-source"
-                placeholder="pm2"
-                autoComplete="off"
-                aria-invalid={fieldState.invalid}
-                {...field}
-              />
-              <FieldDescription>
-                A name installs the official plugin from the release of this localspace, checked against its checksums.
-                A URL or a file path installs that binary.
-              </FieldDescription>
-              {fieldState.error && <FieldError>{fieldState.error.message}</FieldError>}
-            </Field>
-          )}
+          id="plugin-source"
+          label="Plugin"
+          placeholder="pm2"
+          autoComplete="off"
+          description="A name installs the official plugin from the release of this localspace, checked against its checksums. A URL or a file path installs that binary."
         />
-        <Controller
+        <TextField
           control={form.control}
           name="sha256"
-          render={({ field, fieldState }) => (
-            <Field data-invalid={fieldState.invalid}>
-              <FieldLabel htmlFor="plugin-sha256">SHA-256 (optional)</FieldLabel>
-              <Input
-                id="plugin-sha256"
-                className="font-mono"
-                autoComplete="off"
-                aria-invalid={fieldState.invalid}
-                {...field}
-              />
-              <FieldDescription>For a URL or a file: the binary must match it.</FieldDescription>
-              {fieldState.error && <FieldError>{fieldState.error.message}</FieldError>}
-            </Field>
-          )}
+          id="plugin-sha256"
+          label="SHA-256 (optional)"
+          className="font-mono"
+          autoComplete="off"
+          description="For a URL or a file: the binary must match it."
         />
         <div className="flex justify-end">
           <Button type="submit" disabled={install.isPending}>

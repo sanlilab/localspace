@@ -7,8 +7,8 @@ import { useFullscreen } from "@/hooks/use-fullscreen"
 import { PortalContainer } from "@/lib/portal-container"
 import { cn } from "@/lib/utils"
 import { useTerminalAppearance } from "@/stores/terminal-settings"
+import { Segmented } from "@/components/segmented"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
 interface LogViewProps {
   lines: Line[]
@@ -43,26 +43,16 @@ export function LogView({ lines, showUnit, empty = "No lines yet.", extra, sourc
       <PortalContainer value={screen.container}>
         <div className="flex flex-wrap items-center gap-3">
           {extra}
-          <ToggleGroup
-            type="single"
-            variant="outline"
+          <Segmented
             size="sm"
             value={filter}
-            onValueChange={(v) => {
-              // An empty value is the active item clicked again; the filter stays as it is.
-              if (v === "all" || v === "error" || v === "warn") {
-                setFilter(v)
-              }
-            }}
-          >
-            <ToggleGroupItem value="all">All {lines.length}</ToggleGroupItem>
-            <ToggleGroupItem value="error" className="data-[state=on]:text-red-600">
-              Errors {counts.error}
-            </ToggleGroupItem>
-            <ToggleGroupItem value="warn" className="data-[state=on]:text-amber-600">
-              Warnings {counts.warn}
-            </ToggleGroupItem>
-          </ToggleGroup>
+            options={[
+              { value: "all", label: `All ${lines.length}` },
+              { value: "error", label: `Errors ${counts.error}`, className: "data-[state=on]:text-red-600" },
+              { value: "warn", label: `Warnings ${counts.warn}`, className: "data-[state=on]:text-amber-600" },
+            ]}
+            onValueChange={setFilter}
+          />
           <SearchBox found={found} find={find} />
           <TerminalSettingsButton />
           <FullscreenButton full={screen.full} onClick={screen.toggle} />

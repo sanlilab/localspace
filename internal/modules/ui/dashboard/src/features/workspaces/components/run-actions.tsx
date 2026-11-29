@@ -1,7 +1,7 @@
 import { DownloadIcon, EyeIcon, Trash2Icon } from "lucide-react"
-import { toast } from "sonner"
 
 import { runURL, useRemoveRuns } from "@/features/workspaces/api/runs"
+import { toasts } from "@/lib/toasts"
 import type * as c from "@/types/api"
 import { Confirm } from "@/components/confirm-dialog"
 import { Button } from "@/components/ui/button"
@@ -56,14 +56,7 @@ export function RunActions({ workspace, unit, run, onRead }: RunActionsProps) {
         className="text-red-600"
         disabled={remove.isPending}
         onClick={() => {
-          remove.mutate(run.id, {
-            onSuccess: () => {
-              toast.success("Run deleted")
-            },
-            onError: (error) => {
-              toast.error(error.message)
-            },
-          })
+          remove.mutate(run.id, toasts("Run deleted"))
         }}
       >
         <Trash2Icon />

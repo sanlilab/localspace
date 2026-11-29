@@ -6,7 +6,7 @@ import { useSharedInstances, useWorkspace } from "@/api/workspaces"
 import type * as c from "@/types/api"
 import { sampleWorkspace } from "@/lib/samples"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
+import { EmptyState } from "@/components/empty-state"
 import { UnitHeader } from "@/features/workspaces/components/unit-header"
 import { UnitTabs, type Unit } from "@/features/workspaces/components/unit-tabs"
 import { UnitUsage } from "@/features/workspaces/components/unit-usage"
@@ -39,7 +39,7 @@ export function UnitPage({ name, unit: unitName, tab, onTab }: UnitPageProps) {
   const shared = useSharedInstances()
 
   if (workspace.error) {
-    return <Missing title={name} detail={workspace.error.message} />
+    return <EmptyState title={name}>{workspace.error.message}</EmptyState>
   }
 
   if (workspace.data === undefined) {
@@ -54,7 +54,7 @@ export function UnitPage({ name, unit: unitName, tab, onTab }: UnitPageProps) {
   const w = workspace.data
   const unit = find(w, unitName)
   if (unit === undefined) {
-    return <Missing title={unitName} detail={`${w.name} has no service or resource ${unitName}.`} />
+    return <EmptyState title={unitName}>{`${w.name} has no service or resource ${unitName}.`}</EmptyState>
   }
 
   const sharedName = unit.state.shared
@@ -83,16 +83,5 @@ export function UnitPage({ name, unit: unitName, tab, onTab }: UnitPageProps) {
       )}
       <UnitTabs workspace={w} unit={unit} tab={tab} onTab={onTab} />
     </>
-  )
-}
-
-function Missing({ title, detail }: { title: string; detail: string }) {
-  return (
-    <Empty>
-      <EmptyHeader>
-        <EmptyTitle>{title}</EmptyTitle>
-        <EmptyDescription>{detail}</EmptyDescription>
-      </EmptyHeader>
-    </Empty>
   )
 }

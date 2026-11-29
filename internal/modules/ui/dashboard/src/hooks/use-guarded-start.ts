@@ -1,5 +1,6 @@
 import { useFetchNeed } from "@/api/need"
 import { useAskToStart } from "@/components/start-guard"
+import { api } from "@/lib/api-client"
 
 /** StartDeclined is the user answering "Cancel" to the warning before a start: nothing started and nothing failed. */
 export class StartDeclined extends Error {
@@ -10,20 +11,20 @@ export class StartDeclined extends Error {
 }
 
 /**
- * useGuardedStart gives a function that checks what starting the services of a workspace takes first. When the
- * machine looks short it asks the user and throws StartDeclined on "Cancel"; otherwise it calls start, with anyway set
- * when the user said to start regardless.
+ * useGuardedUp gives lo up for services of a workspace (all of them when none are named), checking what starting them
+ * takes first. When the machine looks short it asks the user and throws StartDeclined on "Cancel"; otherwise it starts,
+ * with anyway set when the user said to start regardless.
  */
-export function useGuardedStart() {
+export function useGuardedUp() {
   const fetchNeed = useFetchNeed()
   const ask = useAskToStart()
 
-  return async <R>(workspace: string, services: string[], start: (anyway: boolean) => Promise<R>) => {
+  return async (workspace: string, services: string[] = []) => {
     const need = await fetchNeed(workspace, services)
     if (need.short && !(await ask(need))) {
       throw new StartDeclined()
     }
 
-    return start(need.short)
+    return api.up(workspace, services, need.short)
   }
 }

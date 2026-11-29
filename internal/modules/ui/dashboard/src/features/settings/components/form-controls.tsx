@@ -1,9 +1,52 @@
 import { Controller, type Control } from "react-hook-form"
 
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
+import { Segmented } from "@/components/segmented"
+import { Field, FieldContent, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Switch } from "@/components/ui/switch"
 import type { Form } from "@/features/settings/utils/proxy-form"
+import { toasts, type Outcome } from "@/lib/toasts"
+
+/**
+ * SwitchField is a setting that is saved the moment its switch is flipped: onSet saves it, handing over the outcome to
+ * show, a toast saying what it is now, on or off.
+ */
+export function SwitchField({
+  id,
+  label,
+  checked,
+  pending,
+  messages,
+  onSet,
+  children,
+}: {
+  id: string
+  label: string
+  checked: boolean
+  pending: boolean
+  /** messages are what the toast says once saved, for off and for on. */
+  messages: { off: string; on: string }
+  onSet: (on: boolean, outcome: Outcome) => void
+  /** children describe the setting. */
+  children: React.ReactNode
+}) {
+  return (
+    <Field orientation="horizontal">
+      <Switch
+        id={id}
+        checked={checked}
+        disabled={pending}
+        onCheckedChange={(on) => {
+          onSet(on, toasts(on ? messages.on : messages.off))
+        }}
+      />
+      <FieldContent>
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        <FieldDescription>{children}</FieldDescription>
+      </FieldContent>
+    </Field>
+  )
+}
 
 export interface ChoiceProps {
   control: Control<Form>
@@ -23,33 +66,26 @@ export function Choice({ control, name, label, options, description }: ChoicePro
       render={({ field }) => (
         <Field>
           <FieldLabel id={name}>{label}</FieldLabel>
-          <ToggleGroup
-            type="single"
-            variant="outline"
+          <Segmented
             aria-labelledby={name}
+            itemClassName="h-auto flex-col items-start gap-0.5 px-3 py-2 text-left"
             value={field.value}
-            onValueChange={(v) => {
-              if (v !== "") {
-                field.onChange(v)
-              }
-            }}
-          >
-            {options.map((o) => (
-              <ToggleGroupItem
-                key={o.value}
-                value={o.value}
-                className="h-auto flex-col items-start gap-0.5 px-3 py-2 text-left"
-              >
-                <span className="flex items-center gap-1.5 font-medium">
-                  {o.icon}
-                  {o.label}
-                </span>
-                {o.example !== undefined && (
-                  <code className="font-mono text-xs font-normal text-muted-foreground">{o.example}</code>
-                )}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+            options={options.map((o) => ({
+              value: o.value,
+              label: (
+                <>
+                  <span className="flex items-center gap-1.5 font-medium">
+                    {o.icon}
+                    {o.label}
+                  </span>
+                  {o.example !== undefined && (
+                    <code className="font-mono text-xs font-normal text-muted-foreground">{o.example}</code>
+                  )}
+                </>
+              ),
+            }))}
+            onValueChange={field.onChange}
+          />
           <FieldDescription>{description}</FieldDescription>
         </Field>
       )}

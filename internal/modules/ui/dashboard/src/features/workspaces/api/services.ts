@@ -2,17 +2,17 @@ import { useQuery } from "@tanstack/react-query"
 
 import { useWorkspaceChange } from "@/api/workspaces"
 import { useAct } from "@/hooks/use-act"
-import { useGuardedStart } from "@/hooks/use-guarded-start"
+import { useGuardedUp } from "@/hooks/use-guarded-start"
 import { api, keys } from "@/lib/api-client"
 import type * as c from "@/types/api"
 
 /** useServiceActions start, stop and restart one service of a workspace, each reporting its outcome. */
 export function useServiceActions(workspace: string, service: string) {
-  const guarded = useGuardedStart()
+  const up = useGuardedUp()
 
   return {
     up: useAct(
-      () => guarded(workspace, [service], (anyway) => api.up(workspace, [service], anyway)),
+      () => up(workspace, [service]),
       (r) => (r.failed.includes(service) ? `${service} failed` : `${service} is running`)
     ),
     down: useAct(

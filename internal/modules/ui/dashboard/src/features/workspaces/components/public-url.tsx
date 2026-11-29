@@ -1,5 +1,4 @@
 import { ArrowRightIcon, RotateCwIcon } from "lucide-react"
-import { toast } from "sonner"
 
 import { useRestartServices } from "@/features/workspaces/api/services"
 import type * as c from "@/types/api"
@@ -7,6 +6,7 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/u
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { toasts } from "@/lib/toasts"
 import { cn } from "@/lib/utils"
 
 const bare = (url: string) => url.replace(/^https?:\/\//u, "")
@@ -66,14 +66,7 @@ export function MovedNotice({ workspace }: { workspace: c.Workspace }) {
           onClick={() => {
             restart.mutate(
               moved.map((s) => s.name),
-              {
-                onSuccess: () => {
-                  toast.success(`${workspace.name} answers at the new addresses`)
-                },
-                onError: (error) => {
-                  toast.error(error.message)
-                },
-              }
+              toasts(`${workspace.name} answers at the new addresses`)
             )
           }}
         >

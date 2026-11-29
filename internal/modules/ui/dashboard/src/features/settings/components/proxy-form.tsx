@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useEffect } from "react"
 import { useForm, useWatch } from "react-hook-form"
-import { toast } from "sonner"
+import { toasts } from "@/lib/toasts"
 
 import { Button } from "@/components/ui/button"
 import { FieldGroup } from "@/components/ui/field"
@@ -30,14 +30,10 @@ export function ProxyForm({ settings, part = "urls" }: { settings: c.Settings; p
       className="flex flex-col gap-6"
       onSubmit={(e) => {
         void form.handleSubmit((f) => {
-          save.mutate(schema.parse(f), {
-            onSuccess: (s) => {
-              toast.success(`Public URLs now look like ${s.example}`)
-            },
-            onError: (error) => {
-              toast.error(error.message)
-            },
-          })
+          save.mutate(
+            schema.parse(f),
+            toasts((s) => `Public URLs now look like ${s.example}`)
+          )
         })(e)
       }}
     >

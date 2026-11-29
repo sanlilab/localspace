@@ -20,7 +20,7 @@ type Ask = (need: c.StartNeed) => Promise<boolean>
 
 const AskContext = createContext<Ask>(() => Promise.resolve(false))
 
-/** useAskToStart is the question StartGuard asks; start code reaches it through useGuardedStart. */
+/** useAskToStart is the question StartGuard asks; start code reaches it through useGuardedUp. */
 export function useAskToStart() {
   return use(AskContext)
 }

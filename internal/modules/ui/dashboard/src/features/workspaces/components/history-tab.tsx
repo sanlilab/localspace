@@ -6,10 +6,11 @@ import { useRuns } from "@/features/workspaces/api/runs"
 import { sampleRuns } from "@/lib/samples"
 import type * as c from "@/types/api"
 import { formatBytes } from "@/lib/usage"
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { EmptyState } from "@/components/empty-state"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { DeleteAllRuns, RunActions } from "@/features/workspaces/components/run-actions"
 import { RunDialog } from "@/features/workspaces/components/run-dialog"
+import { stopRowClick } from "@/utils/rows"
 import { formatDuration } from "@/utils/time"
 
 /**
@@ -25,17 +26,9 @@ export function HistoryTab({ workspace, unit }: { workspace: string; unit: strin
 
   if (list.length === 0) {
     return (
-      <Empty>
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <HistoryIcon />
-          </EmptyMedia>
-          <EmptyTitle>No earlier runs yet</EmptyTitle>
-          <EmptyDescription>
-            When {unit} starts again, after a crash, a restart or a switch, the log of the run before is kept here.
-          </EmptyDescription>
-        </EmptyHeader>
-      </Empty>
+      <EmptyState icon={HistoryIcon} title="No earlier runs yet">
+        When {unit} starts again, after a crash, a restart or a switch, the log of the run before is kept here.
+      </EmptyState>
     )
   }
 
@@ -71,11 +64,7 @@ export function HistoryTab({ workspace, unit }: { workspace: string; unit: strin
                   {formatDuration(r.startedAt, r.endedAt)}
                 </TableCell>
                 <TableCell className="text-muted-foreground tabular-nums">{formatBytes(r.size)}</TableCell>
-                <TableCell
-                  onClick={(e) => {
-                    e.stopPropagation()
-                  }}
-                >
+                <TableCell onClick={stopRowClick}>
                   <RunActions
                     workspace={workspace}
                     unit={unit}

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 
 import { useAct } from "@/hooks/use-act"
-import { useGuardedStart } from "@/hooks/use-guarded-start"
+import { useGuardedUp } from "@/hooks/use-guarded-start"
 import { api, keys } from "@/lib/api-client"
 
 /** useDataSizes is how much data each resource holds, `lo db size`, measured again every half minute. */
@@ -17,11 +17,11 @@ export function useDataSizes(name: string) {
 /** useWorkspaceActions are lo up, lo down and lo restart of one workspace, each reporting its outcome; up asks first when the
  * machine looks short of memory or disk for it. */
 export function useWorkspaceActions(name: string) {
-  const guarded = useGuardedStart()
+  const up = useGuardedUp()
 
   return {
     up: useAct(
-      () => guarded(name, [], (anyway) => api.up(name, [], anyway)),
+      () => up(name),
       (r) => (r.failed.length > 0 ? `${name}: ${r.failed.join(", ")} failed` : `${name} is up`)
     ),
     down: useAct(
