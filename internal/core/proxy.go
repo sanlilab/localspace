@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net"
 	"net/url"
+	"os"
 	"slices"
 	"strings"
 
@@ -21,12 +22,64 @@ import (
 )
 
 // proxySettings are the proxy part of the machine settings as they are now: SetProxy replaces them while the ui
-// module's core runs.
+// module's core runs, and a core that watches config.yaml reads them again when the file changes.
 func (c *Core) proxySettings() config.ProxySettings {
+	c.reloadProxySettings()
+
 	c.proxyMu.RLock()
 	defer c.proxyMu.RUnlock()
 
 	return c.settings.Proxy.WithDefaults()
+}
+
+// fileStamp tells one version of a file from another.
+type fileStamp struct {
+	modNanos, size int64
+}
+
+func stampOf(path string) fileStamp {
+	info, err := os.Stat(path)
+	if err != nil {
+		return fileStamp{}
+	}
+
+	return fileStamp{modNanos: info.ModTime().UnixNano(), size: info.Size()}
+}
+
+// watchConfig makes the core read the proxy settings from file again whenever it changes: a long-running core (lo ui
+// serve, lo mcp) then shows settings edited by hand or by another lo without a restart.
+func (c *Core) watchConfig(file string) {
+	c.proxyMu.Lock()
+	defer c.proxyMu.Unlock()
+
+	c.configFile, c.configStamp = file, stampOf(file)
+}
+
+// reloadProxySettings reads the proxy settings again when the watched config.yaml changed. A file that does not load,
+// such as one saved halfway through an edit, keeps the settings in force.
+func (c *Core) reloadProxySettings() {
+	c.proxyMu.RLock()
+	file, last := c.configFile, c.configStamp
+	c.proxyMu.RUnlock()
+
+	if file == "" {
+		return
+	}
+
+	now := stampOf(file)
+	if now == last {
+		return
+	}
+
+	s, err := config.LoadFile(file)
+
+	c.proxyMu.Lock()
+	defer c.proxyMu.Unlock()
+
+	c.configStamp = now
+	if err == nil {
+		c.settings.Proxy = s.Proxy
+	}
 }
 
 func (c *Core) setProxySettings(p config.ProxySettings) {

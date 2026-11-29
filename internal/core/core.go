@@ -35,7 +35,12 @@ func (Module) Name() string { return ServiceName }
 // Register provides the core and adds its commands.
 func (Module) Register(r *kernel.Registrar) error {
 	do.ProvideNamed(r.Injector(), ServiceName, func(i do.Injector) (contract.Core, error) {
-		settings, err := config.Load()
+		file, err := config.Path()
+		if err != nil {
+			return nil, err
+		}
+
+		settings, err := config.LoadFile(file)
 		if err != nil {
 			return nil, err
 		}
@@ -50,7 +55,10 @@ func (Module) Register(r *kernel.Registrar) error {
 			return nil, err
 		}
 
-		return New(settings, home, store, i), nil
+		c := New(settings, home, store, i)
+		c.watchConfig(file)
+
+		return c, nil
 	})
 	do.ProvideNamed(r.Injector(), contract.UsersService, func(i do.Injector) (contract.ProviderUsers, error) {
 		return coreOf(i)
@@ -68,11 +76,15 @@ func (Module) Register(r *kernel.Registrar) error {
 // Core implements [contract.Core].
 type Core struct {
 	settings config.Settings
-	// proxyMu guards settings.Proxy, which SetProxy replaces; read it through proxySettings.
+	// proxyMu guards settings.Proxy, which SetProxy replaces, and the watched config file; read the proxy settings
+	// through proxySettings.
 	proxyMu sync.RWMutex
-	home    string
-	store   *state.Store
-	i       do.Injector
+	// configFile, when set, is config.yaml, whose proxy section is read again when configStamp no longer matches it.
+	configFile  string
+	configStamp fileStamp
+	home        string
+	store       *state.Store
+	i           do.Injector
 	// capacities caches each engine endpoint's capacity ("engine endpoint" → contract.Capacity).
 	capacities sync.Map
 	// remotes caches each repository's origin remote (repository directory → contract.Remote).

@@ -137,15 +137,20 @@ func EnsureHome() (string, error) {
 	return home, nil
 }
 
-// Load reads config.yaml from Dir. A missing file means the defaults; template directories default to
-// Dir/templates, and a leading ~/ in them is the home directory.
+// Load reads config.yaml from Dir; see [LoadFile].
 func Load() (Settings, error) {
-	dir, err := Dir()
+	file, err := Path()
 	if err != nil {
 		return Settings{}, err
 	}
 
-	file := filepath.Join(dir, "config.yaml")
+	return LoadFile(file)
+}
+
+// LoadFile reads the settings file at file. A missing file means the defaults; template directories default to
+// templates beside it, and a leading ~/ in them is the home directory.
+func LoadFile(file string) (Settings, error) {
+	dir := filepath.Dir(file)
 
 	// Decoding keeps what the file does not set, so the defaults that are not zero values go in first.
 	s := Settings{Proxy: ProxySettings{HTTPS: DefaultHTTPS}}
