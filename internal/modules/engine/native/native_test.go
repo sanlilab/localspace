@@ -62,6 +62,56 @@ func TestStopEndsTheWholeProcessGroup(t *testing.T) {
 	}
 }
 
+// startMoved starts a unit whose command runs argv in a process group of its own, as pnpm runs a package script, and
+// returns argv's PID once it moved. The cleanup kills it whatever the test did.
+func startMoved(t *testing.T, argv string) (contract.Unit, contract.Handle, int) {
+	t.Helper()
+
+	pidFile := filepath.Join(t.TempDir(), "pid")
+	u, h, pid := start(t, `perl -e 'setpgrp(0, 0); exec @ARGV' `+argv+" > /dev/null & echo $! > "+pidFile+"; wait")
+	t.Cleanup(func() { _ = syscall.Kill(-pid, syscall.SIGKILL) })
+
+	var child int
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		b, _ := os.ReadFile(pidFile)
+		if child, _ = strconv.Atoi(strings.TrimSpace(string(b))); child == 0 {
+			continue
+		}
+
+		if pgid, err := syscall.Getpgid(child); err == nil && pgid == child {
+			t.Cleanup(func() { _ = syscall.Kill(child, syscall.SIGKILL) })
+
+			return u, h, child
+		}
+	}
+
+	t.Fatal("the command's child did not move to a group of its own")
+
+	return u, h, 0
+}
+
+// pnpm runs `next dev` in a process group of its own. Stopping the unit's group alone ended pnpm and left next
+// running, orphaned, holding its port.
+func TestStopEndsWhatMovedToAnotherGroup(t *testing.T) {
+	t.Parallel()
+
+	u, h, child := startMoved(t, "sleep 60")
+
+	if err := (native.Engine{}).Stop(t.Context(), u, h); err != nil {
+		t.Fatal(err)
+	}
+
+	// The killed child is reparented to init, which reaps it a moment later (Linux).
+	deadline := time.Now().Add(5 * time.Second)
+	for groupAlive(child) && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	if groupAlive(child) {
+		t.Fatal("a process in a group of its own survived Stop")
+	}
+}
+
 // An agent gives up on a command through lo mcp by cancelling the call: the command must end with everything it
 // started. Killing the command alone left a test runner's children running, and holding its output open.
 func TestCancelledExecEndsWhatTheCommandStarted(t *testing.T) {
@@ -132,13 +182,12 @@ func TestStopSendsNothingToAReusedPID(t *testing.T) {
 	}
 }
 
-// `pnpm run dev` is a shell that waits while node does the work in a child; usage of the leader alone would show a
-// busy dev server as idle.
-func TestStatsCountTheWholeProcessGroup(t *testing.T) {
+// `pnpm run dev` waits while node does the work in a child, in a process group of its own; usage of the leader, or
+// of its group alone, would show a busy dev server as idle.
+func TestStatsCountWhatTheCommandStarted(t *testing.T) {
 	t.Parallel()
 
-	u, h, pid := start(t, "yes > /dev/null & sleep 60")
-	t.Cleanup(func() { _ = (native.Engine{}).Stop(t.Context(), u, h); _ = syscall.Kill(-pid, syscall.SIGKILL) })
+	_, h, _ := startMoved(t, "yes")
 
 	stats, err := native.Engine{}.Stats(t.Context(), "", []contract.Handle{h})
 	if err != nil {

@@ -1,11 +1,10 @@
 // Package native is the built-in engine for run: process services: each runs detached in its own process group,
 // its output appended to a log file, and is identified by PID and start time so that a reused PID is never
-// signalled.
+// signalled. A unit is everything its command started, the groups its processes moved into included.
 package native
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -22,6 +21,7 @@ import (
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/hostproc"
 	"github.com/sanlilab/localspace/internal/kernel"
+	"github.com/sanlilab/localspace/internal/procgroup"
 	"github.com/sanlilab/localspace/sdk"
 )
 
@@ -148,36 +148,15 @@ func (Engine) Status(ctx context.Context, _ contract.Unit, h contract.Handle) (s
 	return contract.UnitExited, nil
 }
 
-// Stop implements [contract.Engine]: SIGTERM to the process group, SIGKILL after 10 s. A handle that no longer
-// matches its process gets no signal at all.
+// Stop implements [contract.Engine]: SIGTERM to everything the command started, its process group and the groups
+// its processes moved into, SIGKILL after 10 s. A handle that no longer matches its process gets no signal at all.
 func (Engine) Stop(ctx context.Context, _ contract.Unit, h contract.Handle) error {
 	pid, ok := matches(ctx, h)
 	if !ok {
 		return nil
 	}
 
-	if err := syscall.Kill(-pid, syscall.SIGTERM); err != nil && !errors.Is(err, syscall.ESRCH) {
-		return fmt.Errorf("stop process group %d: %w", pid, err)
-	}
-
-	deadline := time.Now().Add(stopTimeout)
-	for time.Now().Before(deadline) {
-		if errors.Is(syscall.Kill(-pid, 0), syscall.ESRCH) {
-			return nil
-		}
-
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("stop process group %d: %w", pid, ctx.Err())
-		case <-time.After(stopPoll):
-		}
-	}
-
-	if err := syscall.Kill(-pid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
-		return fmt.Errorf("kill process group %d: %w", pid, err)
-	}
-
-	return nil
+	return procgroup.Stop(ctx, pid, 0, stopTimeout, stopPoll)
 }
 
 // Remove implements [contract.Engine]: a process leaves nothing behind once stopped.
