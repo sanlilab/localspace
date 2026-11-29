@@ -13,16 +13,84 @@ permissions:
   contents: read
 
 jobs:
-  check:
+  # Each check runs only when what it checks changed: the Go side, the dashboard, or code jscpd reads. A change to
+  # the tooling (Makefile, .github) runs everything, and so do the weekly run and a release tag.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      go: ${{ steps.all.outputs.run == 'true' || steps.filter.outputs.go == 'true' }}
+      dashboard: ${{ steps.all.outputs.run == 'true' || steps.filter.outputs.dashboard == 'true' }}
+      dupes: ${{ steps.all.outputs.run == 'true' || steps.filter.outputs.dupes == 'true' }}
+    steps:
+      - id: all
+        run: echo "run=${{ github.event_name == 'schedule' || startsWith(github.ref, 'refs/tags/') }}" >> "$GITHUB_OUTPUT"
+      - if: steps.all.outputs.run != 'true'
+        uses: actions/checkout@v7
+      - if: steps.all.outputs.run != 'true'
+        id: filter
+        uses: dorny/paths-filter@v4
+        with:
+          filters: |
+            go:
+              - "**/*.go"
+              - "**/go.mod"
+              - "**/go.sum"
+              - ".golangci.yml"
+              - "Makefile"
+              - ".github/**"
+            dashboard:
+              - "internal/modules/ui/dashboard/**"
+              - "Makefile"
+              - ".github/**"
+            dupes:
+              - "**/*.go"
+              - "**/*.ts"
+              - "**/*.tsx"
+              - ".jscpd.json"
+              - "Makefile"
+              - ".github/**"
+
+  go:
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
+        with:
+          node: "false"
       # Tests commit in throwaway repositories.
       - run: git config --global user.name ci && git config --global user.email ci@localhost
-      - run: make check
+      - run: make check-go
+
+  dashboard:
+    needs: changes
+    if: needs.changes.outputs.dashboard == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          go: "false"
+      - run: make check-dashboard
+
+  dupes:
+    needs: changes
+    if: needs.changes.outputs.dupes == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          go: "false"
+      - run: make dupes
 
   vuln:
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

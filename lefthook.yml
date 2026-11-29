@@ -1,25 +1,36 @@
 # Git hooks, run by lefthook (pinned as a Go tool in go.mod). Install them once per clone with `make hooks`.
 # pre-commit keeps commits formatted, lint-free (dupl and the lo rules included) and free of copied code; pre-push
-# runs everything CI runs, tests included. CI runs make check too, so a commit made with --no-verify still fails there.
+# runs what CI runs, tests included. CI runs the same make targets, so a commit made with --no-verify still fails there.
+#
+# Each job runs only when the files it checks change: staged files on commit, the commits being pushed on push.
+# A change to the tooling itself (Makefile, lefthook.yml) runs every job.
 
 pre-commit:
   parallel: true
   jobs:
     - name: go format
-      glob: "*.go"
+      glob: ["*.go", "Makefile", "lefthook.yml"]
       run: golangci-lint fmt --diff ./... && cd sdk && golangci-lint fmt --diff ./...
     - name: go lint
-      glob: "*.go"
+      glob: ["*.go", "go.mod", "go.sum", ".golangci.yml", "Makefile", "lefthook.yml"]
       run: golangci-lint run ./... && cd sdk && golangci-lint run ./...
     - name: dashboard
       root: internal/modules/ui/dashboard/
-      glob: "*.{ts,tsx,js,css,json,html}"
+      glob: ["internal/modules/ui/dashboard/*", "Makefile", "lefthook.yml"]
       run: pnpm format:check && pnpm lint && pnpm typecheck
     - name: copied code
-      glob: "*.{go,ts,tsx}"
+      glob: ["*.go", "*.ts", "*.tsx", ".jscpd.json", "Makefile", "lefthook.yml"]
       run: make dupes
 
 pre-push:
+  parallel: true
   jobs:
-    - name: check
-      run: make check
+    - name: go
+      glob: ["*.go", "go.mod", "go.sum", ".golangci.yml", "Makefile", "lefthook.yml"]
+      run: make check-go
+    - name: dashboard
+      glob: ["internal/modules/ui/dashboard/*", "Makefile", "lefthook.yml"]
+      run: make check-dashboard
+    - name: copied code
+      glob: ["*.go", "*.ts", "*.tsx", ".jscpd.json", "Makefile", "lefthook.yml"]
+      run: make dupes

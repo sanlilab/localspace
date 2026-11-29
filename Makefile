@@ -5,7 +5,7 @@ LDFLAGS := -X main.version=$(VERSION)
 # The dashboard: a Vite app the ui module embeds from its dist/.
 DASHBOARD := internal/modules/ui/dashboard
 
-.PHONY: help build dashboard types test test-integration lint dupes fmt check vuln tidy generate proto hooks release
+.PHONY: help build dashboard types test test-integration lint dupes fmt check check-go check-dashboard vuln tidy generate proto hooks release
 
 ## help: list the targets
 help:
@@ -72,14 +72,20 @@ fmt: $(DASHBOARD)/node_modules
 	cd $(DASHBOARD) && pnpm format
 
 ## check: what CI runs: fails on unformatted code, lint findings, copied code, type errors or failing tests
-check: $(DASHBOARD)/node_modules dupes
+check: check-go check-dashboard dupes
+
+## check-go: check's Go part (both modules): format, lint, tests with -race; needs no Node
+check-go:
 	golangci-lint fmt --diff ./...
 	cd sdk && golangci-lint fmt --diff ./...
 	golangci-lint run ./...
 	cd sdk && golangci-lint run ./...
-	cd $(DASHBOARD) && pnpm format:check && pnpm lint && pnpm typecheck
 	go test -race ./...
 	cd sdk && go test -race ./...
+
+## check-dashboard: check's dashboard part: prettier, oxlint, tsc
+check-dashboard: $(DASHBOARD)/node_modules
+	cd $(DASHBOARD) && pnpm format:check && pnpm lint && pnpm typecheck
 
 ## vuln: report known vulnerabilities in code both modules call, the Go release included (govulncheck; needs the network, so not part of check)
 vuln:
@@ -101,6 +107,6 @@ proto:
 		--go-grpc_out=sdk --go-grpc_opt=module=github.com/sanlilab/localspace/sdk \
 		api/localspace/plugin/v1/plugin.proto
 
-## hooks: install the git hooks of lefthook.yml (format and lint on commit, make check on push)
+## hooks: install the git hooks of lefthook.yml (checks on commit and push, each only for the side that changed)
 hooks:
 	go tool lefthook install

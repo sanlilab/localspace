@@ -53,11 +53,13 @@ context) for containers and the integration tests; pm2 for the pm2 plugin's inte
 only to regenerate code.
 
 ```bash
-make hooks             # once per clone: format, lint and copy-paste check on commit, make check on push (lefthook)
+make hooks             # once per clone: lefthook checks on commit and on push, each only for the side (Go, dashboard) that changed
 make build             # the dashboard (its dist/), then bin/localspace, bin/lo and the pm2 plugin bin/lo-plugin-pm2
 make fmt               # gofumpt, goimports, golines; prettier for the dashboard
-make check             # what CI runs (.github/workflows/ci.yml): format check, lint, copy-paste check, type check, tests with -race
-make dupes             # code copied across Go and the dashboard (jscpd, .jscpd.json); part of check
+make check             # everything CI can run: check-go, check-dashboard and dupes
+make check-go          # Go format check, lint and tests with -race (both modules); CI runs it when Go changed
+make check-dashboard   # prettier, oxlint and tsc; CI runs it when the dashboard changed
+make dupes             # code copied across Go and the dashboard (jscpd, .jscpd.json)
 make vuln              # known vulnerabilities in code lo calls, Go itself included (govulncheck; CI runs it weekly too)
 make test-integration  # every test, including Docker and the acceptance suite (test/acceptance)
 make types             # the dashboard's TypeScript types of internal/contract (tygo)

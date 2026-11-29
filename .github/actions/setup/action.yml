@@ -1,23 +1,35 @@
-# The toolchain the Makefile needs (see its first line): Go from go.mod, golangci-lint, pnpm and Node.
+# The toolchain the Makefile needs (see its first line): Go from go.mod, golangci-lint, pnpm and Node. A job that
+# checks only one side asks for only that side's tools.
 name: Set up the toolchain
 description: Go, golangci-lint, pnpm and Node, with their caches
+inputs:
+  go:
+    description: Set up Go and golangci-lint
+    default: "true"
+  node:
+    description: Set up pnpm and Node
+    default: "true"
 runs:
   using: composite
   steps:
-    - uses: actions/setup-go@v7
+    - if: inputs.go == 'true'
+      uses: actions/setup-go@v7
       with:
         go-version-file: go.mod
         cache-dependency-path: |
           go.sum
           sdk/go.sum
-    - uses: golangci/golangci-lint-action@v9
+    - if: inputs.go == 'true'
+      uses: golangci/golangci-lint-action@v9
       with:
         version: v2.15.0
         install-only: true
-    - uses: pnpm/action-setup@v6
+    - if: inputs.node == 'true'
+      uses: pnpm/action-setup@v6
       with:
         version: 12
-    - uses: actions/setup-node@v7
+    - if: inputs.node == 'true'
+      uses: actions/setup-node@v7
       with:
         node-version: 24
         cache: pnpm
