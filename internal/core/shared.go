@@ -105,18 +105,8 @@ func usesOf(t template.Template) map[string][]string {
 	uses := map[string][]string{}
 
 	for _, name := range slices.Sorted(maps.Keys(t.Services)) {
-		s := t.Services[name]
-
-		for target := range references(s) {
-			if _, isResource := t.Resources[target]; isResource {
-				uses[target] = append(uses[target], name)
-			}
-		}
-
-		for res := range s.Mounts {
-			if !slices.Contains(uses[res], name) {
-				uses[res] = append(uses[res], name)
-			}
+		for _, res := range t.ResourcesOf(name) {
+			uses[res] = append(uses[res], name)
 		}
 	}
 
@@ -568,7 +558,7 @@ func (c *Core) SharedList(ctx context.Context) ([]contract.SharedInstance, error
 // sharedAddress is the public URL and next URL of the service of shared instance inst, as user, a workspace that
 // uses it, shows them.
 func (c *Core) sharedAddress(ctx context.Context, user string, inst db.SharedInstance) (string, string) {
-	row, err := c.workspaceRow(ctx, c.store.Q(), user)
+	row, err := c.workspaceRow(ctx, user)
 	if err != nil {
 		return "", ""
 	}

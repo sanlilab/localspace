@@ -23,7 +23,6 @@ import (
 	"github.com/sanlilab/localspace/internal/core/env"
 	"github.com/sanlilab/localspace/internal/core/port"
 	"github.com/sanlilab/localspace/internal/core/ready"
-	"github.com/sanlilab/localspace/internal/core/ref"
 	"github.com/sanlilab/localspace/internal/core/state"
 	"github.com/sanlilab/localspace/internal/core/state/db"
 	"github.com/sanlilab/localspace/internal/core/template"
@@ -65,7 +64,7 @@ func (c *Core) Up(ctx context.Context, r contract.UpRequest) (contract.UpResult,
 // hold takes the lock of workspace name and brings its records in line with the machine, refusing a broken one; the
 // caller runs unlock when done.
 func (c *Core) hold(ctx context.Context, name string) (db.Workspace, func(), error) {
-	row, err := c.workspaceRow(ctx, c.store.Q(), name)
+	row, err := c.workspaceRow(ctx, name)
 	if err != nil {
 		return row, nil, err
 	}
@@ -197,12 +196,7 @@ func (c *Core) markRestarting(
 			continue
 		}
 
-		err = c.change(ctx, emit, u.Owner, contract.EventUnitRestarting, u.Name, "restarting "+u.Name,
-			func(q *db.Queries) error {
-				return q.SetUnitStatus(ctx, db.SetUnitStatusParams{
-					Status: contract.UnitRestarting, Owner: u.Owner, Name: u.Name,
-				})
-			})
+		err = c.setUnitStatus(ctx, emit, u, contract.UnitRestarting, contract.EventUnitRestarting, "restarting "+u.Name)
 		if err != nil {
 			return marked, err
 		}
@@ -291,7 +285,7 @@ func (c *Core) allocatePorts(ctx context.Context, l *loaded) error {
 	}
 
 	for name, u := range l.units {
-		if !c.listens(l, name, u) {
+		if c.ownPort(l, name, u) == 0 {
 			continue
 		}
 
@@ -310,20 +304,24 @@ func (c *Core) allocatePorts(ctx context.Context, l *loaded) error {
 	return c.refresh(ctx, l)
 }
 
-// listens reports whether unit name of l needs a host port: a service with a port, or an instance resource.
-func (c *Core) listens(l *loaded, name string, u db.Unit) bool {
+// ownPort is the port unit name of l listens on in its process or container, which its host port forwards to: a
+// service's port, or an instance resource's default port; 0 when it needs no host port.
+func (c *Core) ownPort(l *loaded, name string, u db.Unit) int {
 	if u.Kind == kindService {
-		return l.t.Services[name].Port > 0
+		return l.t.Services[name].Port
 	}
 
 	r, ok := l.t.Resources[name]
 	if !ok || l.resources[name].Isolation != string(contract.Instance) {
-		return false
+		return 0
 	}
 
 	provider, err := c.resource(r.Kind)
+	if err != nil {
+		return 0
+	}
 
-	return err == nil && provider.DefaultPort() > 0
+	return provider.DefaultPort()
 }
 
 // syncUnits records units for services and resources the template gained since the workspace was created.
@@ -366,28 +364,29 @@ func isShared(l *loaded, name string) bool {
 
 // setStatus records a workspace's status, with a workspace.status event when it changed.
 func (c *Core) setStatus(ctx context.Context, id, status string) error {
-	return c.store.Tx(ctx, func(q *db.Queries) error {
-		changed, err := q.SetWorkspaceStatus(ctx, db.SetWorkspaceStatusParams{
-			Status: status, UpdatedAt: now(), ID: id,
-		})
-		if err != nil {
-			return fmt.Errorf("record workspace status: %w", err)
-		}
-
-		if changed > 0 {
-			_, err = insertEvent(ctx, q, id, contract.EventWorkspaceStatus, "", status)
-		}
-
-		return err
+	return c.recordStatus(ctx, id, status, "workspace", func(q *db.Queries) (int64, error) {
+		return q.SetWorkspaceStatus(ctx, db.SetWorkspaceStatusParams{Status: status, UpdatedAt: now(), ID: id})
 	})
 }
 
 // recordSharedStatus records a shared instance's status, with a workspace.status event when it changed.
 func (c *Core) recordSharedStatus(ctx context.Context, id, status string) error {
+	return c.recordStatus(ctx, id, status, "shared instance", func(q *db.Queries) (int64, error) {
+		return q.SetSharedStatus(ctx, db.SetSharedStatusParams{Status: status, ID: id})
+	})
+}
+
+// recordStatus records status of what, owner id, with set, which reports how many rows changed, and adds a
+// workspace.status event when it changed.
+func (c *Core) recordStatus(
+	ctx context.Context,
+	id, status, what string,
+	set func(q *db.Queries) (int64, error),
+) error {
 	return c.store.Tx(ctx, func(q *db.Queries) error {
-		changed, err := q.SetSharedStatus(ctx, db.SetSharedStatusParams{Status: status, ID: id})
+		changed, err := set(q)
 		if err != nil {
-			return fmt.Errorf("record shared instance status: %w", err)
+			return fmt.Errorf("record %s status: %w", what, err)
 		}
 
 		if changed > 0 {
@@ -408,39 +407,16 @@ func selection(t template.Template, names []string) ([]string, []string, error) 
 	resources := map[string]bool{}
 
 	for _, name := range names {
-		s, ok := t.Services[name]
-		if !ok {
+		if _, ok := t.Services[name]; !ok {
 			return nil, nil, contract.Errorf(contract.NotFound, "the template has no service %s", name)
 		}
 
-		for target := range references(s) {
-			if _, isResource := t.Resources[target]; isResource {
-				resources[target] = true
-			}
-		}
-
-		for res := range s.Mounts {
+		for _, res := range t.ResourcesOf(name) {
 			resources[res] = true
 		}
 	}
 
 	return names, slices.Sorted(maps.Keys(resources)), nil
-}
-
-// references returns the services and resources s's env names.
-func references(s template.Service) map[string]bool {
-	out := map[string]bool{}
-
-	for _, v := range s.Env {
-		refs, _ := ref.Scan(v)
-		for _, r := range refs {
-			if r.Kind == ref.Attr {
-				out[r.Name] = true
-			}
-		}
-	}
-
-	return out
 }
 
 // order sorts services so that each comes after the services it references; a cycle is broken by name order.
@@ -460,7 +436,7 @@ func order(t template.Template, services []string) []string {
 
 		state[name] = 1
 
-		deps := references(t.Services[name])
+		deps := t.Services[name].References()
 		for _, dep := range slices.Sorted(maps.Keys(deps)) {
 			if want[dep] {
 				visit(dep)
@@ -476,6 +452,13 @@ func order(t template.Template, services []string) []string {
 	}
 
 	return out
+}
+
+// setUnitStatus records unit u's status, with an event of typ that says msg.
+func (c *Core) setUnitStatus(ctx context.Context, emit func(contract.Event), u db.Unit, status, typ, msg string) error {
+	return c.change(ctx, emit, u.Owner, typ, u.Name, msg, func(q *db.Queries) error {
+		return q.SetUnitStatus(ctx, db.SetUnitStatusParams{Status: status, Owner: u.Owner, Name: u.Name})
+	})
 }
 
 // fail records a unit as failed with its reason.
@@ -556,37 +539,40 @@ func (c *Core) started(
 	})
 }
 
-// startResource starts an instance resource's server, provides the resource and records its details.
+// startResource starts an instance resource's server, provides the resource and records its details; a resource
+// that cannot is recorded as failed.
 func (c *Core) startResource(ctx context.Context, ru *run, name string) {
+	if err := c.provideResource(ctx, ru, name); err != nil {
+		c.fail(ctx, ru, name, true, err)
+
+		return
+	}
+
+	_ = c.refresh(ctx, ru.l)
+}
+
+func (c *Core) provideResource(ctx context.Context, ru *run, name string) error {
 	l := ru.l
 	spec := l.spec(name)
 
 	provider, err := c.resource(spec.Kind)
 	if err != nil {
-		c.fail(ctx, ru, name, true, err)
-
-		return
+		return err
 	}
 
 	prov, err := c.provision(ctx, ru, name, provider, spec)
 	if err != nil {
-		c.fail(ctx, ru, name, true, err)
-
-		return
+		return err
 	}
 
 	details, err := provider.Provide(ctx, spec, prov)
 	if err != nil {
-		c.fail(ctx, ru, name, true, err)
-
-		return
+		return err
 	}
 
 	encoded, err := json.Marshal(details)
 	if err != nil {
-		c.fail(ctx, ru, name, true, err)
-
-		return
+		return err
 	}
 
 	err = c.change(ctx, ru.emit, l.row.ID, contract.EventResourceProvisioned, name, spec.Kind+" "+name+" ready",
@@ -595,18 +581,12 @@ func (c *Core) startResource(ctx context.Context, ru *run, name string) {
 				Details: string(encoded), Status: resourceReady, Owner: l.row.ID, Name: name,
 			})
 		})
-	if err == nil && prov.Handle != nil && spec.Isolation == contract.Instance {
-		err = c.started(ctx, ru, name, prov.Handle, prov.Unit.HostPort, "127.0.0.1", contract.EventUnitReady,
-			name+" running")
+	if err != nil || prov.Handle == nil || spec.Isolation != contract.Instance {
+		return err
 	}
 
-	if err != nil {
-		c.fail(ctx, ru, name, true, err)
-
-		return
-	}
-
-	_ = c.refresh(ctx, l)
+	return c.started(ctx, ru, name, prov.Handle, prov.Unit.HostPort, loopback4, contract.EventUnitReady,
+		name+" running")
 }
 
 // provision returns where resource name lives, starting its instance container when it has one.
@@ -666,10 +646,7 @@ func (c *Core) unitOf(ru *run, name string, vars []contract.EnvVar) contract.Uni
 	s := l.t.Services[name]
 	unit := l.units[name]
 
-	repo := s.Repo
-	if l.row.Mode == contract.ModeWorktree {
-		repo = l.row.Template
-	}
+	repo := l.repoOf(s)
 
 	u := contract.Unit{
 		Owner: l.row.ID, Name: name, Group: groupOf(l.row), Endpoint: unit.Endpoint, Image: s.Image,
@@ -692,7 +669,7 @@ func (c *Core) unitOf(ru *run, name string, vars []contract.EnvVar) contract.Uni
 		c.reachPublic(&u, l)
 	}
 
-	for target := range references(s) {
+	for target := range s.References() {
 		network := ""
 
 		if r, ok := l.resources[target]; ok && r.Isolation == string(contract.Database) && r.Server == "" {
@@ -755,23 +732,27 @@ func (c *Core) logsRoot() string {
 	return filepath.Join(c.home, "logs")
 }
 
-// startService runs a service's setup, starts it and waits until it is ready.
+// startService runs a service's setup, starts it and waits until it is ready; a service that cannot is recorded as
+// failed.
 func (c *Core) startService(ctx context.Context, ru *run, name string) {
+	if err := c.runService(ctx, ru, name); err != nil {
+		c.fail(ctx, ru, name, false, err)
+	}
+}
+
+func (c *Core) runService(ctx context.Context, ru *run, name string) error {
 	l := ru.l
 	unit := l.units[name]
+	s := l.t.Services[name]
 
 	engine, err := c.engine(unit.Engine)
 	if err != nil {
-		c.fail(ctx, ru, name, false, err)
-
-		return
+		return err
 	}
 
 	vars, err := c.buildEnv(ctx, l, name, ru.flags[name])
 	if err != nil {
-		c.fail(ctx, ru, name, false, err)
-
-		return
+		return err
 	}
 
 	u := c.unitOf(ru, name, vars)
@@ -779,61 +760,45 @@ func (c *Core) startService(ctx context.Context, ru *run, name string) {
 	h := handleOf(unit)
 
 	if running(ctx, engine, u, h) {
-		return
+		return nil
 	}
 
 	c.newRun(ctx, l.row, unit, engine, u, h)
 
 	typ := contract.EventUnitStarting
-	if l.t.Services[name].RunKind() == contract.RunContainer {
+	if s.RunKind() == contract.RunContainer {
 		typ = contract.EventUnitBuilding
 	}
 
 	_ = c.change(ctx, ru.emit, l.row.ID, typ, name, "starting "+name, noop)
 
-	if err = c.runBefore(ctx, engine, u, l.t.Services[name].Setup, "setup of "+name); err != nil {
-		c.fail(ctx, ru, name, false, err)
-
-		return
+	if err = c.runBefore(ctx, engine, u, s.Setup, "setup of "+name); err != nil {
+		return err
 	}
 
 	if err = c.seed(ctx, ru, engine, u, name); err != nil {
-		c.fail(ctx, ru, name, false, err)
-
-		return
+		return err
 	}
 
 	if err = c.checkReach(ctx, ru, engine, u); err != nil {
-		c.fail(ctx, ru, name, false, err)
-
-		return
+		return err
 	}
 
 	if h, err = engine.Start(ctx, u); err != nil {
-		c.fail(ctx, ru, name, false, err)
-
-		return
+		return err
 	}
 
 	if err = c.started(ctx, ru, name, h, u.HostPort, "", contract.EventUnitStarting, "started "+name); err != nil {
-		c.fail(ctx, ru, name, false, err)
-
-		return
+		return err
 	}
 
 	if err = c.recordPublicURL(ctx, l, name); err != nil {
-		c.fail(ctx, ru, name, false, err)
-
-		return
+		return err
 	}
-
-	s := l.t.Services[name]
 
 	loopback, err := ready.Wait(ctx, ready.Check{Port: u.HostPort, Ready: s.Ready, Dir: u.Dir, Env: u.Env})
 	if err != nil {
-		c.fail(ctx, ru, name, false, fmt.Errorf("%s: %w", name, err))
-
-		return
+		return fmt.Errorf("%s: %w", name, err)
 	}
 
 	msg := name + " ready"
@@ -841,9 +806,7 @@ func (c *Core) startService(ctx context.Context, ru *run, name string) {
 		msg = fmt.Sprintf("%s ready on %s", name, hostPortString(loopback, u.HostPort))
 	}
 
-	if err = c.started(ctx, ru, name, h, u.HostPort, loopback, contract.EventUnitReady, msg); err != nil {
-		c.fail(ctx, ru, name, false, err)
-	}
+	return c.started(ctx, ru, name, h, u.HostPort, loopback, contract.EventUnitReady, msg)
 }
 
 // recordPublicURL records the public URL service name of l was started with, the one in its env, which stays its
@@ -920,7 +883,7 @@ func (c *Core) checkReach(ctx context.Context, ru *run, engine contract.Engine, 
 		return nil
 	}
 
-	for target := range references(ru.l.t.Services[u.Name]) {
+	for target := range ru.l.t.Services[u.Name].References() {
 		ts, ok := ru.l.t.Services[target]
 		if !ok || ts.RunKind() != contract.RunProcess || ts.Port == 0 {
 			continue
@@ -982,7 +945,7 @@ func (c *Core) settle(ctx context.Context, l *loaded) (contract.Workspace, error
 
 // Down implements [contract.Core].
 func (c *Core) Down(ctx context.Context, name string, services []string) (contract.Workspace, error) {
-	row, err := c.workspaceRow(ctx, c.store.Q(), name)
+	row, err := c.workspaceRow(ctx, name)
 	if err != nil {
 		return contract.Workspace{}, err
 	}
@@ -1073,12 +1036,7 @@ func (c *Core) stopUnit(ctx context.Context, row db.Workspace, u db.Unit) error 
 	}
 
 	if u.Status != contract.UnitRestarting {
-		err = c.change(ctx, nil, u.Owner, contract.EventUnitStopping, u.Name, "stopping "+u.Name,
-			func(q *db.Queries) error {
-				return q.SetUnitStatus(ctx, db.SetUnitStatusParams{
-					Status: contract.UnitStopping, Owner: u.Owner, Name: u.Name,
-				})
-			})
+		err = c.setUnitStatus(ctx, nil, u, contract.UnitStopping, contract.EventUnitStopping, "stopping "+u.Name)
 		if err != nil {
 			return err
 		}
@@ -1129,12 +1087,7 @@ func (c *Core) settleInterrupted(ctx context.Context, row db.Workspace, u db.Uni
 
 // recordRunning records a unit an operation left unsettled, which its engine says runs, as running.
 func (c *Core) recordRunning(ctx context.Context, u db.Unit) {
-	_ = c.change(ctx, nil, u.Owner, contract.EventUnitReady, u.Name, u.Name+" runs",
-		func(q *db.Queries) error {
-			return q.SetUnitStatus(ctx, db.SetUnitStatusParams{
-				Status: contract.UnitRunning, Owner: u.Owner, Name: u.Name,
-			})
-		})
+	_ = c.setUnitStatus(ctx, nil, u, contract.UnitRunning, contract.EventUnitReady, u.Name+" runs")
 }
 
 // removeUnits stops and removes every unit of a workspace, drops its resources and removes its networks and
@@ -1245,7 +1198,7 @@ func (c *Core) Logs(
 	follow bool,
 	emit func(contract.LogLine) error,
 ) error {
-	row, err := c.workspaceRow(ctx, c.store.Q(), name)
+	row, err := c.workspaceRow(ctx, name)
 	if err != nil {
 		return err
 	}

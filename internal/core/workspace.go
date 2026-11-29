@@ -604,7 +604,7 @@ func (c *Core) List(ctx context.Context) ([]contract.Workspace, error) {
 
 // Get implements [contract.Core].
 func (c *Core) Get(ctx context.Context, name string) (contract.Workspace, error) {
-	row, err := c.workspaceRow(ctx, c.store.Q(), name)
+	row, err := c.workspaceRow(ctx, name)
 	if err != nil {
 		return contract.Workspace{}, err
 	}
@@ -616,8 +616,8 @@ func (c *Core) Get(ctx context.Context, name string) (contract.Workspace, error)
 	return c.view(ctx, row)
 }
 
-func (c *Core) workspaceRow(ctx context.Context, q *db.Queries, name string) (db.Workspace, error) {
-	row, err := q.GetWorkspaceByName(ctx, name)
+func (c *Core) workspaceRow(ctx context.Context, name string) (db.Workspace, error) {
+	row, err := c.store.Q().GetWorkspaceByName(ctx, name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return row, contract.Errorf(contract.NotFound, "no workspace %s", name)
 	}
@@ -727,7 +727,7 @@ func sourceOf(s db.Source) contract.Source {
 
 // Remove implements [contract.Core].
 func (c *Core) Remove(ctx context.Context, name string, force bool) (contract.Removal, error) {
-	row, err := c.workspaceRow(ctx, c.store.Q(), name)
+	row, err := c.workspaceRow(ctx, name)
 	if err != nil {
 		return contract.Removal{}, err
 	}

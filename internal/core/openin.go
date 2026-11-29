@@ -46,19 +46,9 @@ func (c *Core) OpenIn(ctx context.Context, name, svc, editor string) (contract.O
 
 // serviceDir is the directory a service runs from in its workspace's checkout, and its framework.
 func (c *Core) serviceDir(ctx context.Context, name, svc string) (string, string, error) {
-	row, err := c.workspaceRow(ctx, c.store.Q(), name)
+	l, s, err := c.loadService(ctx, name, svc)
 	if err != nil {
 		return "", "", err
-	}
-
-	l, err := c.load(ctx, row)
-	if err != nil {
-		return "", "", err
-	}
-
-	s, ok := l.t.Services[svc]
-	if !ok {
-		return "", "", contract.Errorf(contract.NotFound, "workspace %s has no service %s", name, svc)
 	}
 
 	unit, own := l.units[svc]
@@ -67,10 +57,7 @@ func (c *Core) serviceDir(ctx context.Context, name, svc string) (string, string
 			"%s is the shared instance %s@%s; its code is not in workspace %s", svc, svc, p.instance.Ref, name)
 	}
 
-	repo := s.Repo
-	if row.Mode == contract.ModeWorktree {
-		repo = row.Template
-	}
+	repo := l.repoOf(s)
 
 	for _, src := range l.sources {
 		if src.Repo != repo {

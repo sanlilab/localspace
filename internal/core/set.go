@@ -19,7 +19,7 @@ const shortSHA = 7
 
 // Set implements [contract.Core].
 func (c *Core) Set(ctx context.Context, r contract.SetRequest) (contract.SetResult, error) {
-	row, err := c.workspaceRow(ctx, c.store.Q(), r.Name)
+	row, err := c.workspaceRow(ctx, r.Name)
 	if err != nil {
 		return contract.SetResult{}, err
 	}

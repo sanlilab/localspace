@@ -54,6 +54,40 @@ func modeOf(row db.Workspace) template.Mode {
 	return template.TemplateMode
 }
 
+// loadWorkspace reads workspace name and its template.
+func (c *Core) loadWorkspace(ctx context.Context, name string) (*loaded, error) {
+	row, err := c.workspaceRow(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+
+	return c.load(ctx, row)
+}
+
+// loadService reads workspace name and its template, and returns the template's service svc.
+func (c *Core) loadService(ctx context.Context, name, svc string) (*loaded, template.Service, error) {
+	l, err := c.loadWorkspace(ctx, name)
+	if err != nil {
+		return nil, template.Service{}, err
+	}
+
+	s, ok := l.t.Services[svc]
+	if !ok {
+		return nil, template.Service{}, contract.Errorf(contract.NotFound, "workspace %s has no service %s", name, svc)
+	}
+
+	return l, s, nil
+}
+
+// repoOf is the repository service s of l runs from: its own, or, in a worktree's workspace, the worktree's.
+func (l *loaded) repoOf(s template.Service) string {
+	if l.row.Mode == contract.ModeWorktree {
+		return l.row.Template
+	}
+
+	return s.Repo
+}
+
 // load reads a workspace and its template, refusing a template that no longer validates.
 func (c *Core) load(ctx context.Context, row db.Workspace) (*loaded, error) {
 	t, err := c.loadTemplate(row.TemplateDir, row.TemplateFile, modeOf(row))
@@ -321,18 +355,9 @@ func (c *Core) secrets() (contract.Secret, error) {
 
 // Env implements [contract.Core].
 func (c *Core) Env(ctx context.Context, name, svc string, reveal bool) ([]contract.EnvVar, error) {
-	row, err := c.workspaceRow(ctx, c.store.Q(), name)
+	l, _, err := c.loadService(ctx, name, svc)
 	if err != nil {
 		return nil, err
-	}
-
-	l, err := c.load(ctx, row)
-	if err != nil {
-		return nil, err
-	}
-
-	if _, ok := l.t.Services[svc]; !ok {
-		return nil, contract.Errorf(contract.NotFound, "workspace %s has no service %s", name, svc)
 	}
 
 	vars, err := c.buildEnv(ctx, l, svc, nil)

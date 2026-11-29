@@ -311,12 +311,7 @@ func templateUsage(s contract.TemplateSummary, avg averages) *contract.TemplateU
 
 // StartNeed implements [contract.Core].
 func (c *Core) StartNeed(ctx context.Context, r contract.UpRequest) (contract.StartNeed, error) {
-	row, err := c.workspaceRow(ctx, c.store.Q(), r.Name)
-	if err != nil {
-		return contract.StartNeed{}, err
-	}
-
-	l, err := c.load(ctx, row)
+	l, err := c.loadWorkspace(ctx, r.Name)
 	if err != nil {
 		return contract.StartNeed{}, err
 	}

@@ -16,7 +16,7 @@ import (
 // DBReset implements [contract.Core]: an instance's server is removed with its data and started again from the
 // seed; a database is dropped and cloned again.
 func (c *Core) DBReset(ctx context.Context, name, res string) (contract.ResourceState, error) {
-	row, err := c.workspaceRow(ctx, c.store.Q(), name)
+	row, err := c.workspaceRow(ctx, name)
 	if err != nil {
 		return contract.ResourceState{}, err
 	}
@@ -144,7 +144,7 @@ func (c *Core) volumesOf(provider contract.Resource, spec contract.ResourceSpec)
 // DataSizes implements [contract.Core]: each instance resource's volumes, measured by its pinned engine when that
 // engine can; every engine and endpoint is asked once.
 func (c *Core) DataSizes(ctx context.Context, name string) ([]contract.DataSize, error) {
-	row, err := c.workspaceRow(ctx, c.store.Q(), name)
+	row, err := c.workspaceRow(ctx, name)
 	if err != nil {
 		return nil, err
 	}
@@ -223,18 +223,9 @@ func (c *Core) volumeSizes(
 
 // Exec implements [contract.Core]: argv runs in the service's directory with its env, or in its container.
 func (c *Core) Exec(ctx context.Context, name, svc string, argv []string, stdio contract.Stdio) (int, error) {
-	row, err := c.workspaceRow(ctx, c.store.Q(), name)
+	l, _, err := c.loadService(ctx, name, svc)
 	if err != nil {
 		return 0, err
-	}
-
-	l, err := c.load(ctx, row)
-	if err != nil {
-		return 0, err
-	}
-
-	if _, ok := l.t.Services[svc]; !ok {
-		return 0, contract.Errorf(contract.NotFound, "workspace %s has no service %s", name, svc)
 	}
 
 	unit, own := l.units[svc]

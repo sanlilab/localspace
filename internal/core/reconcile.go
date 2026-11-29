@@ -126,10 +126,7 @@ func (c *Core) refreshUnit(ctx context.Context, row db.Workspace, u db.Unit) {
 		return
 	}
 
-	_ = c.change(ctx, nil, u.Owner, contract.EventUnitExited, u.Name, u.Name+" is "+status,
-		func(q *db.Queries) error {
-			return q.SetUnitStatus(ctx, db.SetUnitStatusParams{Status: status, Owner: u.Owner, Name: u.Name})
-		})
+	_ = c.setUnitStatus(ctx, nil, u, status, contract.EventUnitExited, u.Name+" is "+status)
 }
 
 // runningStatus turns an up workspace partial when one of its units stopped, and down when none runs; a starting

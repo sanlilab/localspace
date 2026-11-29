@@ -50,7 +50,7 @@ const headRev = "HEAD"
 // serviceCheckout finds the source of service in workspace name and where to read its history: its checkout at HEAD
 // when one exists, else its repository at the recorded commit.
 func (c *Core) serviceCheckout(ctx context.Context, name, service string) (db.Source, string, string, error) {
-	row, err := c.workspaceRow(ctx, c.store.Q(), name)
+	row, err := c.workspaceRow(ctx, name)
 	if err != nil {
 		return db.Source{}, "", "", err
 	}

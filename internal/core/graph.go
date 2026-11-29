@@ -54,14 +54,7 @@ func (c *Core) Graph(ctx context.Context) (contract.Graph, error) {
 		g.workspace(ws)
 
 		for _, name := range slices.Sorted(maps.Keys(t.Services)) {
-			s := t.Services[name]
-			targets := references(s)
-
-			for res := range s.Mounts {
-				targets[res] = true
-			}
-
-			for _, target := range slices.Sorted(maps.Keys(targets)) {
+			for _, target := range slices.Sorted(maps.Keys(t.Services[name].Reaches())) {
 				g.link(g.nodeOf(ws, name), g.nodeOf(ws, target))
 			}
 		}

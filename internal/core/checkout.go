@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -44,7 +45,7 @@ type canonical struct {
 // Checkout implements [contract.Core]: the template's own ports forward to this workspace, taken over from the
 // workspace that had them.
 func (c *Core) Checkout(ctx context.Context, name string) (contract.CheckoutResult, error) {
-	row, err := c.workspaceRow(ctx, c.store.Q(), name)
+	row, err := c.workspaceRow(ctx, name)
 	if err != nil {
 		return contract.CheckoutResult{}, err
 	}
@@ -144,12 +145,7 @@ func (c *Core) Checkouts(ctx context.Context) ([]contract.HeldPort, error) {
 // CheckoutPlan implements [contract.Core]: what Checkout would forward, take from another workspace, free and
 // refuse for, read without the checkout lock, since it changes nothing.
 func (c *Core) CheckoutPlan(ctx context.Context, name string) (contract.CheckoutPlan, error) {
-	row, err := c.workspaceRow(ctx, c.store.Q(), name)
-	if err != nil {
-		return contract.CheckoutPlan{}, err
-	}
-
-	l, err := c.load(ctx, row)
+	l, err := c.loadWorkspace(ctx, name)
 	if err != nil {
 		return contract.CheckoutPlan{}, err
 	}
@@ -275,17 +271,8 @@ func (c *Core) canonicalPorts(l *loaded) ([]canonical, []contract.CheckoutConfli
 
 	for _, name := range slices.Sorted(maps.Keys(l.units)) {
 		u := l.units[name]
-		p := 0
 
-		switch {
-		case u.Kind == kindService:
-			p = l.t.Services[name].Port
-		case l.resources[name].Isolation == string(contract.Instance):
-			if provider, err := c.resource(l.resources[name].Kind); err == nil {
-				p = provider.DefaultPort()
-			}
-		}
-
+		p := c.ownPort(l, name, u)
 		if p == 0 || !u.HostPort.Valid {
 			continue
 		}
@@ -295,12 +282,9 @@ func (c *Core) canonicalPorts(l *loaded) ([]canonical, []contract.CheckoutConfli
 				l.row.Name)
 		}
 
-		loopback := u.Loopback.String
-		if loopback == "" {
-			loopback = loopback4
-		}
-
-		out = append(out, canonical{port: p, unit: name, hostPort: int(u.HostPort.Int64), loopback: loopback})
+		out = append(out, canonical{
+			port: p, unit: name, hostPort: int(u.HostPort.Int64), loopback: cmp.Or(u.Loopback.String, loopback4),
+		})
 	}
 
 	if len(out) == 0 {

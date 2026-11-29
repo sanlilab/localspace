@@ -114,6 +114,42 @@ func (s Service) RunKind() contract.RunKind {
 	return contract.RunContainer
 }
 
+// References are the names, of services and resources, that s's env refers to. A value that does not scan was
+// reported when the template loaded.
+func (s Service) References() map[string]bool {
+	out := map[string]bool{}
+
+	for _, v := range s.Env {
+		refs, _ := ref.Scan(v)
+		for _, r := range refs {
+			if r.Kind == ref.Attr {
+				out[r.Name] = true
+			}
+		}
+	}
+
+	return out
+}
+
+// Reaches are what s refers to in its env and the volumes it mounts.
+func (s Service) Reaches() map[string]bool {
+	out := s.References()
+	for res := range s.Mounts {
+		out[res] = true
+	}
+
+	return out
+}
+
+// ResourcesOf are the resources of t that service name reaches, sorted.
+func (t Template) ResourcesOf(name string) []string {
+	return lo.Filter(slices.Sorted(maps.Keys(t.Services[name].Reaches())), func(target string, _ int) bool {
+		_, isResource := t.Resources[target]
+
+		return isResource
+	})
+}
+
 // Switch actions: what `lo set` does to a service whose source changed.
 const (
 	SwitchRestart = "restart"
@@ -503,7 +539,7 @@ func (c *checker) checkSeed(at func(...string) []string, name string, r Resource
 		)
 	case !ok:
 		c.addf(at("seed", "service"), "the seed runs in %q, which is not a service of the template", r.Seed.Service)
-	case !refersTo(s, name):
+	case !s.Reaches()[name]:
 		c.addf(
 			at("seed", "service"),
 			"%s does not reference %s in its env or mounts, so its seed command cannot reach it",
@@ -534,22 +570,6 @@ func (c *checker) checkSeedFile(at func(...string) []string, r Resource) {
 	if _, err := os.Stat(Path(c.dir, file)); err != nil {
 		c.addf(at("seed"), "seed %s does not exist", file)
 	}
-}
-
-// refersTo reports whether service s reaches resource name: a reference in its env, or a mount.
-func refersTo(s Service, name string) bool {
-	if _, mounted := s.Mounts[name]; mounted {
-		return true
-	}
-
-	for _, v := range s.Env {
-		refs, _ := ref.Scan(v)
-		if slices.ContainsFunc(refs, func(r ref.Ref) bool { return r.Kind == ref.Attr && r.Name == name }) {
-			return true
-		}
-	}
-
-	return false
 }
 
 func (c *checker) checkKey(path []string, name string) {

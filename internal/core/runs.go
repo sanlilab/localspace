@@ -59,7 +59,7 @@ func (c *Core) newRun(
 
 // unitRow is one unit a workspace shows, its own or a shared instance's it uses, with the row it runs under.
 func (c *Core) unitRow(ctx context.Context, name, unit string) (db.Workspace, db.Unit, error) {
-	row, err := c.workspaceRow(ctx, c.store.Q(), name)
+	row, err := c.workspaceRow(ctx, name)
 	if err != nil {
 		return row, db.Unit{}, err
 	}

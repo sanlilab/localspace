@@ -383,12 +383,7 @@ func (c *Core) portsForApply(ctx context.Context, p contract.Proxy, routes, move
 // OpenURL implements [contract.Core]: the public URL of a workspace's service, or of its only exposed service: the
 // one a running service started with.
 func (c *Core) OpenURL(ctx context.Context, name, svc string) (string, error) {
-	row, err := c.workspaceRow(ctx, c.store.Q(), name)
-	if err != nil {
-		return "", err
-	}
-
-	l, err := c.load(ctx, row)
+	l, err := c.loadWorkspace(ctx, name)
 	if err != nil {
 		return "", err
 	}
