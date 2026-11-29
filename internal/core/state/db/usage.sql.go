@@ -18,6 +18,23 @@ func (q *Queries) DeleteUsageSamplesBefore(ctx context.Context, at string) error
 	return err
 }
 
+const hasUsageSampleSince = `-- name: HasUsageSampleSince :one
+SELECT EXISTS(SELECT 1 FROM usage_samples WHERE workspace_id = ? AND kind = ? AND at > ?)
+`
+
+type HasUsageSampleSinceParams struct {
+	WorkspaceID string
+	Kind        string
+	At          string
+}
+
+func (q *Queries) HasUsageSampleSince(ctx context.Context, arg HasUsageSampleSinceParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, hasUsageSampleSince, arg.WorkspaceID, arg.Kind, arg.At)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const insertUsageSample = `-- name: InsertUsageSample :exec
 INSERT INTO usage_samples (at, template, workspace_id, unit, kind, bytes) VALUES (?, ?, ?, ?, ?, ?)
 `
@@ -43,26 +60,10 @@ func (q *Queries) InsertUsageSample(ctx context.Context, arg InsertUsageSamplePa
 	return err
 }
 
-const lastUsageSampleAt = `-- name: LastUsageSampleAt :one
-SELECT CAST(COALESCE(MAX(at), '') AS TEXT) FROM usage_samples WHERE workspace_id = ? AND kind = ?
-`
-
-type LastUsageSampleAtParams struct {
-	WorkspaceID string
-	Kind        string
-}
-
-func (q *Queries) LastUsageSampleAt(ctx context.Context, arg LastUsageSampleAtParams) (string, error) {
-	row := q.db.QueryRowContext(ctx, lastUsageSampleAt, arg.WorkspaceID, arg.Kind)
-	var column_1 string
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const listUsageAverages = `-- name: ListUsageAverages :many
 SELECT template, kind, unit, CAST(AVG(bytes) AS INTEGER) AS average, CAST(MAX(bytes) AS INTEGER) AS peak,
   COUNT(*) AS samples
-FROM usage_samples GROUP BY template, kind, unit ORDER BY template, kind, unit
+FROM usage_samples GROUP BY template, kind, unit
 `
 
 type ListUsageAveragesRow struct {

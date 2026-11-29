@@ -96,7 +96,7 @@ func (c *Core) recordBeforeRemove(ctx context.Context, row db.Workspace) {
 	}
 
 	if units, err := c.store.Q().ListUnits(ctx, row.ID); err == nil {
-		_ = c.recordMemory(ctx, map[string]db.Workspace{row.ID: row}, units)
+		c.recordBeforeStop(ctx, row, units)
 	}
 
 	_ = c.recordDisk(ctx, row)
@@ -105,9 +105,8 @@ func (c *Core) recordBeforeRemove(ctx context.Context, row db.Workspace) {
 // recordMemory measures the units that ran long enough, of the workspaces whose memory was not recorded lately, and
 // records each one's memory under its workspace's template.
 func (c *Core) recordMemory(ctx context.Context, byID map[string]db.Workspace, units []db.Unit) error {
-	type key struct{ engine, endpoint string }
+	var owned []db.Unit
 
-	groups := map[key][]db.Unit{}
 	due := map[string]bool{}
 
 	for _, u := range units {
@@ -122,27 +121,19 @@ func (c *Core) recordMemory(ctx context.Context, byID map[string]db.Workspace, u
 		}
 
 		if isDue {
-			k := key{u.Engine, u.Endpoint}
-			groups[k] = append(groups[k], u)
+			owned = append(owned, u)
 		}
 	}
 
-	var samples []db.InsertUsageSampleParams
-
+	_, measured := c.measureAll(ctx, owned)
+	samples := make([]db.InsertUsageSampleParams, 0, len(measured))
 	at := now()
 
-	for k, us := range groups {
-		_, measured, ok := c.measure(ctx, k.engine, k.endpoint, us)
-		if !ok {
-			continue
-		}
-
-		for _, m := range measured {
-			samples = append(samples, db.InsertUsageSampleParams{
-				At: at, Template: byID[m.Owner].Template, WorkspaceID: m.Owner, Unit: m.Unit,
-				Kind: contract.UsageMemory, Bytes: int64(m.Memory), //nolint:gosec // resident memory fits
-			})
-		}
+	for _, m := range measured {
+		samples = append(samples, db.InsertUsageSampleParams{
+			At: at, Template: byID[m.Owner].Template, WorkspaceID: m.Owner, Unit: m.Unit,
+			Kind: contract.UsageMemory, Bytes: int64(m.Memory), //nolint:gosec // resident memory fits
+		})
 	}
 
 	return c.insertSamples(ctx, samples)
@@ -190,16 +181,14 @@ func (c *Core) recordDisk(ctx context.Context, row db.Workspace) error {
 	return c.insertSamples(ctx, samples)
 }
 
-// due reports whether workspace id's last sample of kind is older than every.
+// due reports whether workspace id has no sample of kind newer than every.
 func (c *Core) due(ctx context.Context, id, kind string, every time.Duration) bool {
-	last, err := c.store.Q().LastUsageSampleAt(ctx, db.LastUsageSampleAtParams{WorkspaceID: id, Kind: kind})
-	if err != nil {
-		return false
-	}
+	cutoff := time.Now().UTC().Add(-every).Format(time.RFC3339)
 
-	at, err := time.Parse(time.RFC3339, last)
+	recent, err := c.store.Q().HasUsageSampleSince(
+		ctx, db.HasUsageSampleSinceParams{WorkspaceID: id, Kind: kind, At: cutoff})
 
-	return err != nil || time.Since(at) >= every
+	return err == nil && !recent
 }
 
 // insertSamples records samples and forgets those older than usageKept.
@@ -255,6 +244,10 @@ func dirSize(ctx context.Context, dir string) (int64, error) {
 
 // averages reads the recorded averages, by template.
 func (c *Core) averages(ctx context.Context) (map[string]averages, error) {
+	if !c.recording.Load() {
+		return map[string]averages{}, nil // with recording off nothing is shown or asked
+	}
+
 	rows, err := c.store.Q().ListUsageAverages(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("read usage: %w", err)
@@ -283,34 +276,33 @@ func (c *Core) averages(ctx context.Context) (map[string]averages, error) {
 // templateUsage is what a workspace of template s uses on average, counting only what s still has; nil when
 // nothing of it was recorded.
 func templateUsage(s contract.TemplateSummary, avg averages) *contract.TemplateUsage {
-	var services, resources []string
+	u := contract.TemplateUsage{Units: []contract.UnitAverage{}}
+
+	// take adds what was recorded of a unit to the usage and returns its average.
+	take := func(kind, name string) uint64 {
+		a, ok := avg[kind][name]
+		if ok {
+			u.Units = append(u.Units, a)
+		}
+
+		return a.Average
+	}
+
 	for _, v := range s.Services {
-		services = append(services, v.Name)
+		u.Memory += take(contract.UsageMemory, v.Name)
 	}
 
 	for _, r := range s.Resources {
-		resources = append(resources, r.Name)
+		u.Memory += take(contract.UsageMemory, r.Name)
 	}
 
-	u := contract.TemplateUsage{Units: []contract.UnitAverage{}}
-
-	add := func(kind string, names []string) {
-		for _, n := range names {
-			if a, ok := avg[kind][n]; ok {
-				u.Units = append(u.Units, a)
-
-				if kind == contract.UsageMemory {
-					u.Memory += a.Average
-				} else {
-					u.Disk += a.Average
-				}
-			}
-		}
+	for _, r := range s.Resources {
+		u.Disk += take(contract.UsageVolume, r.Name)
 	}
 
-	add(contract.UsageMemory, append(services, resources...))
-	add(contract.UsageVolume, resources)
-	add(contract.UsageWorktree, s.Repos)
+	for _, repo := range s.Repos {
+		u.Disk += take(contract.UsageWorktree, repo)
+	}
 
 	if len(u.Units) == 0 {
 		return nil
@@ -347,10 +339,6 @@ func (c *Core) startNeed(
 	named, services, resources []string,
 ) (contract.StartNeed, error) {
 	need := contract.StartNeed{Workspace: l.row.Name, Template: l.row.Template}
-
-	if !c.recording.Load() {
-		return need, nil
-	}
 
 	all, err := c.averages(ctx)
 	if err != nil {
@@ -395,14 +383,14 @@ func (c *Core) startNeed(
 func shortReason(need contract.StartNeed, named []string) string {
 	var short []string
 
-	if need.Memory > need.MemoryFree {
-		short = append(short, fmt.Sprintf("%s of memory on average and %s is free",
-			units.BytesSize(float64(need.Memory)), units.BytesSize(float64(need.MemoryFree))))
-	}
-
-	if need.Disk > need.DiskFree {
-		short = append(short, fmt.Sprintf("%s of disk on average and %s is free",
-			units.BytesSize(float64(need.Disk)), units.BytesSize(float64(need.DiskFree))))
+	for _, r := range []struct {
+		what       string
+		need, free uint64
+	}{{"memory", need.Memory, need.MemoryFree}, {"disk", need.Disk, need.DiskFree}} {
+		if r.need > r.free {
+			short = append(short, fmt.Sprintf("%s of %s on average and %s is free",
+				bytesSize(r.need), r.what, bytesSize(r.free)))
+		}
 	}
 
 	if len(short) == 0 {
@@ -416,6 +404,8 @@ func shortReason(need contract.StartNeed, named []string) string {
 
 	return what + " uses " + strings.Join(short, "; it uses ")
 }
+
+func bytesSize(n uint64) string { return units.BytesSize(float64(n)) }
 
 // hostFree is the memory the machine has available and what the filesystem of path has free.
 func hostFree(ctx context.Context, path string) (uint64, uint64, error) {

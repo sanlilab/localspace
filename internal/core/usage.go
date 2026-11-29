@@ -26,38 +26,16 @@ func (c *Core) Usage(ctx context.Context) (contract.Usage, error) {
 		return contract.Usage{}, fmt.Errorf("read units: %w", err)
 	}
 
-	type key struct{ engine, endpoint string }
-
-	groups := map[key][]db.Unit{}
-	for _, u := range units {
-		k := key{u.Engine, u.Endpoint}
-		groups[k] = append(groups[k], u)
-	}
-
-	usage := contract.Usage{At: time.Now().UTC(), Engines: []contract.EngineUsage{}, Units: []contract.UnitUsage{}}
+	usage := contract.Usage{At: time.Now().UTC()}
 
 	var (
 		wg      sync.WaitGroup
-		mu      sync.Mutex
 		hostErr error
 	)
 
 	wg.Go(func() { usage.Host, hostErr = hostUsage(ctx) })
 
-	for k, us := range groups {
-		wg.Go(func() {
-			eu, measured, ok := c.measure(ctx, k.engine, k.endpoint, us)
-			if !ok {
-				return
-			}
-
-			mu.Lock()
-			defer mu.Unlock()
-
-			usage.Engines = append(usage.Engines, eu)
-			usage.Units = append(usage.Units, measured...)
-		})
-	}
+	usage.Engines, usage.Units = c.measureAll(ctx, units)
 
 	wg.Wait()
 
@@ -73,6 +51,43 @@ func (c *Core) Usage(ctx context.Context) (contract.Usage, error) {
 	})
 
 	return usage, nil
+}
+
+// measureAll groups units by engine endpoint and measures every group at the same time. The results are unordered.
+func (c *Core) measureAll(ctx context.Context, units []db.Unit) ([]contract.EngineUsage, []contract.UnitUsage) {
+	type key struct{ engine, endpoint string }
+
+	groups := map[key][]db.Unit{}
+	for _, u := range units {
+		k := key{u.Engine, u.Endpoint}
+		groups[k] = append(groups[k], u)
+	}
+
+	var (
+		wg      sync.WaitGroup
+		mu      sync.Mutex
+		engines = []contract.EngineUsage{}
+		out     = []contract.UnitUsage{}
+	)
+
+	for k, us := range groups {
+		wg.Go(func() {
+			eu, measured, ok := c.measure(ctx, k.engine, k.endpoint, us)
+			if !ok {
+				return
+			}
+
+			mu.Lock()
+			defer mu.Unlock()
+
+			engines = append(engines, eu)
+			out = append(out, measured...)
+		})
+	}
+
+	wg.Wait()
+
+	return engines, out
 }
 
 // measure asks one engine endpoint for its units' stats and its capacity.

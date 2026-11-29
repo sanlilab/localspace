@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -83,6 +84,10 @@ type UsageSettings struct {
 func (u UsageSettings) Records() bool {
 	return u.Record == nil || *u.Record
 }
+
+// UsageRecordEvery is how often a long-running command, such as lo ui serve or lo mcp, records what the running
+// workspaces use.
+const UsageRecordEvery = 5 * time.Minute
 
 const homeMode = 0o700
 

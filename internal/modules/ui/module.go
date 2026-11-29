@@ -37,12 +37,10 @@ const (
 	fileMode        = 0o600
 	dirMode         = 0o700
 	reconcilePeriod = 5 * time.Second
-	// recordPeriod is how often what the running workspaces use is recorded for their templates' averages.
-	recordPeriod  = 5 * time.Minute
-	shutdownWait  = 5 * time.Second
-	startWait     = 10 * time.Second
-	headerTimeout = 10 * time.Second
-	pollStart     = 100 * time.Millisecond
+	shutdownWait    = 5 * time.Second
+	startWait       = 10 * time.Second
+	headerTimeout   = 10 * time.Second
+	pollStart       = 100 * time.Millisecond
 )
 
 // Module plugs the dashboard into the kernel.
@@ -257,33 +255,16 @@ func services(i do.Injector) (Options, error) {
 // reconcile keeps state current while the dashboard runs: listing reconciles every workspace, which records the
 // events of units that stopped on their own.
 func reconcile(ctx context.Context, core contract.Core) {
-	tick := time.NewTicker(reconcilePeriod)
-	defer tick.Stop()
-
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
-			_, _ = core.List(ctx)
-		}
-	}
+	kernel.Every(ctx, reconcilePeriod, func() { _, _ = core.List(ctx) })
 }
 
-// recordUsage records what the running workspaces use while the dashboard runs, now and every recordPeriod.
+// recordUsage records what the running workspaces use while the dashboard runs, now and every
+// [config.UsageRecordEvery].
 func recordUsage(ctx context.Context, core contract.Core) {
-	tick := time.NewTicker(recordPeriod)
-	defer tick.Stop()
+	record := func() { _ = core.RecordUsage(ctx) }
 
-	for {
-		_ = core.RecordUsage(ctx)
-
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
-		}
-	}
+	record()
+	kernel.Every(ctx, config.UsageRecordEvery, record)
 }
 
 // open starts lo ui serve in the background unless it runs, waits until it answers, and opens the browser with the

@@ -73,10 +73,6 @@ func (c *Core) Templates(ctx context.Context) ([]contract.TemplateSummary, error
 		}
 	}
 
-	if !c.recording.Load() {
-		return out, nil
-	}
-
 	avg, err := c.averages(ctx)
 	if err != nil {
 		return nil, err
