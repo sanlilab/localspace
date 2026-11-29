@@ -487,12 +487,8 @@ func (c *Core) sharedStates(
 				continue
 			}
 
-			s := contract.ServiceState{
-				Name: u.Name, Repo: t.Services[u.Name].Repo, Image: t.Services[u.Name].Image,
-				Run: contract.RunKind(u.Run), Engine: u.Engine,
-				Status: u.Status, HostPort: int(u.HostPort.Int64), Shared: name, Framework: u.Framework,
-				Command: u.Command, StartedAt: startedAt(u), Uses: resourceUses(t, u.Name),
-			}
+			s := serviceState(t, u)
+			s.Repo, s.Shared = t.Services[u.Name].Repo, name
 			if t.Services[u.Name].Expose {
 				a := served(u, c.urlOf(ctx, set, sharedHost(set, u.Name, inst.Ref), t.TLS(set.HTTPS),
 					int(u.HostPort.Int64)))
@@ -503,11 +499,9 @@ func (c *Core) sharedStates(
 		}
 
 		for _, r := range res {
-			resources = append(resources, contract.ResourceState{
-				Name: r.Name, Kind: r.Kind, Isolation: contract.Isolation(r.Isolation), Status: r.Status,
-				Version: int(r.Version), Server: r.Server, HostPort: hostPorts[r.Name], Shared: name,
-				MountedBy: mountsOf(t, r.Name),
-			})
+			rs := resourceState(t, r)
+			rs.HostPort, rs.Shared = hostPorts[r.Name], name
+			resources = append(resources, rs)
 		}
 	}
 
@@ -623,10 +617,7 @@ func (c *Core) SharedRemove(ctx context.Context, name string, force bool) (contr
 
 func (c *Core) removeShared(ctx context.Context, inst db.SharedInstance, force bool) (contract.Removal, error) {
 	name := inst.Service + "@" + inst.Ref
-	row := db.Workspace{
-		ID: inst.ID, Name: name, Slug: "shared-" + strings.TrimPrefix(inst.ID, sharedPrefix),
-		Template: inst.Template,
-	}
+	row := sharedRow(inst, db.Workspace{})
 
 	if !force {
 		if err := c.checkUnsaved(ctx, inst.ID, "shared instance "+name); err != nil {

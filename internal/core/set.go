@@ -237,11 +237,7 @@ func (c *Core) replaceSources(
 // refuseUnsaved refuses a switch while an owned worktree it would remove holds unsaved work.
 func refuseUnsaved(ctx context.Context, switched []repoSwitch) error {
 	for _, sw := range switched {
-		if sw.old.Owned == 0 || sw.old.Path == "" || !exists(sw.old.Path) {
-			continue
-		}
-
-		unsaved, err := source.Unsaved(ctx, sw.old.Path)
+		unsaved, err := unsavedOf(ctx, sw.old)
 		if err != nil {
 			return err
 		}
@@ -283,7 +279,7 @@ func setRuns(
 
 // restartSwitched materializes the new sources and starts again the services that ran from the old ones.
 func (c *Core) restartSwitched(ctx context.Context, l *loaded, restart map[string]string) (contract.Workspace, error) {
-	ru := &run{l: l, emit: func(contract.Event) {}, causes: map[string]error{}, noCache: map[string]bool{}}
+	ru := &run{l: l, causes: map[string]error{}, noCache: map[string]bool{}}
 
 	var err error
 	if ru.paths, err = c.materialize(ctx, l.row.ID, l.row.Slug, ru.emit); err != nil {

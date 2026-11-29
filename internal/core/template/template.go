@@ -20,6 +20,7 @@ import (
 	"github.com/samber/lo"
 	"go.yaml.in/yaml/v3"
 
+	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/ref"
 )
@@ -187,7 +188,6 @@ type Resource struct {
 const (
 	runContainer = "container"
 	runProcess   = "process"
-	maxPort      = 65535
 	attrName     = "name"
 	kindPostgres = "postgres"
 	kindMongo    = "mongo"
@@ -257,12 +257,7 @@ func Load(dir, file string, mode Mode, kinds Kinds) (Template, contract.Template
 
 // Path turns a template path into a file path: relative to the template's directory dir, or under ~/.
 func Path(dir, p string) string {
-	if rest, ok := strings.CutPrefix(p, "~/"); ok {
-		if home, err := os.UserHomeDir(); err == nil {
-			return filepath.Join(home, rest)
-		}
-	}
-
+	p = config.ExpandHome(p)
 	if filepath.IsAbs(p) {
 		return p
 	}
@@ -459,7 +454,7 @@ func (c *checker) checkRun(at func(...string) []string, s Service) {
 		c.addf(at("run"), "unknown run %q; use container or process", s.Run)
 	}
 
-	if s.Port < 0 || s.Port > maxPort {
+	if s.Port < 0 || s.Port > contract.MaxPort {
 		c.addf(at("port"), "port %d is out of range", s.Port)
 	}
 

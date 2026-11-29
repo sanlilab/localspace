@@ -58,8 +58,6 @@ const (
 
 	// DomainLocalhost needs no DNS server: browsers and operating systems resolve it themselves (RFC 6761).
 	DomainLocalhost = "localhost"
-
-	maxPort = 65535
 )
 
 // WithDefaults fills every empty setting with its default.
@@ -124,8 +122,8 @@ func (p ProxySettings) Validate() error {
 	seen := map[int]string{}
 
 	for _, v := range ports {
-		if v.port < 1 || v.port > maxPort {
-			return contract.Errorf(contract.Invalid, "%s %d must be between 1 and %d", v.name, v.port, maxPort)
+		if v.port < 1 || v.port > contract.MaxPort {
+			return contract.Errorf(contract.Invalid, "%s %d must be between 1 and %d", v.name, v.port, contract.MaxPort)
 		}
 
 		if other, dup := seen[v.port]; dup {

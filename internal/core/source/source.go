@@ -7,14 +7,13 @@ import (
 	"context"
 	"fmt"
 	"maps"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/samber/lo"
 
+	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/template"
 )
@@ -42,7 +41,7 @@ func Resolve(
 	sources := make([]contract.Source, 0, len(services))
 
 	for _, repo := range slices.Sorted(maps.Keys(services)) {
-		s, resolveErr := r.resolve(ctx, repo, ExpandHome(t.Repos[repo]), explicit[repo])
+		s, resolveErr := r.resolve(ctx, repo, config.ExpandHome(t.Repos[repo]), explicit[repo])
 		if resolveErr != nil {
 			return nil, resolveErr
 		}
@@ -116,7 +115,7 @@ func newResolver(t template.Template, match string) resolver {
 
 func (r resolver) resolve(ctx context.Context, repo, dir, explicit string) (contract.Source, error) {
 	if isPath(explicit) {
-		return checkoutAt(ctx, repo, ExpandHome(explicit))
+		return checkoutAt(ctx, repo, config.ExpandHome(explicit))
 	}
 
 	g := repoGit{dir: dir}
@@ -309,17 +308,5 @@ func isPath(ref string) bool {
 		strings.HasPrefix(ref, "./") || strings.HasPrefix(ref, "../")
 }
 
-// ExpandHome turns a leading ~/ into the user's home directory.
-func ExpandHome(path string) string {
-	rest, ok := strings.CutPrefix(path, "~/")
-	if !ok {
-		return path
-	}
-
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return path
-	}
-
-	return filepath.Join(home, rest)
-}
+// ExpandHome is [config.ExpandHome]; internal/core/discovery.go still calls it from here.
+func ExpandHome(path string) string { return config.ExpandHome(path) }

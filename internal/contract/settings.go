@@ -1,5 +1,8 @@
 package contract
 
+// MaxPort is the highest TCP port number.
+const MaxPort = 65535
+
 // ProxyConfig is the proxy part of the machine settings, as the settings page edits it.
 type ProxyConfig struct {
 	Provider  string `json:"provider"`

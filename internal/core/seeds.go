@@ -63,14 +63,9 @@ func (c *Core) reseed(ctx context.Context, l *loaded, res string) error {
 		return nil
 	}
 
-	paths := map[string]string{}
-
-	for _, src := range l.sources {
-		if src.Path == "" {
-			return nil
-		}
-
-		paths[src.Repo] = src.Path
+	paths, ok := l.checkouts()
+	if !ok {
+		return nil
 	}
 
 	unit, ok := l.units[s.Service]

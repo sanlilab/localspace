@@ -33,15 +33,13 @@ import (
 const (
 	resourceReady  = "ready"
 	resourceFailed = "failed"
-	logDirMode     = 0o700
-	logFileMode    = 0o600
 )
 
 // run is one Up: the workspace, where its sources are, and what failed so far.
 type run struct {
 	l      *loaded
-	paths  map[string]string // repo → checkout
-	emit   func(contract.Event)
+	paths  map[string]string    // repo → checkout
+	emit   func(contract.Event) // may be nil: nothing is told
 	flags  map[string]map[string]string
 	failed []string
 	causes map[string]error // unit → why it failed
@@ -123,14 +121,9 @@ func (c *Core) upHeld(
 		return contract.UpResult{}, err
 	}
 
-	emit := r.Progress
-	if emit == nil {
-		emit = func(contract.Event) {}
-	}
+	ru := &run{l: l, emit: r.Progress, flags: r.Env, causes: map[string]error{}, restarting: restarting}
 
-	ru := &run{l: l, emit: emit, flags: r.Env, causes: map[string]error{}, restarting: restarting}
-
-	if ru.paths, err = c.materialize(ctx, row.ID, row.Slug, emit); err != nil {
+	if ru.paths, err = c.materialize(ctx, row.ID, row.Slug, r.Progress); err != nil {
 		return contract.UpResult{}, err
 	}
 
@@ -849,13 +842,9 @@ func (c *Core) runBefore(ctx context.Context, engine contract.Engine, u contract
 		return nil
 	}
 
-	if err := os.MkdirAll(filepath.Dir(u.LogFile), logDirMode); err != nil {
-		return fmt.Errorf("create %s: %w", filepath.Dir(u.LogFile), err)
-	}
-
-	log, err := os.OpenFile(u.LogFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, logFileMode)
+	log, err := hostproc.OpenLog(u.LogFile)
 	if err != nil {
-		return fmt.Errorf("open %s: %w", u.LogFile, err)
+		return err
 	}
 
 	defer func() { _ = log.Close() }()

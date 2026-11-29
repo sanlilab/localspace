@@ -45,7 +45,7 @@ func (c *Core) reconcileHeld(ctx context.Context, row db.Workspace) (db.Workspac
 	for _, s := range sources {
 		if s.Path != "" && !exists(s.Path) {
 			gone = append(gone, s.Path)
-			goneServices = append(goneServices, strings.Split(s.Services, servicesJoinSep)...)
+			goneServices = append(goneServices, servicesOf(s)...)
 		}
 	}
 

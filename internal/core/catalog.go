@@ -3,15 +3,16 @@ package core
 import (
 	"context"
 	"fmt"
+	"iter"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"time"
 
+	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/discover"
-	"github.com/sanlilab/localspace/internal/core/source"
 	"github.com/sanlilab/localspace/internal/core/state/db"
 	"github.com/sanlilab/localspace/internal/core/template"
 )
@@ -46,31 +47,46 @@ func (c *Core) Events(ctx context.Context, after int64, limit int) ([]contract.E
 	return out, nil
 }
 
+// templateDirs lists the templates in the template directories dirs, as name and directory. A directory that does
+// not exist yet holds no templates.
+func templateDirs(dirs []string) iter.Seq2[string, string] {
+	return func(yield func(string, string) bool) {
+		for _, dir := range dirs {
+			entries, err := os.ReadDir(dir)
+			if err != nil {
+				continue
+			}
+
+			for _, e := range entries {
+				tdir := filepath.Join(dir, e.Name())
+				if !e.IsDir() || !exists(filepath.Join(tdir, template.FileName)) {
+					continue
+				}
+
+				if !yield(e.Name(), tdir) {
+					return
+				}
+			}
+		}
+	}
+}
+
 // Templates implements [contract.Core].
 func (c *Core) Templates(ctx context.Context) ([]contract.TemplateSummary, error) {
 	out := []contract.TemplateSummary{}
 
-	for _, dir := range c.settings.Templates {
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			continue // a template directory that does not exist yet holds no templates
+	for name, tdir := range templateDirs(c.settings.Templates) {
+		t, report, loadErr := template.Load(
+			tdir,
+			filepath.Join(tdir, template.FileName),
+			template.TemplateMode,
+			c.kinds(),
+		)
+		if loadErr != nil {
+			return nil, loadErr
 		}
 
-		for _, e := range entries {
-			tdir := filepath.Join(dir, e.Name())
-			file := filepath.Join(tdir, template.FileName)
-
-			if !e.IsDir() || !exists(file) {
-				continue
-			}
-
-			t, report, loadErr := template.Load(tdir, file, template.TemplateMode, c.kinds())
-			if loadErr != nil {
-				return nil, loadErr
-			}
-
-			out = append(out, c.summarize(ctx, e.Name(), tdir, t, len(report.Problems)))
-		}
+		out = append(out, c.summarize(ctx, name, tdir, t, len(report.Problems)))
 	}
 
 	avg, err := c.averages(ctx)
@@ -101,7 +117,7 @@ func (c *Core) summarize(
 
 		found := discover.Result{Dockerfile: true, Framework: discover.Image(svc.Image)}
 		if svc.FromSource() {
-			found = discover.Detect(os.DirFS(filepath.Join(source.ExpandHome(t.Repos[svc.Repo]), svc.Dir)))
+			found = discover.Detect(os.DirFS(filepath.Join(config.ExpandHome(t.Repos[svc.Repo]), svc.Dir)))
 		}
 
 		run := contract.RunKind(svc.Run)
@@ -114,7 +130,7 @@ func (c *Core) summarize(
 
 		var remote contract.Remote
 		if svc.FromSource() {
-			remote = c.remote(ctx, source.ExpandHome(t.Repos[svc.Repo]))
+			remote = c.remote(ctx, config.ExpandHome(t.Repos[svc.Repo]))
 		}
 
 		s.Services = append(s.Services, contract.TemplateService{

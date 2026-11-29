@@ -14,20 +14,6 @@ import (
 	"github.com/sanlilab/localspace/internal/core/state/db"
 )
 
-func proxyConfig(s config.ProxySettings) contract.ProxyConfig {
-	return contract.ProxyConfig{
-		Provider: s.Provider, HTTPPort: s.HTTPPort, HTTPSPort: s.HTTPSPort, Address: s.Address, Domain: s.Domain,
-		Host: s.Host, HTTPS: s.HTTPS, IP: s.IP, DNSPort: s.DNSPort,
-	}
-}
-
-func settingsOf(p contract.ProxyConfig) config.ProxySettings {
-	return config.ProxySettings{
-		Provider: p.Provider, HTTPPort: p.HTTPPort, HTTPSPort: p.HTTPSPort, Address: p.Address, Domain: p.Domain,
-		Host: p.Host, HTTPS: p.HTTPS, IP: p.IP, DNSPort: p.DNSPort,
-	}
-}
-
 // Settings implements [contract.Core].
 // The DNS server's state and the CA's trust are each a docker or keychain command (~20 and ~10 ms), so they are
 // read in parallel.
@@ -53,7 +39,7 @@ func (c *Core) Settings(ctx context.Context) (contract.Settings, error) {
 	}
 
 	return contract.Settings{
-		Proxy: proxyConfig(set), DNS: dns, Example: c.example(ctx, set), CA: ca, Restart: restart,
+		Proxy: contract.ProxyConfig(set), DNS: dns, Example: c.example(ctx, set), CA: ca, Restart: restart,
 		Usage: contract.UsageConfig{Record: c.recording.Load()},
 	}, nil
 }
@@ -62,7 +48,7 @@ func (c *Core) Settings(ctx context.Context) (contract.Settings, error) {
 func (c *Core) SetProxy(ctx context.Context, in contract.ProxyConfig) (contract.Settings, error) {
 	old := c.proxySettings()
 
-	next := settingsOf(in)
+	next := config.ProxySettings(in)
 	if next.Provider == "" {
 		next.Provider = old.Provider
 	}

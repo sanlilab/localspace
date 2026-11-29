@@ -3,7 +3,6 @@ package core
 import (
 	"context"
 	"slices"
-	"strings"
 
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/source"
@@ -61,7 +60,7 @@ func (c *Core) serviceCheckout(ctx context.Context, name, service string) (db.So
 	}
 
 	idx := slices.IndexFunc(sources, func(s db.Source) bool {
-		return slices.Contains(strings.Split(s.Services, servicesJoinSep), service)
+		return slices.Contains(servicesOf(s), service)
 	})
 	if idx < 0 {
 		return db.Source{}, "", "", contract.Errorf(contract.NotFound,

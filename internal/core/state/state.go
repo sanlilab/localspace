@@ -10,8 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/gofrs/flock"
@@ -125,12 +123,10 @@ func (s *Store) Shutdown(context.Context) error {
 // another lo command holding it. Every operation that changes an owner holds its lock for its whole run, so two
 // commands never start, stop or remove the same units at once.
 func Lock(ctx context.Context, home, owner string) (func(), error) {
-	dir := filepath.Join(home, "locks")
-	if err := os.MkdirAll(dir, dirMode); err != nil {
-		return nil, fmt.Errorf("create %s: %w", dir, err)
+	lock, err := lockOf(home, owner)
+	if err != nil {
+		return nil, err
 	}
-
-	lock := flock.New(filepath.Join(dir, owner+".lock"))
 
 	waitCtx, cancel := context.WithTimeout(ctx, lockWait)
 	defer cancel()

@@ -21,8 +21,6 @@ import (
 // DefaultRange is used when machine settings name no ports.
 const DefaultRange = "20000-29999"
 
-const maxPort = 65535
-
 // ParseRange reads a "lo-hi" range; empty means [DefaultRange].
 func ParseRange(s string) (int, int, error) {
 	if s == "" {
@@ -33,7 +31,7 @@ func ParseRange(s string) (int, int, error) {
 	lo, loErr := strconv.Atoi(strings.TrimSpace(loText))
 	hi, hiErr := strconv.Atoi(strings.TrimSpace(hiText))
 
-	if !found || loErr != nil || hiErr != nil || lo < 1 || hi > maxPort || lo > hi {
+	if !found || loErr != nil || hiErr != nil || lo < 1 || hi > contract.MaxPort || lo > hi {
 		return 0, 0, contract.Errorf(contract.Invalid, "ports %q must be a range such as %s", s, DefaultRange)
 	}
 

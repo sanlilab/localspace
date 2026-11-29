@@ -85,23 +85,12 @@ func coreOf(i do.Injector) (*Core, error) {
 func checkTemplates(dirs []string, kinds template.Kinds) error {
 	var failed []string
 
-	for _, dir := range dirs {
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			continue // a template directory that does not exist yet holds no templates
-		}
-
-		for _, e := range entries {
-			if !e.IsDir() || !exists(filepath.Join(dir, e.Name(), template.FileName)) {
-				continue
-			}
-
-			report, validateErr := template.Validate(filepath.Join(dir, e.Name()), kinds)
-			if validateErr != nil {
-				failed = append(failed, e.Name()+": "+validateErr.Error())
-			} else if n := len(report.Problems); n > 0 {
-				failed = append(failed, fmt.Sprintf("%s: %d problems (lo template validate %s)", e.Name(), n, e.Name()))
-			}
+	for name, tdir := range templateDirs(dirs) {
+		report, validateErr := template.Validate(tdir, kinds)
+		if validateErr != nil {
+			failed = append(failed, name+": "+validateErr.Error())
+		} else if n := len(report.Problems); n > 0 {
+			failed = append(failed, fmt.Sprintf("%s: %d problems (lo template validate %s)", name, n, name))
 		}
 	}
 
@@ -162,7 +151,7 @@ func (c *Core) checkEnvFiles(ctx context.Context) error {
 				continue
 			}
 
-			for svc := range strings.SplitSeq(s.Services, servicesJoinSep) {
+			for _, svc := range servicesOf(s) {
 				conflicts = append(conflicts, envFileConflicts(row.Name, svc, s.Path, l)...)
 			}
 		}

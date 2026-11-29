@@ -17,6 +17,7 @@ import (
 	"github.com/samber/do/v2"
 	"github.com/samber/lo"
 
+	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/ref"
 	"github.com/sanlilab/localspace/internal/core/source"
@@ -317,7 +318,7 @@ func (c *Core) freeID(ctx context.Context, q *db.Queries) (string, error) {
 
 func insertSources(ctx context.Context, q *db.Queries, owner string, cr creation) error {
 	for _, s := range cr.sources {
-		repoDir := source.ExpandHome(cr.t.Repos[s.Repo])
+		repoDir := config.ExpandHome(cr.t.Repos[s.Repo])
 		if cr.mode == contract.ModeWorktree {
 			repoDir = s.Worktree
 		}
@@ -397,12 +398,14 @@ func (c *Core) pin(ctx context.Context, pins map[contract.RunKind][2]string, kin
 		return p[0], p[1], nil
 	}
 
-	engine, endpoint, err := c.pinEngine(ctx, kind)
-	if err == nil {
-		pins[kind] = [2]string{engine, endpoint}
+	pe, err := c.pinEngine(ctx, kind)
+	if err != nil {
+		return "", "", err
 	}
 
-	return engine, endpoint, err
+	pins[kind] = [2]string{pe.name, pe.endpoint}
+
+	return pe.name, pe.endpoint, nil
 }
 
 // planResource pins a resource's isolation and server, and the engine of its unit.
@@ -453,9 +456,15 @@ func (c *Core) planResource(
 	return nil
 }
 
-// pinEngine returns the engine the machine settings choose for kind, and its current endpoint, refusing an engine
+// pinnedEngine is an engine the machine settings chose, with the name and endpoint that state records for it.
+type pinnedEngine struct {
+	engine         contract.Engine
+	name, endpoint string
+}
+
+// pinEngine returns the engine the machine settings choose for kind, with its current endpoint, refusing an engine
 // that is not installed or does not run kind.
-func (c *Core) pinEngine(ctx context.Context, kind contract.RunKind) (string, string, error) {
+func (c *Core) pinEngine(ctx context.Context, kind contract.RunKind) (pinnedEngine, error) {
 	name := c.settings.Engines.Container
 	if kind == contract.RunProcess {
 		name = c.settings.Engines.Process
@@ -470,41 +479,43 @@ func (c *Core) pinEngine(ctx context.Context, kind contract.RunKind) (string, st
 
 	engine, err := c.engine(name)
 	if err != nil {
-		return "", "", err
+		return pinnedEngine{}, err
 	}
 
 	if !slices.Contains(engine.Runs(), kind) {
-		return "", "", contract.Errorf(contract.Invalid, "engine %s does not run %s services", name, kind)
+		return pinnedEngine{}, contract.Errorf(contract.Invalid, "engine %s does not run %s services", name, kind)
 	}
 
 	endpoint, err := engine.Endpoint(ctx)
 	if err != nil {
-		return "", "", contract.Errorf(contract.Unavailable, "engine %s: %w", name, err)
+		return pinnedEngine{}, contract.Errorf(contract.Unavailable, "engine %s: %w", name, err)
 	}
 
-	return name, endpoint, nil
+	return pinnedEngine{engine: engine, name: name, endpoint: endpoint}, nil
 }
 
 // engine returns the engine called name.
 func (c *Core) engine(name string) (contract.Engine, error) {
-	e, err := do.InvokeNamed[contract.Engine](c.i, "engine."+name)
-	if err != nil {
-		return nil, contract.Errorf(contract.Invalid, "no engine %s; installed: %s",
-			name, strings.Join(c.installed("engine."), ", "))
-	}
-
-	return e, nil
+	return provided[contract.Engine](c, "engine.", name, "engine")
 }
 
 // resource returns the provider of a resource kind.
 func (c *Core) resource(kind string) (contract.Resource, error) {
-	r, err := do.InvokeNamed[contract.Resource](c.i, "resource."+kind)
+	return provided[contract.Resource](c, "resource.", kind, "resource provider for")
+}
+
+// provided returns the service the kernel provides as prefix+name, such as engine.docker; what names it in the
+// error that lists the installed ones when there is none.
+func provided[T any](c *Core, prefix, name, what string) (T, error) {
+	v, err := do.InvokeNamed[T](c.i, prefix+name)
 	if err != nil {
-		return nil, contract.Errorf(contract.Invalid, "no resource provider for %s; installed: %s",
-			kind, strings.Join(c.installed("resource."), ", "))
+		var none T
+
+		return none, contract.Errorf(contract.Invalid, "no %s %s; installed: %s",
+			what, name, strings.Join(c.installed(prefix), ", "))
 	}
 
-	return r, nil
+	return v, nil
 }
 
 // installed lists the provided services whose names start with prefix, without it.
@@ -662,13 +673,10 @@ func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, 
 			continue
 		}
 
-		ws.Services = append(ws.Services, contract.ServiceState{
-			Name: u.Name, Repo: repoOf[u.Name], Image: t.Services[u.Name].Image, Run: contract.RunKind(u.Run),
-			Engine: u.Engine, Status: u.Status,
-			HostPort: int(u.HostPort.Int64), PublicURL: urls[u.Name].Public, NextURL: urls[u.Name].Next,
-			Framework: u.Framework, Command: u.Command,
-			StartedAt: startedAt(u), Uses: resourceUses(t, u.Name),
-		})
+		s := serviceState(t, u)
+		s.Repo = repoOf[u.Name]
+		s.PublicURL, s.NextURL = urls[u.Name].Public, urls[u.Name].Next
+		ws.Services = append(ws.Services, s)
 	}
 
 	resources, err := q.ListResources(ctx, row.ID)
@@ -677,10 +685,7 @@ func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, 
 	}
 
 	for _, r := range resources {
-		rs := contract.ResourceState{
-			Name: r.Name, Kind: r.Kind, Isolation: contract.Isolation(r.Isolation), Status: r.Status,
-			Version: int(r.Version), Server: r.Server, MountedBy: mountsOf(t, r.Name),
-		}
+		rs := resourceState(t, r)
 		if u, ok := unitByName[r.Name]; ok {
 			rs.HostPort, rs.StartedAt = int(u.HostPort.Int64), startedAt(u)
 
@@ -704,9 +709,31 @@ func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, 
 	return ws, nil
 }
 
+// serviceState is the state of the service unit u runs; the caller adds its repository and URLs.
+func serviceState(t template.Template, u db.Unit) contract.ServiceState {
+	return contract.ServiceState{
+		Name: u.Name, Image: t.Services[u.Name].Image, Run: contract.RunKind(u.Run), Engine: u.Engine,
+		Status: u.Status, HostPort: int(u.HostPort.Int64), Framework: u.Framework, Command: u.Command,
+		StartedAt: startedAt(u), Uses: resourceUses(t, u.Name),
+	}
+}
+
+// resourceState is the state of resource r as recorded; the caller adds what its unit says.
+func resourceState(t template.Template, r db.Resource) contract.ResourceState {
+	return contract.ResourceState{
+		Name: r.Name, Kind: r.Kind, Isolation: contract.Isolation(r.Isolation), Status: r.Status,
+		Version: int(r.Version), Server: r.Server, MountedBy: mountsOf(t, r.Name),
+	}
+}
+
+// servicesOf lists the services that run from the repository source s records.
+func servicesOf(s db.Source) []string {
+	return strings.Split(s.Services, servicesJoinSep)
+}
+
 func sourceOf(s db.Source) contract.Source {
 	return contract.Source{
-		Repo: s.Repo, Services: strings.Split(s.Services, servicesJoinSep), Ref: s.Ref,
+		Repo: s.Repo, Services: servicesOf(s), Ref: s.Ref,
 		ChosenBy: contract.ChosenBy(s.ChosenBy), Location: contract.Location(s.Location), Worktree: s.Worktree,
 		Commit: s.CommitSha, Path: s.Path, Owned: s.Owned != 0,
 	}

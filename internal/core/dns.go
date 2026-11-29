@@ -107,15 +107,6 @@ func (c *Core) dnsPort(ctx context.Context) int {
 // is set or it runs already, running for the current domain on the current port. Without start a stopped or missing
 // container stays so, as the proxy does with no routes.
 func (c *Core) reconcileDNS(ctx context.Context, start bool) error {
-	err := c.reconcileDNSUnit(ctx, start)
-	if err != nil {
-		return contract.Errorf(contract.Unavailable, "dns: %w", err)
-	}
-
-	return nil
-}
-
-func (c *Core) reconcileDNSUnit(ctx context.Context, start bool) error {
 	set := c.proxySettings()
 	rec := c.readDNS()
 
@@ -188,12 +179,7 @@ func (c *Core) startDNS(ctx context.Context, set config.ProxySettings, old *dnsR
 		return fmt.Errorf("DNS port: %w", err)
 	}
 
-	engineName, endpoint, err := c.pinEngine(ctx, contract.RunContainer)
-	if err != nil {
-		return err
-	}
-
-	engine, err := c.engine(engineName)
+	pe, err := c.pinEngine(ctx, contract.RunContainer)
 	if err != nil {
 		return err
 	}
@@ -206,13 +192,13 @@ func (c *Core) startDNS(ctx context.Context, set config.ProxySettings, old *dnsR
 		return fmt.Errorf("write the Corefile: %w", err)
 	}
 
-	h, err := engine.Start(ctx, c.dnsUnit(endpoint, p))
+	h, err := pe.engine.Start(ctx, c.dnsUnit(pe.endpoint, p))
 	if err != nil {
 		return fmt.Errorf("start the DNS server: %w", err)
 	}
 
 	return c.writeDNS(dnsRecord{
-		Engine: engineName, Endpoint: endpoint, Handle: h, Domain: set.Domain, Want: set.DNSPort, Port: p,
+		Engine: pe.name, Endpoint: pe.endpoint, Handle: h, Domain: set.Domain, Want: set.DNSPort, Port: p,
 	})
 }
 

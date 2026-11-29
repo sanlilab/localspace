@@ -57,6 +57,16 @@ func (c *Core) materialize(
 	return paths, nil
 }
 
+// unsavedOf lists the work that removing the worktree of s would lose; none when s is not an owned worktree or the
+// worktree is gone.
+func unsavedOf(ctx context.Context, s db.Source) ([]string, error) {
+	if s.Owned == 0 || s.Path == "" || !exists(s.Path) {
+		return nil, nil
+	}
+
+	return source.Unsaved(ctx, s.Path)
+}
+
 // checkUnsaved refuses, naming each, while an owned worktree of owner holds work that removing it would lose.
 func (c *Core) checkUnsaved(ctx context.Context, owner, what string) error {
 	sources, err := c.store.Q().ListSources(ctx, owner)
@@ -67,15 +77,7 @@ func (c *Core) checkUnsaved(ctx context.Context, owner, what string) error {
 	var problems []string
 
 	for _, s := range sources {
-		if s.Owned == 0 || s.Path == "" {
-			continue
-		}
-
-		if !exists(s.Path) {
-			continue
-		}
-
-		unsaved, unsavedErr := source.Unsaved(ctx, s.Path)
+		unsaved, unsavedErr := unsavedOf(ctx, s)
 		if unsavedErr != nil {
 			return unsavedErr
 		}
@@ -126,7 +128,7 @@ func (c *Core) removeWorktrees(ctx context.Context, owner string, force bool) ([
 	return removed, nil
 }
 
-// change applies fn and records its event in one transaction, then reports the event to emit.
+// change applies fn and records its event in one transaction, then reports the event to emit, which may be nil.
 func (c *Core) change(
 	ctx context.Context,
 	emit func(contract.Event),

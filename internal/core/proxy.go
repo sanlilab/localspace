@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -10,7 +11,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/samber/do/v2"
 	"github.com/samber/lo"
 
 	"github.com/sanlilab/localspace/internal/config"
@@ -38,15 +38,7 @@ func (c *Core) setProxySettings(p config.ProxySettings) {
 
 // proxy returns the proxy the machine settings name.
 func (c *Core) proxy() (contract.Proxy, error) {
-	name := c.proxySettings().Provider
-
-	p, err := do.InvokeNamed[contract.Proxy](c.i, "proxy."+name)
-	if err != nil {
-		return nil, contract.Errorf(contract.Invalid, "no proxy %s; installed: %s",
-			name, strings.Join(c.installed("proxy."), ", "))
-	}
-
-	return p, nil
+	return provided[contract.Proxy](c, "proxy.", c.proxySettings().Provider, "proxy")
 }
 
 // RestartProxy implements [contract.Core]. The DNS server starts again when it ran before, even with nothing to
@@ -244,10 +236,7 @@ func routesOf(
 			continue
 		}
 
-		loopback := u.Loopback.String
-		if loopback == "" {
-			loopback = loopback4
-		}
+		loopback := cmp.Or(u.Loopback.String, loopback4)
 
 		for _, h := range routeHosts(set, l, name, u) {
 			if seen[h.host] {
@@ -321,6 +310,9 @@ func (c *Core) apply(ctx context.Context, o applyOpts) error {
 	routes, proxyErr := c.applyProxy(ctx, o.movePorts)
 
 	dnsErr := c.reconcileDNS(ctx, o.startDNS || routes > 0)
+	if dnsErr != nil {
+		dnsErr = contract.Errorf(contract.Unavailable, "dns: %w", dnsErr)
+	}
 
 	return errors.Join(proxyErr, dnsErr)
 }
@@ -330,7 +322,7 @@ func (c *Core) apply(ctx context.Context, o applyOpts) error {
 func (c *Core) applyProxy(ctx context.Context, move bool) (int, error) {
 	p, proxyErr := c.proxy()
 
-	unlock, err := state.Lock(ctx, c.home, "proxy")
+	unlock, err := state.Lock(ctx, c.home, proxyOwner)
 	if err != nil {
 		return 0, err
 	}

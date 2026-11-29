@@ -75,12 +75,7 @@ func (c *Core) Checkout(ctx context.Context, name string) (contract.CheckoutResu
 		return contract.CheckoutResult{}, err
 	}
 
-	engineName, endpoint, err := c.pinEngine(ctx, contract.RunContainer)
-	if err != nil {
-		return contract.CheckoutResult{}, err
-	}
-
-	engine, err := c.engine(engineName)
+	pe, err := c.pinEngine(ctx, contract.RunContainer)
 	if err != nil {
 		return contract.CheckoutResult{}, err
 	}
@@ -95,14 +90,14 @@ func (c *Core) Checkout(ctx context.Context, name string) (contract.CheckoutResu
 
 	for _, p := range ports {
 		up := proxy.Upstream(p.loopback, p.hostPort)
-		u := forwarderUnit(c.scoped(checkoutOwner), p.port, endpoint, fmt.Sprintf("TCP:%s:%d", up.Host, up.Port))
+		u := forwarderUnit(c.scoped(checkoutOwner), p.port, pe.endpoint, fmt.Sprintf("TCP:%s:%d", up.Host, up.Port))
 
-		h, startErr := engine.Start(ctx, u)
+		h, startErr := pe.engine.Start(ctx, u)
 		if startErr != nil {
 			return result, startErr
 		}
 
-		record, encErr := json.Marshal(forwarder{Engine: engineName, Endpoint: endpoint, Handle: h})
+		record, encErr := json.Marshal(forwarder{Engine: pe.name, Endpoint: pe.endpoint, Handle: h})
 		if encErr != nil {
 			return result, fmt.Errorf("encode forwarder handle: %w", encErr)
 		}

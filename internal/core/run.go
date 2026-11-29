@@ -6,9 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 
-	"github.com/samber/do/v2"
 	"github.com/samber/lo"
 
 	"github.com/sanlilab/localspace/internal/contract"
@@ -225,6 +223,22 @@ func details(r db.Resource) map[string]string {
 	return d
 }
 
+// checkouts maps each repository of l to the checkout it runs from; false while a source has none, that is, before
+// the workspace was first up.
+func (l *loaded) checkouts() (map[string]string, bool) {
+	paths := make(map[string]string, len(l.sources))
+
+	for _, s := range l.sources {
+		if s.Path == "" {
+			return nil, false
+		}
+
+		paths[s.Repo] = s.Path
+	}
+
+	return paths, true
+}
+
 // serviceUnit is the unit that runs service name for l: its own, or a shared instance's.
 func (l *loaded) serviceUnit(name string) (db.Unit, bool) {
 	if u, ok := l.units[name]; ok {
@@ -344,13 +358,7 @@ func (c *Core) secrets() (contract.Secret, error) {
 		name = defaultSecrets
 	}
 
-	s, err := do.InvokeNamed[contract.Secret](c.i, "secret."+name)
-	if err != nil {
-		return nil, contract.Errorf(contract.Invalid, "no secret store %s; installed: %s", name,
-			strings.Join(c.installed("secret."), ", "))
-	}
-
-	return s, nil
+	return provided[contract.Secret](c, "secret.", name, "secret store")
 }
 
 // Env implements [contract.Core].

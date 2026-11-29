@@ -63,7 +63,7 @@ func New(opts Options, modules ...Module) (*Kernel, error) {
 		HookAfterRegistration: []func(*do.Scope, string){k.recordService},
 	})
 
-	k.current = "kernel"
+	k.current = kernelOwner
 	do.ProvideNamedValue(k.injector, VersionService, buildVersion(opts.Version))
 	k.current = ""
 

@@ -112,11 +112,9 @@ func (c *Core) urlOf(ctx context.Context, set config.ProxySettings, host string,
 
 // unitOfService is the unit that runs service name as l sees it, in a shared instance or its own.
 func unitOfService(l *loaded, name string) db.Unit {
-	if p, ok := l.shared[name]; ok && p.hasUnit {
-		return p.unit
-	}
+	u, _ := l.serviceUnit(name)
 
-	return l.units[name]
+	return u
 }
 
 // hostPortOf is the host port of service name as l sees it, in a shared instance or its own.
@@ -200,12 +198,7 @@ func (c *Core) example(ctx context.Context, set config.ProxySettings) string {
 	)
 
 	if set.Address == config.AddressIP {
-		ip, err := ipHost(set)
-		if err != nil {
-			return ""
-		}
-
-		return "http://" + net.JoinHostPort(ip, strconv.Itoa(hostPort))
+		return c.urlOf(ctx, set, "", false, hostPort)
 	}
 
 	ports := c.proxyPorts(ctx)

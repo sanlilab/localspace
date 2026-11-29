@@ -8,15 +8,23 @@ import (
 	"github.com/gofrs/flock"
 )
 
+// lockOf is the lock file of owner in home/locks, whose directory it creates.
+func lockOf(home, owner string) (*flock.Flock, error) {
+	dir := filepath.Join(home, "locks")
+	if err := os.MkdirAll(dir, dirMode); err != nil {
+		return nil, fmt.Errorf("create %s: %w", dir, err)
+	}
+
+	return flock.New(filepath.Join(dir, owner+".lock")), nil
+}
+
 // TryLock is [Lock] without waiting: the bool is false when another operation holds the owner's lock. Reading code
 // uses it to leave an owner alone while an operation on it is changing its units.
 func TryLock(home, owner string) (func(), bool, error) {
-	dir := filepath.Join(home, "locks")
-	if err := os.MkdirAll(dir, dirMode); err != nil {
-		return nil, false, fmt.Errorf("create %s: %w", dir, err)
+	lock, err := lockOf(home, owner)
+	if err != nil {
+		return nil, false, err
 	}
-
-	lock := flock.New(filepath.Join(dir, owner+".lock"))
 
 	locked, err := lock.TryLock()
 	if err != nil {

@@ -55,7 +55,7 @@ func (c *Core) DBReset(ctx context.Context, name, res string) (contract.Resource
 		return contract.ResourceState{}, err
 	}
 
-	ru := &run{l: l, emit: func(contract.Event) {}, causes: map[string]error{}, paths: map[string]string{}}
+	ru := &run{l: l, causes: map[string]error{}, paths: map[string]string{}}
 	c.startResource(ctx, ru, res)
 
 	if cause := ru.causes[res]; cause != nil {
@@ -244,14 +244,9 @@ func (c *Core) Exec(ctx context.Context, name, svc string, argv []string, stdio 
 		return 0, err
 	}
 
-	paths := map[string]string{}
-
-	for _, s := range l.sources {
-		if s.Path == "" {
-			return 0, contract.Errorf(contract.Conflict, "workspace %s has not been up yet; run lo up %s", name, name)
-		}
-
-		paths[s.Repo] = s.Path
+	paths, ok := l.checkouts()
+	if !ok {
+		return 0, contract.Errorf(contract.Conflict, "workspace %s has not been up yet; run lo up %s", name, name)
 	}
 
 	u := c.unitOf(&run{l: l, paths: paths}, svc, vars)

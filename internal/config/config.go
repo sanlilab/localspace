@@ -184,15 +184,24 @@ func Load() (Settings, error) {
 	}
 
 	for i, t := range s.Templates {
-		if rest, ok := strings.CutPrefix(t, "~/"); ok {
-			home, homeErr := os.UserHomeDir()
-			if homeErr != nil {
-				return Settings{}, fmt.Errorf("find the home directory: %w", homeErr)
-			}
-
-			s.Templates[i] = filepath.Join(home, rest)
-		}
+		s.Templates[i] = ExpandHome(t)
 	}
 
 	return s, nil
+}
+
+// ExpandHome turns a leading ~/ into the user's home directory; path is returned as it is when it has none or the
+// home directory is unknown.
+func ExpandHome(path string) string {
+	rest, ok := strings.CutPrefix(path, "~/")
+	if !ok {
+		return path
+	}
+
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return path
+	}
+
+	return filepath.Join(home, rest)
 }
