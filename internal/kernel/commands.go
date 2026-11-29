@@ -21,6 +21,11 @@ const (
 	tabPadding  = 2
 )
 
+// Table is a writer that aligns w's tab-separated columns the way every lo table does; Flush it when done.
+func Table(w io.Writer) *tabwriter.Writer {
+	return tabwriter.NewWriter(w, 0, 0, tabPadding, ' ', 0)
+}
+
 // Failer is a result that can be a failure although it was produced, such as a validation report or doctor's checks:
 // the kernel prints it, then exits non-zero with its Failure.
 type Failer interface {

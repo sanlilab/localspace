@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
-	"text/tabwriter"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/docker/go-units"
@@ -30,16 +29,11 @@ func dbSizeCommand(i do.Injector) *cobra.Command {
 		Short:             "Show how much data each resource of a workspace holds in its volumes",
 		Args:              cobra.ExactArgs(1),
 		RunE: kernel.Handle(
-			func(cmd *cobra.Command, args []string) ([]contract.DataSize, error) {
-				c, err := invoke(i)
-				if err != nil {
-					return nil, err
-				}
-
+			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) ([]contract.DataSize, error) {
 				return c.DataSizes(cmd.Context(), args[0])
-			},
+			}),
 			func(w io.Writer, sizes []contract.DataSize) error {
-				tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0) //nolint:mnd // column padding
+				tw := kernel.Table(w)
 				for _, s := range sizes {
 					_, _ = fmt.Fprintf(tw, "%s\t%s\n", s.Resource, units.HumanSize(float64(s.Bytes)))
 				}
@@ -63,13 +57,8 @@ func upCommand(i do.Injector) *cobra.Command {
 		Short:             "Materialize sources, provision resources and start services until they are ready",
 		Args:              cobra.MaximumNArgs(1),
 		RunE: kernel.Handle(
-			func(cmd *cobra.Command, args []string) (contract.UpResult, error) {
+			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (contract.UpResult, error) {
 				flags, err := parseEnv(envFlags)
-				if err != nil {
-					return contract.UpResult{}, err
-				}
-
-				c, err := invoke(i)
 				if err != nil {
 					return contract.UpResult{}, err
 				}
@@ -108,7 +97,7 @@ func upCommand(i do.Injector) *cobra.Command {
 				r.Anyway = true
 
 				return c.Up(cmd.Context(), r)
-			},
+			}),
 			func(w io.Writer, r contract.UpResult) error {
 				if err := writeWorkspace(w, r.Workspace); err != nil {
 					return err
@@ -155,19 +144,14 @@ func downCommand(i do.Injector) *cobra.Command {
 		Short:             "Stop a workspace's processes and containers; keep worktrees, data and ports",
 		Args:              cobra.MaximumNArgs(1),
 		RunE: kernel.Handle(
-			func(cmd *cobra.Command, args []string) (contract.Workspace, error) {
-				c, err := invoke(i)
-				if err != nil {
-					return contract.Workspace{}, err
-				}
-
+			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (contract.Workspace, error) {
 				name, err := workspaceArg(cmd, c, args, false)
 				if err != nil {
 					return contract.Workspace{}, err
 				}
 
 				return c.Down(cmd.Context(), name, services)
-			},
+			}),
 			writeWorkspace,
 		),
 	}
@@ -185,11 +169,7 @@ func logsCommand(i do.Injector) *cobra.Command {
 		ValidArgsFunction: completeArgs(i, unitsIn),
 		Short:             "Print the logs of a workspace's services and resources",
 		Args:              cobra.MinimumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := invoke(i)
-			if err != nil {
-				return err
-			}
+		RunE: runCore(i, func(cmd *cobra.Command, c contract.Core, args []string) error {
 			// Units write colors; a file, a pipe or NO_COLOR gets the plain text.
 			out, isFile := cmd.OutOrStdout().(*os.File)
 			colors := isFile && term.IsTerminal(int(out.Fd())) && os.Getenv("NO_COLOR") == ""
@@ -206,7 +186,7 @@ func logsCommand(i do.Injector) *cobra.Command {
 					return writeErr
 				})
 			})
-		},
+		}),
 	}
 
 	cmd.Flags().BoolVarP(&follow, "follow", "f", false, "keep printing new lines")
@@ -223,18 +203,13 @@ func dbCommand(i do.Injector) *cobra.Command {
 		Short:             "Re-create a resource from its seed; its data is lost",
 		Args:              cobra.ExactArgs(2), //nolint:mnd // workspace and resource
 		RunE: kernel.Handle(
-			func(cmd *cobra.Command, args []string) (contract.ResourceState, error) {
+			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (contract.ResourceState, error) {
 				if err := confirm(cmd, yes, fmt.Sprintf("Re-create %s from its seed? [y/N] ", args[1])); err != nil {
 					return contract.ResourceState{}, err
 				}
 
-				c, err := invoke(i)
-				if err != nil {
-					return contract.ResourceState{}, err
-				}
-
 				return c.DBReset(cmd.Context(), args[0], args[1])
-			},
+			}),
 			func(w io.Writer, r contract.ResourceState) error {
 				_, err := fmt.Fprintf(w, "%s %s re-created (%s)\n", r.Kind, r.Name, r.Status)
 
@@ -285,12 +260,7 @@ func execCommand(i do.Injector) *cobra.Command {
 		ValidArgsFunction: completeArgs(i, servicesIn),
 		Short:             "Run a command in a service's directory with its env, or inside its container",
 		Args:              cobra.MinimumNArgs(3), //nolint:mnd // workspace, service and a command
-		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := invoke(i)
-			if err != nil {
-				return err
-			}
-
+		RunE: runCore(i, func(cmd *cobra.Command, c contract.Core, args []string) error {
 			code, err := c.Exec(cmd.Context(), args[0], args[1], args[2:], contract.Stdio{
 				In: cmd.InOrStdin(), Out: cmd.OutOrStdout(), Err: cmd.ErrOrStderr(),
 			})
@@ -303,7 +273,7 @@ func execCommand(i do.Injector) *cobra.Command {
 			}
 
 			return nil
-		},
+		}),
 	}
 }
 
@@ -319,12 +289,7 @@ func openCommand(i do.Injector) *cobra.Command {
 		Short:             "Open a service's public URL in the browser",
 		Args:              cobra.RangeArgs(1, 2), //nolint:mnd // workspace and an optional service
 		RunE: kernel.Handle(
-			func(cmd *cobra.Command, args []string) (opened, error) {
-				c, err := invoke(i)
-				if err != nil {
-					return opened{}, err
-				}
-
+			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (opened, error) {
 				svc := ""
 				if len(args) > 1 {
 					svc = args[1]
@@ -345,7 +310,7 @@ func openCommand(i do.Injector) *cobra.Command {
 				}
 
 				return opened{URL: url}, nil
-			},
+			}),
 			func(w io.Writer, o opened) error {
 				_, err := fmt.Fprintln(w, o.URL)
 
@@ -370,14 +335,9 @@ func proxyRestartCmd(i do.Injector) *cobra.Command {
 		Short: "Remove the proxy's and the DNS server's containers and start them again on the same ports",
 		Args:  cobra.NoArgs,
 		RunE: kernel.Handle(
-			func(cmd *cobra.Command, _ []string) (contract.ProxyRestart, error) {
-				c, err := invoke(i)
-				if err != nil {
-					return contract.ProxyRestart{}, err
-				}
-
+			withCore(i, func(cmd *cobra.Command, c contract.Core, _ []string) (contract.ProxyRestart, error) {
 				return c.RestartProxy(cmd.Context())
-			},
+			}),
 			writeProxyRestart,
 		),
 	}
@@ -407,14 +367,9 @@ func sharedCommand(i do.Injector) *cobra.Command {
 		Short: "Stop a shared instance and drop its resources; refuses while any workspace uses it",
 		Args:  cobra.ExactArgs(1),
 		RunE: kernel.Handle(
-			func(cmd *cobra.Command, args []string) (contract.Removal, error) {
-				c, err := invoke(i)
-				if err != nil {
-					return contract.Removal{}, err
-				}
-
+			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (contract.Removal, error) {
 				return c.SharedRemove(cmd.Context(), args[0], force)
-			},
+			}),
 			func(w io.Writer, r contract.Removal) error {
 				_, err := fmt.Fprintf(w, "removed shared %s\n", r.Workspace)
 
@@ -430,16 +385,11 @@ func sharedCommand(i do.Injector) *cobra.Command {
 		Short: "List shared instances and the workspaces using them",
 		Args:  cobra.NoArgs,
 		RunE: kernel.Handle(
-			func(cmd *cobra.Command, _ []string) ([]contract.SharedInstance, error) {
-				c, err := invoke(i)
-				if err != nil {
-					return nil, err
-				}
-
+			withCore(i, func(cmd *cobra.Command, c contract.Core, _ []string) ([]contract.SharedInstance, error) {
 				return c.SharedList(cmd.Context())
-			},
+			}),
 			func(w io.Writer, list []contract.SharedInstance) error {
-				tw := tabwriter.NewWriter(w, 0, 0, tabPadding, ' ', 0)
+				tw := kernel.Table(w)
 				_, _ = fmt.Fprintln(tw, "SHARED\tTEMPLATE\tSTATUS\tUSERS")
 
 				for _, s := range list {
@@ -464,7 +414,7 @@ func setCommand(i do.Injector) *cobra.Command {
 		Short:             "Switch the sources of a workspace's repos; data is kept",
 		Args:              cobra.MinimumNArgs(2), //nolint:mnd // a workspace and at least one pick
 		RunE: kernel.Handle(
-			func(cmd *cobra.Command, args []string) (contract.SetResult, error) {
+			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (contract.SetResult, error) {
 				req.Name = args[0]
 
 				var err error
@@ -472,13 +422,8 @@ func setCommand(i do.Injector) *cobra.Command {
 					return contract.SetResult{}, err
 				}
 
-				c, err := invoke(i)
-				if err != nil {
-					return contract.SetResult{}, err
-				}
-
 				return c.Set(cmd.Context(), req)
-			},
+			}),
 			func(w io.Writer, r contract.SetResult) error {
 				for _, warning := range r.Warnings {
 					_, _ = fmt.Fprintf(w, "warning: %s\n", warning)

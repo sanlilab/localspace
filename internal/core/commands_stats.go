@@ -3,7 +3,6 @@ package core
 import (
 	"fmt"
 	"io"
-	"text/tabwriter"
 
 	"github.com/docker/go-units"
 	"github.com/samber/do/v2"
@@ -26,14 +25,7 @@ func statsCommand(i do.Injector) *cobra.Command {
 		Short:             "Show the CPU and memory every running service and resource uses, or one workspace's",
 		Args:              cobra.MaximumNArgs(1),
 		RunE: kernel.Handle(
-			func(cmd *cobra.Command, args []string) (usageReport, error) {
-				c, err := invoke(i)
-				if err != nil {
-					return usageReport{}, err
-				}
-
-				return report(cmd, c, args)
-			},
+			withCore(i, report),
 			printUsage,
 		),
 	}
@@ -100,7 +92,7 @@ func printUsage(w io.Writer, r usageReport) error {
 		_, _ = fmt.Fprintln(w, line)
 	}
 
-	tw := tabwriter.NewWriter(w, 0, 0, tabPadding, ' ', 0)
+	tw := kernel.Table(w)
 	_, _ = fmt.Fprintln(tw, "\nOWNER\tUNIT\tCPU\tMEMORY")
 
 	for _, u := range r.Usage.Units {

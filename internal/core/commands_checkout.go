@@ -30,12 +30,7 @@ func checkoutCommand(i do.Injector) *cobra.Command {
 
 			return nil
 		},
-		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := invoke(i)
-			if err != nil {
-				return err
-			}
-
+		RunE: runCore(i, func(cmd *cobra.Command, c contract.Core, args []string) error {
 			if release {
 				return kernel.Handle(func(cmd *cobra.Command, _ []string) ([]contract.HeldPort, error) {
 					return releaseCheckout(cmd, c, yes)
@@ -45,7 +40,7 @@ func checkoutCommand(i do.Injector) *cobra.Command {
 			return kernel.Handle(func(cmd *cobra.Command, args []string) (contract.CheckoutResult, error) {
 				return checkout(cmd, c, args[0], yes)
 			}, writeCheckout)(cmd, args)
-		},
+		}),
 	}
 
 	cmd.Flags().BoolVar(&release, "release", false, "stop forwarding the template ports, whichever workspace has them")

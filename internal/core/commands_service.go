@@ -26,14 +26,9 @@ func commitsCommand(i do.Injector) *cobra.Command {
 		Short:             "Show where a service's code comes from, work not saved elsewhere, and its latest commits",
 		Args:              cobra.ExactArgs(2), //nolint:mnd // workspace and service
 		RunE: kernel.Handle(
-			func(cmd *cobra.Command, args []string) (contract.SourceHistory, error) {
-				c, err := invoke(i)
-				if err != nil {
-					return contract.SourceHistory{}, err
-				}
-
+			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (contract.SourceHistory, error) {
 				return c.ServiceSource(cmd.Context(), args[0], args[1], limit)
-			},
+			}),
 			func(w io.Writer, h contract.SourceHistory) error {
 				checkout := h.Source.Path
 				if checkout == "" {
@@ -69,14 +64,9 @@ func commitCommand(i do.Injector) *cobra.Command {
 		Short:             "Show one commit of a service's source: its message, the files it changed and its patch",
 		Args:              cobra.ExactArgs(3), //nolint:mnd // workspace, service and commit
 		RunE: kernel.Handle(
-			func(cmd *cobra.Command, args []string) (contract.CommitDetail, error) {
-				c, err := invoke(i)
-				if err != nil {
-					return contract.CommitDetail{}, err
-				}
-
+			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (contract.CommitDetail, error) {
 				return c.ServiceCommit(cmd.Context(), args[0], args[1], args[2])
-			},
+			}),
 			func(w io.Writer, d contract.CommitDetail) error {
 				_, _ = fmt.Fprintf(w, "%s %s %s\n%s\n", d.SHA, d.At.Local().Format(time.DateTime), d.Author, d.Subject)
 				if d.Body != "" {
@@ -101,19 +91,14 @@ func restartCommand(i do.Injector) *cobra.Command {
 		Short:             "Stop and start a workspace again, every unit or the named services; containers are created anew",
 		Args:              cobra.ExactArgs(1),
 		RunE: kernel.Handle(
-			func(cmd *cobra.Command, args []string) (contract.UpResult, error) {
-				c, err := invoke(i)
-				if err != nil {
-					return contract.UpResult{}, err
-				}
-
+			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (contract.UpResult, error) {
 				return c.Restart(cmd.Context(), contract.UpRequest{
 					Name: args[0], Services: services,
 					Progress: func(ev contract.Event) {
 						_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s %s %s\n", ev.Type, ev.Unit, ev.Message)
 					},
 				})
-			},
+			}),
 			func(w io.Writer, r contract.UpResult) error { return writeWorkspace(w, r.Workspace) },
 		),
 	}
@@ -133,14 +118,9 @@ func editCommand(i do.Injector) *cobra.Command {
 		Short:             "Open a service's directory in an editor, IDE, file manager or terminal (lo editors lists them)",
 		Args:              cobra.ExactArgs(2), //nolint:mnd // workspace and service
 		RunE: kernel.Handle(
-			func(cmd *cobra.Command, args []string) (contract.OpenedIn, error) {
-				c, err := invoke(i)
-				if err != nil {
-					return contract.OpenedIn{}, err
-				}
-
+			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (contract.OpenedIn, error) {
 				return c.OpenIn(cmd.Context(), args[0], args[1], editor)
-			},
+			}),
 			func(w io.Writer, o contract.OpenedIn) error {
 				_, err := fmt.Fprintf(w, "opened %s in %s\n", o.Dir, o.Editor)
 
@@ -162,14 +142,9 @@ func editorsCommand(i do.Injector) *cobra.Command {
 		Short:             "List the apps on this machine lo edit can open a service's directory in",
 		Args:              cobra.ExactArgs(2), //nolint:mnd // workspace and service
 		RunE: kernel.Handle(
-			func(cmd *cobra.Command, args []string) ([]contract.Editor, error) {
-				c, err := invoke(i)
-				if err != nil {
-					return nil, err
-				}
-
+			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) ([]contract.Editor, error) {
 				return c.Editors(cmd.Context(), args[0], args[1])
-			},
+			}),
 			func(w io.Writer, list []contract.Editor) error {
 				for _, e := range list {
 					mark := ""
@@ -195,14 +170,9 @@ func graphCommand(i do.Injector) *cobra.Command {
 		Short: "Show every workspace and shared instance with what its services reference",
 		Args:  cobra.NoArgs,
 		RunE: kernel.Handle(
-			func(cmd *cobra.Command, _ []string) (contract.Graph, error) {
-				c, err := invoke(i)
-				if err != nil {
-					return contract.Graph{}, err
-				}
-
+			withCore(i, func(cmd *cobra.Command, c contract.Core, _ []string) (contract.Graph, error) {
 				return c.Graph(cmd.Context())
-			},
+			}),
 			writeGraph,
 		),
 	}

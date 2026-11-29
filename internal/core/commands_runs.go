@@ -3,7 +3,6 @@ package core
 import (
 	"fmt"
 	"io"
-	"text/tabwriter"
 	"time"
 
 	"github.com/docker/go-units"
@@ -29,12 +28,7 @@ func runsCommand(i do.Injector) *cobra.Command {
 		ValidArgsFunction: completeArgs(i, unitsIn),
 		Short:             "List the logs of a unit's earlier runs, print one, or delete them with --rm",
 		Args:              cobra.RangeArgs(2, 3), //nolint:mnd // workspace, unit and an optional run
-		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := invoke(i)
-			if err != nil {
-				return err
-			}
-
+		RunE: runCore(i, func(cmd *cobra.Command, c contract.Core, args []string) error {
 			switch {
 			case remove:
 				return kernel.Handle(func(cmd *cobra.Command, args []string) (runsRemoved, error) {
@@ -59,7 +53,7 @@ func runsCommand(i do.Injector) *cobra.Command {
 			return kernel.Handle(func(cmd *cobra.Command, args []string) ([]contract.LogRun, error) {
 				return c.LogRuns(cmd.Context(), args[0], args[1])
 			}, printRuns)(cmd, args)
-		},
+		}),
 	}
 
 	cmd.Flags().BoolVar(&remove, "rm", false, "delete the named run, or every run of the unit")
@@ -68,7 +62,7 @@ func runsCommand(i do.Injector) *cobra.Command {
 }
 
 func printRuns(w io.Writer, runs []contract.LogRun) error {
-	tw := tabwriter.NewWriter(w, 0, 0, tabPadding, ' ', 0)
+	tw := kernel.Table(w)
 	_, _ = fmt.Fprintln(tw, "RUN\tSTARTED\tENDED\tSIZE")
 
 	for _, r := range runs {

@@ -19,14 +19,9 @@ func settingsCommand(i do.Injector) *cobra.Command {
 		Short: "Show the machine settings the dashboard's settings page edits: how public URLs are named, and the DNS they need",
 		Args:  cobra.NoArgs,
 		RunE: kernel.Handle(
-			func(cmd *cobra.Command, _ []string) (contract.Settings, error) {
-				c, err := invoke(i)
-				if err != nil {
-					return contract.Settings{}, err
-				}
-
+			withCore(i, func(cmd *cobra.Command, c contract.Core, _ []string) (contract.Settings, error) {
 				return c.Settings(cmd.Context())
-			},
+			}),
 			writeSettings,
 		),
 	}
@@ -40,14 +35,9 @@ func aboutCommand(i do.Injector) *cobra.Command {
 		Short: "Show this localspace's version and where it keeps things; --check asks whether a newer release exists",
 		Args:  cobra.NoArgs,
 		RunE: kernel.Handle(
-			func(cmd *cobra.Command, _ []string) (contract.About, error) {
-				c, err := invoke(i)
-				if err != nil {
-					return contract.About{}, err
-				}
-
+			withCore(i, func(cmd *cobra.Command, c contract.Core, _ []string) (contract.About, error) {
 				return c.About(cmd.Context(), check)
-			},
+			}),
 			writeAbout,
 		),
 	}
@@ -82,14 +72,9 @@ func dnsCommand(i do.Injector) *cobra.Command {
 		Short: "Show whether names under the domain reach this machine, and how to set that up",
 		Args:  cobra.NoArgs,
 		RunE: kernel.Handle(
-			func(cmd *cobra.Command, _ []string) (contract.DNSStatus, error) {
-				c, err := invoke(i)
-				if err != nil {
-					return contract.DNSStatus{}, err
-				}
-
+			withCore(i, func(cmd *cobra.Command, c contract.Core, _ []string) (contract.DNSStatus, error) {
 				return c.DNS(cmd.Context())
-			},
+			}),
 			writeDNSStatus,
 		),
 	}
@@ -106,12 +91,7 @@ func dnsSetupCmd(i do.Injector) *cobra.Command {
 		Use:   "setup",
 		Short: "Send the domain's names to localspace's DNS server, once; asks for your password through sudo",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			c, err := invoke(i)
-			if err != nil {
-				return err
-			}
-
+		RunE: runCore(i, func(cmd *cobra.Command, c contract.Core, _ []string) error {
 			st, err := c.DNS(cmd.Context())
 			if err != nil {
 				return err
@@ -159,7 +139,7 @@ func dnsSetupCmd(i do.Injector) *cobra.Command {
 			_, err = fmt.Fprintf(out, "Done: names under .%s now reach localspace's DNS server.\n", st.Domain)
 
 			return err
-		},
+		}),
 	}
 }
 
@@ -183,12 +163,7 @@ func setupCmd(i do.Injector) *cobra.Command {
 		Use:   "setup",
 		Short: "Set this machine up once: names under the domain and HTTPS certificates; asks for your password through sudo",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			c, err := invoke(i)
-			if err != nil {
-				return err
-			}
-
+		RunE: runCore(i, func(cmd *cobra.Command, c contract.Core, _ []string) error {
 			s, err := c.Settings(cmd.Context())
 			if err != nil {
 				return err
@@ -226,7 +201,7 @@ func setupCmd(i do.Injector) *cobra.Command {
 			_, err = fmt.Fprintln(out, "Done. Restart the browser if it still warns about certificates.")
 
 			return err
-		},
+		}),
 	}
 }
 
@@ -237,12 +212,7 @@ func trustCmd(i do.Injector) *cobra.Command {
 		Use:   "trust",
 		Short: "Trust the proxy's local CA on this machine, once, for HTTPS URLs; asks for your password through sudo",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			c, err := invoke(i)
-			if err != nil {
-				return err
-			}
-
+		RunE: runCore(i, func(cmd *cobra.Command, c contract.Core, _ []string) error {
 			ca, err := c.CA(cmd.Context())
 			if err != nil {
 				return err
@@ -279,7 +249,7 @@ func trustCmd(i do.Injector) *cobra.Command {
 			)
 
 			return err
-		},
+		}),
 	}
 }
 

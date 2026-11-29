@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"strings"
-	"text/tabwriter"
 
 	"github.com/docker/go-units"
 	"github.com/samber/do/v2"
@@ -13,8 +12,6 @@ import (
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/kernel"
 )
-
-const tabPadding = 2
 
 // commands are the core's commands, each calling the core it invokes from i.
 func commands(i do.Injector) []*cobra.Command {
@@ -29,7 +26,39 @@ func commands(i do.Injector) []*cobra.Command {
 }
 
 func invoke(i do.Injector) (contract.Core, error) {
-	return do.InvokeNamed[contract.Core](i, ServiceName)
+	return do.InvokeNamed[contract.Core](i, contract.CoreService)
+}
+
+// withCore is a command's [kernel.Handle] function that gets the core invoked from i.
+func withCore[T any](
+	i do.Injector,
+	fn func(cmd *cobra.Command, c contract.Core, args []string) (T, error),
+) func(*cobra.Command, []string) (T, error) {
+	return func(cmd *cobra.Command, args []string) (T, error) {
+		c, err := invoke(i)
+		if err != nil {
+			var zero T
+
+			return zero, err
+		}
+
+		return fn(cmd, c, args)
+	}
+}
+
+// runCore is a command's RunE that gets the core invoked from i.
+func runCore(
+	i do.Injector,
+	fn func(cmd *cobra.Command, c contract.Core, args []string) error,
+) func(*cobra.Command, []string) error {
+	return func(cmd *cobra.Command, args []string) error {
+		c, err := invoke(i)
+		if err != nil {
+			return err
+		}
+
+		return fn(cmd, c, args)
+	}
 }
 
 func envCommand(i do.Injector) *cobra.Command {
@@ -41,14 +70,9 @@ func envCommand(i do.Injector) *cobra.Command {
 		Short:             "Print a service's resolved env, secrets masked",
 		Args:              cobra.ExactArgs(2), //nolint:mnd // workspace and service
 		RunE: kernel.Handle(
-			func(cmd *cobra.Command, args []string) ([]contract.EnvVar, error) {
-				c, err := invoke(i)
-				if err != nil {
-					return nil, err
-				}
-
+			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) ([]contract.EnvVar, error) {
 				return c.Env(cmd.Context(), args[0], args[1], reveal)
-			},
+			}),
 			func(w io.Writer, vars []contract.EnvVar) error {
 				for _, v := range vars {
 					if _, err := fmt.Fprintf(w, "%s=%s\n", v.Name, v.Value); err != nil {
@@ -78,20 +102,15 @@ func secretCommand(i do.Injector) *cobra.Command {
 		Short: "Store a secret read from stdin",
 		Args:  cobra.ExactArgs(1),
 		RunE: kernel.Handle(
-			func(cmd *cobra.Command, args []string) (secretSet, error) {
+			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (secretSet, error) {
 				value, err := io.ReadAll(cmd.InOrStdin())
 				if err != nil {
 					return secretSet{}, fmt.Errorf("read the secret from stdin: %w", err)
 				}
 
-				c, err := invoke(i)
-				if err != nil {
-					return secretSet{}, err
-				}
-
 				return secretSet{Path: args[0]},
 					c.SetSecret(cmd.Context(), args[0], strings.TrimSuffix(string(value), "\n"))
-			},
+			}),
 			func(w io.Writer, s secretSet) error {
 				_, err := fmt.Fprintf(w, "stored secret %s\n", s.Path)
 
@@ -103,14 +122,9 @@ func secretCommand(i do.Injector) *cobra.Command {
 		Short: "List stored secrets",
 		Args:  cobra.NoArgs,
 		RunE: kernel.Handle(
-			func(cmd *cobra.Command, _ []string) ([]string, error) {
-				c, err := invoke(i)
-				if err != nil {
-					return nil, err
-				}
-
+			withCore(i, func(cmd *cobra.Command, c contract.Core, _ []string) ([]string, error) {
 				return c.Secrets(cmd.Context())
-			},
+			}),
 			func(w io.Writer, paths []string) error {
 				for _, p := range paths {
 					_, _ = fmt.Fprintln(w, p)
@@ -131,16 +145,11 @@ func templateCommand(i do.Injector) *cobra.Command {
 		Short: "List the templates in every template directory",
 		Args:  cobra.NoArgs,
 		RunE: kernel.Handle(
-			func(cmd *cobra.Command, _ []string) ([]contract.TemplateSummary, error) {
-				c, err := invoke(i)
-				if err != nil {
-					return nil, err
-				}
-
+			withCore(i, func(cmd *cobra.Command, c contract.Core, _ []string) ([]contract.TemplateSummary, error) {
 				return c.Templates(cmd.Context())
-			},
+			}),
 			func(w io.Writer, list []contract.TemplateSummary) error {
-				tw := tabwriter.NewWriter(w, 0, 0, tabPadding, ' ', 0)
+				tw := kernel.Table(w)
 				_, _ = fmt.Fprintln(tw, "TEMPLATE\tSERVICES\tRESOURCES\tPROBLEMS\tAVG MEMORY\tAVG DISK\tDIRECTORY")
 
 				for _, t := range list {
@@ -163,14 +172,9 @@ func templateCommand(i do.Injector) *cobra.Command {
 		Short:             "Check a template's fields, values and references without starting anything",
 		Args:              cobra.ExactArgs(1),
 		RunE: kernel.Handle(
-			func(cmd *cobra.Command, args []string) (contract.TemplateReport, error) {
-				c, err := invoke(i)
-				if err != nil {
-					return contract.TemplateReport{}, err
-				}
-
+			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (contract.TemplateReport, error) {
 				return c.ValidateTemplate(cmd.Context(), args[0])
-			},
+			}),
 			writeTemplateReport,
 		),
 	})
@@ -188,16 +192,11 @@ func templateBranchesCommand(i do.Injector) *cobra.Command {
 		Short:             "List each repo's branches and the one lo new would take",
 		Args:              cobra.ExactArgs(1),
 		RunE: kernel.Handle(
-			func(cmd *cobra.Command, args []string) ([]contract.RepoBranches, error) {
-				c, err := invoke(i)
-				if err != nil {
-					return nil, err
-				}
-
+			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) ([]contract.RepoBranches, error) {
 				return c.TemplateBranches(cmd.Context(), args[0], match)
-			},
+			}),
 			func(w io.Writer, list []contract.RepoBranches) error {
-				tw := tabwriter.NewWriter(w, 0, 0, tabPadding, ' ', 0)
+				tw := kernel.Table(w)
 				_, _ = fmt.Fprintln(tw, "REPO\tSERVICES\tTAKES\tBRANCHES")
 
 				for _, b := range list {
@@ -259,7 +258,7 @@ func newCommand(i do.Injector) *cobra.Command {
 		Args:              cobra.MinimumNArgs(1),
 		ValidArgsFunction: cobra.NoFileCompletions,
 		RunE: kernel.Handle(
-			func(cmd *cobra.Command, args []string) (contract.Workspace, error) {
+			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (contract.Workspace, error) {
 				req.Name = args[0]
 
 				var err error
@@ -275,13 +274,8 @@ func newCommand(i do.Injector) *cobra.Command {
 					return contract.Workspace{}, err
 				}
 
-				c, err := invoke(i)
-				if err != nil {
-					return contract.Workspace{}, err
-				}
-
 				return c.New(cmd.Context(), req)
-			},
+			}),
 			writeWorkspace,
 		),
 	}
@@ -304,16 +298,11 @@ func lsCommand(i do.Injector) *cobra.Command {
 		Short: "List workspaces",
 		Args:  cobra.NoArgs,
 		RunE: kernel.Handle(
-			func(cmd *cobra.Command, _ []string) ([]contract.Workspace, error) {
-				c, err := invoke(i)
-				if err != nil {
-					return nil, err
-				}
-
+			withCore(i, func(cmd *cobra.Command, c contract.Core, _ []string) ([]contract.Workspace, error) {
 				return c.List(cmd.Context())
-			},
+			}),
 			func(w io.Writer, list []contract.Workspace) error {
-				tw := tabwriter.NewWriter(w, 0, 0, tabPadding, ' ', 0)
+				tw := kernel.Table(w)
 				_, _ = fmt.Fprintln(tw, "NAME\tTEMPLATE\tSTATUS\tSERVICES")
 
 				for _, ws := range list {
@@ -348,14 +337,9 @@ func rmCommand(i do.Injector) *cobra.Command {
 		Short:             "Stop a workspace, drop its resources, remove its owned worktrees and forget it",
 		Args:              cobra.ExactArgs(1),
 		RunE: kernel.Handle(
-			func(cmd *cobra.Command, args []string) (contract.Removal, error) {
-				c, err := invoke(i)
-				if err != nil {
-					return contract.Removal{}, err
-				}
-
+			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (contract.Removal, error) {
 				return c.Remove(cmd.Context(), args[0], force)
-			},
+			}),
 			func(w io.Writer, r contract.Removal) error {
 				_, err := fmt.Fprintf(w, "removed %s\n", r.Workspace)
 
@@ -379,7 +363,7 @@ func rmCommand(i do.Injector) *cobra.Command {
 
 // writeWorkspace prints a workspace's sources, services and resources.
 func writeWorkspace(w io.Writer, ws contract.Workspace) error {
-	tw := tabwriter.NewWriter(w, 0, 0, tabPadding, ' ', 0)
+	tw := kernel.Table(w)
 	_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\n", ws.Name, ws.Template, ws.Status)
 
 	for _, s := range ws.Sources {
