@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/hashicorp/go-hclog"
@@ -38,6 +39,9 @@ const (
 	cacheFile     = ".describe-cache.json"
 	startTimeout  = 10 * time.Second
 	cacheFileMode = 0o600
+	// busyTries and busyWait bound how long a start waits out ETXTBSY; see [process.start].
+	busyTries = 10
+	busyWait  = 50 * time.Millisecond
 )
 
 // Module plugs the plugins into the kernel. It is registered after the built-in modules, so that a plugin claiming
@@ -198,6 +202,9 @@ type process struct {
 	rpc    pluginv1.PluginClient
 }
 
+// start starts the plugin's process once and returns its client. On Linux, executing a binary this process has just
+// written fails with ETXTBSY while a child forked at the same moment still holds the written file open, until that
+// child execs (golang/go#22315): an install while lo runs hits it, so start tries again for a moment.
 func (p *process) start() (pluginv1.PluginClient, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -206,6 +213,24 @@ func (p *process) start() (pluginv1.PluginClient, error) {
 		return p.rpc, nil
 	}
 
+	for try := 1; ; try++ {
+		client, pc, err := p.connect()
+		if err == nil {
+			p.client, p.rpc = client, pc
+
+			return pc, nil
+		}
+
+		if !errors.Is(err, syscall.ETXTBSY) || try == busyTries {
+			return nil, err
+		}
+
+		time.Sleep(busyWait)
+	}
+}
+
+// connect starts the plugin's process and dispenses its client.
+func (p *process) connect() (*plugin.Client, pluginv1.PluginClient, error) {
 	cmd := exec.Command(p.path) //nolint:gosec,noctx // G204: installing a plugin is trusting it; it outlives ctx.
 	cmd.Env = append(os.Environ(), p.env...)
 
@@ -222,26 +247,24 @@ func (p *process) start() (pluginv1.PluginClient, error) {
 	if err != nil {
 		client.Kill()
 
-		return nil, contract.Errorf(contract.Unavailable, "plugin %s: %w", p.name, err)
+		return nil, nil, contract.Errorf(contract.Unavailable, "plugin %s: %w", p.name, err)
 	}
 
 	raw, err := rpc.Dispense(sdk.PluginName)
 	if err != nil {
 		client.Kill()
 
-		return nil, contract.Errorf(contract.Unavailable, "plugin %s: %w", p.name, err)
+		return nil, nil, contract.Errorf(contract.Unavailable, "plugin %s: %w", p.name, err)
 	}
 
 	pc, ok := raw.(pluginv1.PluginClient)
 	if !ok {
 		client.Kill()
 
-		return nil, contract.Errorf(contract.Unavailable, "plugin %s speaks another protocol", p.name)
+		return nil, nil, contract.Errorf(contract.Unavailable, "plugin %s speaks another protocol", p.name)
 	}
 
-	p.client, p.rpc = client, pc
-
-	return pc, nil
+	return client, pc, nil
 }
 
 // Shutdown stops the plugin's process; the kernel's injector calls it through every service the plugin backs.
