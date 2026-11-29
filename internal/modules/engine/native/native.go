@@ -40,23 +40,15 @@ const (
 	keyStart    = "start"
 )
 
-// Module plugs the engine into the kernel.
-type Module struct{}
+// Module plugs the engine and its doctor check into the kernel.
+func Module() kernel.Module {
+	return kernel.Provide[contract.Engine](ServiceName, Engine{}, kernel.WithCheck("shell", checkShell))
+}
 
-// Name implements [kernel.Module].
-func (Module) Name() string { return ServiceName }
-
-// Register provides the engine and its doctor check.
-func (Module) Register(r *kernel.Registrar) error {
-	do.ProvideNamedValue[contract.Engine](r.Injector(), ServiceName, Engine{})
-
-	r.Check("shell", func(context.Context, do.Injector) error {
-		if _, err := os.Stat(shell); err != nil {
-			return fmt.Errorf("%s is needed to run process services: %w", shell, err)
-		}
-
-		return nil
-	})
+func checkShell(context.Context, do.Injector) error {
+	if _, err := os.Stat(shell); err != nil {
+		return fmt.Errorf("%s is needed to run process services: %w", shell, err)
+	}
 
 	return nil
 }

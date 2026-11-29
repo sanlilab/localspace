@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/internal/resourcekit"
 )
 
 const (
@@ -29,7 +30,7 @@ const (
 var unsafeName = regexp.MustCompile(`[^a-z0-9]+`)
 
 func safe(s string) string {
-	return strings.Trim(unsafeName.ReplaceAllString(strings.ToLower(s), "_"), "_")
+	return resourcekit.Slug(s, unsafeName, "_")
 }
 
 // provideDatabase gives the workspace its own database on the shared server: cloned from a seed database made
@@ -48,18 +49,18 @@ func provideDatabase(ctx context.Context, r contract.ResourceSpec, p contract.Pr
 
 	db := "ls_" + r.Owner + "_" + safe(r.Name)
 	role := db + "_ro"
-	d := map[string]string{"db": db, "role": role, "marker": marker(r)}
+	d := map[string]string{"db": db, "role": role, "marker": r.Marker()}
 
 	comment, found, err := databaseComment(ctx, admin, db)
 
 	switch {
 	case err != nil:
 		return nil, err
-	case found && comment == marker(r):
+	case found && comment == r.Marker():
 		return d, nil
 	case found:
 		return nil, contract.Errorf(contract.Conflict, "database %s exists without the marker %s; left untouched",
-			db, marker(r))
+			db, r.Marker())
 	}
 
 	create := "CREATE DATABASE " + quote(db)
@@ -77,7 +78,7 @@ func provideDatabase(ctx context.Context, r contract.ResourceSpec, p contract.Pr
 		return nil, fmt.Errorf("create database %s: %w", db, err)
 	}
 
-	if _, err = admin.Exec(ctx, fmt.Sprintf("COMMENT ON DATABASE %s IS '%s'", quote(db), marker(r))); err != nil {
+	if _, err = admin.Exec(ctx, fmt.Sprintf("COMMENT ON DATABASE %s IS '%s'", quote(db), r.Marker())); err != nil {
 		return nil, fmt.Errorf("mark database %s: %w", db, err)
 	}
 
@@ -294,9 +295,9 @@ func dropDatabase(ctx context.Context, r contract.ResourceSpec, p contract.Provi
 		return err
 	case !found:
 		return nil
-	case comment != marker(r):
+	case comment != r.Marker():
 		return contract.Errorf(contract.Conflict,
-			"database %s carries %q, not localspace's marker %s; left untouched", db, comment, marker(r))
+			"database %s carries %q, not localspace's marker %s; left untouched", db, comment, r.Marker())
 	}
 
 	if _, err = admin.Exec(ctx, "DROP DATABASE "+quote(db)+" WITH (FORCE)"); err != nil {

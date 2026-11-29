@@ -133,7 +133,7 @@ func (c *Core) wipe(ctx context.Context, l *loaded, r db.Resource) error {
 func (c *Core) volumesOf(provider contract.Resource, spec contract.ResourceSpec) []string {
 	u, err := provider.Instance(spec, c.home)
 	if err != nil || u == nil {
-		return []string{"ls-" + spec.Owner + "-" + spec.Name}
+		return []string{contract.UnitName(spec.Owner, spec.Name)}
 	}
 
 	var volumes []string

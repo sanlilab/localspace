@@ -10,16 +10,15 @@ import (
 	"net/url"
 	"regexp"
 	"strconv"
-	"strings"
 	"time"
 
-	"github.com/samber/do/v2"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	gomongo "go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/kernel"
+	"github.com/sanlilab/localspace/internal/resourcekit"
 )
 
 // ServiceName is the name the resource is provided under.
@@ -29,73 +28,47 @@ const (
 	defaultPort    = 27017
 	defaultVersion = 8
 	// markers holds one document naming the workspace that owns the database.
-	markers      = "_localspace"
-	markerID     = "owner"
-	readyTimeout = 60 * time.Second
-	readyPoll    = 300 * time.Millisecond
+	markers  = "_localspace"
+	markerID = "owner"
 	// selectTimeout bounds one ping, so the wait above polls a server that is still starting.
 	selectTimeout = 2 * time.Second
 	attrName      = "name"
 )
 
 // Module plugs the resource into the kernel.
-type Module struct{}
-
-// Name implements [kernel.Module].
-func (Module) Name() string { return ServiceName }
-
-// Register provides the resource.
-func (Module) Register(r *kernel.Registrar) error {
-	do.ProvideNamedValue[contract.Resource](r.Injector(), ServiceName, Resource{})
-
-	return nil
+func Module() kernel.Module {
+	return kernel.Provide[contract.Resource](ServiceName, Resource{})
 }
 
 // Resource implements [contract.Resource] for mongo.
 type Resource struct{}
 
 // Isolations implements [contract.Resource].
-func (Resource) Isolations() []contract.Isolation {
-	return []contract.Isolation{contract.Instance, contract.Database}
-}
+func (Resource) Isolations() []contract.Isolation { return resourcekit.Isolations() }
 
 // DefaultPort implements [contract.Resource].
 func (Resource) DefaultPort() int { return defaultPort }
 
-func image(v int) string {
-	if v == 0 {
-		v = defaultVersion
-	}
-
-	return "mongo:" + strconv.Itoa(v)
+func container(rel resourcekit.Release) resourcekit.Container {
+	return resourcekit.Container{Image: rel.Image, Port: defaultPort, Data: "/data/db"}
 }
 
 // Instance implements [contract.Resource].
 func (Resource) Instance(r contract.ResourceSpec, _ string) (*contract.Unit, error) {
-	return &contract.Unit{
-		Owner: r.Owner, Name: r.Name, Image: image(r.Version), Port: defaultPort,
-		Mounts: []contract.Mount{{Source: "ls-" + r.Owner + "-" + r.Name + "-data", Target: "/data/db"}},
-	}, nil
+	return container(resourcekit.NewRelease("mongo", r.Version, defaultVersion)).Instance(r), nil
 }
 
 // SharedServer implements [contract.Resource].
 func (Resource) SharedServer(v int) (*contract.Unit, error) {
-	if v == 0 {
-		v = defaultVersion
-	}
+	rel := resourcekit.NewRelease("mongo", v, defaultVersion)
 
-	name := "mongo-" + strconv.Itoa(v)
-
-	return &contract.Unit{
-		Owner: "server", Name: name, Image: image(v), Port: defaultPort, Network: "localspace-servers",
-		Mounts: []contract.Mount{{Source: "ls-server-" + name + "-data", Target: "/data/db"}},
-	}, nil
+	return container(rel).Shared(rel.Server), nil
 }
 
 var unsafeName = regexp.MustCompile(`[^a-z0-9_]+`)
 
 func safe(s string) string {
-	return strings.Trim(unsafeName.ReplaceAllString(strings.ToLower(s), "_"), "_")
+	return resourcekit.Slug(s, unsafeName, "_")
 }
 
 // dbName is the resource's database: named after the resource in its own server, after the workspace too on a
@@ -106,10 +79,6 @@ func dbName(r contract.ResourceSpec) string {
 	}
 
 	return safe(r.Name)
-}
-
-func marker(r contract.ResourceSpec) string {
-	return "localspace:" + r.Owner + ":" + r.Name
 }
 
 func serverURI(s contract.Server) string {
@@ -127,28 +96,15 @@ func client(ctx context.Context, s contract.Server) (*gomongo.Client, error) {
 		return nil, contract.Errorf(contract.Invalid, "mongo server %s: %w", serverURI(s), err)
 	}
 
-	deadline := time.Now().Add(readyTimeout)
+	err = resourcekit.WaitReady(ctx, "mongo", resourcekit.ReadyTimeout, resourcekit.ReadyPoll,
+		func(ctx context.Context) error { return c.Ping(ctx, nil) })
+	if err != nil {
+		_ = c.Disconnect(context.WithoutCancel(ctx))
 
-	for {
-		err = c.Ping(ctx, nil)
-		if err == nil {
-			return c, nil
-		}
-
-		if time.Now().After(deadline) {
-			_ = c.Disconnect(context.WithoutCancel(ctx))
-
-			return nil, contract.Errorf(contract.Unavailable, "mongo did not answer within %s: %w", readyTimeout, err)
-		}
-
-		select {
-		case <-ctx.Done():
-			_ = c.Disconnect(context.WithoutCancel(ctx))
-
-			return nil, fmt.Errorf("wait for mongo: %w", ctx.Err())
-		case <-time.After(readyPoll):
-		}
+		return nil, err
 	}
+
+	return c, nil
 }
 
 // owner reads the database's marker; "" when it has none.
@@ -190,7 +146,7 @@ func (Resource) Provide(ctx context.Context, r contract.ResourceSpec, p contract
 	defer func() { _ = c.Disconnect(context.WithoutCancel(ctx)) }()
 
 	db := c.Database(dbName(r))
-	d := map[string]string{"db": db.Name(), "marker": marker(r)}
+	d := map[string]string{"db": db.Name(), "marker": r.Marker()}
 
 	current, err := owner(ctx, db)
 	if err != nil {
@@ -198,11 +154,11 @@ func (Resource) Provide(ctx context.Context, r contract.ResourceSpec, p contract
 	}
 
 	switch {
-	case current == marker(r):
+	case current == r.Marker():
 		return d, nil
 	case current != "":
 		return nil, contract.Errorf(contract.Conflict, "mongo database %s belongs to %s, not %s", db.Name(), current,
-			marker(r))
+			r.Marker())
 	}
 
 	isEmpty, err := empty(ctx, db)
@@ -216,7 +172,7 @@ func (Resource) Provide(ctx context.Context, r contract.ResourceSpec, p contract
 	}
 
 	if _, err = db.Collection(markers).InsertOne(ctx, bson.D{
-		{Key: "_id", Value: markerID}, {Key: "value", Value: marker(r)},
+		{Key: "_id", Value: markerID}, {Key: "value", Value: r.Marker()},
 	}); err != nil {
 		return nil, fmt.Errorf("mark mongo database %s: %w", db.Name(), err)
 	}
@@ -262,13 +218,13 @@ func (Resource) Drop(ctx context.Context, r contract.ResourceSpec, p contract.Pr
 		return err
 	}
 
-	if current != marker(r) {
+	if current != r.Marker() {
 		if isEmpty, emptyErr := empty(ctx, db); emptyErr == nil && isEmpty {
 			return nil
 		}
 
 		return contract.Errorf(contract.Conflict, "mongo database %s is no longer %s's (owner %q); left untouched",
-			db.Name(), marker(r), current)
+			db.Name(), r.Marker(), current)
 	}
 
 	if err = db.Drop(ctx); err != nil {

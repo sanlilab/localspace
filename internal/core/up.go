@@ -686,7 +686,7 @@ func (c *Core) unitOf(ru *run, name string, vars []contract.EnvVar) contract.Uni
 	}
 
 	for _, res := range slices.Sorted(maps.Keys(s.Mounts)) {
-		u.Mounts = append(u.Mounts, contract.Mount{Source: "ls-" + l.row.ID + "-" + res, Target: s.Mounts[res]})
+		u.Mounts = append(u.Mounts, contract.Mount{Source: contract.UnitName(l.row.ID, res), Target: s.Mounts[res]})
 	}
 
 	if s.RunKind() == contract.RunContainer {
@@ -697,11 +697,11 @@ func (c *Core) unitOf(ru *run, name string, vars []contract.EnvVar) contract.Uni
 		network := ""
 
 		if r, ok := l.resources[target]; ok && r.Isolation == string(contract.Database) && r.Server == "" {
-			network = c.scoped(serverNetwork)
+			network = c.scoped(contract.ServerNetwork)
 		}
 
 		if p, ok := l.shared[target]; ok {
-			network = "ls-" + p.instance.ID
+			network = contract.OwnerName(p.instance.ID)
 		}
 
 		if network != "" && !slices.Contains(u.Networks, network) {
@@ -717,17 +717,17 @@ func (c *Core) unitOf(ru *run, name string, vars []contract.EnvVar) contract.Uni
 // of the user's own with the same name off them.
 func groupOf(w db.Workspace) string {
 	if !strings.HasPrefix(w.ID, sharedPrefix) {
-		return "ls-" + w.Slug
+		return contract.OwnerName(w.Slug)
 	}
 
 	// Compose project names take lowercase letters, digits, - and _; a ref may hold / and . too.
-	return "ls-shared-" + strings.Map(func(r rune) rune {
+	return contract.OwnerName("shared-" + strings.Map(func(r rune) rune {
 		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '_' {
 			return r
 		}
 
 		return '-'
-	}, strings.ToLower(w.Name))
+	}, strings.ToLower(w.Name)))
 }
 
 // withColor asks a service's tools for colors, as a terminal would get them, so its logs keep them for the dashboard.

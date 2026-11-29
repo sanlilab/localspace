@@ -18,9 +18,7 @@ import (
 )
 
 // serverOwner owns the shared resource servers localspace runs; they are never stopped automatically.
-const serverOwner = "server"
-
-const serverNetwork = "localspace-servers"
+const serverOwner = contract.ServerOwner
 
 const loopback4 = "127.0.0.1"
 

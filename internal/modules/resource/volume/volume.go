@@ -5,8 +5,6 @@ package volume
 import (
 	"context"
 
-	"github.com/samber/do/v2"
-
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/kernel"
 )
@@ -18,16 +16,8 @@ const ServiceName = "resource.volume"
 const attrName = "name"
 
 // Module plugs the resource into the kernel.
-type Module struct{}
-
-// Name implements [kernel.Module].
-func (Module) Name() string { return ServiceName }
-
-// Register provides the resource.
-func (Module) Register(r *kernel.Registrar) error {
-	do.ProvideNamedValue[contract.Resource](r.Injector(), ServiceName, Resource{})
-
-	return nil
+func Module() kernel.Module {
+	return kernel.Provide[contract.Resource](ServiceName, Resource{})
 }
 
 // Resource implements [contract.Resource] for volumes.
@@ -35,7 +25,7 @@ type Resource struct{}
 
 // Name is the volume's name, which services' mounts use too.
 func Name(r contract.ResourceSpec) string {
-	return "ls-" + r.Owner + "-" + r.Name
+	return contract.UnitName(r.Owner, r.Name)
 }
 
 // Isolations implements [contract.Resource]: a volume always belongs to one workspace.

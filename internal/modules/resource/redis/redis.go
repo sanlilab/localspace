@@ -10,13 +10,12 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"time"
 
 	goredis "github.com/redis/go-redis/v9"
-	"github.com/samber/do/v2"
 
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/kernel"
+	"github.com/sanlilab/localspace/internal/resourcekit"
 )
 
 // ServiceName is the name the resource is provided under.
@@ -27,62 +26,36 @@ const (
 	defaultVersion = 7
 	ownerKey       = "localspace:owner"
 	lastDB         = 15
-	readyTimeout   = 60 * time.Second
-	readyPoll      = 300 * time.Millisecond
 )
 
 // Module plugs the resource into the kernel.
-type Module struct{}
-
-// Name implements [kernel.Module].
-func (Module) Name() string { return ServiceName }
-
-// Register provides the resource.
-func (Module) Register(r *kernel.Registrar) error {
-	do.ProvideNamedValue[contract.Resource](r.Injector(), ServiceName, Resource{})
-
-	return nil
+func Module() kernel.Module {
+	return kernel.Provide[contract.Resource](ServiceName, Resource{})
 }
 
 // Resource implements [contract.Resource] for redis.
 type Resource struct{}
 
 // Isolations implements [contract.Resource].
-func (Resource) Isolations() []contract.Isolation {
-	return []contract.Isolation{contract.Instance, contract.Database}
-}
+func (Resource) Isolations() []contract.Isolation { return resourcekit.Isolations() }
 
 // DefaultPort implements [contract.Resource].
 func (Resource) DefaultPort() int { return defaultPort }
 
-func image(v int) string {
-	if v == 0 {
-		v = defaultVersion
-	}
-
-	return "redis:" + strconv.Itoa(v)
+func container(rel resourcekit.Release) resourcekit.Container {
+	return resourcekit.Container{Image: rel.Image, Port: defaultPort, Data: "/data"}
 }
 
 // Instance implements [contract.Resource].
 func (Resource) Instance(r contract.ResourceSpec, _ string) (*contract.Unit, error) {
-	return &contract.Unit{
-		Owner: r.Owner, Name: r.Name, Image: image(r.Version), Port: defaultPort,
-		Mounts: []contract.Mount{{Source: "ls-" + r.Owner + "-" + r.Name + "-data", Target: "/data"}},
-	}, nil
+	return container(resourcekit.NewRelease("redis", r.Version, defaultVersion)).Instance(r), nil
 }
 
 // SharedServer implements [contract.Resource].
 func (Resource) SharedServer(v int) (*contract.Unit, error) {
-	if v == 0 {
-		v = defaultVersion
-	}
+	rel := resourcekit.NewRelease("redis", v, defaultVersion)
 
-	name := "redis-" + strconv.Itoa(v)
-
-	return &contract.Unit{
-		Owner: "server", Name: name, Image: image(v), Port: defaultPort, Network: "localspace-servers",
-		Mounts: []contract.Mount{{Source: "ls-server-" + name + "-data", Target: "/data"}},
-	}, nil
+	return container(rel).Shared(rel.Server), nil
 }
 
 func options(s contract.Server, db int) (*goredis.Options, error) {
@@ -108,28 +81,16 @@ func client(ctx context.Context, s contract.Server, db int) (*goredis.Client, er
 	}
 
 	c := goredis.NewClient(opts)
-	deadline := time.Now().Add(readyTimeout)
 
-	for {
-		err = c.Ping(ctx).Err()
-		if err == nil {
-			return c, nil
-		}
+	err = resourcekit.WaitReady(ctx, "redis", resourcekit.ReadyTimeout, resourcekit.ReadyPoll,
+		func(ctx context.Context) error { return c.Ping(ctx).Err() })
+	if err != nil {
+		_ = c.Close()
 
-		if time.Now().After(deadline) {
-			_ = c.Close()
-
-			return nil, contract.Errorf(contract.Unavailable, "redis did not answer within %s: %w", readyTimeout, err)
-		}
-
-		select {
-		case <-ctx.Done():
-			_ = c.Close()
-
-			return nil, fmt.Errorf("wait for redis: %w", ctx.Err())
-		case <-time.After(readyPoll):
-		}
+		return nil, err
 	}
+
+	return c, nil
 }
 
 func runID(ctx context.Context, c *goredis.Client) (string, error) {

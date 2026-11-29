@@ -13,16 +13,15 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
-	"github.com/samber/do/v2"
 
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/kernel"
+	"github.com/sanlilab/localspace/internal/resourcekit"
 )
 
 // ServiceName is the name the resource is provided under.
@@ -40,51 +39,38 @@ const (
 	markerKey    = ".localspace-owner"
 	minBucketLen = 3
 	// probeKeys lists enough of a bucket to tell the marker alone from anything more.
-	probeKeys    = 2
-	readyTimeout = 60 * time.Second
-	readyPoll    = 300 * time.Millisecond
+	probeKeys = 2
 )
 
 // Module plugs the resource into the kernel.
-type Module struct{}
-
-// Name implements [kernel.Module].
-func (Module) Name() string { return ServiceName }
-
-// Register provides the resource.
-func (Module) Register(r *kernel.Registrar) error {
-	do.ProvideNamedValue[contract.Resource](r.Injector(), ServiceName, Resource{})
-
-	return nil
+func Module() kernel.Module {
+	return kernel.Provide[contract.Resource](ServiceName, Resource{})
 }
 
 // Resource implements [contract.Resource] for s3.
 type Resource struct{}
 
 // Isolations implements [contract.Resource].
-func (Resource) Isolations() []contract.Isolation {
-	return []contract.Isolation{contract.Instance, contract.Database}
-}
+func (Resource) Isolations() []contract.Isolation { return resourcekit.Isolations() }
 
 // DefaultPort implements [contract.Resource].
 func (Resource) DefaultPort() int { return defaultPort }
 
-func server(owner, name, network, volume string) *contract.Unit {
-	return &contract.Unit{
-		Owner: owner, Name: name, Image: image, Port: defaultPort, Network: network,
-		Env:    map[string]string{"AWS_ACCESS_KEY_ID": accessKey, "AWS_SECRET_ACCESS_KEY": secretKey},
-		Mounts: []contract.Mount{{Source: volume, Target: "/data"}},
+func container() resourcekit.Container {
+	return resourcekit.Container{
+		Image: image, Port: defaultPort, Data: "/data",
+		Env: map[string]string{"AWS_ACCESS_KEY_ID": accessKey, "AWS_SECRET_ACCESS_KEY": secretKey},
 	}
 }
 
 // Instance implements [contract.Resource].
 func (Resource) Instance(r contract.ResourceSpec, _ string) (*contract.Unit, error) {
-	return server(r.Owner, r.Name, "", "ls-"+r.Owner+"-"+r.Name+"-data"), nil
+	return container().Instance(r), nil
 }
 
 // SharedServer implements [contract.Resource]. The version picks nothing: one SeaweedFS serves every workspace.
 func (Resource) SharedServer(int) (*contract.Unit, error) {
-	return server("server", "s3", "localspace-servers", "ls-server-s3-data"), nil
+	return container().Shared("s3"), nil
 }
 
 var unsafeName = regexp.MustCompile(`[^a-z0-9-]+`)
@@ -92,16 +78,12 @@ var unsafeName = regexp.MustCompile(`[^a-z0-9-]+`)
 // bucket is the resource's bucket: named after the resource in its own server, after the workspace too on a
 // shared one. Bucket names are 3-63 lowercase letters, digits and hyphens.
 func bucket(r contract.ResourceSpec) string {
-	name := strings.Trim(unsafeName.ReplaceAllString(strings.ToLower(r.Name), "-"), "-")
+	name := resourcekit.Slug(r.Name, unsafeName, "-")
 	if r.Isolation == contract.Database || len(name) < minBucketLen {
-		name = "ls-" + strings.ToLower(r.Owner) + "-" + name
+		name = contract.UnitName(strings.ToLower(r.Owner), name)
 	}
 
 	return name
-}
-
-func marker(r contract.ResourceSpec) string {
-	return "localspace:" + r.Owner + ":" + r.Name
 }
 
 // conn is a server's address and the credentials it takes.
@@ -149,24 +131,18 @@ func client(ctx context.Context, s contract.Server) (*awss3.Client, map[string]s
 		Credentials:  credentials.NewStaticCredentialsProvider(cn.key, cn.secret, ""),
 		UsePathStyle: true,
 	})
-	deadline := time.Now().Add(readyTimeout)
 
-	for {
-		_, err = c.ListBuckets(ctx, &awss3.ListBucketsInput{})
-		if err == nil {
-			return c, map[string]string{"endpoint": cn.base, "accessKey": cn.key, "secretKey": cn.secret}, nil
-		}
+	err = resourcekit.WaitReady(ctx, "s3", resourcekit.ReadyTimeout, resourcekit.ReadyPoll,
+		func(ctx context.Context) error {
+			_, listErr := c.ListBuckets(ctx, &awss3.ListBucketsInput{})
 
-		if time.Now().After(deadline) {
-			return nil, nil, contract.Errorf(contract.Unavailable, "s3 did not answer within %s: %w", readyTimeout, err)
-		}
-
-		select {
-		case <-ctx.Done():
-			return nil, nil, fmt.Errorf("wait for s3: %w", ctx.Err())
-		case <-time.After(readyPoll):
-		}
+			return listErr
+		})
+	if err != nil {
+		return nil, nil, err
 	}
+
+	return c, map[string]string{"endpoint": cn.base, "accessKey": cn.key, "secretKey": cn.secret}, nil
 }
 
 // bucketState is whether a bucket exists, the workspace its marker names ("" for none) and whether it holds
@@ -226,17 +202,17 @@ func (Resource) Provide(ctx context.Context, r contract.ResourceSpec, p contract
 	}
 
 	name := bucket(r)
-	d["bucket"], d["marker"] = name, marker(r)
+	d["bucket"], d["marker"] = name, r.Marker()
 
 	st, err := state(ctx, c, name)
 
 	switch {
 	case err != nil:
 		return nil, err
-	case st.owner == marker(r):
+	case st.owner == r.Marker():
 		return d, nil
 	case st.owner != "":
-		return nil, contract.Errorf(contract.Conflict, "s3 bucket %s belongs to %s, not %s", name, st.owner, marker(r))
+		return nil, contract.Errorf(contract.Conflict, "s3 bucket %s belongs to %s, not %s", name, st.owner, r.Marker())
 	case !st.empty:
 		return nil, contract.Errorf(contract.Conflict,
 			"s3 bucket %s already holds objects that localspace did not create; left untouched", name)
@@ -249,7 +225,7 @@ func (Resource) Provide(ctx context.Context, r contract.ResourceSpec, p contract
 	}
 
 	if _, err = c.PutObject(ctx, &awss3.PutObjectInput{
-		Bucket: &name, Key: aws.String(markerKey), Body: strings.NewReader(marker(r)),
+		Bucket: &name, Key: aws.String(markerKey), Body: strings.NewReader(r.Marker()),
 	}); err != nil {
 		return nil, fmt.Errorf("mark s3 bucket %s: %w", name, err)
 	}
@@ -308,9 +284,9 @@ func (Resource) Drop(ctx context.Context, r contract.ResourceSpec, p contract.Pr
 		return err
 	case !st.exists, st.owner == "" && st.empty:
 		return nil
-	case st.owner != marker(r):
+	case st.owner != r.Marker():
 		return contract.Errorf(contract.Conflict, "s3 bucket %s is no longer %s's (owner %q); left untouched",
-			name, marker(r), st.owner)
+			name, r.Marker(), st.owner)
 	}
 
 	if err = emptyBucket(ctx, c, name); err != nil {

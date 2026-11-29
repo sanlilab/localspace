@@ -45,6 +45,10 @@ export interface Release {
 // source: core.go
 
 /**
+ * CoreService is the injector name of the [Core] the core module provides.
+ */
+export const CoreService = "core";
+/**
  * Core is the orchestration service. The CLI's commands and the ui module's API both call it and get the same
  * values back.
  */
@@ -355,6 +359,10 @@ export const UnitExited = "exited";
  */
 export const UnitMissing = "missing";
 /**
+ * DockerEngineService is the injector name of the docker [Engine], which the caddy proxy runs on.
+ */
+export const DockerEngineService = "engine.docker";
+/**
  * Engine runs units. Stop, Remove and Status verify that the live entry still matches the handle and carries
  * localspace's owner marker; a mismatch is a Conflict error, except that the native engine's Stop sends no signal
  * and returns nil.
@@ -605,6 +613,18 @@ export interface LogRun {
 }
 
 //////////
+// source: names.go
+
+/**
+ * ServerOwner owns the shared resource servers localspace runs.
+ */
+export const ServerOwner = "server";
+/**
+ * ServerNetwork is the network every shared resource server is on, so that workspaces reach it by name.
+ */
+export const ServerNetwork = "localspace-servers";
+
+//////////
 // source: plugin.go
 
 /**
@@ -657,6 +677,10 @@ export interface PluginInstall {
    */
   release?: string;
 }
+/**
+ * PluginsService is the injector name of the [Plugins] the pluginhost module provides.
+ */
+export const PluginsService = "pluginhost";
 /**
  * Plugins lists, installs and removes plugins. A plugin installed while lo runs, such as under `lo ui serve`,
  * provides its engines, resources, secret stores and proxies at once; one removed stops providing them at once.

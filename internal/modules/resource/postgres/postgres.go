@@ -21,6 +21,7 @@ import (
 	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/kernel"
+	"github.com/sanlilab/localspace/internal/resourcekit"
 )
 
 // ServiceName is the name the resource is provided under.
@@ -41,29 +42,20 @@ const (
 	initDir    = "/docker-entrypoint-initdb.d/"
 )
 
-// Module plugs the resource into the kernel.
-type Module struct{}
+// Module plugs the resource and its doctor check into the kernel.
+func Module() kernel.Module {
+	return kernel.Provide[contract.Resource](ServiceName, Resource{}, kernel.WithCheck("psql", checkPsql))
+}
 
-// Name implements [kernel.Module].
-func (Module) Name() string { return ServiceName }
+func checkPsql(context.Context, do.Injector) error {
+	settings, err := config.Load()
+	if err != nil || settings.Resources["postgres"].Server == "" {
+		return err // seeds on a server localspace runs are loaded with that server's own psql
+	}
 
-// Register provides the resource and its doctor check.
-func (Module) Register(r *kernel.Registrar) error {
-	do.ProvideNamedValue[contract.Resource](r.Injector(), ServiceName, Resource{})
-
-	r.Check("psql", func(context.Context, do.Injector) error {
-		settings, err := config.Load()
-		if err != nil || settings.Resources["postgres"].Server == "" {
-			return err // seeds on a server localspace runs are loaded with that server's own psql
-		}
-
-		if _, err = exec.LookPath("psql"); err != nil {
-			return fmt.Errorf("psql is needed to seed databases on %s: %w", settings.Resources["postgres"].Server,
-				err)
-		}
-
-		return nil
-	})
+	if _, err = exec.LookPath("psql"); err != nil {
+		return fmt.Errorf("psql is needed to seed databases on %s: %w", settings.Resources["postgres"].Server, err)
+	}
 
 	return nil
 }
@@ -72,28 +64,18 @@ func (Module) Register(r *kernel.Registrar) error {
 type Resource struct{}
 
 // Isolations implements [contract.Resource].
-func (Resource) Isolations() []contract.Isolation {
-	return []contract.Isolation{contract.Instance, contract.Database}
-}
+func (Resource) Isolations() []contract.Isolation { return resourcekit.Isolations() }
 
 // DefaultPort implements [contract.Resource].
 func (Resource) DefaultPort() int { return defaultPort }
 
-func version(v int) int {
-	if v == 0 {
-		return defaultVersion
-	}
-
-	return v
+func release(v int) resourcekit.Release {
+	return resourcekit.NewRelease("postgres", v, defaultVersion)
 }
 
 // dbName is the database a resource gets inside its own server.
 func dbName(r contract.ResourceSpec) string {
 	return strings.ReplaceAll(r.Name, "-", "_")
-}
-
-func marker(r contract.ResourceSpec) string {
-	return "localspace:" + r.Owner + ":" + r.Name
 }
 
 // dataDir is where the image keeps its data; postgres 18 moved it up one level.
@@ -109,7 +91,7 @@ func dataDir(v int) string {
 // Instance implements [contract.Resource]: a postgres container whose init directory holds the marker, the seed
 // and the read-only role, in that order.
 func (Resource) Instance(r contract.ResourceSpec, home string) (*contract.Unit, error) {
-	v, db := version(r.Version), dbName(r)
+	rel, db := release(r.Version), dbName(r)
 	scripts := filepath.Join(home, "workspaces", r.Owner, "init", r.Name)
 
 	if err := os.MkdirAll(scripts, dirMode); err != nil {
@@ -117,20 +99,17 @@ func (Resource) Instance(r contract.ResourceSpec, home string) (*contract.Unit, 
 	}
 
 	files := map[string]string{
-		"05-marker.sql": fmt.Sprintf("COMMENT ON DATABASE %s IS '%s';\n", quote(db), marker(r)),
+		"05-marker.sql": fmt.Sprintf("COMMENT ON DATABASE %s IS '%s';\n", quote(db), r.Marker()),
 	}
 
 	if r.ReadonlyRole {
 		files["20-readonly.sql"] = grants("readonly", db, "CREATE ROLE readonly LOGIN;\n")
 	}
 
-	u := &contract.Unit{
-		Owner: r.Owner, Name: r.Name, Image: "postgres:" + strconv.Itoa(v), Port: defaultPort,
+	u := resourcekit.Container{
+		Image: rel.Image, Port: defaultPort, Data: dataDir(rel.Version),
 		Env: map[string]string{"POSTGRES_HOST_AUTH_METHOD": "trust", "POSTGRES_DB": db},
-		Mounts: []contract.Mount{
-			{Source: "ls-" + r.Owner + "-" + r.Name + "-data", Target: dataDir(v)},
-		},
-	}
+	}.Instance(r)
 
 	for name, sql := range files {
 		path := filepath.Join(scripts, name)
@@ -170,15 +149,12 @@ func quote(ident string) string {
 
 // SharedServer implements [contract.Resource]: one postgres per major version on the localspace-servers network.
 func (Resource) SharedServer(v int) (*contract.Unit, error) {
-	v = version(v)
-	name := "postgres-" + strconv.Itoa(v)
+	rel := release(v)
 
-	return &contract.Unit{
-		Owner: "server", Name: name, Image: "postgres:" + strconv.Itoa(v), Port: defaultPort,
-		Network: "localspace-servers",
-		Env:     map[string]string{"POSTGRES_HOST_AUTH_METHOD": "trust"},
-		Mounts:  []contract.Mount{{Source: "ls-server-" + name + "-data", Target: dataDir(v)}},
-	}, nil
+	return resourcekit.Container{
+		Image: rel.Image, Port: defaultPort, Data: dataDir(rel.Version),
+		Env: map[string]string{"POSTGRES_HOST_AUTH_METHOD": "trust"},
+	}.Shared(rel.Server), nil
 }
 
 // Provide implements [contract.Resource]. An instance is ready once its seeded database answers; with database
@@ -203,29 +179,23 @@ func (Resource) Provide(ctx context.Context, r contract.ResourceSpec, p contract
 // connect retries until the server accepts a connection: a container's published port accepts before postgres
 // does, and its first start runs the init scripts on a socket only.
 func connect(ctx context.Context, dsn string) (*pgx.Conn, error) {
-	deadline := time.Now().Add(readyTimeout)
+	var conn *pgx.Conn
 
-	for {
+	err := resourcekit.WaitReady(ctx, "postgres", readyTimeout, readyPoll, func(ctx context.Context) error {
 		attempt, cancel := context.WithTimeout(ctx, attemptTimeout)
-		conn, err := pgx.Connect(attempt, dsn)
+		defer cancel()
 
-		cancel()
+		var connErr error
 
-		if err == nil {
-			return conn, nil
-		}
+		conn, connErr = pgx.Connect(attempt, dsn)
 
-		if time.Now().After(deadline) {
-			return nil, contract.Errorf(contract.Unavailable, "postgres did not answer within %s: %w",
-				readyTimeout, err)
-		}
-
-		select {
-		case <-ctx.Done():
-			return nil, fmt.Errorf("wait for postgres: %w", ctx.Err())
-		case <-time.After(readyPoll):
-		}
+		return connErr
+	})
+	if err != nil {
+		return nil, err
 	}
+
+	return conn, nil
 }
 
 // serverURL connects to db on the server as the superuser: the server's own URL with db as its path, or the

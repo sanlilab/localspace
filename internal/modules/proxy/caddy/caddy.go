@@ -49,15 +49,9 @@ const (
 	keyHTTPS = "httpsPort"
 )
 
-// Module plugs the proxy into the kernel.
-type Module struct{}
-
-// Name implements [kernel.Module].
-func (Module) Name() string { return ServiceName }
-
-// Register provides the proxy, which runs on the docker engine.
-func (Module) Register(r *kernel.Registrar) error {
-	do.ProvideNamed(r.Injector(), ServiceName, func(i do.Injector) (contract.Proxy, error) {
+// Module plugs the proxy, which runs on the docker engine, into the kernel.
+func Module() kernel.Module {
+	return kernel.ProvideLazy(ServiceName, func(i do.Injector) (contract.Proxy, error) {
 		settings, err := config.Load()
 		if err != nil {
 			return nil, err
@@ -79,8 +73,6 @@ func (Module) Register(r *kernel.Registrar) error {
 			legacy: contract.ProxyPorts{HTTP: settings.Proxy.HTTPPort, HTTPS: settings.Proxy.HTTPSPort},
 		}, nil
 	})
-
-	return nil
 }
 
 // Proxy implements [contract.Proxy] with a Caddy container.

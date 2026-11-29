@@ -26,46 +26,38 @@ const (
 	fileMode = 0o600
 )
 
-// Module plugs the store into the kernel.
-type Module struct{}
-
-// Name implements [kernel.Module].
-func (Module) Name() string { return ServiceName }
-
-// Register provides the store and its doctor check.
-func (Module) Register(r *kernel.Registrar) error {
-	do.ProvideNamed(r.Injector(), ServiceName, func(do.Injector) (contract.Secret, error) {
+// Module plugs the store and its doctor check into the kernel.
+func Module() kernel.Module {
+	return kernel.ProvideLazy(ServiceName, func(do.Injector) (contract.Secret, error) {
 		home, err := config.Home()
 		if err != nil {
 			return nil, err
 		}
 
 		return Store{dir: filepath.Join(home, "secrets")}, nil
-	})
+	}, kernel.WithCheck("permissions", checkPermissions))
+}
 
-	r.Check("permissions", func(context.Context, do.Injector) error {
-		home, err := config.Home()
-		if err != nil {
-			return err
-		}
+func checkPermissions(context.Context, do.Injector) error {
+	home, err := config.Home()
+	if err != nil {
+		return err
+	}
 
-		dir := filepath.Join(home, "secrets")
+	dir := filepath.Join(home, "secrets")
 
-		info, err := os.Stat(dir)
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil
-		}
-
-		if err != nil {
-			return fmt.Errorf("read %s: %w", dir, err)
-		}
-
-		if info.Mode().Perm() != dirMode {
-			return fmt.Errorf("%s is %o; run chmod 700 %s", dir, info.Mode().Perm(), dir)
-		}
-
+	info, err := os.Stat(dir)
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil
-	})
+	}
+
+	if err != nil {
+		return fmt.Errorf("read %s: %w", dir, err)
+	}
+
+	if info.Mode().Perm() != dirMode {
+		return fmt.Errorf("%s is %o; run chmod 700 %s", dir, info.Mode().Perm(), dir)
+	}
 
 	return nil
 }

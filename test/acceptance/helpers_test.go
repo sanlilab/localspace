@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/sanlilab/localspace/internal/config"
+	"github.com/sanlilab/localspace/internal/contract"
 )
 
 // env is one isolated localspace installation: its binary, home, config and template directory.
@@ -61,11 +62,11 @@ func newEnv(t *testing.T) *env {
 	// go with the test, networks too: Docker has room for about 30 bridge networks, and leftovers exhaust it.
 	t.Cleanup(func() {
 		ctx := context.WithoutCancel(t.Context())
-		proxy := "ls-" + config.Scope(e.home, "proxy")
+		proxy := contract.OwnerName(config.Scope(e.home, "proxy"))
 
 		for _, args := range [][]string{
 			{"rm", "-f", proxy + "-caddy", proxy + "-dns"},
-			{"network", "rm", proxy, "ls-" + config.Scope(e.home, "checkout")},
+			{"network", "rm", proxy, contract.OwnerName(config.Scope(e.home, "checkout"))},
 			{"volume", "rm", config.Scope(e.home, "localspace-proxy-data")},
 		} {
 			_ = exec.CommandContext(ctx, "docker", args...).Run()

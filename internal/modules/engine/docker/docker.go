@@ -45,23 +45,15 @@ const (
 	stopWait     = "10"
 )
 
-// Module plugs the engine into the kernel.
-type Module struct{}
+// Module plugs the engine and its doctor check into the kernel.
+func Module() kernel.Module {
+	return kernel.Provide[contract.Engine](ServiceName, New(), kernel.WithCheck("daemon", checkDaemon))
+}
 
-// Name implements [kernel.Module].
-func (Module) Name() string { return ServiceName }
+func checkDaemon(ctx context.Context, _ do.Injector) error {
+	_, err := Engine{}.run(ctx, "", nil, nil, "version", formatFlag, "{{.Server.Version}}")
 
-// Register provides the engine and its doctor check.
-func (Module) Register(r *kernel.Registrar) error {
-	do.ProvideNamedValue[contract.Engine](r.Injector(), ServiceName, New())
-
-	r.Check("daemon", func(ctx context.Context, _ do.Injector) error {
-		_, err := Engine{}.run(ctx, "", nil, nil, "version", formatFlag, "{{.Server.Version}}")
-
-		return err
-	})
-
-	return nil
+	return err
 }
 
 // Engine implements [contract.Engine] with the docker CLI. Its zero value reads containers through the CLI too;
@@ -77,7 +69,7 @@ func New() Engine {
 
 // Name is the container's, image's and network's name for a unit: ls-<owner>-<name>.
 func Name(owner, name string) string {
-	return "ls-" + owner + "-" + name
+	return contract.UnitName(owner, name)
 }
 
 // Runs implements [contract.Engine].
@@ -319,7 +311,7 @@ func network(u contract.Unit) string {
 		return u.Network
 	}
 
-	return "ls-" + u.Owner
+	return contract.OwnerName(u.Owner)
 }
 
 func (e Engine) ensureNetwork(ctx context.Context, endpoint, owner, name string) error {
