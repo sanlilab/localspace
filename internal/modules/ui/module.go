@@ -27,7 +27,6 @@ import (
 	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/kernel"
-	"github.com/sanlilab/localspace/web"
 )
 
 // ServiceName is the module's name.
@@ -178,7 +177,7 @@ func serve(cmd *cobra.Command, i do.Injector, flagPort int) error {
 		return err
 	}
 
-	o.Port, o.Token, o.Dist = port, token, web.Dist()
+	o.Port, o.Token, o.Dist = port, token, dashboardDist()
 
 	var lc net.ListenConfig
 

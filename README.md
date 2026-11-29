@@ -43,14 +43,15 @@ mkdir -p ~/.local/bin && install -m 755 "localspace_${os}_${arch}" ~/.local/bin/
 
 ## Development
 
-Needs Go 1.27 and golangci-lint 2.15 (`brew install golangci-lint`); Node 24 and pnpm for the dashboard (`web/`);
-Docker (OrbStack, Docker Desktop or any `docker` CLI context) for containers and the integration tests; pm2 for the pm2
-plugin's integration tests; `sqlc` and `protoc` only to regenerate code.
+Needs Go 1.27 and golangci-lint 2.15 (`brew install golangci-lint`); Node 24 and pnpm for the dashboard
+(`internal/modules/ui/dashboard/`, which the ui module embeds); Docker (OrbStack, Docker Desktop or any `docker` CLI
+context) for containers and the integration tests; pm2 for the pm2 plugin's integration tests; `sqlc` and `protoc`
+only to regenerate code.
 
 ```bash
 make hooks             # once per clone: format and lint on commit, make check on push (lefthook)
-make build             # the dashboard (web/dist), then bin/localspace, bin/lo and the pm2 plugin bin/lo-plugin-pm2
-make fmt               # gofumpt, goimports, golines; prettier for web/
+make build             # the dashboard (its dist/), then bin/localspace, bin/lo and the pm2 plugin bin/lo-plugin-pm2
+make fmt               # gofumpt, goimports, golines; prettier for the dashboard
 make check             # what CI runs (.github/workflows/ci.yml): format check, lint, type check, tests with -race
 make test-integration  # every test, including Docker and the acceptance suite (test/acceptance)
 make types             # the dashboard's TypeScript types of internal/contract (tygo)
@@ -58,8 +59,8 @@ make generate          # typed state queries (sqlc)
 make proto             # plugin protocol code (protoc)
 ```
 
-Dashboard development: run `lo ui serve`, then `pnpm dev` in `web/` (hot reload, `/api` proxied to port 7090), and
-open `http://localhost:5173/#token=<the contents of ~/.localspace/ui.token>`.
+Dashboard development: run `lo ui serve`, then `pnpm dev` in `internal/modules/ui/dashboard/` (hot reload, `/api`
+proxied to port 7090), and open `http://localhost:5173/#token=<the contents of ~/.localspace/ui.token>`.
 
 Process services under pm2 instead of the native supervisor: install pm2 (`npm install -g pm2`), then the plugin, and
 set `engines: {process: pm2}` in `~/.config/localspace/config.yaml`:

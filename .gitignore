@@ -2,6 +2,6 @@
 /dist/
 *.test
 *.out
-/web/node_modules/
-/web/dist/*
-!/web/dist/.gitkeep
+/internal/modules/ui/dashboard/node_modules/
+/internal/modules/ui/dashboard/dist/*
+!/internal/modules/ui/dashboard/dist/.gitkeep

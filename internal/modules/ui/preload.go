@@ -22,7 +22,7 @@ type preload struct {
 	Queries []preloaded `json:"queries"`
 }
 
-// preloaded is one query's data under the page's query key (keys in web/src/lib/api-client.ts).
+// preloaded is one query's data under the page's query key (keys in dashboard/src/lib/api-client.ts).
 type preloaded struct {
 	Key  []string `json:"key"`
 	Data any      `json:"data"`

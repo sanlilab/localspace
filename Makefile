@@ -2,15 +2,17 @@
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -X main.version=$(VERSION)
+# The dashboard: a Vite app the ui module embeds from its dist/.
+DASHBOARD := internal/modules/ui/dashboard
 
-.PHONY: help build web types test test-integration lint fmt check tidy generate proto hooks release
+.PHONY: help build dashboard types test test-integration lint fmt check tidy generate proto hooks release
 
 ## help: list the targets
 help:
 	@grep -E '^## ' $(MAKEFILE_LIST) | sed 's/^## //'
 
 ## build: build bin/localspace and its bin/lo link, with the dashboard, and the pm2 engine plugin bin/lo-plugin-pm2
-build: web
+build: dashboard
 	go build -ldflags "$(LDFLAGS)" -o bin/localspace ./cmd/localspace
 	ln -sf localspace bin/lo
 	go build -o bin/lo-plugin-pm2 ./cmd/lo-plugin-pm2
@@ -20,7 +22,7 @@ PLUGINS := pm2
 PLATFORMS := darwin_arm64 darwin_amd64 linux_arm64 linux_amd64
 
 ## release: build lo, with the dashboard, and every official plugin for every platform into dist/, with checksums.txt (the release workflow runs it for a tag)
-release: web
+release: dashboard
 	rm -rf dist && mkdir -p dist
 	for p in $(PLATFORMS); do \
 		export GOOS=$${p%_*} GOARCH=$${p#*_} CGO_ENABLED=0; \
@@ -31,14 +33,14 @@ release: web
 	done
 	cd dist && shasum -a 256 localspace_* lo-plugin-* > checksums.txt
 
-web/node_modules: web/package.json web/pnpm-lock.yaml
-	cd web && pnpm install --frozen-lockfile
-	touch web/node_modules
+$(DASHBOARD)/node_modules: $(DASHBOARD)/package.json $(DASHBOARD)/pnpm-lock.yaml
+	cd $(DASHBOARD) && pnpm install --frozen-lockfile
+	touch $(DASHBOARD)/node_modules
 
-## web: build the dashboard into web/dist, which the binary embeds (.gitkeep keeps the directory in git)
-web: web/node_modules
-	cd web && pnpm build
-	touch web/dist/.gitkeep
+## dashboard: build the dashboard into internal/modules/ui/dashboard/dist, which the binary embeds (.gitkeep keeps the directory in git)
+dashboard: $(DASHBOARD)/node_modules
+	cd $(DASHBOARD) && pnpm build
+	touch $(DASHBOARD)/dist/.gitkeep
 
 ## types: regenerate the dashboard's TypeScript types of internal/contract (tygo)
 types:
@@ -53,25 +55,25 @@ test:
 test-integration:
 	go test -race -tags integration -count=1 ./...
 
-## lint: run every linter in .golangci.yml, and oxlint for web/
-lint: web/node_modules
+## lint: run every linter in .golangci.yml, and oxlint for the dashboard
+lint: $(DASHBOARD)/node_modules
 	golangci-lint run ./...
 	cd sdk && golangci-lint run ./...
-	cd web && pnpm lint
+	cd $(DASHBOARD) && pnpm lint
 
-## fmt: format the code (gofumpt, goimports, golines; prettier for web/)
-fmt: web/node_modules
+## fmt: format the code (gofumpt, goimports, golines; prettier for the dashboard)
+fmt: $(DASHBOARD)/node_modules
 	golangci-lint fmt ./...
 	cd sdk && golangci-lint fmt ./...
-	cd web && pnpm format
+	cd $(DASHBOARD) && pnpm format
 
 ## check: what CI runs: fails on unformatted code, lint findings, type errors or failing tests
-check: web/node_modules
+check: $(DASHBOARD)/node_modules
 	golangci-lint fmt --diff ./...
 	cd sdk && golangci-lint fmt --diff ./...
 	golangci-lint run ./...
 	cd sdk && golangci-lint run ./...
-	cd web && pnpm format:check && pnpm lint && pnpm typecheck
+	cd $(DASHBOARD) && pnpm format:check && pnpm lint && pnpm typecheck
 	go test -race ./...
 	cd sdk && go test -race ./...
 
