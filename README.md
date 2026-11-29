@@ -53,7 +53,7 @@ context) for containers and the integration tests; pm2 for the pm2 plugin's inte
 only to regenerate code.
 
 ```bash
-make hooks             # once per clone: format and lint on commit, make check on push (lefthook)
+make hooks             # once per clone: format, lint and copy-paste check on commit, make check on push (lefthook)
 make build             # the dashboard (its dist/), then bin/localspace, bin/lo and the pm2 plugin bin/lo-plugin-pm2
 make fmt               # gofumpt, goimports, golines; prettier for the dashboard
 make check             # what CI runs (.github/workflows/ci.yml): format check, lint, copy-paste check, type check, tests with -race
