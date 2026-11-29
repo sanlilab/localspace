@@ -25,7 +25,7 @@ make hooks
 make build             # the dashboard, then bin/localspace, bin/lo and the pm2 plugin bin/lo-plugin-pm2
 make fmt               # gofumpt, goimports, golines, and prettier for the dashboard
 make check             # all that CI runs: check-go, check-dashboard, check-docs and dupes
-make check-go          # Go format check, lint and tests with -race, in both modules
+make check-go          # Go format check, lint (also for Windows) and tests with -race, in both modules
 make check-dashboard   # prettier, oxlint and tsc for the dashboard
 make check-docs        # Vale, prettier and a build of the documentation site
 make dupes             # code that is copied in Go and in the dashboard

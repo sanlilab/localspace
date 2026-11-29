@@ -17,7 +17,6 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/gofrs/flock"
@@ -28,6 +27,7 @@ import (
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/hostproc"
 	"github.com/sanlilab/localspace/internal/kernel"
+	"github.com/sanlilab/localspace/internal/procgroup"
 )
 
 // ServiceName is the module's name.
@@ -370,9 +370,8 @@ func startServer(files paths, port int) error {
 	// It outlives this command, so it must not be tied to its context.
 	cmd := exec.Command(self, "ui", "serve", "--port", strconv.Itoa(port)) //nolint:noctx // see above
 	cmd.Stdout, cmd.Stderr = log, log
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 
-	if err = cmd.Start(); err != nil {
+	if err = procgroup.Start(cmd); err != nil {
 		return fmt.Errorf("start lo ui serve: %w", err)
 	}
 

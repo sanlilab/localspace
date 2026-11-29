@@ -87,7 +87,7 @@ When the context of `Exec` ends, `Exec` must end the command and all the process
 
 `lo` sends the cancel over the `Exec` stream. It waits up to 15 seconds until the plugin says that it is done. Your `Exec` sees the cancel as the end of its `ctx`.
 
-- An engine that runs the command on this machine calls `sdk.EndGroupOnCancel(cmd)` on its `exec.CommandContext`. The command then runs in a separate process group. The group gets a kill signal when `ctx` ends. The `exec.CommandContext` alone kills only the command, and its children continue to run.
+- An engine that runs the command on this machine calls `sdk.EndGroupOnCancel(cmd)` on its `exec.CommandContext`. The command then runs in a separate process group. The group gets a kill signal when `ctx` ends. On Windows, `taskkill` ends the process tree of the command. The `exec.CommandContext` alone kills only the command, and its children continue to run.
 - An engine with units that run in a different place, such as a container, a VM or a remote machine, must end the processes there. A kill of a local client is rarely sufficient. A killed `docker exec` leaves its command in the container (moby/moby#9098). The Docker engine of `lo` gives each exec a marker variable that its processes inherit, and it kills the processes that carry the variable.
 
 ## MCP tools

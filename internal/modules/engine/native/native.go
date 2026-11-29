@@ -1,6 +1,6 @@
-// Package native is the built-in engine for run: process services: each runs detached in its own process group,
-// its output appended to a log file, and is identified by PID and start time so that a reused PID is never
-// signalled. A unit is everything its command started, the groups its processes moved into included.
+// Package native is the built-in engine for run: process services: each runs detached in a group of its own
+// (procgroup), its output appended to a log file, and is identified by PID and start time so that a reused PID is
+// never signalled. A unit is everything its command started, the groups its processes moved into included.
 package native
 
 import (
@@ -11,7 +11,6 @@ import (
 	"os/exec"
 	"slices"
 	"strconv"
-	"syscall"
 	"time"
 
 	"github.com/samber/do/v2"
@@ -75,9 +74,8 @@ func (Engine) Start(ctx context.Context, u contract.Unit) (contract.Handle, erro
 	cmd.Dir = u.Dir
 	cmd.Env = hostproc.Environ(u.Env)
 	cmd.Stdout, cmd.Stderr = log, log
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 
-	if err = cmd.Start(); err != nil {
+	if err = procgroup.Start(cmd); err != nil {
 		return nil, fmt.Errorf("start %s: %w", u.Name, err)
 	}
 
@@ -132,7 +130,7 @@ func matches(ctx context.Context, h contract.Handle) (int, bool) {
 		return 0, false
 	}
 
-	if pgid, pgErr := syscall.Getpgid(pid); pgErr != nil || pgid != pid {
+	if !procgroup.Leads(pid) {
 		return 0, false
 	}
 
@@ -149,7 +147,8 @@ func (Engine) Status(ctx context.Context, _ contract.Unit, h contract.Handle) (s
 }
 
 // Stop implements [contract.Engine]: SIGTERM to everything the command started, its process group and the groups
-// its processes moved into, SIGKILL after 10 s. A handle that no longer matches its process gets no signal at all.
+// its processes moved into, SIGKILL after 10 s; on Windows, which has no SIGTERM, its job ends at once. A handle
+// that no longer matches its process gets no signal at all.
 func (Engine) Stop(ctx context.Context, _ contract.Unit, h contract.Handle) error {
 	pid, ok := matches(ctx, h)
 	if !ok {

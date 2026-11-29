@@ -1,6 +1,9 @@
+//go:build unix
+
 // Command lo-plugin-pm2 is the localspace engine plugin "pm2": it runs process services under pm2
 // (https://pm2.keymetrics.io), so they show in `pm2 ls`, restart when they crash and outlive lo. Install it as
-// ~/.localspace/plugins/lo-plugin-pm2 and set `engines: {process: pm2}` in config.yaml; pm2 must be on PATH.
+// ~/.localspace/plugins/lo-plugin-pm2 and set `engines: {process: pm2}` in config.yaml; pm2 must be on PATH. It
+// builds on Unix only: its shim keeps each app in a process group.
 package main
 
 import (

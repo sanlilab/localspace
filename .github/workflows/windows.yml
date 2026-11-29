@@ -1,0 +1,23 @@
+name: Windows
+
+# Runs the tests of the code that differs on Windows on a Windows machine. CI's lint already builds everything for
+# Windows; this checks what the code does there. Started by hand (gh workflow run windows.yml --ref BRANCH), because
+# a Windows runner costs twice as many minutes as a Linux one.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            sdk/go.sum
+      - run: go test -count=1 -v ./internal/procgroup/...

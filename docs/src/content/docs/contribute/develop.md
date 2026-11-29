@@ -36,7 +36,7 @@ Run `make help` to list the targets. These are the targets that you use most:
 | `make build`            | Build the dashboard, then `bin/localspace`, the link `bin/lo` and the pm2 plugin `bin/lo-plugin-pm2`.                         |
 | `make fmt`              | Format the Go code with gofumpt, goimports and golines, and the dashboard with prettier.                                      |
 | `make check`            | Run all that CI runs: `check-go`, `check-dashboard`, `check-docs` and `dupes`.                                                |
-| `make check-go`         | Check the Go format, lint the code and run the tests with `-race`, for the two Go modules.                                    |
+| `make check-go`         | Check the Go format, lint the code (also as built for Windows) and run the tests with `-race`, for the two Go modules.        |
 | `make check-dashboard`  | Run prettier, oxlint and `tsc` on the dashboard.                                                                              |
 | `make check-docs`       | Run Vale and prettier on the documentation, and build the site to check its links.                                            |
 | `make dupes`            | Find code that is copied in Go and in the dashboard (jscpd, `.jscpd.json`).                                                   |
