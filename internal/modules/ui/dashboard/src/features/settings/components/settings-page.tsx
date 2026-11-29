@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router"
 import {
   BotIcon,
+  GaugeIcon,
   GlobeIcon,
   InfoIcon,
   LockIcon,
@@ -28,9 +29,20 @@ import { PluginsSection } from "@/features/settings/components/plugins-section"
 import { ProxyForm } from "@/features/settings/components/proxy-form"
 import { ProxyRestartSection } from "@/features/settings/components/proxy-restart-section"
 import { Section } from "@/features/settings/components/section"
+import { UsageSection } from "@/features/settings/components/usage-section"
 
 /** The settings page's sections, in its menu's order; each is a path, /settings/<section>. */
-export const sections = ["public-urls", "dns", "https", "plugins", "mcp", "appearance", "terminal", "about"] as const
+export const sections = [
+  "public-urls",
+  "dns",
+  "https",
+  "plugins",
+  "mcp",
+  "usage",
+  "appearance",
+  "terminal",
+  "about",
+] as const
 
 export type SectionName = (typeof sections)[number]
 
@@ -42,6 +54,7 @@ const menu: Record<SectionName, { label: string; icon: LucideIcon; scope: string
   https: { label: "HTTPS", icon: LockIcon, scope: "This machine" },
   plugins: { label: "Plugins", icon: PuzzleIcon, scope: "This machine" },
   mcp: { label: "MCP", icon: BotIcon, scope: "This machine" },
+  usage: { label: "Usage history", icon: GaugeIcon, scope: "This machine" },
   appearance: { label: "Appearance", icon: PaletteIcon, scope: "This browser" },
   terminal: { label: "Terminal", icon: SquareTerminalIcon, scope: "This browser" },
   about: { label: "About", icon: InfoIcon, scope: "localspace" },
@@ -150,6 +163,7 @@ export function SettingsPage({ section: param }: { section: string }) {
         )}
         {section === "plugins" && <PluginsSection />}
         {section === "mcp" && <MCPSection />}
+        {section === "usage" && <UsageSection />}
         {section === "about" && <AboutSection />}
       </div>
     </div>

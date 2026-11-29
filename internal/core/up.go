@@ -105,6 +105,18 @@ func (c *Core) upHeld(
 		return contract.UpResult{}, err
 	}
 
+	// A restart starts again what it stopped, which takes nothing more.
+	if restarting == nil && !r.Anyway {
+		need, needErr := c.startNeed(ctx, l, r.Services, services, resources)
+		if needErr != nil {
+			return contract.UpResult{}, needErr
+		}
+
+		if need.Short {
+			return contract.UpResult{}, contract.Errorf(contract.Conflict, "%w", &contract.ShortError{Need: need})
+		}
+	}
+
 	if err = c.prepareUp(ctx, l); err != nil {
 		return contract.UpResult{}, err
 	}
@@ -1002,11 +1014,10 @@ func (c *Core) downHeld(ctx context.Context, row db.Workspace, services []string
 		return fmt.Errorf("read units: %w", err)
 	}
 
-	for _, u := range units {
-		if !stops(u, services) {
-			continue
-		}
+	units = slices.DeleteFunc(units, func(u db.Unit) bool { return !stops(u, services) })
+	c.recordBeforeStop(ctx, row, units)
 
+	for _, u := range units {
 		if err = c.stopUnit(ctx, row, u); err != nil {
 			return err
 		}

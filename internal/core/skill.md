@@ -28,6 +28,8 @@ Every command takes `--json`; read stdout as JSON. A refusal exits non-zero and 
 
 - `lo up <ws>` starts everything and waits until each service is ready; progress goes to stderr. Exit 1 lists the
   units that failed in `failed`.
+- When this machine has less free memory or disk than the workspace used on average, `lo up` refuses with
+  `conflict` and says what is short. Ask the user; run `lo up <ws> --yes` only if they agree to start it anyway.
 - `lo env <ws> <service> --json` prints a service's resolved env (secrets masked).
 - `lo logs <ws> [service ...] -f --json` streams log lines as one JSON object per line.
 - `lo stats <ws> --json` shows the CPU and memory each of its services and resources uses now.

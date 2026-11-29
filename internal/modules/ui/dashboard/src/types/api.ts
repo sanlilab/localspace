@@ -184,6 +184,10 @@ export interface UpRequest {
    * Env maps a service to variables that override its env for this run.
    */
   env: { [key: string]: { [key: string]: string}};
+  /**
+   * Anyway starts even when the machine has less memory or disk free than the start takes on average.
+   */
+  anyway: boolean;
 }
 /**
  * UpResult is the workspace after `lo up` and the units that failed to start.
@@ -935,6 +939,10 @@ export interface Settings {
    * the one it started with.
    */
   restart?: string[];
+  /**
+   * Usage is whether localspace records what workspaces use.
+   */
+  usage: UsageConfig;
 }
 /**
  * CAStatus says whether this machine trusts the proxy's local CA, so browsers accept its HTTPS certificates.
@@ -1058,6 +1066,10 @@ export interface TemplateSummary {
    * Problems is how many problems validation finds; a template with problems cannot be used.
    */
   problems: number /* int */;
+  /**
+   * Usage is what its workspaces used on average, nil until something was recorded or with recording off.
+   */
+  usage?: TemplateUsage;
 }
 /**
  * TemplateService is one service of a template. Run and Framework come from the template, else from discovery in
@@ -1215,6 +1227,91 @@ export interface Usage {
   host: HostUsage;
   engines: EngineUsage[];
   units: UnitUsage[];
+}
+/**
+ * UsageMemory is a running unit's resident memory.
+ */
+export const UsageMemory = "memory";
+/**
+ * UsageVolume is what a resource's volumes hold.
+ */
+export const UsageVolume = "volume";
+/**
+ * UsageWorktree is what a worktree localspace created for a repository holds on disk.
+ */
+export const UsageWorktree = "worktree";
+/**
+ * UsageConfig is whether localspace records what workspaces use, for each template's averages and the warning
+ * before a start this machine looks short for. Off, nothing is recorded, shown or asked.
+ */
+export interface UsageConfig {
+  record: boolean;
+}
+/**
+ * TemplateUsage is what a workspace of a template uses on average, from the samples localspace recorded of its
+ * workspaces.
+ */
+export interface TemplateUsage {
+  /**
+   * Memory sums the average memory of each service and resource: a workspace with everything running.
+   */
+  memory: number /* uint64 */;
+  /**
+   * Disk sums the average size of each worktree localspace creates and each resource's volumes.
+   */
+  disk: number /* uint64 */;
+  units: UnitAverage[];
+}
+/**
+ * UnitAverage is the average and the most of one measure of a template's service, resource or repository.
+ */
+export interface UnitAverage {
+  /**
+   * Unit is a service or resource for memory and volume, a repository for worktree.
+   */
+  unit: string;
+  /**
+   * Kind is UsageMemory, UsageVolume or UsageWorktree.
+   */
+  kind: string;
+  average: number /* uint64 */;
+  peak: number /* uint64 */;
+  samples: number /* int */;
+}
+/**
+ * StartNeed is what starting a workspace takes on average, from earlier runs of its template, against what this
+ * machine has free. Units already running, and worktrees and volumes that already exist, take nothing more. With
+ * nothing recorded, or recording off, both needs are zero and the start is never short.
+ */
+export interface StartNeed {
+  workspace: string;
+  template: string;
+  /**
+   * Memory is the average memory of the units the start runs.
+   */
+  memory: number /* uint64 */;
+  memoryFree: number /* uint64 */;
+  /**
+   * Disk is the average size of the worktrees and volumes the start creates; DiskFree is what the filesystem of
+   * localspace's home has free.
+   */
+  disk: number /* uint64 */;
+  diskFree: number /* uint64 */;
+  /**
+   * Short says the machine has less memory or disk free than the start takes; up refuses until told to start
+   * anyway.
+   */
+  short: boolean;
+  /**
+   * Reason says what is short, for people, such as "shop uses 3.2GiB of memory on average; 3GiB is free".
+   */
+  reason?: string;
+}
+/**
+ * ShortError is Up's refusal of a start the machine looks short for; [UpRequest].Anyway starts it all the same.
+ */
+export interface ShortError {
+  Need: StartNeed;
 }
 
 //////////

@@ -108,8 +108,14 @@ export function NewWorkspacePage({ template: preselected }: { template?: string 
                 start: f.start,
               },
               {
-                onSuccess: (w) => {
-                  toast.success(f.start ? `${w.name} is up` : `${w.name} created`)
+                onSuccess: ({ workspace: w, started }) => {
+                  toast.success(
+                    started
+                      ? `${w.name} is up`
+                      : f.start
+                        ? `${w.name} was created but not started`
+                        : `${w.name} created`
+                  )
                   void navigate({ to: "/workspaces/$name", params: { name: w.name } })
                 },
               }

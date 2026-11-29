@@ -1,11 +1,12 @@
 import { LockIcon, ServerIcon, SproutIcon, UsersIcon } from "lucide-react"
 
-import type * as c from "@/types/api"
+import * as c from "@/types/api"
 import { FrameworkLogo, frameworkLabel } from "@/components/framework-logo"
 import { UnitLogos } from "@/components/unit-logos"
 import { Tag } from "@/components/tone-tag"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { AverageCell } from "@/features/templates/components/average-cell"
 import { columns } from "@/features/templates/components/template-columns"
 
 /** TemplateResources lists a template's resources as the services table lists services: who uses each, its version, and how it is isolated. */
@@ -15,8 +16,14 @@ export function TemplateResources({ template: t }: { template: c.TemplateSummary
       <TableHeader>
         <TableRow>
           <TableHead className={columns.name}>Resource</TableHead>
-          <TableHead className={columns.source}>Used by</TableHead>
+          <TableHead className={t.usage ? columns.sourceWithUsage : columns.source}>Used by</TableHead>
           <TableHead className={columns.detail}>Version</TableHead>
+          {t.usage && (
+            <>
+              <TableHead className={columns.average}>Avg memory</TableHead>
+              <TableHead className={columns.average}>Avg disk</TableHead>
+            </>
+          )}
           <TableHead />
         </TableRow>
       </TableHeader>
@@ -38,6 +45,12 @@ export function TemplateResources({ template: t }: { template: c.TemplateSummary
             <TableCell className="text-muted-foreground tabular-nums">
               {r.version === undefined ? "" : String(r.version)}
             </TableCell>
+            {t.usage && (
+              <>
+                <AverageCell usage={t.usage} unit={r.name} kind={c.UsageMemory} />
+                <AverageCell usage={t.usage} unit={r.name} kind={c.UsageVolume} />
+              </>
+            )}
             <TableCell>
               <ResourceTags resource={r} />
             </TableCell>

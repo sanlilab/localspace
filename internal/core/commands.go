@@ -6,6 +6,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/docker/go-units"
 	"github.com/samber/do/v2"
 	"github.com/spf13/cobra"
 
@@ -139,11 +140,16 @@ func templateCommand(i do.Injector) *cobra.Command {
 			},
 			func(w io.Writer, list []contract.TemplateSummary) error {
 				tw := tabwriter.NewWriter(w, 0, 0, tabPadding, ' ', 0)
-				_, _ = fmt.Fprintln(tw, "TEMPLATE\tSERVICES\tRESOURCES\tPROBLEMS\tDIRECTORY")
+				_, _ = fmt.Fprintln(tw, "TEMPLATE\tSERVICES\tRESOURCES\tPROBLEMS\tAVG MEMORY\tAVG DISK\tDIRECTORY")
 
 				for _, t := range list {
-					_, _ = fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%s\n", t.Name, len(t.Services), len(t.Resources),
-						t.Problems, t.Dir)
+					memory, disk := "-", "-"
+					if u := t.Usage; u != nil {
+						memory, disk = sizeOrDash(u.Memory), sizeOrDash(u.Disk)
+					}
+
+					_, _ = fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%s\t%s\t%s\n", t.Name, len(t.Services), len(t.Resources),
+						t.Problems, memory, disk, t.Dir)
 				}
 
 				return tw.Flush()
@@ -458,4 +464,13 @@ func parseEnv(args []string) (map[string]map[string]string, error) {
 	}
 
 	return out, nil
+}
+
+// sizeOrDash is n bytes for people, or - when nothing was measured.
+func sizeOrDash(n uint64) string {
+	if n == 0 {
+		return "-"
+	}
+
+	return units.BytesSize(float64(n))
 }

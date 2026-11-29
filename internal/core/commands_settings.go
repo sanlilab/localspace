@@ -294,7 +294,9 @@ https     %t
 ip        %s
 ports     http %d, https %d, dns %d
 example   %s
-`, p.Provider, p.Address, p.Domain, p.Host, p.HTTPS, p.IP, p.HTTPPort, p.HTTPSPort, p.DNSPort, s.Example)
+usage     %s
+`, p.Provider, p.Address, p.Domain, p.Host, p.HTTPS, p.IP, p.HTTPPort, p.HTTPSPort, p.DNSPort, s.Example,
+		map[bool]string{true: "recorded", false: "not recorded"}[s.Usage.Record])
 	if err != nil {
 		return err
 	}

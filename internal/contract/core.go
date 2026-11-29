@@ -30,8 +30,12 @@ type Core interface {
 	// Secrets lists the paths of the stored secrets.
 	Secrets(ctx context.Context) ([]string, error)
 	// Up materializes sources, allocates ports, provisions resources and starts services until they are ready.
-	// Units that fail are listed in the result; the others keep running.
+	// Units that fail are listed in the result; the others keep running. Unless r.Anyway is set, it refuses with a
+	// [ShortError], starting nothing, when StartNeed says the machine is short.
 	Up(ctx context.Context, r UpRequest) (UpResult, error)
+	// StartNeed is what Up of r would take on average and what the machine has free, changing nothing, for the user
+	// to confirm a start the machine looks short for.
+	StartNeed(ctx context.Context, r UpRequest) (StartNeed, error)
 	// Down stops a workspace's units, all or the named services, and removes nothing.
 	Down(ctx context.Context, name string, services []string) (Workspace, error)
 	// Restart stops and starts again r.Services of workspace r.Name, every unit when none are named, holding the
@@ -100,6 +104,12 @@ type Core interface {
 	Templates(ctx context.Context) ([]TemplateSummary, error)
 	// Usage measures what every running unit, each engine and the machine use now; it takes about a second.
 	Usage(ctx context.Context) (Usage, error)
+	// RecordUsage records what the running workspaces use now, for their templates' averages: memory each time,
+	// worktrees and volumes now and then. Long-running commands call it periodically; with recording off it does
+	// nothing.
+	RecordUsage(ctx context.Context) error
+	// SetUsage saves whether usage is recorded and returns the settings.
+	SetUsage(ctx context.Context, u UsageConfig) (Settings, error)
 	// LogRuns lists the kept logs of a unit's earlier runs, newest first.
 	LogRuns(ctx context.Context, name, unit string) ([]LogRun, error)
 	// LogRun sends the lines of one kept run.
@@ -210,6 +220,8 @@ type UpRequest struct {
 	Env map[string]map[string]string `json:"env"`
 	// Progress receives every event as it is recorded.
 	Progress func(Event) `json:"-"`
+	// Anyway starts even when the machine has less memory or disk free than the start takes on average.
+	Anyway bool `json:"anyway"`
 }
 
 // UpResult is the workspace after `lo up` and the units that failed to start.

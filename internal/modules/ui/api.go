@@ -34,6 +34,7 @@ func (a *api) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/workspaces/{ws}", a.get)
 	mux.HandleFunc("DELETE /api/workspaces/{ws}", a.remove)
 	mux.HandleFunc("POST /api/workspaces/{ws}/up", a.up)
+	mux.HandleFunc("GET /api/workspaces/{ws}/need", a.need)
 	mux.HandleFunc("POST /api/workspaces/{ws}/down", a.down)
 	mux.HandleFunc("POST /api/workspaces/{ws}/set", a.set)
 	mux.HandleFunc("POST /api/workspaces/{ws}/checkout", a.checkout)
@@ -67,6 +68,7 @@ func (a *api) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/usage", a.usage)
 	mux.HandleFunc("GET /api/settings", a.settings)
 	mux.HandleFunc("PUT /api/settings/proxy", a.setProxy)
+	mux.HandleFunc("PUT /api/settings/usage", a.setUsage)
 	mux.HandleFunc("POST /api/settings/proxy/restart", a.restartProxy)
 	mux.HandleFunc("GET /api/settings/dns/setup", a.dnsSetup)
 	mux.HandleFunc("GET /api/settings/ca/trust", a.caTrust)
@@ -104,6 +106,28 @@ func (a *api) setProxy(w http.ResponseWriter, r *http.Request) {
 	}
 
 	v, err := a.core.SetProxy(detached(r), req)
+	respond(w, v, err)
+}
+
+// setUsage is PUT /api/settings/usage: whether what workspaces use is recorded.
+func (a *api) setUsage(w http.ResponseWriter, r *http.Request) {
+	var req contract.UsageConfig
+	if err := decode(r, &req); err != nil {
+		respond(w, nil, err)
+
+		return
+	}
+
+	v, err := a.core.SetUsage(detached(r), req)
+	respond(w, v, err)
+}
+
+// need is GET /api/workspaces/{ws}/need[?service=...]: what up would take on average and what the machine has free,
+// for the dialog that asks before a start the machine looks short for.
+func (a *api) need(w http.ResponseWriter, r *http.Request) {
+	v, err := a.core.StartNeed(r.Context(), contract.UpRequest{
+		Name: r.PathValue("ws"), Services: r.URL.Query()["service"],
+	})
 	respond(w, v, err)
 }
 
@@ -229,6 +253,8 @@ func (a *api) remove(w http.ResponseWriter, r *http.Request) {
 type upRequest struct {
 	Services []string                     `json:"services"`
 	Env      map[string]map[string]string `json:"env"`
+	// Anyway starts although the machine looks short for it, once the user agreed.
+	Anyway bool `json:"anyway"`
 }
 
 func (a *api) up(w http.ResponseWriter, r *http.Request) {
@@ -239,7 +265,9 @@ func (a *api) up(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	v, err := a.core.Up(detached(r), contract.UpRequest{Name: r.PathValue("ws"), Services: req.Services, Env: req.Env})
+	v, err := a.core.Up(detached(r), contract.UpRequest{
+		Name: r.PathValue("ws"), Services: req.Services, Env: req.Env, Anyway: req.Anyway,
+	})
 	respond(w, v, err)
 }
 

@@ -39,6 +39,8 @@ type TemplateSummary struct {
 	Resources  []TemplateResource `json:"resources"`
 	// Problems is how many problems validation finds; a template with problems cannot be used.
 	Problems int `json:"problems"`
+	// Usage is what its workspaces used on average, nil until something was recorded or with recording off.
+	Usage *TemplateUsage `json:"usage,omitempty"`
 }
 
 // TemplateService is one service of a template. Run and Framework come from the template, else from discovery in

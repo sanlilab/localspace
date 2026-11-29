@@ -23,6 +23,7 @@ type Settings struct {
 	UI        UISettings                  `yaml:"ui"`
 	MCP       MCPSettings                 `yaml:"mcp"`
 	Logs      LogSettings                 `yaml:"logs"`
+	Usage     UsageSettings               `yaml:"usage"`
 	Secrets   string                      `yaml:"secrets"`
 	Ports     string                      `yaml:"ports"`
 	Templates []string                    `yaml:"templates"`
@@ -69,6 +70,18 @@ type LogSettings struct {
 // KeepsHistory reports whether earlier runs' logs are kept.
 func (l LogSettings) KeepsHistory() bool {
 	return l.History == nil || *l.History
+}
+
+// UsageSettings choose whether what workspaces use is recorded, for each template's averages and the question
+// before a start the machine looks short for.
+type UsageSettings struct {
+	// Record is on unless set to false.
+	Record *bool `yaml:"record"`
+}
+
+// Records reports whether usage is recorded.
+func (u UsageSettings) Records() bool {
+	return u.Record == nil || *u.Record
 }
 
 const homeMode = 0o700

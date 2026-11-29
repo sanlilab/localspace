@@ -1,6 +1,7 @@
 import { toast } from "sonner"
 
 import { useWorkspaceChange } from "@/api/workspaces"
+import { StartDeclined } from "@/hooks/use-guarded-start"
 
 /**
  * useAct runs a state change: it refreshes the workspace queries when it ends and reports the outcome in a toast.
@@ -13,6 +14,11 @@ export function useAct<A = void, R = unknown>(fn: (args: A) => Promise<R>, done:
       toast.success(done(result, args))
     },
     onError: (error) => {
+      // Cancelling the warning before a start is an answer, not a failure.
+      if (error instanceof StartDeclined) {
+        return
+      }
+
       toast.error(error.message)
     },
   })

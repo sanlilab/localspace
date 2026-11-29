@@ -37,10 +37,12 @@ const (
 	fileMode        = 0o600
 	dirMode         = 0o700
 	reconcilePeriod = 5 * time.Second
-	shutdownWait    = 5 * time.Second
-	startWait       = 10 * time.Second
-	headerTimeout   = 10 * time.Second
-	pollStart       = 100 * time.Millisecond
+	// recordPeriod is how often what the running workspaces use is recorded for their templates' averages.
+	recordPeriod  = 5 * time.Minute
+	shutdownWait  = 5 * time.Second
+	startWait     = 10 * time.Second
+	headerTimeout = 10 * time.Second
+	pollStart     = 100 * time.Millisecond
 )
 
 // Module plugs the dashboard into the kernel.
@@ -206,6 +208,7 @@ func serve(cmd *cobra.Command, i do.Injector, flagPort int) error {
 	}
 
 	go reconcile(cmd.Context(), o.Core)
+	go recordUsage(cmd.Context(), o.Core)
 
 	_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dashboard on http://127.0.0.1:%d (lo ui opens it)\n", port)
 
@@ -263,6 +266,22 @@ func reconcile(ctx context.Context, core contract.Core) {
 			return
 		case <-tick.C:
 			_, _ = core.List(ctx)
+		}
+	}
+}
+
+// recordUsage records what the running workspaces use while the dashboard runs, now and every recordPeriod.
+func recordUsage(ctx context.Context, core contract.Core) {
+	tick := time.NewTicker(recordPeriod)
+	defer tick.Stop()
+
+	for {
+		_ = core.RecordUsage(ctx)
+
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
 		}
 	}
 }

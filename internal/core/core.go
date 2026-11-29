@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/samber/do/v2"
 
@@ -76,12 +77,19 @@ type Core struct {
 	capacities sync.Map
 	// remotes caches each repository's origin remote (repository directory → contract.Remote).
 	remotes sync.Map
+	// recording is whether usage is recorded: the settings' usage.record, as SetUsage last saved it.
+	recording atomic.Bool
+	// free is the memory the machine has available and what the filesystem of a path has free.
+	free func(ctx context.Context, path string) (uint64, uint64, error)
 }
 
 // New returns a core for the machine settings, keeping its files in home and its state in store; it reaches
 // engines, resources, secret stores and the proxy through the injector i.
 func New(settings config.Settings, home string, store *state.Store, i do.Injector) *Core {
-	return &Core{settings: settings, home: home, store: store, i: i}
+	c := &Core{settings: settings, home: home, store: store, i: i, free: hostFree}
+	c.recording.Store(settings.Usage.Records())
+
+	return c
 }
 
 // Shutdown closes the state; the kernel's injector calls it after every command.

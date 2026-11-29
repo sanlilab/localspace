@@ -17,6 +17,22 @@ export function useSaveProxy() {
   })
 }
 
+/**
+ * useSetUsage turns recording of what workspaces use on or off. Every template's averages show or go with it, so the
+ * templates refresh.
+ */
+export function useSetUsage() {
+  const client = useQueryClient()
+
+  return useMutation({
+    mutationFn: (u: c.UsageConfig) => api.setUsage(u),
+    onSuccess: (s) => {
+      client.setQueryData(keys.settings, s)
+      void client.invalidateQueries({ queryKey: keys.templates })
+    },
+  })
+}
+
 /** useRestartProxy is lo proxy restart: the proxy and the DNS server run again in new containers. */
 export function useRestartProxy() {
   const client = useQueryClient()

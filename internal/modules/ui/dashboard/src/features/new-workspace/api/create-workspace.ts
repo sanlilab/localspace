@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 
 import { useWorkspaceChange } from "@/api/workspaces"
+import { StartDeclined, useGuardedStart } from "@/hooks/use-guarded-start"
 import { api, keys } from "@/lib/api-client"
 import type * as c from "@/types/api"
 
@@ -15,14 +16,29 @@ export function useBranches(template: string | undefined, match: string) {
   })
 }
 
-/** useCreateWorkspace is lo new, then lo up when start is set. */
+/**
+ * useCreateWorkspace is lo new, then lo up when start is set. It asks first when the machine looks short of memory or
+ * disk for the start; declined, the workspace stays created and started says so.
+ */
 export function useCreateWorkspace() {
+  const guarded = useGuardedStart()
+
   return useWorkspaceChange(async ({ request, start }: { request: c.NewRequest; start: boolean }) => {
-    const w = await api.create(request)
-    if (start) {
-      await api.up(w.name)
+    const workspace = await api.create(request)
+    if (!start) {
+      return { workspace, started: false }
     }
 
-    return w
+    try {
+      await guarded(workspace.name, [], (anyway) => api.up(workspace.name, [], anyway))
+    } catch (error) {
+      if (error instanceof StartDeclined) {
+        return { workspace, started: false }
+      }
+
+      throw error
+    }
+
+    return { workspace, started: true }
   })
 }

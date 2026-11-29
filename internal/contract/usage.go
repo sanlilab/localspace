@@ -64,3 +64,67 @@ type Usage struct {
 	Engines []EngineUsage `json:"engines"`
 	Units   []UnitUsage   `json:"units"`
 }
+
+// What a usage sample measures.
+const (
+	// UsageMemory is a running unit's resident memory.
+	UsageMemory = "memory"
+	// UsageVolume is what a resource's volumes hold.
+	UsageVolume = "volume"
+	// UsageWorktree is what a worktree localspace created for a repository holds on disk.
+	UsageWorktree = "worktree"
+)
+
+// UsageConfig is whether localspace records what workspaces use, for each template's averages and the warning
+// before a start this machine looks short for. Off, nothing is recorded, shown or asked.
+type UsageConfig struct {
+	Record bool `json:"record"`
+}
+
+// TemplateUsage is what a workspace of a template uses on average, from the samples localspace recorded of its
+// workspaces.
+type TemplateUsage struct {
+	// Memory sums the average memory of each service and resource: a workspace with everything running.
+	Memory uint64 `json:"memory"`
+	// Disk sums the average size of each worktree localspace creates and each resource's volumes.
+	Disk  uint64        `json:"disk"`
+	Units []UnitAverage `json:"units"`
+}
+
+// UnitAverage is the average and the most of one measure of a template's service, resource or repository.
+type UnitAverage struct {
+	// Unit is a service or resource for memory and volume, a repository for worktree.
+	Unit string `json:"unit"`
+	// Kind is UsageMemory, UsageVolume or UsageWorktree.
+	Kind    string `json:"kind"`
+	Average uint64 `json:"average"`
+	Peak    uint64 `json:"peak"`
+	Samples int    `json:"samples"`
+}
+
+// StartNeed is what starting a workspace takes on average, from earlier runs of its template, against what this
+// machine has free. Units already running, and worktrees and volumes that already exist, take nothing more. With
+// nothing recorded, or recording off, both needs are zero and the start is never short.
+type StartNeed struct {
+	Workspace string `json:"workspace"`
+	Template  string `json:"template"`
+	// Memory is the average memory of the units the start runs.
+	Memory     uint64 `json:"memory"`
+	MemoryFree uint64 `json:"memoryFree"`
+	// Disk is the average size of the worktrees and volumes the start creates; DiskFree is what the filesystem of
+	// localspace's home has free.
+	Disk     uint64 `json:"disk"`
+	DiskFree uint64 `json:"diskFree"`
+	// Short says the machine has less memory or disk free than the start takes; up refuses until told to start
+	// anyway.
+	Short bool `json:"short"`
+	// Reason says what is short, for people, such as "shop uses 3.2GiB of memory on average; 3GiB is free".
+	Reason string `json:"reason,omitempty"`
+}
+
+// ShortError is Up's refusal of a start the machine looks short for; [UpRequest].Anyway starts it all the same.
+type ShortError struct {
+	Need StartNeed
+}
+
+func (e *ShortError) Error() string { return e.Need.Reason }

@@ -50,7 +50,15 @@ export const api = {
   workspace: (name: string) => request<c.Workspace>("GET", ws(name)),
   create: (r: c.NewRequest) => request<c.Workspace>("POST", "/api/workspaces", r),
   remove: (name: string, force: boolean) => request<c.Removal>("DELETE", `${ws(name)}?force=${String(force)}`),
-  up: (name: string, services: string[] = []) => request<c.UpResult>("POST", `${ws(name)}/up`, { services }),
+  /** up starts a workspace; without anyway, a start the machine looks short of memory or disk for is refused. */
+  up: (name: string, services: string[] = [], anyway = false) =>
+    request<c.UpResult>("POST", `${ws(name)}/up`, { services, anyway }),
+  /** need is what starting these services, or the whole workspace, takes on average against what this machine has free. */
+  need: (name: string, services: string[] = []) =>
+    request<c.StartNeed>(
+      "GET",
+      `${ws(name)}/need?${new URLSearchParams(services.map((s) => ["service", s])).toString()}`
+    ),
   down: (name: string, services: string[] = []) => request<c.Workspace>("POST", `${ws(name)}/down`, { services }),
   set: (name: string, picks: Record<string, string>, force: boolean) =>
     request<c.SetResult>("POST", `${ws(name)}/set`, { picks, force }),
@@ -105,6 +113,7 @@ export const api = {
   graph: () => request<c.Graph>("GET", "/api/graph"),
   settings: () => request<c.Settings>("GET", "/api/settings"),
   saveProxy: (p: c.ProxyConfig) => request<c.Settings>("PUT", "/api/settings/proxy", p),
+  setUsage: (u: c.UsageConfig) => request<c.Settings>("PUT", "/api/settings/usage", u),
   restartProxy: () => request<c.ProxyRestart>("POST", "/api/settings/proxy/restart"),
   about: (check: boolean) => request<c.About>("GET", `/api/about${check ? "?check=true" : ""}`),
   plugins: () => request<c.Plugin[]>("GET", "/api/plugins"),
@@ -141,6 +150,8 @@ export const keys = {
   graph: ["graph"] as const,
   // A change of the proxy settings changes every public URL: saving it invalidates workspaces too.
   settings: ["settings"] as const,
+  // Asked right before a start and never kept: free memory and disk change by the second.
+  need: (name: string, services: string[]) => ["need", name, services] as const,
   about: ["about"] as const,
   templates: ["templates"] as const,
   branches: (template: string, match: string) => ["templates", template, "branches", match] as const,

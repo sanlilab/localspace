@@ -89,6 +89,8 @@ type fakeCore struct{ contract.Core }
 
 func (fakeCore) List(context.Context) ([]contract.Workspace, error) { return nil, nil }
 
+func (fakeCore) RecordUsage(context.Context) error { return nil }
+
 func (fakeCore) Get(_ context.Context, name string) (contract.Workspace, error) {
 	return contract.Workspace{}, contract.Errorf(contract.NotFound, "no workspace %s", name)
 }

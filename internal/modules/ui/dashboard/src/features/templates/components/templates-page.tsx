@@ -8,6 +8,7 @@ import type * as c from "@/types/api"
 import { sampleTemplates } from "@/lib/samples"
 import { frameworkLabel } from "@/components/framework-logo"
 import { UnitLogos } from "@/components/unit-logos"
+import { UsageTotals } from "@/features/templates/components/usage-totals"
 import { Tag } from "@/components/tone-tag"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -50,6 +51,8 @@ export function TemplatesPage() {
 
 function TemplateTable({ templates, workspaces }: { templates: c.TemplateSummary[]; workspaces: c.Workspace[] }) {
   const navigate = useNavigate()
+  // The column shows only once some template has something recorded; with recording off none does.
+  const usage = templates.some((t) => t.usage !== undefined)
 
   return (
     <Table>
@@ -59,6 +62,7 @@ function TemplateTable({ templates, workspaces }: { templates: c.TemplateSummary
           <TableHead>Services</TableHead>
           <TableHead>Resources</TableHead>
           <TableHead>Workspaces</TableHead>
+          {usage && <TableHead>Average use</TableHead>}
           <TableHead>Status</TableHead>
           <TableHead className="w-0" />
         </TableRow>
@@ -109,6 +113,9 @@ function TemplateTable({ templates, workspaces }: { templates: c.TemplateSummary
               />
             </TableCell>
             <TableCell className="tabular-nums">{workspaces.filter((w) => w.template === t.name).length}</TableCell>
+            {usage && (
+              <TableCell>{t.usage && <UsageTotals usage={t.usage} className="flex-col gap-y-0.5" />}</TableCell>
+            )}
             <TableCell>
               {t.problems === 0 ? (
                 <Tag tone="ok">

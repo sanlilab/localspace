@@ -155,6 +155,11 @@ func (c *Core) DataSizes(ctx context.Context, name string) ([]contract.DataSize,
 		return nil, err
 	}
 
+	return c.dataSizes(ctx, row)
+}
+
+// dataSizes is [Core.DataSizes] of the workspace row.
+func (c *Core) dataSizes(ctx context.Context, row db.Workspace) ([]contract.DataSize, error) {
 	l, err := c.load(ctx, row)
 	if err != nil {
 		return nil, err

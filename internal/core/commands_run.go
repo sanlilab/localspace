@@ -3,6 +3,7 @@ package core
 import (
 	"bufio"
 	_ "embed"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -52,6 +53,7 @@ func upCommand(i do.Injector) *cobra.Command {
 	var (
 		services []string
 		envFlags []string
+		yes      bool
 	)
 
 	cmd := &cobra.Command{
@@ -75,12 +77,35 @@ func upCommand(i do.Injector) *cobra.Command {
 					return contract.UpResult{}, err
 				}
 
-				return c.Up(cmd.Context(), contract.UpRequest{
-					Name: name, Services: services, Env: flags,
+				r := contract.UpRequest{
+					Name: name, Services: services, Env: flags, Anyway: yes,
 					Progress: func(ev contract.Event) {
 						_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s %s %s\n", ev.Type, ev.Unit, ev.Message)
 					},
-				})
+				}
+
+				res, err := c.Up(cmd.Context(), r)
+
+				short, isShort := errors.AsType[*contract.ShortError](err)
+				if !isShort {
+					return res, err
+				}
+
+				if _, ok := terminal(cmd); !ok {
+					return res, contract.Errorf(
+						contract.Conflict,
+						"%s; lo up --yes starts it anyway",
+						short.Need.Reason,
+					)
+				}
+
+				if err = confirm(cmd, false, short.Need.Reason+". Start anyway? [y/N] "); err != nil {
+					return res, err
+				}
+
+				r.Anyway = true
+
+				return c.Up(cmd.Context(), r)
 			},
 			func(w io.Writer, r contract.UpResult) error {
 				if err := writeWorkspace(w, r.Workspace); err != nil {
@@ -98,6 +123,8 @@ func upCommand(i do.Injector) *cobra.Command {
 
 	cmd.Flags().StringSliceVar(&services, "service", nil, "start only these services and what they need")
 	cmd.Flags().StringArrayVar(&envFlags, "env", nil, "service.KEY=value for this run, repeatable")
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false,
+		"do not ask before a start this machine has less free memory or disk for than it uses on average")
 
 	return cmd
 }
@@ -225,8 +252,8 @@ func confirm(cmd *cobra.Command, yes bool, question string) error {
 		return nil
 	}
 
-	in, ok := cmd.InOrStdin().(*os.File)
-	if !ok || !term.IsTerminal(int(in.Fd())) {
+	in, ok := terminal(cmd)
+	if !ok {
 		return contract.Errorf(contract.Conflict, "lo %s needs --yes when not run interactively", cmd.CommandPath()[3:])
 	}
 
@@ -238,6 +265,13 @@ func confirm(cmd *cobra.Command, yes bool, question string) error {
 	}
 
 	return nil
+}
+
+// terminal is the command's input when it is a terminal someone can answer on.
+func terminal(cmd *cobra.Command) (*os.File, bool) {
+	in, ok := cmd.InOrStdin().(*os.File)
+
+	return in, ok && term.IsTerminal(int(in.Fd()))
 }
 
 func execCommand(i do.Injector) *cobra.Command {

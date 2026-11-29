@@ -44,6 +44,8 @@ type Settings struct {
 	// Restart lists workspaces with a running service whose public URL a restart would change: it still runs with
 	// the one it started with.
 	Restart []string `json:"restart,omitempty"`
+	// Usage is whether localspace records what workspaces use.
+	Usage UsageConfig `json:"usage"`
 }
 
 // CAStatus says whether this machine trusts the proxy's local CA, so browsers accept its HTTPS certificates.

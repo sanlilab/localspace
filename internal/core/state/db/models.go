@@ -96,6 +96,15 @@ type Unit struct {
 	PublicUrl string
 }
 
+type UsageSample struct {
+	At          string
+	Template    string
+	WorkspaceID string
+	Unit        string
+	Kind        string
+	Bytes       int64
+}
+
 type Workspace struct {
 	ID           string
 	Name         string

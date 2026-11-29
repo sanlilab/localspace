@@ -54,6 +54,7 @@ func (c *Core) Settings(ctx context.Context) (contract.Settings, error) {
 
 	return contract.Settings{
 		Proxy: proxyConfig(set), DNS: dns, Example: c.example(ctx, set), CA: ca, Restart: restart,
+		Usage: contract.UsageConfig{Record: c.recording.Load()},
 	}, nil
 }
 

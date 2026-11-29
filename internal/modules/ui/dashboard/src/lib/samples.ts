@@ -151,4 +151,5 @@ export const sampleSettings: c.Settings = {
   },
   dns: { needed: true, domain: "lo", running: true, resolver: true, setup: "" },
   example: "http://booking.shop-a.lo:7080",
+  usage: { record: true },
 }

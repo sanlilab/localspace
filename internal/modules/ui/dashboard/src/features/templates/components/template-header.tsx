@@ -4,6 +4,7 @@ import { CircleCheckIcon, LayoutTemplateIcon, PlusIcon } from "lucide-react"
 import type * as c from "@/types/api"
 import { Tag } from "@/components/tone-tag"
 import { Button } from "@/components/ui/button"
+import { UsageTotals } from "@/features/templates/components/usage-totals"
 import { ProblemsDialog } from "@/features/templates/components/problems-dialog"
 
 /** TemplateHeader is the template's name, whether it is valid, where it lives, and what to do with it. */
@@ -26,6 +27,7 @@ export function TemplateHeader({ template: t }: { template: c.TemplateSummary })
         <p className="truncate text-sm text-muted-foreground" title={t.dir}>
           {t.dir}
         </p>
+        {t.usage && <UsageTotals usage={t.usage} />}
       </div>
       <div className="ml-auto">
         {t.problems > 0 ? (

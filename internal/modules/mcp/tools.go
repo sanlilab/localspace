@@ -3,6 +3,7 @@ package mcp
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -40,6 +41,13 @@ type servicesArg struct {
 	Workspace string   `json:"workspace,omitempty" jsonschema:"the workspace's name; omit it to give dir instead"`
 	Dir       string   `json:"dir,omitempty"       jsonschema:"a directory in a git worktree of a repository with .localspace.yaml, for the workspace named after its branch"`
 	Services  []string `json:"services,omitempty"  jsonschema:"only these services, and what they need; all when empty"`
+}
+
+type upArg struct {
+	Workspace string   `json:"workspace,omitempty" jsonschema:"the workspace's name; omit it to give dir instead"`
+	Dir       string   `json:"dir,omitempty"       jsonschema:"a directory in a git worktree of a repository with .localspace.yaml, for the workspace named after its branch"`
+	Services  []string `json:"services,omitempty"  jsonschema:"only these services, and what they need; all when empty"`
+	Anyway    bool     `json:"anyway,omitempty"    jsonschema:"start although this machine has less free memory or disk than the workspace uses on average; only after the user agreed"`
 }
 
 type serviceArg struct {
@@ -127,7 +135,9 @@ func builtins(i do.Injector) []contract.Tool {
 			}),
 		tool(i, "up", contract.ToolChanges,
 			"Start a workspace, or some of its services, and wait until each is ready. A git worktree's workspace "+
-				"(dir) is created first when new. Units that failed are in failed; read their logs.",
+				"(dir) is created first when new. Units that failed are in failed; read their logs. When this "+
+				"machine has less free memory or disk than the workspace uses on average, it refuses: ask the user "+
+				"whether to start anyway.",
 			up),
 		tool(i, "down", contract.ToolChanges,
 			"Stop a workspace's services, all or some; keeps worktrees, data and ports.", down),
@@ -225,13 +235,22 @@ func getWorkspace(ctx context.Context, c contract.Core, a findArg) (contract.Wor
 	return c.Get(ctx, name)
 }
 
-func up(ctx context.Context, c contract.Core, a servicesArg) (contract.UpResult, error) {
+func up(ctx context.Context, c contract.Core, a upArg) (contract.UpResult, error) {
 	name, err := find(ctx, c, a.Workspace, a.Dir, true)
 	if err != nil {
 		return contract.UpResult{}, err
 	}
 
-	return c.Up(ctx, contract.UpRequest{Name: name, Services: a.Services, Progress: upProgress(ctx)})
+	res, err := c.Up(ctx, contract.UpRequest{
+		Name: name, Services: a.Services, Anyway: a.Anyway, Progress: upProgress(ctx),
+	})
+	if short, ok := errors.AsType[*contract.ShortError](err); ok {
+		return res, contract.Errorf(contract.Conflict,
+			"%s. Ask the user whether to start it anyway, and only if they agree call up again with anyway: true",
+			short.Need.Reason)
+	}
+
+	return res, err
 }
 
 func down(ctx context.Context, c contract.Core, a servicesArg) (contract.Workspace, error) {

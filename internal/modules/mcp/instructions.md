@@ -6,6 +6,9 @@ sources, ports, databases and env; use one to run and test your change without c
   worktree in place. Otherwise `new_workspace` from a template with your branch, then `up`.
 - `up` waits until every service is ready; units in `failed` did not start, so read them with `logs` and, for a
   crash, `log_runs`.
+- `up` refuses, starting nothing, when this machine has less free memory or disk than the workspace used on average
+  before. Show the user its message and ask whether to start anyway; call `up` again with `anyway: true` only when
+  they agree.
 - Run tests with `exec` in the service: it has the service's env and directory, or runs inside its container.
 - A failed call returns {"error": {"code", "message"}}. `invalid`: fix the arguments; `not_found`: check the name with
   `workspaces`; `conflict`: the state refuses it, read the message and do not work around it; `unavailable`: Docker,

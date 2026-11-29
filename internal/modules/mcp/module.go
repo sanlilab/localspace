@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/samber/do/v2"
@@ -69,13 +70,43 @@ func (Module) Register(r *kernel.Registrar) error {
 				return err
 			}
 
-			return s.Run(cmd.Context(), &mcp.IOTransport{
+			ctx, cancel := context.WithCancel(cmd.Context())
+			defer cancel()
+
+			go recordUsage(ctx, i)
+
+			return s.Run(ctx, &mcp.IOTransport{
 				Reader: io.NopCloser(cmd.InOrStdin()), Writer: nopWriteCloser{cmd.OutOrStdout()},
 			})
 		},
 	})
 
 	return nil
+}
+
+// recordEvery is how often a running `lo mcp` records what the running workspaces use.
+const recordEvery = 5 * time.Minute
+
+// recordUsage records what the running workspaces use while an agent works, now and every recordEvery, so their
+// templates' averages grow on a machine where the dashboard does not run.
+func recordUsage(ctx context.Context, i do.Injector) {
+	c, err := do.InvokeNamed[contract.Core](i, coreService)
+	if err != nil {
+		return
+	}
+
+	tick := time.NewTicker(recordEvery)
+	defer tick.Stop()
+
+	for {
+		_ = c.RecordUsage(ctx)
+
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
 }
 
 // newServer offers every tool the injector holds now; a plugin installed later adds its tools to the next session.
