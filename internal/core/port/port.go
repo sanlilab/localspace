@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/state"
@@ -122,8 +123,14 @@ func candidates(prefer, lo, hi int) iter.Seq[int] {
 	}
 }
 
-// Free reports whether nothing listens on port on 127.0.0.1, nor on ::1 where the machine has IPv6.
+// Free reports whether port is free on loopback: nothing answers on 127.0.0.1 or ::1, and both can be bound (::1
+// where the machine has IPv6). Binding alone is not enough on macOS, where 127.0.0.1 can be bound beside a listener
+// on the wildcard address (0.0.0.0 or ::), which then answers on loopback in place of the service given the port.
 func Free(ctx context.Context, port int) bool {
+	if answers(ctx, "127.0.0.1", port) || answers(ctx, "::1", port) {
+		return false
+	}
+
 	var lc net.ListenConfig
 
 	l4, err := lc.Listen(ctx, "tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
@@ -139,6 +146,23 @@ func Free(ctx context.Context, port int) bool {
 	}
 
 	_ = l6.Close()
+
+	return true
+}
+
+// dialTimeout bounds a connection attempt on loopback, where a closed port refuses at once.
+const dialTimeout = 250 * time.Millisecond
+
+// answers reports whether something accepts a connection on host:port.
+func answers(ctx context.Context, host string, port int) bool {
+	d := net.Dialer{Timeout: dialTimeout}
+
+	conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
+	if err != nil {
+		return false
+	}
+
+	_ = conn.Close()
 
 	return true
 }

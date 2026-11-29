@@ -157,3 +157,29 @@ func TestReserveFailsNamingTheRange(t *testing.T) {
 		t.Fatalf("want unavailable naming %d-%d, got %v", busy, busy, err)
 	}
 }
+
+// A dev server of another localspace home, or any program, that listens on the wildcard address holds the port too:
+// given to a service, the service fails to bind while readiness reaches the other program and reports it ready.
+func TestAPortHeldOnTheWildcardAddressIsNotFree(t *testing.T) {
+	t.Parallel()
+
+	for _, network := range []string{"tcp4", "tcp6"} {
+		l, err := (&net.ListenConfig{}).Listen(t.Context(), network, ":0")
+		if err != nil {
+			t.Logf("%s: %v", network, err)
+
+			continue
+		}
+
+		addr, ok := l.Addr().(*net.TCPAddr)
+		if !ok {
+			t.Fatalf("not a TCP address: %v", l.Addr())
+		}
+
+		if port.Free(t.Context(), addr.Port) {
+			t.Errorf("%s: port %d is held on the wildcard address, yet reported free", network, addr.Port)
+		}
+
+		_ = l.Close()
+	}
+}
