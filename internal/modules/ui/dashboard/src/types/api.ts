@@ -892,6 +892,10 @@ export interface CATrust {
 // source: settings.go
 
 /**
+ * MaxPort is the highest TCP port number.
+ */
+export const MaxPort = 65535;
+/**
  * ProxyConfig is the proxy part of the machine settings, as the settings page edits it.
  */
 export interface ProxyConfig {
@@ -977,6 +981,11 @@ export interface CAStatus {
    */
   path: string;
   trusted: boolean;
+  /**
+   * Needed is false while no public URL is HTTPS: in ip mode, or when HTTPS is off by default and no workspace's
+   * template turns it on. The one-time setup asks to trust the CA only when it is needed.
+   */
+  needed: boolean;
   /**
    * Setup is the one-time command that trusts it, `lo proxy trust`; empty once trusted.
    */
