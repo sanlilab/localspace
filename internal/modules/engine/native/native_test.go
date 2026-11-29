@@ -99,6 +99,12 @@ func TestCancelledExecEndsWhatTheCommandStarted(t *testing.T) {
 		t.Fatal("a cancelled exec did not return")
 	}
 
+	// The killed background sleep is reparented to init, which reaps it a moment later (Linux).
+	deadline := time.Now().Add(5 * time.Second)
+	for groupAlive(pid) && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+	}
+
 	if groupAlive(pid) {
 		_ = syscall.Kill(-pid, syscall.SIGKILL)
 
