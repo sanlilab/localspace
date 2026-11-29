@@ -254,7 +254,13 @@ func cancelledExecEnds(ctx context.Context, t *testing.T, e contract.Engine) {
 		t.Fatal("the command did not start")
 	}
 
-	if !errors.Is(syscall.Kill(-pid, 0), syscall.ESRCH) {
+	// The killed background sleep is reparented to init, which reaps it a moment later (Linux).
+	alive := func() bool { return !errors.Is(syscall.Kill(-pid, 0), syscall.ESRCH) }
+	for deadline := time.Now().Add(5 * time.Second); alive() && time.Now().Before(deadline); {
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	if alive() {
 		_ = syscall.Kill(-pid, syscall.SIGKILL)
 
 		t.Error("a cancelled exec through the plugin left the command's processes running")
