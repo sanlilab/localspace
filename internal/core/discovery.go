@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io/fs"
@@ -91,11 +92,8 @@ func (c *Core) planService(
 	}
 
 	command, setup := s.Command, s.Setup
-	if kind == contract.RunProcess && command == "" {
-		command = found.Command
-		if setup == "" {
-			setup = found.Setup
-		}
+	if kind == contract.RunProcess {
+		command, setup = processCommands(s, found)
 	}
 
 	if kind == contract.RunProcess && command == "" {
@@ -118,6 +116,22 @@ func (c *Core) planService(
 		Name: name, Kind: kindService, Run: string(kind), Engine: engine, Endpoint: endpoint,
 		Status: contract.UnitStopped, Command: command, Setup: setup, Framework: found.Framework,
 	}, nil
+}
+
+// processCommands is what starts a process service and what runs before it: the template's command, else the one
+// discovery found; the install discovery found, then the template's setup, so a template adds its migration
+// without repeating an install it may not know how to write.
+func processCommands(s template.Service, found discover.Result) (string, string) {
+	command := cmp.Or(s.Command, found.Command)
+
+	switch {
+	case found.Setup == "":
+		return command, s.Setup
+	case s.Setup == "":
+		return command, found.Setup
+	}
+
+	return command, found.Setup + " && " + s.Setup
 }
 
 func runKind(name string, s template.Service, found discover.Result) (contract.RunKind, error) {
