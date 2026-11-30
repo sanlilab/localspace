@@ -21,9 +21,13 @@
 
 https://github.com/user-attachments/assets/cd04e8f7-ee69-48e4-9a64-2e47b143588e
 
+## Overview
+
 You work on multiple tickets at the same time. Your coding agents work on other tickets in parallel. Each ticket must have the full system. On one machine, ports can conflict and the workspaces use the same databases. Each repository can have only one active branch in each working directory.
 
 With localspace, you write your stack one time as a **template**. The `lo` command runs multiple **workspaces** from this template. Each workspace uses git worktrees with the branches you select. Each workspace has separate ports, databases, environment variables and HTTPS URLs. You, your reviewer and each coding agent can work in separate workspaces at the same time.
+
+localspace runs on your machine, for development, review and tests. It does not replace the dev servers of your repositories. It starts them with the correct branch, ports and environment variables. The [scenarios](https://sanlilab.github.io/localspace/start/introduction/#scenarios) show how to use it, with the commands for each case.
 
 ![The localspace dashboard with two workspaces of one template, on main and on a feature branch](assets/dashboard.png)
 
