@@ -7,6 +7,12 @@
 
 Run isolated copies of a system that spans many repositories, side by side on one machine. The command is `lo`.
 
+
+
+https://github.com/user-attachments/assets/84731290-0684-41bd-a086-7f2f202598ad
+
+
+
 A system with a frontend, some APIs and their databases is hard to run two times. The ports collide, the databases are shared, and each repository must be on the correct branch. You write the system one time, as a **template**. localspace then runs any number of **workspaces** from the template.
 
 Each workspace takes each service from the branch that you select, in a git worktree. It has separate ports, databases, environment variables and URLs. A reviewer, a coding agent and you can each have a workspace at the same time.
