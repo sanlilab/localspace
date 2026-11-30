@@ -1,23 +1,29 @@
-<h1>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-on-dark.svg">
-    <img src="assets/logo-on-light.svg" alt="localspace" height="48">
-  </picture>
-</h1>
-
-Run isolated copies of a system that spans many repositories, side by side on one machine. The command is `lo`.
-
-
-
+<div align="center">
+  <h1>
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/logo-on-dark.svg">
+      <img src="assets/logo-on-light.svg" alt="localspace" height="56">
+    </picture>
+  </h1>
+  <p><strong>Run isolated copies of your stack locally for you and your agents.</strong></p>
+  <p>
+    <a href="https://github.com/sanlilab/localspace/releases/latest"><img src="https://img.shields.io/github/v/release/sanlilab/localspace?label=release" alt="Latest release"></a>
+    <a href="https://github.com/sanlilab/localspace/actions/workflows/ci.yml"><img src="https://github.com/sanlilab/localspace/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/sanlilab/localspace" alt="MIT license"></a>
+  </p>
+  <p>
+    <a href="https://sanlilab.github.io/localspace/">Documentation</a> ·
+    <a href="#install">Install</a> ·
+    <a href="#quick-start">Quick start</a> ·
+    <a href="#use-it-with-coding-agents">Coding agents</a>
+  </p>
+</div>
 
 https://github.com/user-attachments/assets/cd04e8f7-ee69-48e4-9a64-2e47b143588e
 
+You work on multiple tickets at the same time. Your coding agents work on other tickets in parallel. Each ticket must have the full system. On one machine, ports can conflict and the workspaces use the same databases. Each repository can have only one active branch in each working directory.
 
-
-
-A system with a frontend, some APIs and their databases is hard to run two times. The ports collide, the databases are shared, and each repository must be on the correct branch. You write the system one time, as a **template**. localspace then runs any number of **workspaces** from the template.
-
-Each workspace takes each service from the branch that you select, in a git worktree. It has separate ports, databases, environment variables and URLs. A reviewer, a coding agent and you can each have a workspace at the same time.
+With localspace, you write your stack one time as a **template**. The `lo` command runs multiple **workspaces** from this template. Each workspace uses git worktrees with the branches you select. Each workspace has separate ports, databases, environment variables and HTTPS URLs. You, your reviewer and each coding agent can work in separate workspaces at the same time.
 
 ![The localspace dashboard with two workspaces of one template, on main and on a feature branch](assets/dashboard.png)
 
@@ -91,6 +97,17 @@ lo open shop-a storefront     # the public URL of the storefront in the browser
 lo down shop-a                # stop; worktrees and data stay
 lo rm shop-a                  # remove all; refuses while a worktree holds unsaved work
 ```
+
+## Use it with coding agents
+
+Give each coding agent a separate workspace. Each agent can start services, read logs and run tests without an effect on your work.
+
+```bash
+lo skill                                           # a guide for agents; tell the agent to read it
+claude mcp add --scope user localspace -- lo mcp   # or give the agent MCP tools (Claude Code)
+```
+
+The MCP server is off by default. Turn it on in the dashboard, in **Settings** and **MCP**. See [Use localspace with coding agents](https://sanlilab.github.io/localspace/guides/coding-agents/).
 
 ## Documentation
 
