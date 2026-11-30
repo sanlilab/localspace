@@ -1,9 +1,15 @@
 ---
 title: Introduction
-description: Which problem localspace solves, the template and workspace model, and who uses it.
+description: An overview of localspace, the problem that it solves, the template and workspace model, and the scenarios for it.
 ---
 
 localspace runs isolated copies of a system that has many repositories, side by side on one machine. The command is `lo`.
+
+## Overview
+
+localspace is a command-line tool, `lo`, with a web dashboard. You tell localspace one time how your system runs: the repositories, the programs and the databases. Then localspace starts separate copies of the system on your machine. Each copy has its branches, ports, databases, environment variables and URLs. The copies share no data unless you [share a service](/localspace/guides/shared-services/), and one copy does not stop a different copy.
+
+localspace is not a deployment tool, and it is not a cluster manager such as Kubernetes. It runs on your machine, for development, review and tests. It does not replace the build tools or the dev servers of your repositories. It starts them with the correct branch, ports and env.
 
 ## The problem
 
@@ -50,11 +56,66 @@ A workspace is a record until you start it. `lo new` records the workspace and `
 A repository can also carry a `.localspace.yaml` file. In that case, `lo up` runs the worktree that you are in, with no template. [Run one repository](/localspace/start/one-repository/) tells how.
 :::
 
-## Who uses localspace
+## Scenarios
 
-- **Developers** run the system for a feature branch and keep a second copy on `main` for comparison.
-- **Reviewers** start a workspace for the branch of a pull request, and remove it when the review is complete.
-- **Coding agents** use a workspace to run and test a change. `lo skill` prints the guide for an agent, and `lo mcp` serves the operations of `lo` as MCP tools. See the [guide for coding agents](/localspace/guides/coding-agents/).
+The examples use the template `shop` from the [first workspace](/localspace/start/first-workspace/) tutorial. It has a `storefront` service, an `orders` service and an `orders-db` database.
+
+### Work on two tickets at the same time
+
+You work on a feature in the workspace `shop-a`. An urgent bug comes in. Start a second workspace on `main` for the bug. The feature workspace continues to run, and its data does not change.
+
+```sh
+lo new hotfix --template shop
+lo up hotfix
+```
+
+### Review a pull request and keep your work
+
+A colleague sends you the branch `feature/new-checkout` for review. Start a workspace for the branch and test it in the browser. Remove the workspace after the review.
+
+```sh
+lo new review --template shop storefront=feature/new-checkout
+lo up review
+lo open review storefront
+lo rm review
+```
+
+### Give each coding agent a separate copy
+
+Three coding agents work on three tickets in parallel. Each agent starts a workspace through MCP, reads its logs and runs its tests. The tests of each workspace use the database of that workspace, so they do not change your data. localspace does not limit an agent to one workspace. Tell each agent the name of its workspace. See the [guide for coding agents](/localspace/guides/coding-agents/).
+
+```sh
+claude mcp add --scope user localspace -- lo mcp
+```
+
+### Compare main and a branch side by side
+
+A branch makes a page slow, or it changes an API response. Run one workspace on `main` and one workspace on the branch. Open their URLs next to each other, or send the same request to the two.
+
+```sh
+lo new before --template shop
+lo new after --template shop orders=feature/refund
+lo up before
+lo up after
+lo ls
+```
+
+### Test a database migration
+
+A branch adds a migration. In the tutorial template, the `orders` service runs its migrations before each start. Thus `lo up` runs the migration in the workspace of the branch. If the migration breaks the data, reset only that database from its seed. The databases of the other workspaces do not change.
+
+```sh
+lo up after
+lo db reset after orders-db
+```
+
+### Run an application with fixed ports
+
+An OAuth provider accepts only `http://localhost:3000` as its callback address. Give the ports of the template, such as 3000 and 5432, to one workspace. The other workspaces continue to run on their ports. See [Fixed ports](/localspace/guides/fixed-ports/).
+
+```sh
+lo checkout shop-a
+```
 
 ## Next steps
 
