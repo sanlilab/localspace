@@ -40,7 +40,7 @@ resources:
       staging:
         url: ${secret:booking-db/staging_url}
 
-remotes:
+external:
   stripe:
     url: https://api.stripe.com
     attrs:

@@ -37,7 +37,7 @@ function remoteOf(w: c.Workspace, name: string): RemoteTarget | undefined {
     return { name, kind: "resource", what: r.kind, remote: r.remote }
   }
 
-  const top = w.remotes?.find((x) => x.name === name)
+  const top = w.external?.find((x) => x.name === name)
 
   return top ? { name, kind: "remote", remote: top } : undefined
 }

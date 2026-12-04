@@ -1185,9 +1185,9 @@ export interface TemplateSummary {
   services: TemplateService[];
   resources: TemplateResource[];
   /**
-   * Remotes are the names of the remotes that have no local counterpart.
+   * External are the names of what the template's services use from outside the workspace, such as a remote.
    */
-  remotes?: string[];
+  external?: string[];
   /**
    * Problems is how many problems validation finds; a template with problems cannot be used.
    */
@@ -1537,9 +1537,9 @@ export interface Workspace {
   services: ServiceState[];
   resources: ResourceState[];
   /**
-   * Remotes are the template's remotes that have no local counterpart, such as a third party's sandbox API.
+   * External are what the services use from outside the workspace, such as a third party's sandbox API.
    */
-  remotes?: RemoteUnit[];
+  external?: RemoteUnit[];
 }
 /**
  * Workspace modes.

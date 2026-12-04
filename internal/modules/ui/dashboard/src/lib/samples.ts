@@ -13,7 +13,7 @@ const services: c.ServiceState[] = ["booking", "customer", "frontend"].map((name
   publicUrl: i === 0 ? `http://${name}.workspace.localhost:7080` : undefined,
 }))
 
-/** remoteStaging is where the sample's remote service, resource and top-level remote answer. */
+/** remoteStaging is where the sample's remote service, resource and external remote answer. */
 const remoteStaging = (name: string, url: string, attrs?: Record<string, string>): c.RemoteUnit => ({
   name,
   url,
@@ -59,7 +59,7 @@ export const sampleWorkspace: c.Workspace = {
       remote: { url: "postgres://audit:********@db.staging.example.com/audit", status: "remote" },
     },
   ],
-  remotes: [remoteStaging("stripe", "https://api.stripe.com", { key: "********" })],
+  external: [remoteStaging("stripe", "https://api.stripe.com", { key: "********" })],
   sources: services.map((s) => ({
     repo: s.repo,
     services: [s.name],
@@ -93,7 +93,7 @@ export const sampleTemplates: c.TemplateSummary[] = [
       shareable: false,
       remotes: s.name === "booking" ? [{ name: "staging", url: "https://booking.staging.example.com" }] : undefined,
     })),
-    remotes: ["stripe"],
+    external: ["stripe"],
     resources: [
       {
         name: "booking-db",

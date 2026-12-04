@@ -25,7 +25,7 @@ interface ServiceRow {
   status: string
   /** service is the workspace's service; a remote of the template with no local counterpart has none. */
   service?: c.ServiceState
-  /** remote is where the row runs when it runs elsewhere: a service's remote, or a top-level remote. */
+  /** remote is where the row runs when it runs elsewhere: a service's remote, or an external remote. */
   remote?: c.RemoteUnit
 }
 
@@ -63,7 +63,7 @@ export function ServicesTab({ workspace }: { workspace: c.Workspace }) {
           remote: service.remote,
           usage: usageOf((metric) => usage.unit(ownerOf(service.shared), service.name, metric)),
         })),
-        ...(workspace.remotes ?? []).map((remote): ServiceRow => ({
+        ...(workspace.external ?? []).map((remote): ServiceRow => ({
           name: remote.name ?? remote.url,
           status: remote.status,
           remote,

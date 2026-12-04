@@ -52,8 +52,8 @@ type TemplateSummary struct {
 	Repos      []string           `json:"repos"`
 	Services   []TemplateService  `json:"services"`
 	Resources  []TemplateResource `json:"resources"`
-	// Remotes are the names of the remotes that have no local counterpart.
-	Remotes []string `json:"remotes,omitempty"`
+	// External are the names of what the template's services use from outside the workspace, such as a remote.
+	External []string `json:"external,omitempty"`
 	// Problems is how many problems validation finds; a template with problems cannot be used.
 	Problems int `json:"problems"`
 	// Usage is what its workspaces used on average, nil until something was recorded or with recording off.

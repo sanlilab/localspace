@@ -240,7 +240,7 @@ func resolveUses(
 		out[unit] = remoteUse{name: ch.name, url: rm.URL, ready: rm.Ready, attrs: rm.Attrs}
 	}
 
-	for name, rm := range t.Remotes {
+	for name, rm := range t.External {
 		out[name] = remoteUse{name: name, url: rm.URL, ready: rm.Ready, attrs: rm.Attrs, own: true}
 	}
 

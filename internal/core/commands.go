@@ -443,7 +443,7 @@ func writeWorkspace(w io.Writer, ws contract.Workspace) error {
 		_, _ = fmt.Fprintf(tw, "  resource %s\t%s\t%s\t%s\n", r.Name, kind, r.Status, addr)
 	}
 
-	for _, r := range ws.Remotes {
+	for _, r := range ws.External {
 		_, _ = fmt.Fprintf(tw, "  remote %s\t-\t%s\t%s\n", r.Name, r.Status, describeRemote(contract.RemoteUnit{
 			URL: r.URL, Problem: r.Problem,
 		}))

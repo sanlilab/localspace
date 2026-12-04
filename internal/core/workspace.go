@@ -674,7 +674,7 @@ func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, 
 	ws := contract.Workspace{
 		ID: row.ID, Name: row.Name, Slug: row.Slug, Template: row.Template, Mode: row.Mode, Status: row.Status,
 		Sources: []contract.Source{}, Services: []contract.ServiceState{}, Resources: []contract.ResourceState{},
-		Remotes: []contract.RemoteUnit{},
+		External: []contract.RemoteUnit{},
 	}
 
 	sources, err := q.ListSources(ctx, row.ID)
@@ -748,7 +748,7 @@ func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, 
 	)
 	ws.Resources = sortedByName(append(ws.Resources, awayResources...),
 		func(r contract.ResourceState) string { return r.Name })
-	ws.Remotes = append([]contract.RemoteUnit{}, topRemotes...)
+	ws.External = append([]contract.RemoteUnit{}, topRemotes...)
 
 	shared, sharedRes, err := c.sharedStates(ctx, row)
 	if err != nil {
@@ -958,7 +958,7 @@ func serviceRefers(t template.Template, name string) []contract.ServiceUse {
 // remote that has no local counterpart.
 func refers(t template.Template, name, target string) bool {
 	_, isService := t.Services[target]
-	_, isRemote := t.Remotes[target]
+	_, isRemote := t.External[target]
 
 	return (isService || isRemote) && target != name
 }

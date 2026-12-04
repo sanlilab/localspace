@@ -40,7 +40,7 @@ resources:
     remotes:
       staging: {url: https://files.acme.com}
 
-remotes:
+external:
   payment:
     url: https://pay.acme.com
   stripe:

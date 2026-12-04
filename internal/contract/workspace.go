@@ -14,8 +14,8 @@ type Workspace struct {
 	Sources   []Source        `json:"sources"`
 	Services  []ServiceState  `json:"services"`
 	Resources []ResourceState `json:"resources"`
-	// Remotes are the template's remotes that have no local counterpart, such as a third party's sandbox API.
-	Remotes []RemoteUnit `json:"remotes,omitempty"`
+	// External are what the services use from outside the workspace, such as a third party's sandbox API.
+	External []RemoteUnit `json:"external,omitempty"`
 }
 
 // Workspace modes.

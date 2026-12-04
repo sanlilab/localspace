@@ -49,7 +49,7 @@ export function DependsOnTab({ workspace, service }: { workspace: c.Workspace; s
       users={refers.map((r) => ({
         name: r.service,
         service: workspace.services.find((s) => s.name === r.service),
-        remote: workspace.remotes?.find((x) => x.name === r.service),
+        remote: workspace.external?.find((x) => x.name === r.service),
         use: { resource: r.service, vars: r.vars },
         dependsOn: r.dependsOn,
       }))}

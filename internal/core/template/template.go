@@ -53,9 +53,9 @@ type Template struct {
 	Domains   []string            `yaml:"domains"`
 	Services  map[string]Service  `yaml:"services"`
 	Resources map[string]Resource `yaml:"resources"`
-	// Remotes are deployments that run elsewhere and have no local counterpart in the template, such as a third
-	// party's sandbox API.
-	Remotes map[string]Remote `yaml:"remotes"`
+	// External are what the template's services use from outside the workspace and the template has no unit for,
+	// such as a third party's sandbox API: today a remote, a deployment off this machine.
+	External map[string]Remote `yaml:"external"`
 }
 
 // TLS reports whether the template's public URLs are HTTPS: what the template says, else machine, the machine
@@ -380,7 +380,7 @@ func (c *checker) parse(src []byte) {
 	c.checkServices()
 	c.checkHosts()
 	c.checkResources()
-	c.checkRemotes()
+	c.checkExternal()
 }
 
 func (c *checker) addDecodeError(msg string) {
@@ -556,7 +556,7 @@ func (c *checker) checkDependsOn(at func(...string) []string, name string, s Ser
 	for _, dep := range s.DependsOn {
 		_, isService := c.t.Services[dep]
 		_, isResource := c.t.Resources[dep]
-		_, isRemote := c.t.Remotes[dep]
+		_, isRemote := c.t.External[dep]
 
 		switch {
 		case dep == name:
@@ -746,7 +746,7 @@ func (c *checker) checkReference(r ref.Ref) string {
 		return checkResourceReference(r.Name, r.Attr, res, c.kinds)
 	}
 
-	if rm, isRemote := c.t.Remotes[r.Name]; isRemote {
+	if rm, isRemote := c.t.External[r.Name]; isRemote {
 		return checkRemoteReference(r.Name, r.Attr, rm)
 	}
 

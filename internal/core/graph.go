@@ -162,8 +162,8 @@ func (g *graphBuilder) workspace(ws contract.Workspace) {
 		g.place(ws, group, r.Shared, node)
 	}
 
-	for i := range ws.Remotes {
-		r := ws.Remotes[i]
+	for i := range ws.External {
+		r := ws.External[i]
 		g.place(ws, group, "", contract.GraphNode{
 			Name: r.Name, Kind: kindRemote, Status: r.Status, Address: r.URL, Remote: &r,
 		})

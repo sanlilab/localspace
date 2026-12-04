@@ -114,7 +114,7 @@ A service or a resource can run on a remote in a workspace. The reference does n
 
 A value in `attrs` takes the place of an attribute that the URL gives. A container and a process get the same value, because a remote is not on the network of the workspace.
 
-A top-level remote of the template gives the same attributes. For example, `${stripe.key}` reads the attribute `key` of `remotes.stripe`.
+A part of `external` in the template gives the same attributes. For example, `${stripe.key}` reads the attribute `key` of `external.stripe`.
 
 A variable that gets a secret from a remote is secret, and `lo env` shows `********` for it.
 

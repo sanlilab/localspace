@@ -109,7 +109,7 @@ func (c *Core) summarize(
 	s := contract.TemplateSummary{
 		Name: name, Dir: dir, DefaultRef: t.Defaults.Ref, Repos: slices.Sorted(maps.Keys(t.Repos)),
 		Services: []contract.TemplateService{}, Resources: []contract.TemplateResource{}, Problems: problems,
-		Remotes: slices.Sorted(maps.Keys(t.Remotes)),
+		External: slices.Sorted(maps.Keys(t.External)),
 	}
 
 	for _, n := range slices.Sorted(maps.Keys(t.Services)) {

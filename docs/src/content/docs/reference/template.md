@@ -28,17 +28,17 @@ Relative paths in the file, such as a seed file, start at the directory of the t
 
 ## Top-level fields
 
-| Field       | Type                        | Default                                                                  | Meaning                                                                                              |
-| ----------- | --------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| `defaults`  | mapping                     | none                                                                     | Values that apply to all services. See [defaults](#defaults).                                        |
-| `repos`     | mapping of name to repo     | none                                                                     | The git repositories of the template. Template mode only. See [repos](#repos).                       |
-| `https`     | boolean                     | The machine setting [`proxy.https`](/localspace/reference/config/#proxy) | Set to `true` or `false` to select the scheme of the public URLs of the workspaces of this template. |
-| `domains`   | list of strings             | none                                                                     | The domains of the `host` names of the services. See [domains](#domains).                            |
-| `services`  | mapping of name to service  | none                                                                     | The processes and containers of the system. See [services](#services).                               |
-| `resources` | mapping of name to resource | none                                                                     | The stateful dependencies of the system. See [resources](#resources).                                |
-| `remotes`   | mapping of name to remote   | none                                                                     | Things that run elsewhere and have no local service or resource. See [remotes](#remotes).            |
+| Field       | Type                        | Default                                                                  | Meaning                                                                                                                             |
+| ----------- | --------------------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `defaults`  | mapping                     | none                                                                     | Values that apply to all services. See [defaults](#defaults).                                                                       |
+| `repos`     | mapping of name to repo     | none                                                                     | The git repositories of the template. Template mode only. See [repos](#repos).                                                      |
+| `https`     | boolean                     | The machine setting [`proxy.https`](/localspace/reference/config/#proxy) | Set to `true` or `false` to select the scheme of the public URLs of the workspaces of this template.                                |
+| `domains`   | list of strings             | none                                                                     | The domains of the `host` names of the services. See [domains](#domains).                                                           |
+| `services`  | mapping of name to service  | none                                                                     | The processes and containers of the system. See [services](#services).                                                              |
+| `resources` | mapping of name to resource | none                                                                     | The stateful dependencies of the system. See [resources](#resources).                                                               |
+| `external`  | mapping of name to remote   | none                                                                     | The parts that the services use and that are external to the workspace, with no local service or resource. See [remotes](#remotes). |
 
-An empty file is a problem. A service, a resource and a top-level remote must not have the same name, because a reference to it is then ambiguous.
+An empty file is a problem. A service, a resource and a part of `external` must not have the same name, because a reference to it is then ambiguous.
 
 ### Names
 
@@ -295,7 +295,7 @@ A remote is a mapping with these fields:
 | `ready` | string                      | none    | A path such as `/health`, or a shell command. See [ready](#ready-of-a-remote).                                              |
 | `attrs` | mapping of string to string | none    | The attributes that references read from the remote, besides those that its URL gives. The values can be secrets.           |
 
-A service or a resource lists its remotes in `remotes`. A remote in `remotes` at the top level has no local service or resource. A reference reads it with its name, for example `${stripe.key}`.
+A service or a resource lists its remotes in `remotes`. The top-level `external` lists the parts that the services use, that are external to the workspace and that have no local service or resource. Today each part of `external` is a remote. A reference reads it with its name, for example `${stripe.key}`.
 
 ```yaml
 services:
@@ -316,7 +316,7 @@ resources:
       staging:
         url: ${secret:booking-db/staging_url}
 
-remotes:
+external:
   stripe:
     url: https://api.stripe.com
     attrs: { key: "${secret:stripe/test_key}" }
@@ -334,7 +334,7 @@ With `ready`, the status of the remote is `reachable` or `unreachable`. localspa
 - A remote of a service must give each attribute in the `attrs` of the service.
 - A remote of a resource must give each attribute that an `env` reads from the resource. Its URL gives `url`, `host`, `port` and `name`.
 - `default` must name a remote of the same service or resource. It must not be used with `shared: true`.
-- A top-level remote must not have the name of a service or a resource.
+- A part of `external` must not have the name of a service or a resource.
 - The name of a remote must have lowercase letters, digits and dashes only.
 - A value in `url` or `attrs` can use `${secret:...}` and `${env:...}`. Other references are a problem.
 - A reference to an attribute that the service and its remotes do not give is a problem.

@@ -42,11 +42,11 @@ func (r Resource) RemoteNames() []string {
 	return slices.Sorted(maps.Keys(r.Remotes))
 }
 
-// checkRemotes checks the remotes that have no local counterpart.
-func (c *checker) checkRemotes() {
-	for _, name := range slices.Sorted(maps.Keys(c.t.Remotes)) {
-		at := []string{"remotes", name}
-		r := c.t.Remotes[name]
+// checkExternal checks what the template's services use from outside the workspace.
+func (c *checker) checkExternal() {
+	for _, name := range slices.Sorted(maps.Keys(c.t.External)) {
+		at := []string{"external", name}
+		r := c.t.External[name]
 
 		c.checkKey(at, name)
 
@@ -54,7 +54,7 @@ func (c *checker) checkRemotes() {
 		_, isResource := c.t.Resources[name]
 
 		if isService || isResource {
-			c.addf(at, "%q is a remote and also a service or resource, so references to it are ambiguous", name)
+			c.addf(at, "%q is external and also a service or resource, so references to it are ambiguous", name)
 		}
 
 		c.checkRemote(at, name, r)
@@ -201,7 +201,7 @@ func (c *checker) checkPlainValue(path []string, value string) {
 	}
 }
 
-// checkRemoteReference returns what is wrong with reading attr from the top-level remote name, or "".
+// checkRemoteReference returns what is wrong with reading attr from the external part name, or "".
 func checkRemoteReference(name, attr string, r Remote) string {
 	if _, listed := r.Attrs[attr]; listed || remote.Gives(attr, false) {
 		return ""

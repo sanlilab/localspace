@@ -37,20 +37,20 @@ resources:
       staging:
         url: ${secret:booking-db/staging_url}
 
-remotes:
+external:
   stripe:
     url: https://api.stripe.com
     attrs:
       key: ${secret:stripe/test_key}
 ```
 
-| Field     | Meaning                                                                                |
-| --------- | -------------------------------------------------------------------------------------- |
-| `url`     | Where the remote answers. It can have `${secret:...}` and `${env:...}`.                |
-| `ready`   | A check that tells if the remote answers. See [check a remote](#check-a-remote).       |
-| `attrs`   | The attributes that references read from the remote, besides those that its URL gives. |
-| `default` | On a service or a resource: the remote that a workspace uses when it selects nothing.  |
-| `remotes` | At the top level: things that are only remotes, such as the sandbox of a third party.  |
+| Field      | Meaning                                                                                                                                                                                                          |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `url`      | Where the remote answers. It can have `${secret:...}` and `${env:...}`.                                                                                                                                          |
+| `ready`    | A check that tells if the remote answers. See [check a remote](#check-a-remote).                                                                                                                                 |
+| `attrs`    | The attributes that references read from the remote, besides those that its URL gives.                                                                                                                           |
+| `default`  | On a service or a resource: the remote that a workspace uses when it selects nothing.                                                                                                                            |
+| `external` | At the top level: the parts that the services use and that are external to the workspace, with no service or resource of the template. Today an external part is a remote, such as the sandbox of a third party. |
 
 A URL such as `url: ${env:BOOKING_STAGING_URL}` keeps the address out of the template. Each developer sets the variable on their machine.
 

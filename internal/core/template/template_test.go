@@ -151,7 +151,7 @@ func TestRemoteMistakesAreReportedAtTheirLines(t *testing.T) {
 		{29, `remote "stripe" has no token`},
 		{37, `remote of booking-db gives no readonly_url`},
 		{41, `a volume holds files in this machine's engine`},
-		{45, `"payment" is a remote and also a service or resource`},
+		{45, `"payment" is external and also a service or resource`},
 	}
 
 	for i, w := range want {

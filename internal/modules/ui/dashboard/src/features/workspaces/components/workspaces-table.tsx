@@ -134,7 +134,7 @@ function ServiceLogos({ workspace: w }: { workspace: c.Workspace }) {
   const items = [
     ...w.services.map((s) => unitLogo(s.name, s.remote, s.framework, s.run, s.status)),
     ...w.resources.flatMap((r) => (r.remote ? [unitLogo(r.name, r.remote, r.kind, undefined, r.status)] : [])),
-    ...(w.remotes ?? []).map((r) => unitLogo(r.name ?? r.url, r, undefined, undefined, r.status)),
+    ...(w.external ?? []).map((r) => unitLogo(r.name ?? r.url, r, undefined, undefined, r.status)),
   ]
   // The count is of the services that run here: what runs elsewhere is not up or down on this machine.
   const here = w.services.filter((s) => !s.remote)
