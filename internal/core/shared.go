@@ -297,22 +297,40 @@ func (c *Core) loadShared(ctx context.Context, inst db.SharedInstance, consumer 
 	return l, c.refresh(ctx, l)
 }
 
-// upShared starts the shared instances a workspace uses, in reference order, each under its own lock.
-func (c *Core) upShared(ctx context.Context, consumer *loaded, ru *run) error {
+// upShared starts the shared instances that a start of services needs, in dependency order, each under its own lock.
+func (c *Core) upShared(ctx context.Context, consumer *loaded, ru *run, services []string) error {
 	instances, err := c.store.Q().ListSharedOf(ctx, consumer.row.ID)
 	if err != nil {
 		return fmt.Errorf("read shared instances: %w", err)
 	}
 
 	byService := lo.KeyBy(instances, func(inst db.SharedInstance) string { return inst.Service })
+	wanted := sharedWanted(consumer.t, services)
 
-	for _, svc := range order(consumer.t, slices.Collect(maps.Keys(byService))) {
+	needed := slices.DeleteFunc(slices.Collect(maps.Keys(byService)), func(svc string) bool { return !wanted[svc] })
+	for _, svc := range order(consumer.t, needed) {
 		if err = c.upOneShared(ctx, byService[svc], consumer, ru); err != nil {
 			return err
 		}
 	}
 
 	return c.refresh(ctx, consumer)
+}
+
+// sharedWanted are the services whose shared instances a start of services needs: those among them, and those that
+// a service without depends_on references, as it names what it needs no other way.
+func sharedWanted(t template.Template, services []string) map[string]bool {
+	wanted := map[string]bool{}
+
+	for _, name := range services {
+		wanted[name] = true
+
+		if s := t.Services[name]; len(s.DependsOn) == 0 {
+			maps.Copy(wanted, s.References())
+		}
+	}
+
+	return wanted
 }
 
 func (c *Core) upOneShared(ctx context.Context, inst db.SharedInstance, consumer *loaded, ru *run) error {

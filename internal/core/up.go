@@ -133,7 +133,7 @@ func (c *Core) upHeld(
 		return contract.UpResult{}, err
 	}
 
-	if err = c.upShared(ctx, l, ru); err != nil {
+	if err = c.upShared(ctx, l, ru, services); err != nil {
 		return contract.UpResult{}, err
 	}
 

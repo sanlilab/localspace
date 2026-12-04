@@ -174,7 +174,7 @@ services:
 `depends_on` changes three things:
 
 - **Start order.** A service starts after the items in its `depends_on`. A service without `depends_on` starts after the services that it references. In the example, `cms` starts before `orders`, although `cms` references `orders`.
-- **`--service`.** `lo up --service orders` also starts the items in the `depends_on` of `orders`, and then their `depends_on`. It starts the resources that these services reference.
+- **`--service`.** `lo up --service orders` also starts the items in the `depends_on` of `orders`, and then their `depends_on`. It starts the resources that these services reference. A shared instance starts only if one of these services is in it, or if a selected service without `depends_on` references it.
 - **Failures.** If an item in the `depends_on` of a service fails to start, the service does not start. `lo up` records it as `failed`.
 
 Each item is the name of a service or a resource of the template. An item that is not a service or a resource is a problem. A service that lists itself is a problem. A cycle is a problem, for example when `cms` lists `orders` and `orders` lists `cms`.

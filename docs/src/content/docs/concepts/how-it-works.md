@@ -73,7 +73,7 @@ For each source, `lo up` makes a git worktree in the localspace home, in `worktr
 
 ### Resources, shared instances and services
 
-`lo up` starts the shared instances that the workspace uses, in reference order. It then starts the resources in alphabetical order. Last, it starts the services. A service starts after the items in its `depends_on`. A service without `depends_on` starts after the services that it references.
+`lo up` starts the shared instances that the workspace uses, in reference order. With `--service`, it starts only the shared instances that the selected services must have: the items in their `depends_on`, or the services that a service without `depends_on` references. It then starts the resources in alphabetical order. Last, it starts the services. A service starts after the items in its `depends_on`. A service without `depends_on` starts after the services that it references.
 
 A resource with `instance` isolation starts a server. A resource with `database` isolation makes a database on a server that workspaces use together. The server starts if it does not run. The provider then makes the database, or finds the one that carries the marker of the workspace.
 
