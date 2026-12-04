@@ -5,7 +5,12 @@ import { TabCard } from "@/components/tab-card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { CommitsTab } from "@/features/workspaces/components/commits-tab"
 import { HistoryTab } from "@/features/workspaces/components/history-tab"
-import { DependsOnTab, ServiceUsedByTab, UsedByTab, UsesTab } from "@/features/workspaces/components/unit-resources-tab"
+import {
+  DependsOnTab,
+  ResourceUsedByTab,
+  ServiceUsedByTab,
+  UsesTab,
+} from "@/features/workspaces/components/unit-resources-tab"
 import { LogStream } from "@/features/workspaces/components/logs-tab"
 
 /** A unit is a service or a resource of a workspace, with what the page shows for either. */
@@ -66,9 +71,9 @@ export function UnitTabs({ workspace: w, unit, tab, onTab }: UnitTabsProps) {
       <TabsContent value="used-by">
         <TabCard flush>
           {unit.kind === "service" ? (
-            <ServiceUsedByTab workspace={w} service={unit.state} />
+            <ServiceUsedByTab workspace={w} name={name} />
           ) : (
-            <UsedByTab workspace={w} resource={unit.state} />
+            <ResourceUsedByTab workspace={w} name={name} />
           )}
         </TabCard>
       </TabsContent>

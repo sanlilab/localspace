@@ -8,8 +8,9 @@ export function ResourceName({ resource: r }: { resource: c.ResourceState }) {
   return (
     <UnitCell
       framework={r.kind}
+      remote={r.remote}
       name={r.name}
-      details={[r.hostPort === undefined ? undefined : `:${String(r.hostPort)}`]}
+      details={[r.remote ? r.kind : undefined, r.hostPort === undefined ? undefined : `:${String(r.hostPort)}`]}
     />
   )
 }

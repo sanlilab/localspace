@@ -83,6 +83,13 @@ func (c *Core) Set(ctx context.Context, r contract.SetRequest) (contract.SetResu
 		return contract.SetResult{}, err
 	}
 
+	// What moved back to run here is listed at once, stopped, whether or not the workspace runs.
+	if len(moves.toLocal) > 0 {
+		if err = c.syncUnits(ctx, l); err != nil {
+			return contract.SetResult{}, err
+		}
+	}
+
 	ws, err := c.restartSwitched(ctx, l, restart, moves.resources(l))
 	result.Workspace = ws
 

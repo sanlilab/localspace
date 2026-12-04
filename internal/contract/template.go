@@ -81,8 +81,19 @@ type TemplateService struct {
 	Shareable bool `json:"shareable"`
 	// Remotes are the deployments of the service that run elsewhere, which a workspace may use instead; Default is
 	// the one it uses unless it chooses otherwise.
-	Remotes       []string `json:"remotes,omitempty"`
-	DefaultRemote string   `json:"defaultRemote,omitempty"`
+	Remotes       []TemplateRemote `json:"remotes,omitempty"`
+	DefaultRemote string           `json:"defaultRemote,omitempty"`
+	// Attrs are the names of the attributes, besides the built-in ones, that the service has when it runs here.
+	// Every remote of the service gives each of them.
+	Attrs []string `json:"attrs,omitempty"`
+}
+
+// TemplateRemote is a remote of a service or resource, as the template writes it, with secrets masked.
+type TemplateRemote struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
+	// Attrs are the attributes the remote lists.
+	Attrs map[string]string `json:"attrs,omitempty"`
 }
 
 // RepoBranches is what a workspace form offers for one repository of a template: its branches, read from git, and
@@ -118,8 +129,8 @@ type TemplateResource struct {
 	// Shared says only shared services use it, so it lives with their shared instance rather than per workspace.
 	Shared bool `json:"shared"`
 	// Remotes and DefaultRemote are as for a service.
-	Remotes       []string `json:"remotes,omitempty"`
-	DefaultRemote string   `json:"defaultRemote,omitempty"`
+	Remotes       []TemplateRemote `json:"remotes,omitempty"`
+	DefaultRemote string           `json:"defaultRemote,omitempty"`
 }
 
 // TemplateDraft is what `lo init` drafted from the repositories under a directory: the template's YAML, every guess

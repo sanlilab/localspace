@@ -1,14 +1,17 @@
 import { BoxIcon, FileCogIcon, ServerIcon } from "lucide-react"
-import { Controller, type Control } from "react-hook-form"
+import { Controller, useWatch, type Control } from "react-hook-form"
 
 import type * as c from "@/types/api"
 import { FrameworkLogo, frameworkLabel } from "@/components/framework-logo"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { byTemplate, type Form } from "@/features/new-workspace/utils/form"
+import { UnitRemote } from "@/features/new-workspace/components/unit-remote"
+import { byTemplate, runsHere, type Form } from "@/features/new-workspace/utils/form"
 
 /** ResourcesStep decides where each resource keeps its data, as a table like the workspace's resources. */
 export function ResourcesStep({ template, control }: { template: c.TemplateSummary; control: Control<Form> }) {
+  const remote = useWatch({ control, name: "remote" })
+
   if (template.resources.length === 0) {
     return <p className="text-sm text-muted-foreground">{template.name} has no resources.</p>
   }
@@ -19,6 +22,7 @@ export function ResourcesStep({ template, control }: { template: c.TemplateSumma
         <TableRow>
           <TableHead>Resource</TableHead>
           <TableHead>Isolation</TableHead>
+          <TableHead>Runs</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -42,7 +46,11 @@ export function ResourcesStep({ template, control }: { template: c.TemplateSumma
                 control={control}
                 name={`isolation.${r.name}`}
                 render={({ field }) => (
-                  <Select value={field.value ?? byTemplate} onValueChange={field.onChange}>
+                  <Select
+                    value={field.value ?? byTemplate}
+                    onValueChange={field.onChange}
+                    disabled={!runsHere({ remote }, r.name, r.defaultRemote)}
+                  >
                     <SelectTrigger id={`isolation-${r.name}`} className="w-72">
                       <SelectValue />
                     </SelectTrigger>
@@ -65,6 +73,9 @@ export function ResourcesStep({ template, control }: { template: c.TemplateSumma
                   </Select>
                 )}
               />
+            </TableCell>
+            <TableCell className="align-top">
+              <UnitRemote control={control} unit={r} />
             </TableCell>
           </TableRow>
         ))}

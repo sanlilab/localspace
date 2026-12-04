@@ -10,7 +10,8 @@ import {
   UsersIcon,
 } from "lucide-react"
 
-import { UnitAvatar } from "@/components/framework-logo"
+import { UnitAvatar, remoteLogo } from "@/components/framework-logo"
+import { remoteLabel } from "@/components/remote"
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -138,22 +139,34 @@ function GroupBox({ data }: NodeProps<Node<GroupData>>) {
   )
 }
 
-/** UnitCard is a service or resource: its logo, its name and where it answers, and a button to its page. */
+/**
+ * UnitCard is a service or resource: its logo, its name and where it answers, and a button to its page. One that
+ * runs elsewhere is a cloud in a dashed card, with its remote's name and URL.
+ */
 function UnitCard({ data }: NodeProps<Node<UnitData>>) {
   const { node, group } = data
+  const { remote } = node
 
   return (
     <div
-      className="flex items-center gap-2.5 rounded-lg border bg-card pr-1 pl-3 shadow-sm"
+      className={cn(
+        "flex items-center gap-2.5 rounded-lg border bg-card pr-1 pl-3 shadow-sm",
+        remote && "border-dashed border-sky-500/60"
+      )}
       style={{ width: rem(unitWidth), height: rem(unitHeight) }}
     >
       <Handle type="target" position={Position.Top} className="opacity-0" />
-      <UnitAvatar framework={node.framework} run={node.run} status={node.status} />
+      <UnitAvatar framework={remote ? remoteLogo : node.framework} run={node.run} status={node.status} />
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-medium">{node.name}</div>
+        {remote && (
+          <div className="truncate text-[11px] text-muted-foreground">
+            {[remoteLabel(remote), remote.status === "remote" ? undefined : remote.status].filter(Boolean).join(" · ")}
+          </div>
+        )}
         {/* A unit that does not answer says so in words too, not only by its dot's color. */}
-        <div className="truncate font-mono text-[11px] text-muted-foreground">
-          {live(node.status) ? node.address : [node.status, node.address].filter(Boolean).join(" · ")}
+        <div className="truncate font-mono text-[11px] text-muted-foreground" title={node.address}>
+          {live(node.status) || remote ? node.address : [node.status, node.address].filter(Boolean).join(" · ")}
         </div>
       </div>
       {group.kind === "workspace" && (

@@ -1,4 +1,4 @@
-import { BoxIcon, HardDriveIcon, TerminalIcon } from "lucide-react"
+import { BoxIcon, CloudIcon, HardDriveIcon, TerminalIcon } from "lucide-react"
 import type { ComponentProps } from "react"
 import {
   siAstro,
@@ -71,6 +71,9 @@ const icons: Record<string, { icon: SimpleIcon; label: string }> = {
   bitbucket: { icon: siBitbucket, label: "Bitbucket" },
 }
 
+/** remoteLogo is the framework that draws a unit which runs elsewhere: a cloud, whatever the unit would be here. */
+export const remoteLogo = "remote"
+
 /** Logos whose brand color is black would vanish on a dark background; they take the text color. */
 const dark = new Set(["000000", "0A0A0A", "092E20", "181717"])
 
@@ -87,6 +90,9 @@ export function frameworkLabel(framework: string | undefined, run?: string) {
   }
   if (framework === "volume") {
     return "Volume"
+  }
+  if (framework === remoteLogo) {
+    return "Remote"
   }
 
   return run === "process" ? "Process" : "Container"
@@ -127,6 +133,8 @@ const statusSignals: Partial<Record<string, Signal>> = {
   starting: "amber",
   failed: "bad",
   exited: "bad",
+  reachable: "ok",
+  unreachable: "bad",
 }
 
 /** statusSignal is the signal a unit's status shows with, or undefined for a status that has no color. */
@@ -184,7 +192,14 @@ export function FrameworkLogo({ framework, run, className }: LogoProps) {
   const size = cn("size-5 shrink-0", className)
 
   if (known === undefined) {
-    const Fallback = framework === "volume" ? HardDriveIcon : run === "process" ? TerminalIcon : BoxIcon
+    const Fallback =
+      framework === remoteLogo
+        ? CloudIcon
+        : framework === "volume"
+          ? HardDriveIcon
+          : run === "process"
+            ? TerminalIcon
+            : BoxIcon
 
     return <Fallback className={cn(size, "text-muted-foreground")} aria-label={frameworkLabel(framework, run)} />
   }

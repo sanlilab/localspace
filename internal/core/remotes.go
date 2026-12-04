@@ -531,6 +531,20 @@ func shownURL(raw string) string {
 	return remote.Hide(read)
 }
 
+// hideAttrs are the attributes of a remote as output shows them: their variables read, their secrets hidden.
+func hideAttrs(attrs map[string]string) map[string]string {
+	if len(attrs) == 0 {
+		return nil
+	}
+
+	out := make(map[string]string, len(attrs))
+	for name, value := range attrs {
+		out[name] = shownURL(value)
+	}
+
+	return out
+}
+
 // reachEntry is what a ready check of a remote said, and of which remote.
 type reachEntry struct {
 	at    time.Time
@@ -547,7 +561,9 @@ func (c *Core) remoteUnit(
 	u remoteUse,
 	fresh bool,
 ) contract.RemoteUnit {
-	out := contract.RemoteUnit{Name: u.name, URL: shownURL(u.url), Status: contract.UnitRemote}
+	out := contract.RemoteUnit{
+		Name: u.name, URL: shownURL(u.url), Status: contract.UnitRemote, Attrs: hideAttrs(u.attrs),
+	}
 	if u.ready == "" {
 		return out
 	}

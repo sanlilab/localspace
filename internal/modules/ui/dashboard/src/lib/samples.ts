@@ -13,7 +13,18 @@ const services: c.ServiceState[] = ["booking", "customer", "frontend"].map((name
   publicUrl: i === 0 ? `http://${name}.workspace.localhost:7080` : undefined,
 }))
 
-/** sampleWorkspace is a workspace of three services and two resources. */
+/** remoteStaging is where the sample's remote service, resource and top-level remote answer. */
+const remoteStaging = (name: string, url: string, attrs?: Record<string, string>): c.RemoteUnit => ({
+  name,
+  url,
+  status: "reachable",
+  attrs,
+})
+
+/**
+ * sampleWorkspace is a workspace of three services and two resources that run here, a service and a resource that run
+ * on a remote, and a remote with no local counterpart.
+ */
 export const sampleWorkspace: c.Workspace = {
   id: "00000000",
   name: "workspace",
@@ -21,14 +32,34 @@ export const sampleWorkspace: c.Workspace = {
   template: "template",
   mode: "template",
   status: "up",
-  services,
-  resources: ["booking-db", "customer-db"].map((name, i) => ({
-    name,
-    kind: "postgres",
-    isolation: "instance",
-    status: "ready",
-    hostPort: 20_010 + i,
-  })),
+  services: [
+    ...services,
+    {
+      name: "payment",
+      repo: "payment-service",
+      run: "container",
+      engine: "docker",
+      status: "reachable",
+      remote: remoteStaging("staging", "https://payment.staging.example.com", { api_key: "********" }),
+    },
+  ],
+  resources: [
+    ...["booking-db", "customer-db"].map((name, i) => ({
+      name,
+      kind: "postgres",
+      isolation: "instance" as const,
+      status: "ready",
+      hostPort: 20_010 + i,
+    })),
+    {
+      name: "audit-db",
+      kind: "postgres",
+      isolation: "instance" as const,
+      status: "remote",
+      remote: { url: "postgres://audit:********@db.staging.example.com/audit", status: "remote" },
+    },
+  ],
+  remotes: [remoteStaging("stripe", "https://api.stripe.com", { key: "********" })],
   sources: services.map((s) => ({
     repo: s.repo,
     services: [s.name],
@@ -60,7 +91,9 @@ export const sampleTemplates: c.TemplateSummary[] = [
       expose: false,
       shared: false,
       shareable: false,
+      remotes: s.name === "booking" ? [{ name: "staging", url: "https://booking.staging.example.com" }] : undefined,
     })),
+    remotes: ["stripe"],
     resources: [
       {
         name: "booking-db",
@@ -69,6 +102,7 @@ export const sampleTemplates: c.TemplateSummary[] = [
         isolation: "instance",
         shareable: true,
         shared: false,
+        remotes: [{ name: "staging", url: "postgres://booking:********@db.staging.example.com/booking" }],
       },
     ],
     problems: 0,

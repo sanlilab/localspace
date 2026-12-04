@@ -62,6 +62,8 @@ type RemoteUnit struct {
 	Status string `json:"status"`
 	// Problem says why an unreachable remote does not answer.
 	Problem string `json:"problem,omitempty"`
+	// Attrs are the attributes the remote lists for this workspace, with secrets masked.
+	Attrs map[string]string `json:"attrs,omitempty"`
 }
 
 // Label is how a remote unit reads next to the name of what it replaces: remote:staging, or its URL when entered.

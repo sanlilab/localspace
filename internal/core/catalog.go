@@ -141,7 +141,8 @@ func (c *Core) summarize(
 		s.Services = append(s.Services, contract.TemplateService{
 			Name: n, Repo: svc.Repo, Remote: remote, Image: svc.Image, Run: run, Framework: found.Framework,
 			Setup: setup, Port: svc.Port, Expose: svc.Expose, Shared: svc.Shared, Shareable: svc.CanShare(),
-			Remotes: svc.RemoteNames(), DefaultRemote: svc.Default,
+			Remotes: templateRemotes(svc.Remotes), DefaultRemote: svc.Default,
+			Attrs: slices.Sorted(maps.Keys(svc.Attrs)),
 		})
 	}
 
@@ -161,7 +162,7 @@ func (c *Core) summarize(
 			Shareable:    c.canIsolate(r.Kind, contract.Database),
 			Shared: len(users) > 0 &&
 				!slices.ContainsFunc(users, func(u string) bool { return !t.Services[u].Shared }),
-			Remotes:       r.RemoteNames(),
+			Remotes:       templateRemotes(r.Remotes),
 			DefaultRemote: r.Default,
 		})
 	}
@@ -183,4 +184,17 @@ func (c *Core) canIsolate(kind string, iso contract.Isolation) bool {
 	provider, err := c.resource(kind)
 
 	return err == nil && slices.Contains(provider.Isolations(), iso)
+}
+
+// templateRemotes are remotes as a template summary shows them: their URLs and attributes with secrets masked, sorted
+// by name.
+func templateRemotes(remotes map[string]template.Remote) []contract.TemplateRemote {
+	var out []contract.TemplateRemote
+
+	for _, name := range slices.Sorted(maps.Keys(remotes)) {
+		rm := remotes[name]
+		out = append(out, contract.TemplateRemote{Name: name, URL: shownURL(rm.URL), Attrs: hideAttrs(rm.Attrs)})
+	}
+
+	return out
 }

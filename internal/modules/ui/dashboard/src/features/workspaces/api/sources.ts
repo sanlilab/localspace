@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query"
 
 import { useWorkspaceChange } from "@/api/workspaces"
 import { api, keys } from "@/lib/api-client"
+import type * as c from "@/types/api"
 
 /** useSourceHistory is where a service's code comes from, its unsaved work and latest commits. */
 export function useSourceHistory(workspace: string, service: string) {
@@ -21,9 +22,13 @@ export function useCommit(workspace: string, service: string, sha: string | unde
   })
 }
 
-/** useSetSource is lo set repo=ref; force switches a worktree that holds unsaved work too. */
-export function useSetSource(workspace: string, repo: string) {
-  return useWorkspaceChange(({ ref, force }: { ref: string; force: boolean }) =>
-    api.set(workspace, { [repo]: ref }, force)
+/**
+ * useSet is lo set: picks map a repo to a branch or checkout and a service or resource to where it runs, attrs set the
+ * attributes of its remote; force switches a worktree that holds unsaved work too.
+ */
+export function useSet(workspace: string) {
+  return useWorkspaceChange(
+    ({ picks, attrs, force }: { picks: Record<string, string>; attrs?: c.SetRequest["attrs"]; force: boolean }) =>
+      api.set(workspace, picks, force, attrs)
   )
 }

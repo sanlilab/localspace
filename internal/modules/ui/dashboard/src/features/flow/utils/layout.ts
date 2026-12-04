@@ -267,9 +267,9 @@ function toneOf(l: c.GraphLink, from: c.GraphGroup | undefined, to?: { node: c.G
   return to?.node.kind === "resource" ? "data" : "call"
 }
 
-/** live is a unit that answers: a running service or a ready resource. */
+/** live is a unit that answers: a running service, a ready resource or a remote that answers its check. */
 export function live(status: string) {
-  return status === "running" || status === "ready"
+  return status === "running" || status === "ready" || status === "reachable"
 }
 
 /** routePath draws ELK's route as a path, rounding each corner a little. */

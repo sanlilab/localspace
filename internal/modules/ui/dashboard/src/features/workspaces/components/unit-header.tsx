@@ -9,6 +9,7 @@ import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import { ResetResource } from "@/features/workspaces/components/reset-resource"
 import { ServiceActions } from "@/features/workspaces/components/service-actions"
+import { WhereButton } from "@/features/workspaces/components/where-button"
 import { formatSince } from "@/utils/time"
 import type { Unit } from "@/features/workspaces/components/unit-tabs"
 
@@ -68,6 +69,7 @@ export function UnitHeader({
         )}
       </div>
       <div className="ml-auto flex flex-wrap gap-2">
+        <WhereButton workspace={w} unit={s.name} />
         {unit.kind === "service" ? (
           <ServiceActions workspace={w.name} service={unit.state} />
         ) : (

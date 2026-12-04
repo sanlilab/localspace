@@ -32,13 +32,13 @@ const steps: { title: string; description: string; fields: (keyof Form)[] }[] = 
   {
     title: "Services",
     description:
-      "Which code each service runs. Pick one of its repo's branches, read from git, or type the path of a checkout to run it as it is; services of one repo share its branch. When another workspace already runs a service the template marks shareable on the same branch, you can share it instead.",
+      "Which code each service runs. Pick one of its repo's branches, read from git, or type the path of a checkout to run it as it is; services of one repo share its branch. When another workspace already runs a service the template marks shareable on the same branch, you can share it instead. A service can also run elsewhere: on a remote the template lists, or at a URL you enter. Nothing starts or stops it here.",
     fields: [],
   },
   {
     title: "Resources",
     description:
-      "Where each resource keeps its data. Own instance runs a container of its own, fully apart. Database on a shared server gives the workspace its own database inside one server every workspace uses, lighter on memory.",
+      "Where each resource keeps its data. Own instance runs a container of its own, fully apart. Database on a shared server gives the workspace its own database inside one server every workspace uses, lighter on memory. A resource can also run on a remote or at a URL, and then keeps no data here.",
     fields: [],
   },
   {
@@ -68,6 +68,7 @@ export function NewWorkspacePage({ template: preselected }: { template?: string 
       picks: {},
       isolation: {},
       shared: {},
+      remote: {},
       env: "",
       start: true,
     },

@@ -8,13 +8,14 @@ import (
 	"github.com/sanlilab/localspace/internal/core/template"
 )
 
-// A service lists the services its env reads, with each variable and attribute, and those depends_on names: the
-// resources and its own name stay out, since resourceUses and the service itself cover them.
-func TestServiceRefersListsServicesOnly(t *testing.T) {
+// A service lists the services and remotes its env reads, with each variable and attribute, and those depends_on
+// names: the resources and its own name stay out, since resourceUses and the service itself cover them.
+func TestServiceRefersListsServicesAndRemotes(t *testing.T) {
 	t.Parallel()
 
 	tpl := template.Template{
 		Resources: map[string]template.Resource{"cache": {}},
+		Remotes:   map[string]template.Remote{"stripe": {}},
 		Services: map[string]template.Service{
 			"api": {
 				Env: map[string]string{
@@ -23,6 +24,7 @@ func TestServiceRefersListsServicesOnly(t *testing.T) {
 					"CACHE":    "${cache.url}",
 					"SELF":     "${api.host}",
 					"MAIL_URL": "${mail.url}",
+					"PAY_KEY":  "${stripe.key}",
 				},
 				DependsOn: []string{"mail", "worker"},
 			},
@@ -37,6 +39,7 @@ func TestServiceRefersListsServicesOnly(t *testing.T) {
 			{Name: "DB_HOST", Attr: "internal_host"}, {Name: "DB_PORT", Attr: "internal_port"},
 		}},
 		{Service: "mail", Vars: []contract.UsedVar{{Name: "MAIL_URL", Attr: "url"}}, DependsOn: true},
+		{Service: "stripe", Vars: []contract.UsedVar{{Name: "PAY_KEY", Attr: "key"}}},
 		{Service: "worker", DependsOn: true},
 	}
 

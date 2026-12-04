@@ -3,7 +3,8 @@ import { EllipsisIcon, PlayIcon, SquareIcon, Trash2Icon } from "lucide-react"
 import { useState } from "react"
 
 import { DataTable, type ColumnSpec, type FacetSpec } from "@/components/data-table/data-table"
-import { frameworkLabel } from "@/components/framework-logo"
+import { frameworkLabel, remoteLogo } from "@/components/framework-logo"
+import { remoteLabel } from "@/components/remote"
 import { UnitLogos } from "@/components/unit-logos"
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
@@ -108,7 +109,7 @@ export function WorkspaceTable({
               </div>
             </TableCell>
             <TableCell>
-              <ServiceLogos services={w.services} />
+              <ServiceLogos workspace={w} />
             </TableCell>
             <TableCell>
               <StatusBadge status={w.status} />
@@ -124,22 +125,41 @@ export function WorkspaceTable({
   )
 }
 
-/** ServiceLogos shows each service's framework with a dot for its status, and how many run. */
-function ServiceLogos({ services }: { services: c.ServiceState[] }) {
-  const running = services.filter((s) => s.status === "running").length
+/**
+ * ServiceLogos shows each service's framework with a dot for its status, and how many run here. A unit that runs
+ * elsewhere is a cloud, with its remote's status; a resource that runs elsewhere and a remote of the template come
+ * after the services.
+ */
+function ServiceLogos({ workspace: w }: { workspace: c.Workspace }) {
+  const items = [
+    ...w.services.map((s) => unitLogo(s.name, s.remote, s.framework, s.run, s.status)),
+    ...w.resources.flatMap((r) => (r.remote ? [unitLogo(r.name, r.remote, r.kind, undefined, r.status)] : [])),
+    ...(w.remotes ?? []).map((r) => unitLogo(r.name ?? r.url, r, undefined, undefined, r.status)),
+  ]
+  // The count is of the services that run here: what runs elsewhere is not up or down on this machine.
+  const here = w.services.filter((s) => !s.remote)
+  const running = here.filter((s) => s.status === "running").length
 
-  return (
-    <UnitLogos
-      items={services.map((s) => ({
-        key: s.name,
-        label: `${s.name} · ${frameworkLabel(s.framework, s.run)} · ${s.status}`,
-        framework: s.framework,
-        run: s.run,
-        status: s.status,
-      }))}
-      count={`${String(running)}/${String(services.length)}`}
-    />
-  )
+  return <UnitLogos items={items} count={`${String(running)}/${String(here.length)}`} />
+}
+
+/** unitLogo is a service, resource or remote in the row of logos. */
+function unitLogo(
+  name: string,
+  remote: c.RemoteUnit | undefined,
+  framework: string | undefined,
+  run: string | undefined,
+  status: string
+) {
+  return {
+    key: name,
+    label: remote
+      ? `${name} · ${remoteLabel(remote)} · ${status}`
+      : `${name} · ${frameworkLabel(framework, run)} · ${status}`,
+    framework: remote ? remoteLogo : framework,
+    run,
+    status,
+  }
 }
 
 function WorkspaceMenu({ workspace }: { workspace: c.Workspace }) {

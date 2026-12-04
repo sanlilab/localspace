@@ -5,6 +5,7 @@ import { DataTable, type ColumnSpec, type FacetSpec } from "@/components/data-ta
 import { useDataSizes } from "@/features/workspaces/api/workspaces"
 import type * as c from "@/types/api"
 import { useUsage } from "@/lib/usage"
+import { NoUsageCells, RemoteLink } from "@/components/remote"
 import { StatusBadge } from "@/components/status-badge"
 import { TableCell, TableRow } from "@/components/ui/table"
 import { ResourceActions, ResourceName } from "@/features/workspaces/components/resource-actions"
@@ -39,7 +40,7 @@ const nameColumn: ColumnSpec<ResourceRow> = {
 }
 const throughColumn: ColumnSpec<ResourceRow> = { id: "through", header: "Through" }
 const restColumns: ColumnSpec<ResourceRow>[] = [
-  { id: "isolation", header: "Isolation" },
+  { id: "isolation", header: "Runs in" },
   { id: "status", header: "Status", sort: { by: "status", value: (r) => r.resource.status } },
   ...usageColumns<ResourceRow>((r) => r.usage),
   { id: "data", header: "Data", sort: { by: "number", value: (r) => r.bytes } },
@@ -110,24 +111,32 @@ export function ResourcesTab({ workspace, resources = workspace.resources, uses 
                     <Through use={use(r) ?? { resource: r.name }} />
                   </TableCell>
                 )}
-                <TableCell className="text-muted-foreground">{isolationLabel(r)}</TableCell>
+                <TableCell className="text-muted-foreground" onClick={r.remote ? stopRowClick : undefined}>
+                  {r.remote ? <RemoteLink remote={r.remote} /> : isolationLabel(r)}
+                </TableCell>
                 <TableCell>
                   <StatusBadge status={r.status} />
                 </TableCell>
-                <UsageCells row={row.usage} />
+                {r.remote ? <NoUsageCells /> : <UsageCells row={row.usage} />}
                 <TableCell>
-                  <DataSize resource={r} sizes={sizes.data} loading={sizes.isPending} />
+                  {r.remote ? (
+                    <span className="text-muted-foreground">–</span>
+                  ) : (
+                    <DataSize resource={r} sizes={sizes.data} loading={sizes.isPending} />
+                  )}
                 </TableCell>
                 <TableCell onClick={stopRowClick}>
-                  <ResourceActions
-                    resource={r}
-                    onReset={() => {
-                      setResetting(r.name)
-                    }}
-                    onOpen={(tab) => {
-                      open(r.name, tab)
-                    }}
-                  />
+                  {!r.remote && (
+                    <ResourceActions
+                      resource={r}
+                      onReset={() => {
+                        setResetting(r.name)
+                      }}
+                      onOpen={(tab) => {
+                        open(r.name, tab)
+                      }}
+                    />
+                  )}
                 </TableCell>
               </TableRow>
             )

@@ -1,26 +1,10 @@
 import { GitBranchIcon } from "lucide-react"
-import { useState } from "react"
-import { toast } from "sonner"
 
-import { useSetSource } from "@/features/workspaces/api/sources"
-import { ApiError } from "@/lib/api-client"
+import { SetDialog } from "@/features/workspaces/components/set-dialog"
 import type * as c from "@/types/api"
 import { RepoAvatar } from "@/components/repo-avatar"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog"
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
-import { BusyIcon } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 
 export function SourcesTab({ workspace }: { workspace: c.Workspace }) {
@@ -64,95 +48,23 @@ export function SourcesTab({ workspace }: { workspace: c.Workspace }) {
             </TableCell>
             <TableCell>{s.services.join(", ")}</TableCell>
             <TableCell>
-              <SwitchDialog workspace={workspace.name} source={s} />
+              <SetDialog
+                workspace={workspace}
+                source={s}
+                units={s.services}
+                title={`Switch ${s.repo}`}
+                description={`The workspace keeps its data; services running from ${s.repo} restart or rebuild on the new source. A service can also move to a remote, or back.`}
+                trigger={
+                  <Button variant="ghost" size="sm">
+                    <GitBranchIcon data-icon="inline-start" />
+                    Switch
+                  </Button>
+                }
+              />
             </TableCell>
           </TableRow>
         ))}
       </TableBody>
     </Table>
-  )
-}
-
-/** SwitchDialog is `lo set <repo>=<ref>`; when the worktree holds unsaved work it offers --force. */
-function SwitchDialog({ workspace, source }: { workspace: string; source: c.Source }) {
-  const [open, setOpen] = useState(false)
-  const [ref, setRef] = useState(source.ref)
-  const [refusal, setRefusal] = useState<string | null>(null)
-  const set = useSetSource(workspace, source.repo)
-
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        setOpen(o)
-        setRef(source.ref)
-        setRefusal(null)
-        set.reset()
-      }}
-    >
-      <DialogTrigger asChild>
-        <Button variant="ghost" size="sm">
-          <GitBranchIcon data-icon="inline-start" />
-          Switch
-        </Button>
-      </DialogTrigger>
-      <DialogContent>
-        <form
-          className="flex flex-col gap-6"
-          onSubmit={(e) => {
-            e.preventDefault()
-            set.mutate(
-              { ref, force: refusal !== null },
-              {
-                onSuccess: (r) => {
-                  toast.success(`${source.repo} is on ${ref}`, {
-                    description: r.warnings.join("\n") || undefined,
-                  })
-                  setOpen(false)
-                },
-                onError: (error) => {
-                  if (error instanceof ApiError && error.conflict) {
-                    setRefusal(error.message)
-                  }
-                },
-              }
-            )
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>Switch {source.repo}</DialogTitle>
-            <DialogDescription>
-              The workspace keeps its data; services running from {source.repo} restart or rebuild on the new source.
-            </DialogDescription>
-          </DialogHeader>
-          <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor="ref">Branch or checkout path</FieldLabel>
-              <Input
-                id="ref"
-                value={ref}
-                onChange={(e) => {
-                  setRef(e.target.value)
-                  setRefusal(null)
-                }}
-              />
-              <FieldDescription>A branch name, or the path of a checkout already on this machine.</FieldDescription>
-            </Field>
-          </FieldGroup>
-          {set.error && (
-            <Alert variant="destructive">
-              <AlertTitle>{refusal === null ? "Could not switch" : "Unsaved work"}</AlertTitle>
-              <AlertDescription>{set.error.message}</AlertDescription>
-            </Alert>
-          )}
-          <DialogFooter>
-            <Button type="submit" variant={refusal === null ? "default" : "destructive"} disabled={set.isPending}>
-              <BusyIcon busy={set.isPending} data-icon="inline-start" />
-              {refusal === null ? "Switch" : "Switch anyway"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
   )
 }

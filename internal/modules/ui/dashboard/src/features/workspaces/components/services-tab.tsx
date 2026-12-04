@@ -3,6 +3,7 @@ import { PlayIcon, RotateCwIcon, ScrollTextIcon, SquareIcon } from "lucide-react
 import { useOwnerId } from "@/api/workspaces"
 import { DataTable, type ColumnSpec, type FacetSpec } from "@/components/data-table/data-table"
 import { RowAction, tone } from "@/components/row-action"
+import { NoUsageCells, RemoteLink } from "@/components/remote"
 import { StatusBadge } from "@/components/status-badge"
 import { BusyIcon } from "@/components/ui/spinner"
 import { TableCell, TableRow } from "@/components/ui/table"
@@ -20,23 +21,31 @@ import { moving } from "@/utils/status"
 
 interface ServiceRow {
   usage: UsageRow
-  service: c.ServiceState
+  name: string
+  status: string
+  /** service is the workspace's service; a remote of the template with no local counterpart has none. */
+  service?: c.ServiceState
+  /** remote is where the row runs when it runs elsewhere: a service's remote, or a top-level remote. */
+  remote?: c.RemoteUnit
 }
 
 const columns: ColumnSpec<ServiceRow>[] = [
-  { id: "name", header: "Service", sort: { by: "name", value: (r) => r.service.name } },
-  { id: "status", header: "Status", sort: { by: "status", value: (r) => r.service.status } },
+  { id: "name", header: "Service", sort: { by: "name", value: (r) => r.name } },
+  { id: "status", header: "Status", sort: { by: "status", value: (r) => r.status } },
   ...usageColumns<ServiceRow>((r) => r.usage),
   { id: "url", header: "URL" },
 ]
 
 const facets: FacetSpec<ServiceRow>[] = [
-  { id: "status", label: "Status", all: "All statuses", value: (r) => r.service.status, status: true },
+  { id: "status", label: "Status", all: "All statuses", value: (r) => r.status, status: true },
 ]
 
-const search = { placeholder: "Search services", text: (r: ServiceRow) => r.service.name }
+const search = { placeholder: "Search services", text: (r: ServiceRow) => r.name }
 
-/** ServicesTab is a workspace's services: how each runs, where its code comes from, status, usage and actions. */
+/**
+ * ServicesTab is a workspace's services: how each runs, where its code comes from, status, usage and actions. A
+ * service that runs elsewhere, and a remote that has no service here, show where they answer and run nothing here.
+ */
 export function ServicesTab({ workspace }: { workspace: c.Workspace }) {
   const name = workspace.name
   const usage = useUsage()
@@ -46,14 +55,25 @@ export function ServicesTab({ workspace }: { workspace: c.Workspace }) {
 
   return (
     <DataTable
-      data={workspace.services.map((service) => ({
-        service,
-        usage: usageOf((metric) => usage.unit(ownerOf(service.shared), service.name, metric)),
-      }))}
+      data={[
+        ...workspace.services.map((service): ServiceRow => ({
+          service,
+          name: service.name,
+          status: service.status,
+          remote: service.remote,
+          usage: usageOf((metric) => usage.unit(ownerOf(service.shared), service.name, metric)),
+        })),
+        ...(workspace.remotes ?? []).map((remote): ServiceRow => ({
+          name: remote.name ?? remote.url,
+          status: remote.status,
+          remote,
+          usage: usageOf((metric) => usage.unit(workspace.id, remote.name ?? remote.url, metric)),
+        })),
+      ]}
       columns={columns}
       search={search}
       facets={facets}
-      rowId={(r) => r.service.name}
+      rowId={(r) => r.name}
       defaultSort={{ id: "name", desc: false }}
       noun="services"
       actions
@@ -64,27 +84,34 @@ export function ServicesTab({ workspace }: { workspace: c.Workspace }) {
           <TableRow
             className="cursor-pointer"
             onClick={() => {
-              open(s.name)
+              open(r.name)
             }}
           >
             <TableCell>
-              <ServiceName service={s} />
+              {s && !r.remote ? (
+                <ServiceName service={s} />
+              ) : (
+                <UnitCell framework="remote" remote={r.remote} name={r.name} />
+              )}
             </TableCell>
             <TableCell>
-              <StatusBadge status={s.status} />
+              <StatusBadge status={r.status} />
             </TableCell>
-            <UsageCells row={r.usage} />
+            {r.remote ? <NoUsageCells /> : <UsageCells row={r.usage} />}
             <TableCell onClick={stopRowClick}>
-              {s.publicUrl && <PublicURL url={s.publicUrl} next={s.nextUrl} className="max-w-72" />}
+              {r.remote && <RemoteLink remote={r.remote} />}
+              {s?.publicUrl && !r.remote && <PublicURL url={s.publicUrl} next={s.nextUrl} className="max-w-72" />}
             </TableCell>
             <TableCell onClick={stopRowClick}>
-              <ServiceActions
-                workspace={name}
-                service={s}
-                onLogs={() => {
-                  open(s.name, "logs")
-                }}
-              />
+              {s && !r.remote && (
+                <ServiceActions
+                  workspace={name}
+                  service={s}
+                  onLogs={() => {
+                    open(s.name, "logs")
+                  }}
+                />
+              )}
             </TableCell>
           </TableRow>
         )

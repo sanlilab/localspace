@@ -406,3 +406,41 @@ func envValue(vars []contract.EnvVar, name string) string {
 
 	return ""
 }
+
+// A service that moves back to this machine from a remote, in a workspace that does not run, is listed at once as
+// a stopped local service, though the workspace was made without a unit for it.
+func TestSetListsAServiceThatMovesBackAsStopped(t *testing.T) {
+	t.Parallel()
+
+	c, _ := remoteShop(t, stagingRemote, "")
+
+	if _, err := c.New(t.Context(), contract.NewRequest{
+		Name: "shop-a", Template: "shopping", Picks: map[string]string{"booking": "remote:staging"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := c.Set(
+		t.Context(),
+		contract.SetRequest{Name: "shop-a", Picks: map[string]string{"booking": "local"}},
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	ws, err := c.Get(t.Context(), "shop-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, s := range ws.Services {
+		if s.Name == "booking" {
+			if s.Remote != nil || s.Status != contract.UnitStopped || s.Run != contract.RunProcess {
+				t.Errorf("booking is %+v, want a stopped local process", s)
+			}
+
+			return
+		}
+	}
+
+	t.Errorf("booking is not listed: %+v", ws.Services)
+}

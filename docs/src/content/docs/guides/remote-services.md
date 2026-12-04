@@ -136,6 +136,16 @@ The services that read the unit restart with the new values. If the workspace is
 
 A new choice replaces the attributes that you gave for the previous one. `lo set` refuses a remote that does not give an attribute that a service reads, with the same error as `lo new`.
 
+## Select in the dashboard
+
+The dashboard has the same choices. The form for a new workspace has a list for each service and each resource. The list has `Local`, each remote of the template, and `Remote URL`. The default remote of the template is selected at the start.
+
+When you select a remote, the form shows the attributes of the unit with the values of the remote. A mark shows an attribute that the remote does not give. A value that you type replaces the value of the remote.
+
+To move a service or a resource of a workspace, use `Where it runs` on its page. The `Switch` button of a repository has the same lists for the services of that repository.
+
+A remote has a cloud icon in the tables, on the flow page and on the page of the remote. A row shows the name of the remote, or the host of a URL that you entered. It also shows the URL and the status. A remote has no logs, no terminal and no usage.
+
 ## Related
 
 - [Template file](/localspace/reference/template/#remotes) gives the fields.

@@ -49,6 +49,7 @@ export function DependsOnTab({ workspace, service }: { workspace: c.Workspace; s
       users={refers.map((r) => ({
         name: r.service,
         service: workspace.services.find((s) => s.name === r.service),
+        remote: workspace.remotes?.find((x) => x.name === r.service),
         use: { resource: r.service, vars: r.vars },
         dependsOn: r.dependsOn,
       }))}
@@ -57,19 +58,17 @@ export function DependsOnTab({ workspace, service }: { workspace: c.Workspace; s
 }
 
 /** ServiceUsedByTab is the other side of DependsOnTab: the services of the workspace that refer to a service. */
-export function ServiceUsedByTab({ workspace, service }: { workspace: c.Workspace; service: c.ServiceState }) {
+export function ServiceUsedByTab({ workspace, name }: { workspace: c.Workspace; name: string }) {
   const users = workspace.services.flatMap((s) => {
-    const r = s.refers?.find((x) => x.service === service.name)
+    const r = s.refers?.find((x) => x.service === name)
 
-    return r
-      ? [{ name: s.name, service: s, use: { resource: service.name, vars: r.vars }, dependsOn: r.dependsOn }]
-      : []
+    return r ? [{ name: s.name, service: s, use: { resource: name, vars: r.vars }, dependsOn: r.dependsOn }] : []
   })
 
   if (users.length === 0) {
     return (
       <EmptyState title="No services">
-        No other service refers to {service.name} in its env or lists it in depends_on.
+        No other service refers to {name} in its env or lists it in depends_on.
       </EmptyState>
     )
   }
@@ -77,16 +76,16 @@ export function ServiceUsedByTab({ workspace, service }: { workspace: c.Workspac
   return <UsersTable workspace={workspace} users={users} />
 }
 
-/** UsedByTab is the other side of UsesTab: the services that reach a resource, through what, and how each is doing. */
-export function UsedByTab({ workspace, resource }: { workspace: c.Workspace; resource: c.ResourceState }) {
+/** ResourceUsedByTab is the other side of UsesTab: the services that reach a resource, through what, and how each is doing. */
+export function ResourceUsedByTab({ workspace, name }: { workspace: c.Workspace; name: string }) {
   const users = workspace.services.flatMap((s) => {
-    const use = s.uses?.find((u) => u.resource === resource.name)
+    const use = s.uses?.find((u) => u.resource === name)
 
     return use ? [{ name: s.name, service: s, use }] : []
   })
 
   if (users.length === 0) {
-    return <EmptyState title="No services">No service refers to {resource.name} in its env or mounts it.</EmptyState>
+    return <EmptyState title="No services">No service refers to {name} in its env or mounts it.</EmptyState>
   }
 
   return <UsersTable workspace={workspace} users={users} />

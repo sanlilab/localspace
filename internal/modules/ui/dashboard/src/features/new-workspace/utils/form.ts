@@ -1,9 +1,11 @@
 import { z } from "zod"
 
 import type * as c from "@/types/api"
+import { localWhere, remoteRequest, templateChoice, type UnitChoice } from "@/utils/remote-pick"
 
 /** The template's own isolation choice, sent as no override. */
 export const byTemplate = "template"
+const unitChoice = z.object({ where: z.string(), url: z.string(), attrs: z.record(z.string(), z.string()) })
 const envLine = /^[^.=\s]+\.[^=\s]+=.*$/u
 
 function lines(text: string) {
@@ -24,11 +26,24 @@ export const schema = z.object({
   picks: z.record(z.string(), z.string().optional()),
   isolation: z.record(z.string(), z.string().optional()),
   shared: z.record(z.string(), z.boolean().optional()),
+  // Where each service and resource runs, by name; one the user never touched has no entry and runs as the template
+  // says.
+  remote: z.record(z.string(), unitChoice.optional()),
   env: z.string().refine((v) => lines(v).every((l) => envLine.test(l)), "One service.KEY=value per line"),
   start: z.boolean(),
 })
 
 export type Form = z.infer<typeof schema>
+
+/** whereOf is where a unit runs by the form: what was chosen, else what the template says. */
+export function whereOf(form: Pick<Form, "remote">, unit: string, defaultRemote: string | undefined): UnitChoice {
+  return form.remote[unit] ?? templateChoice(defaultRemote)
+}
+
+/** runsHere says a unit runs on this machine by the form, not on a remote. */
+export function runsHere(form: Pick<Form, "remote">, unit: string, defaultRemote: string | undefined) {
+  return whereOf(form, unit, defaultRemote).where === localWhere
+}
 
 /**
  * request turns the form into `lo new`'s request for the chosen template: only what differs from the template is
@@ -51,10 +66,20 @@ export function request(form: Form, template: c.TemplateSummary, offered: string
     }
   }
 
+  const defaults = Object.fromEntries(
+    [...template.services, ...template.resources].map((u) => [u.name, u.defaultRemote])
+  )
+  const remote = remoteRequest(
+    Object.fromEntries(Object.entries(form.remote).filter(([unit]) => unit in defaults)),
+    (unit) => templateChoice(defaults[unit])
+  )
+  Object.assign(picks, remote.picks)
+
   const isolation: Record<string, c.Isolation> = {}
   for (const r of template.resources) {
     const choice = form.isolation[r.name]
-    if (choice !== undefined && choice !== byTemplate) {
+    // A resource that runs elsewhere has no isolation.
+    if (choice !== undefined && choice !== byTemplate && runsHere(form, r.name, r.defaultRemote)) {
       isolation[r.name] = choice
     }
   }
@@ -62,6 +87,11 @@ export function request(form: Form, template: c.TemplateSummary, offered: string
   const share: string[] = []
   const own: string[] = []
   for (const s of template.services) {
+    // A service that runs elsewhere is neither shared nor its own copy.
+    if (!runsHere(form, s.name, s.defaultRemote)) {
+      continue
+    }
+
     const shared = offered.includes(s.name) ? (form.shared[s.name] ?? s.shared) : s.shared
     if (shared && !s.shared) {
       share.push(s.name)
@@ -79,6 +109,7 @@ export function request(form: Form, template: c.TemplateSummary, offered: string
     share,
     own,
     env,
+    attrs: remote.attrs,
     allowDomains: false,
   }
 }

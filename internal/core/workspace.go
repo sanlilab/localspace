@@ -924,8 +924,8 @@ func resourceUses(t template.Template, name string) []contract.ResourceUse {
 	return lo.Map(slices.Sorted(maps.Keys(byRes)), func(res string, _ int) contract.ResourceUse { return *byRes[res] })
 }
 
-// serviceRefers lists the other services of t that service name refers to, by service: the env variables whose values
-// refer to each, and whether the template says it depends on it.
+// serviceRefers lists the other services of t, and its remotes that have no local counterpart, that service name
+// refers to, by name: the env variables whose values refer to each, and whether the template says it depends on it.
 func serviceRefers(t template.Template, name string) []contract.ServiceUse {
 	s := t.Services[name]
 	byService := map[string]*contract.ServiceUse{}
@@ -938,13 +938,13 @@ func serviceRefers(t template.Template, name string) []contract.ServiceUse {
 	}
 
 	for target, vars := range envReads(s) {
-		if _, isService := t.Services[target]; isService && target != name {
+		if refers(t, name, target) {
 			refer(target).Vars = vars
 		}
 	}
 
 	for _, target := range s.DependsOn {
-		if _, isService := t.Services[target]; isService && target != name {
+		if refers(t, name, target) {
 			refer(target).DependsOn = true
 		}
 	}
@@ -952,4 +952,13 @@ func serviceRefers(t template.Template, name string) []contract.ServiceUse {
 	return lo.Map(slices.Sorted(maps.Keys(byService)), func(target string, _ int) contract.ServiceUse {
 		return *byService[target]
 	})
+}
+
+// refers reports whether target is something service name may refer to besides a resource: another service, or a
+// remote that has no local counterpart.
+func refers(t template.Template, name, target string) bool {
+	_, isService := t.Services[target]
+	_, isRemote := t.Remotes[target]
+
+	return (isService || isRemote) && target != name
 }

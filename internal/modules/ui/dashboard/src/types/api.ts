@@ -1230,8 +1230,24 @@ export interface TemplateService {
    * Remotes are the deployments of the service that run elsewhere, which a workspace may use instead; Default is
    * the one it uses unless it chooses otherwise.
    */
-  remotes?: string[];
+  remotes?: TemplateRemote[];
   defaultRemote?: string;
+  /**
+   * Attrs are the names of the attributes, besides the built-in ones, that the service has when it runs here.
+   * Every remote of the service gives each of them.
+   */
+  attrs?: string[];
+}
+/**
+ * TemplateRemote is a remote of a service or resource, as the template writes it, with secrets masked.
+ */
+export interface TemplateRemote {
+  name: string;
+  url: string;
+  /**
+   * Attrs are the attributes the remote lists.
+   */
+  attrs?: { [key: string]: string};
 }
 /**
  * RepoBranches is what a workspace form offers for one repository of a template: its branches, read from git, and
@@ -1291,7 +1307,7 @@ export interface TemplateResource {
   /**
    * Remotes and DefaultRemote are as for a service.
    */
-  remotes?: string[];
+  remotes?: TemplateRemote[];
   defaultRemote?: string;
 }
 /**
@@ -1611,6 +1627,10 @@ export interface RemoteUnit {
    * Problem says why an unreachable remote does not answer.
    */
   problem?: string;
+  /**
+   * Attrs are the attributes the remote lists for this workspace, with secrets masked.
+   */
+  attrs?: { [key: string]: string};
 }
 /**
  * ServiceState is one service of a workspace.

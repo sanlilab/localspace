@@ -14,6 +14,8 @@ import { Through } from "@/features/workspaces/components/resource-through"
 export interface Related {
   name: string
   service?: c.ServiceState
+  /** remote is a remote of the template that has no service here, such as a third party's API. */
+  remote?: c.RemoteUnit
   use: c.ResourceUse
   dependsOn?: boolean
 }
@@ -30,15 +32,16 @@ export function UsersTable({ workspace, users }: { workspace: c.Workspace; users
         </TableRow>
       </TableHeader>
       <TableBody>
-        {users.map(({ name, service: s, use, dependsOn }) => (
+        {users.map(({ name, service: s, remote: top, use, dependsOn }) => (
           <TableRow key={name}>
             <TableCell>
               <UnitCell
                 framework={s?.framework}
                 run={s?.run}
+                remote={s?.remote ?? top}
                 details={[s?.shared && `shared ${s.shared}`]}
                 name={
-                  s ? (
+                  s || top ? (
                     <Link
                       to="/workspaces/$name/units/$unit"
                       params={{ name: workspace.name, unit: name }}
@@ -64,7 +67,7 @@ export function UsersTable({ workspace, users }: { workspace: c.Workspace; users
               </div>
             </TableCell>
             <TableCell>
-              <StatusBadge status={s?.status ?? "not started"} />
+              <StatusBadge status={top?.status ?? s?.status ?? "not started"} />
             </TableCell>
           </TableRow>
         ))}

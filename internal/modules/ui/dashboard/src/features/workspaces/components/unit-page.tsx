@@ -7,6 +7,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { BackLink } from "@/components/back-link"
 import { EmptyState } from "@/components/empty-state"
 import { UnitHeader } from "@/features/workspaces/components/unit-header"
+import { RemoteHeader, RemoteTabs, type RemoteTarget } from "@/features/workspaces/components/remote-unit-page"
 import { UnitTabs, type Unit } from "@/features/workspaces/components/unit-tabs"
 import { UnitUsage } from "@/features/workspaces/components/unit-usage"
 
@@ -22,6 +23,23 @@ function find(w: c.Workspace, name: string): Unit | undefined {
   const r = w.resources.find((x) => x.name === name)
 
   return r ? { kind: "resource", state: r } : undefined
+}
+
+/** remoteOf is the unit when it runs elsewhere in the workspace: a service or resource with a remote, or a remote of its own. */
+function remoteOf(w: c.Workspace, name: string): RemoteTarget | undefined {
+  const s = w.services.find((x) => x.name === name)
+  if (s?.remote) {
+    return { name, kind: "service", remote: s.remote }
+  }
+
+  const r = w.resources.find((x) => x.name === name)
+  if (r?.remote) {
+    return { name, kind: "resource", what: r.kind, remote: r.remote }
+  }
+
+  const top = w.remotes?.find((x) => x.name === name)
+
+  return top ? { name, kind: "remote", remote: top } : undefined
 }
 
 interface UnitPageProps {
@@ -51,9 +69,23 @@ export function UnitPage({ name, unit: unitName, tab, onTab }: UnitPageProps) {
   }
 
   const w = workspace.data
+  const remote = remoteOf(w, unitName)
+
+  if (remote) {
+    return (
+      <>
+        <BackLink to="/workspaces/$name" params={{ name }}>
+          {name}
+        </BackLink>
+        <RemoteHeader workspace={w} target={remote} />
+        <RemoteTabs workspace={w} target={remote} tab={tab} onTab={onTab} />
+      </>
+    )
+  }
+
   const unit = find(w, unitName)
   if (unit === undefined) {
-    return <EmptyState title={unitName}>{`${w.name} has no service or resource ${unitName}.`}</EmptyState>
+    return <EmptyState title={unitName}>{`${w.name} has no service, resource or remote ${unitName}.`}</EmptyState>
   }
 
   const sharedName = unit.state.shared

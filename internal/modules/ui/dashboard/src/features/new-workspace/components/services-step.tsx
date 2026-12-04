@@ -1,5 +1,5 @@
 import { InfoIcon } from "lucide-react"
-import { Controller, type Control } from "react-hook-form"
+import { Controller, useWatch, type Control } from "react-hook-form"
 import { Skeleton } from "skullet/react"
 
 import type * as c from "@/types/api"
@@ -9,7 +9,8 @@ import { FieldError } from "@/components/ui/field"
 import { Switch } from "@/components/ui/switch"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import type { Form } from "@/features/new-workspace/utils/form"
+import { UnitRemote } from "@/features/new-workspace/components/unit-remote"
+import { runsHere, type Form } from "@/features/new-workspace/utils/form"
 import { shareNotice, shareSummary, type Sharable } from "@/features/new-workspace/utils/sharing"
 
 interface ServicesStepProps {
@@ -27,6 +28,8 @@ interface ServicesStepProps {
  * it.
  */
 export function ServicesStep({ template, branches, loading, sharable, control }: ServicesStepProps) {
+  const remote = useWatch({ control, name: "remote" })
+
   return (
     <Table className="w-auto">
       <TableHeader>
@@ -34,6 +37,7 @@ export function ServicesStep({ template, branches, loading, sharable, control }:
           <TableHead className="pr-10">Source</TableHead>
           <TableHead>Branch</TableHead>
           <TableHead className="pl-10">Sharing</TableHead>
+          <TableHead>Runs</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -78,7 +82,15 @@ export function ServicesStep({ template, branches, loading, sharable, control }:
                       named={services.length > 1}
                       offer={sharable.find((o) => o.service.name === s.name)}
                       control={control}
+                      elsewhere={!runsHere({ remote }, s.name, s.defaultRemote)}
                     />
+                  ))}
+                </div>
+              </TableCell>
+              <TableCell className="align-top">
+                <div className="flex flex-col gap-3">
+                  {services.map((s) => (
+                    <UnitRemote key={s.name} control={control} unit={s} declared={s.attrs} labeled />
                   ))}
                 </div>
               </TableCell>
@@ -96,10 +108,16 @@ interface ShareCellProps {
   named: boolean
   offer: Sharable | undefined
   control: Control<Form>
+  /** elsewhere says the service runs on a remote, which nothing here shares. */
+  elsewhere: boolean
 }
 
 /** ShareCell offers to share a service another workspace runs on the picked branch; the rest get their own copy. */
-function ShareCell({ service: s, named, offer, control }: ShareCellProps) {
+function ShareCell({ service: s, named, offer, control, elsewhere }: ShareCellProps) {
+  if (elsewhere) {
+    return <span className="text-sm text-muted-foreground">Runs elsewhere{named ? `: ${s.name}` : ""}</span>
+  }
+
   if (offer === undefined) {
     return <span className="text-sm text-muted-foreground">Own copy{named ? ` of ${s.name}` : ""}</span>
   }
