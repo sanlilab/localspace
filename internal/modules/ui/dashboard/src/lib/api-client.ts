@@ -44,7 +44,7 @@ const enc = encodeURIComponent
 const ws = (name: string) => `/api/workspaces/${enc(name)}`
 
 export const api = {
-  session: (token: string) => request<{ ok: boolean }>("POST", "/api/session", { token }),
+  session: (signIn: { token: string } | { code: string }) => request<{ ok: boolean }>("POST", "/api/session", signIn),
 
   workspaces: () => request<c.Workspace[]>("GET", "/api/workspaces"),
   workspace: (name: string) => request<c.Workspace>("GET", ws(name)),

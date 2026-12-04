@@ -110,7 +110,9 @@ function Connection() {
 function SignedOut() {
   return (
     <EmptyState icon={TerminalIcon} title="Open the dashboard from the terminal" className="min-h-svh">
-      This browser has no session. Run <code>lo ui</code>; it opens this page signed in.
+      This browser has no session. Run <code>lo ui</code> on the machine that runs localspace; it opens this page signed
+      in. For a browser on another machine, run <code>lo ui code</code> on the machine that runs localspace, and open
+      the address it prints in that browser.
     </EmptyState>
   )
 }

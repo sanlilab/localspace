@@ -93,36 +93,38 @@ func uiCommand(i do.Injector) *cobra.Command {
 	}
 
 	cmd.PersistentFlags().IntVar(&port, "port", 0, "the port on 127.0.0.1 (default: ui.port of config.yaml, or 7090)")
-	cmd.AddCommand(serve)
+	cmd.AddCommand(serve, codeCommand(&port), sessionsCommand(&port), tokenCommand(&port))
 
 	return cmd
 }
 
 // paths are the files the server and lo ui share.
 type paths struct {
-	lock, info, token, log string
+	lock, info, token, sessions, log string
 }
 
 func filesOf(home string) paths {
 	return paths{
-		lock:  filepath.Join(home, "locks", "ui.lock"),
-		info:  filepath.Join(home, "ui.json"),
-		token: filepath.Join(home, "ui.token"),
-		log:   filepath.Join(home, "logs", "ui.log"),
+		lock:     filepath.Join(home, "locks", "ui.lock"),
+		info:     filepath.Join(home, "ui.json"),
+		token:    filepath.Join(home, "ui.token"),
+		sessions: filepath.Join(home, "ui-sessions.json"),
+		log:      filepath.Join(home, "logs", "ui.log"),
 	}
 }
 
-func portOf(flagPort int) (int, error) {
-	if flagPort != 0 {
-		return flagPort, nil
-	}
-
+// uiSettings are the ui settings of config.yaml, with --port in place of ui.port when given.
+func uiSettings(flagPort int) (config.UISettings, error) {
 	settings, err := config.Load()
 	if err != nil {
-		return 0, err
+		return config.UISettings{}, err
 	}
 
-	return settings.UI.Port, nil
+	if flagPort != 0 {
+		settings.UI.Port = flagPort
+	}
+
+	return settings.UI, nil
 }
 
 // ensureToken returns the per-install token, creating it readable by the user only.
@@ -146,10 +148,12 @@ func ensureToken(file string) (string, error) {
 
 // serve runs the dashboard until the command's context ends: one server per home, held by a lock.
 func serve(cmd *cobra.Command, i do.Injector, flagPort int) error {
-	port, err := portOf(flagPort)
+	set, err := uiSettings(flagPort)
 	if err != nil {
 		return err
 	}
+
+	port := set.Port
 
 	home, err := config.EnsureHome()
 	if err != nil {
@@ -178,7 +182,8 @@ func serve(cmd *cobra.Command, i do.Injector, flagPort int) error {
 		return err
 	}
 
-	o.Port, o.Token, o.Dist = port, token, dashboardDist()
+	o.Port, o.Hosts, o.Token, o.Dist = port, set.Hosts, token, dashboardDist()
+	o.TokenFile, o.SessionsFile = files.token, files.sessions
 
 	var lc net.ListenConfig
 
@@ -271,30 +276,8 @@ func recordUsage(ctx context.Context, core contract.Core) {
 // open starts lo ui serve in the background unless it runs, waits until it answers, and opens the browser with the
 // token in the URL's fragment, which the page turns into its session.
 func open(ctx context.Context, flagPort int) (opened, error) {
-	home, err := config.EnsureHome()
+	url, files, err := ensureServer(ctx, flagPort)
 	if err != nil {
-		return opened{}, err
-	}
-
-	files := filesOf(home)
-
-	port, err := serverPort(files, flagPort)
-	if err != nil {
-		return opened{}, err
-	}
-
-	if port == 0 {
-		if port, err = portOf(flagPort); err != nil {
-			return opened{}, err
-		}
-
-		if err = startServer(files, port); err != nil {
-			return opened{}, err
-		}
-	}
-
-	url := fmt.Sprintf("http://127.0.0.1:%d/", port)
-	if err = waitHealthy(ctx, url+"api/health"); err != nil {
 		return opened{URL: url}, err
 	}
 
@@ -314,6 +297,39 @@ func open(ctx context.Context, flagPort int) (opened, error) {
 	}
 
 	return opened{URL: url}, nil
+}
+
+// ensureServer starts lo ui serve in the background unless it runs, and waits until it answers; it returns the
+// server's loopback URL and the files it shares.
+func ensureServer(ctx context.Context, flagPort int) (string, paths, error) {
+	home, err := config.EnsureHome()
+	if err != nil {
+		return "", paths{}, err
+	}
+
+	files := filesOf(home)
+
+	port, err := serverPort(files, flagPort)
+	if err != nil {
+		return "", files, err
+	}
+
+	if port == 0 {
+		set, setErr := uiSettings(flagPort)
+		if setErr != nil {
+			return "", files, setErr
+		}
+
+		port = set.Port
+
+		if err = startServer(files, port); err != nil {
+			return "", files, err
+		}
+	}
+
+	url := fmt.Sprintf("http://127.0.0.1:%d/", port)
+
+	return url, files, waitHealthy(ctx, url+"api/health")
 }
 
 // serverPort is the port of the running server, or 0 when none runs.

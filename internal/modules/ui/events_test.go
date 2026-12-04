@@ -41,9 +41,9 @@ func TestEventStreamResumesAfterLastEventID(t *testing.T) {
 	}
 
 	port := l.Addr().(*net.TCPAddr).Port
-	srv := httptest.NewUnstartedServer(ui.NewHandler(ui.Options{
-		Core: eventsCore{}, Port: port, Token: "secret", Dist: fstest.MapFS{},
-	}))
+	h := ui.NewHandler(ui.Options{Core: eventsCore{}, Port: port, Token: token, Dist: fstest.MapFS{}})
+	cookie := signInWithToken(t, h, "127.0.0.1:"+strconv.Itoa(port))
+	srv := httptest.NewUnstartedServer(h)
 	srv.Listener = l
 	srv.Start()
 	t.Cleanup(srv.Close)
@@ -57,7 +57,7 @@ func TestEventStreamResumesAfterLastEventID(t *testing.T) {
 	}
 
 	req.Header.Set("Last-Event-ID", "2")
-	req.AddCookie(&http.Cookie{Name: "lo_session", Value: "secret"})
+	req.AddCookie(cookie)
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

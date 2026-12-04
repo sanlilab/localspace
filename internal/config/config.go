@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -50,9 +51,26 @@ const (
 	DefaultLogRuns = 20
 )
 
-// UISettings choose where `lo ui serve` listens on 127.0.0.1.
+// UISettings choose where `lo ui serve` listens on 127.0.0.1, and the host names a reverse proxy in front of it may
+// carry, such as devbox.tailnet.ts.net.
 type UISettings struct {
-	Port int `yaml:"port"`
+	Port  int      `yaml:"port"`
+	Hosts []string `yaml:"hosts"`
+}
+
+// uiHost is a host name with an optional port, as a Host header carries it.
+var uiHost = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:[0-9]{1,5})?$`)
+
+// Validate refuses a host that a Host header cannot carry.
+func (u UISettings) Validate() error {
+	for _, h := range u.Hosts {
+		if !uiHost.MatchString(h) {
+			return contract.Errorf(contract.Invalid,
+				"ui.hosts: %q must be a lowercase host name, with a port or without, such as devbox.example.ts.net", h)
+		}
+	}
+
+	return nil
 }
 
 // MCPSettings choose whether `lo mcp` serves coding agents. It is off until turned on: it lets an agent start,
@@ -181,6 +199,10 @@ func LoadFile(file string) (Settings, error) {
 	s.Proxy = s.Proxy.WithDefaults()
 
 	if err = s.Proxy.Validate(); err != nil {
+		return Settings{}, contract.Errorf(contract.Invalid, "%s: %w", file, err)
+	}
+
+	if err = s.UI.Validate(); err != nil {
 		return Settings{}, contract.Errorf(contract.Invalid, "%s: %w", file, err)
 	}
 

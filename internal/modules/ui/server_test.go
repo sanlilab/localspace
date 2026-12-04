@@ -2,6 +2,7 @@ package ui_test
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -76,22 +77,20 @@ func TestPageCarriesDataOnlyWithASession(t *testing.T) {
 	t.Parallel()
 
 	h := ui.NewHandler(ui.Options{
-		Core: pageCore{}, Port: 7090, Token: "secret",
+		Core: pageCore{}, Port: 7090, Token: token,
 		Dist: fstest.MapFS{"index.html": {Data: []byte("<html><head></head><body></body></html>")}},
 	})
+	cookie := signInWithToken(t, h, "127.0.0.1:7090")
 
-	get := func(cookie bool) string {
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
-		req.Host = "127.0.0.1:7090"
+	get := func(signedIn bool) string {
+		resp := call(t, h, http.MethodGet, "127.0.0.1:7090", "/", "", func(r *http.Request) {
+			if signedIn {
+				r.AddCookie(cookie)
+			}
+		})
+		b, _ := io.ReadAll(resp.Body)
 
-		if cookie {
-			req.AddCookie(&http.Cookie{Name: "lo_session", Value: "secret"})
-		}
-
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, req)
-
-		return rec.Body.String()
+		return string(b)
 	}
 
 	if page := get(false); strings.Contains(page, "lo-preload") {

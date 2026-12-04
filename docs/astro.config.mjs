@@ -53,6 +53,7 @@ export default defineConfig({
             "guides/secrets",
             "guides/debug",
             "guides/dashboard",
+            "guides/remote-dashboard",
             "guides/coding-agents",
             "guides/engines",
           ],

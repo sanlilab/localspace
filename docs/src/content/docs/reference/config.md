@@ -111,9 +111,10 @@ The MCP server is off by default, because it lets an agent start and stop worksp
 
 ## UI
 
-| Key       | Type    | Default | Meaning                                                                       |
-| --------- | ------- | ------- | ----------------------------------------------------------------------------- |
-| `ui.port` | integer | `7090`  | The port of the dashboard. `lo ui serve` listens on `127.0.0.1` at this port. |
+| Key        | Type            | Default | Meaning                                                                                                                                                                             |
+| ---------- | --------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ui.port`  | integer         | `7090`  | The port of the dashboard. `lo ui serve` listens on `127.0.0.1` at this port.                                                                                                       |
+| `ui.hosts` | list of strings | none    | Host names of a reverse proxy in front of the dashboard, such as `devbox.example.ts.net`. See [reach the dashboard from a different machine](/localspace/guides/remote-dashboard/). |
 
 ## Full example
 

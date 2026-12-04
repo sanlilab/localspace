@@ -12,17 +12,24 @@ The dashboard changes the same state as `lo`. A workspace that you start with `l
 1. Run `lo ui`.
 2. Wait for the browser to open. `lo ui` starts `lo ui serve` in the background if it does not run. It prints `dashboard: <address>`.
 
-The server listens on `127.0.0.1` only, on port `7090`. A different computer cannot reach it. To change the port, set `ui: {port: <port>}` in `config.yaml`, or run `lo ui --port <port>`.
+The server listens on `127.0.0.1` only, on port `7090`. A different computer cannot reach it directly. To change the port, set `ui: {port: <port>}` in `config.yaml`, or run `lo ui --port <port>`. To open the dashboard on a different computer, see [reach the dashboard from a different machine](/localspace/guides/remote-dashboard/).
 
 `lo ui serve` keeps running after `lo ui` returns. Its output goes to `ui.log` in the `logs` directory of the localspace home. To run the server in the foreground, run `lo ui serve` in a terminal. One server runs for each localspace home.
 
 ## Sign in
 
-The dashboard has a token. localspace makes the token on the first run and keeps it in `ui.token` in the localspace home. Only your user can read the file.
+The dashboard has a token. localspace makes the token on the first run and keeps it in `ui.token` in the localspace home. Only your user can read the file. The token works only on this machine.
 
-`lo ui` opens the address with the token at the end, after `#token=`. The page changes the token to a session cookie in your browser.
+`lo ui` opens the address with the token at the end, after `#token=`. The page changes the token to a session in your browser. A session stays valid for 30 days after its last use.
 
-If the page shows that it has no session, run `lo ui` again. If you open the address without `lo ui`, copy the token from `ui.token` and add `#token=<token>` to the address.
+If the page shows that it has no session, run `lo ui` again.
+
+| Command                   | Action                                                                      |
+| ------------------------- | --------------------------------------------------------------------------- |
+| `lo ui sessions`          | List the browsers that have a session.                                      |
+| `lo ui sessions rm <id>`  | Sign out one browser. Its open terminals and log streams close immediately. |
+| `lo ui sessions rm --all` | Sign out all browsers.                                                      |
+| `lo ui token rotate`      | Replace the token and sign out all browsers.                                |
 
 ## Find your way
 
