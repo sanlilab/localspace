@@ -276,6 +276,10 @@ usage     %s
 		return err
 	}
 
+	for _, n := range s.PortNotes {
+		_, _ = fmt.Fprintf(w, "ports     %s\n", n)
+	}
+
 	if len(s.Restart) > 0 {
 		_, err = fmt.Fprintf(
 			w,

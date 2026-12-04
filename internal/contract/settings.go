@@ -49,6 +49,9 @@ type Settings struct {
 	Restart []string `json:"restart,omitempty"`
 	// Usage is whether localspace records what workspaces use.
 	Usage UsageConfig `json:"usage"`
+	// PortNotes say why the proxy listens on other ports than the settings name, such as another program holding
+	// 443, or the port being free now for `lo proxy restart` to take.
+	PortNotes []string `json:"portNotes,omitempty"`
 }
 
 // CAStatus says whether this machine trusts the proxy's local CA, so browsers accept its HTTPS certificates.

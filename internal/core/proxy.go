@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/samber/lo"
@@ -118,7 +119,12 @@ func (c *Core) RestartProxy(ctx context.Context) (contract.ProxyRestart, error) 
 		return contract.ProxyRestart{}, err
 	}
 
-	if err = c.apply(ctx, applyOpts{startDNS: dnsRan}); err != nil {
+	moved, err := c.forgetFallbackPorts(ctx)
+	if err != nil {
+		return contract.ProxyRestart{}, err
+	}
+
+	if err = c.apply(ctx, applyOpts{startDNS: dnsRan, movePorts: moved}); err != nil {
 		return contract.ProxyRestart{}, err
 	}
 
@@ -127,12 +133,65 @@ func (c *Core) RestartProxy(ctx context.Context) (contract.ProxyRestart, error) 
 		return contract.ProxyRestart{}, contract.Errorf(contract.Unavailable, "proxy: %w", err)
 	}
 
-	r := contract.ProxyRestart{Proxy: status.State == contract.UnitRunning, Ports: status.Ports}
+	r := contract.ProxyRestart{
+		Proxy: status.State == contract.UnitRunning, Ports: status.Ports, Notes: c.portNotes(ctx, status.Ports),
+	}
 	if rec := c.readDNS(); rec != nil {
 		r.DNS, _ = c.dnsRunning(ctx, rec)
 	}
 
 	return r, nil
+}
+
+// forgetFallbackPorts drops a recorded proxy port that is not the configured one when the configured one is free
+// now, so the next start of the proxy takes the configured port; it reports whether it dropped one.
+func (c *Core) forgetFallbackPorts(ctx context.Context) (bool, error) {
+	set := c.proxySettings()
+	forgot := false
+
+	for name, want := range map[string]int{httpName: set.HTTPPort, httpsName: set.HTTPSPort} {
+		got, err := c.store.Q().GetPort(ctx, db.GetPortParams{Owner: proxyOwner, Name: name})
+		if err != nil || int(got) == want || !port.Free(ctx, want) {
+			continue
+		}
+
+		if err = c.store.Q().DeletePort(ctx, db.DeletePortParams{Owner: proxyOwner, Name: name}); err != nil {
+			return forgot, fmt.Errorf("forget the proxy's %s port: %w", name, err)
+		}
+
+		forgot = true
+	}
+
+	return forgot, nil
+}
+
+// portNotes say why the proxy listens on other ports than the settings name: another program holds the configured
+// port, or the port is free now and `lo proxy restart` takes it. In ip mode there is no proxy.
+func (c *Core) portNotes(ctx context.Context, ports contract.ProxyPorts) []string {
+	set := c.proxySettings()
+	if set.Address == config.AddressIP {
+		return nil
+	}
+
+	var notes []string
+
+	for _, p := range []struct {
+		name      string
+		want, got int
+	}{{httpName, set.HTTPPort, ports.HTTP}, {httpsName, set.HTTPSPort, ports.HTTPS}} {
+		if p.got == 0 || p.got == p.want {
+			continue
+		}
+
+		reason := fmt.Sprintf("%d is free now; lo proxy restart takes it", p.want)
+		if !port.Free(ctx, p.want) {
+			reason = fmt.Sprintf("%s uses %d", listener(ctx, p.want), p.want)
+		}
+
+		notes = append(notes, fmt.Sprintf("the proxy's %s port is %d, not %d: %s", p.name, p.got, p.want, reason))
+	}
+
+	return notes
 }
 
 // removeProxy removes the proxy's container while no other lo writes the proxy's configuration.
@@ -150,8 +209,11 @@ func (c *Core) removeProxy(ctx context.Context, remover contract.ProxyRemover) e
 	return nil
 }
 
-// httpsName names the proxy's HTTPS port in state, and the https scheme.
-const httpsName = "https"
+// httpName and httpsName name the proxy's ports in state; httpsName is also the https scheme.
+const (
+	httpName  = "http"
+	httpsName = "https"
+)
 
 // proxyOwner owns the proxy's ports in state, and the proxy's scope in Docker.
 const proxyOwner = "proxy"
@@ -162,7 +224,7 @@ func (c *Core) proxyPorts(ctx context.Context) contract.ProxyPorts {
 	set := c.proxySettings()
 	ports := contract.ProxyPorts{HTTP: set.HTTPPort, HTTPS: set.HTTPSPort}
 
-	if p, err := c.store.Q().GetPort(ctx, db.GetPortParams{Owner: proxyOwner, Name: "http"}); err == nil {
+	if p, err := c.store.Q().GetPort(ctx, db.GetPortParams{Owner: proxyOwner, Name: httpName}); err == nil {
 		ports.HTTP = int(p)
 	}
 
@@ -205,7 +267,7 @@ func (c *Core) reserveProxyPorts(ctx context.Context, p contract.Proxy, move boo
 
 	var ports contract.ProxyPorts
 
-	if ports.HTTP, err = reserve("http", set.HTTPPort); err != nil {
+	if ports.HTTP, err = reserve(httpName, set.HTTPPort); err != nil {
 		return contract.ProxyPorts{}, err
 	}
 
@@ -404,10 +466,34 @@ func (c *Core) applyProxy(ctx context.Context, move bool) (int, error) {
 	}
 
 	if err = p.Apply(ctx, routes, ports); err != nil {
-		return len(routes), contract.Errorf(contract.Unavailable, "proxy: %w", err)
+		return len(routes), contract.Errorf(contract.Unavailable, "proxy: %w%s", err, privilegedHint(ports))
 	}
 
 	return len(routes), nil
+}
+
+// lowestPort is the first port a process that is not root may bind on Linux by default.
+const lowestPort = 1024
+
+// privilegedHint is what to do when the proxy could not start on ports below 1024: an engine that cannot publish
+// them, such as rootless Docker, needs higher ports or a lower unprivileged start on Linux. Empty for higher ports.
+func privilegedHint(ports contract.ProxyPorts) string {
+	var low []string
+
+	for _, p := range []int{ports.HTTP, ports.HTTPS} {
+		if p > 0 && p < lowestPort {
+			low = append(low, strconv.Itoa(p))
+		}
+	}
+
+	if len(low) == 0 {
+		return ""
+	}
+
+	return fmt.Sprintf(". Port %s is below 1024, which the container engine must publish with privileges "+
+		"(Docker Desktop, OrbStack, colima and rootful Docker can; rootless Docker cannot). Set proxy.http_port "+
+		"and proxy.https_port above 1024, or on Linux lower net.ipv4.ip_unprivileged_port_start",
+		strings.Join(low, " and "))
 }
 
 // portsForApply are the ports to give the proxy's Apply: reserved ones when there are routes to serve or the

@@ -101,7 +101,7 @@ proxy:
 | `http_port`, `https_port` | `7080`, `7443`          | The ports of the proxy.                                                                                                     |
 | `dns_port`                | `7053`                  | The port of the DNS server on `127.0.0.1`.                                                                                  |
 
-The three ports must be different. If a port is busy, localspace uses the first free port of its port range and remembers it, so the URLs stay the same.
+The three ports must be different. If a port is busy, localspace uses the first free port of its port range and remembers it, so the URLs stay the same. `lo settings` and the **Settings** page then show the port that the proxy uses, and the program that holds the configured port. When the configured port is free again, `lo proxy restart` moves the proxy to it.
 
 Use these facts when you select a value:
 
@@ -113,6 +113,18 @@ Use these facts when you select a value:
 Run `lo settings` to see the settings that are in force, an example URL, and the status of the DNS server. The **Settings** page of the dashboard changes the same settings.
 
 When you change the settings, a service that runs keeps the URL that it started with. The earlier URL continues to work. `lo ls` shows `(restart for new URLs)`. Run `lo restart <workspace>` to give the services their new URLs.
+
+### Standard ports
+
+With `http_port: 80` and `https_port: 443`, the URLs have no port, for example `https://storefront.shop-a.lo`. The proxy runs in a container, and the container engine publishes these ports. It must publish ports below 1024:
+
+| Container engine                             | Ports below 1024                                                          |
+| -------------------------------------------- | ------------------------------------------------------------------------- |
+| Docker Desktop, OrbStack and colima on macOS | Yes.                                                                      |
+| Docker on Linux that runs as root            | Yes.                                                                      |
+| Rootless Docker                              | No. Lower `net.ipv4.ip_unprivileged_port_start`, or use ports above 1024. |
+
+If the engine cannot publish the port, the proxy does not start, and the error tells which port it is.
 
 ## Related
 

@@ -40,7 +40,7 @@ func (c *Core) Settings(ctx context.Context) (contract.Settings, error) {
 
 	return contract.Settings{
 		Proxy: contract.ProxyConfig(set), DNS: dns, Example: c.example(ctx, set), CA: ca, Restart: restart,
-		Usage: contract.UsageConfig{Record: c.recording.Load()},
+		Usage: contract.UsageConfig{Record: c.recording.Load()}, PortNotes: c.portNotes(ctx, c.proxyPorts(ctx)),
 	}, nil
 }
 
@@ -107,7 +107,7 @@ func (c *Core) validateProxy(next config.ProxySettings) error {
 // forgetProxyPorts drops the recorded port of each proxy port whose setting changed.
 func (c *Core) forgetProxyPorts(ctx context.Context, old, next config.ProxySettings) error {
 	for name, changed := range map[string]bool{
-		"http": next.HTTPPort != old.HTTPPort, httpsName: next.HTTPSPort != old.HTTPSPort,
+		httpName: next.HTTPPort != old.HTTPPort, httpsName: next.HTTPSPort != old.HTTPSPort,
 	} {
 		if !changed {
 			continue

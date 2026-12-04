@@ -107,6 +107,7 @@ export function SettingsPage({ section: param }: { section: string }) {
         {settings.data && <Restart workspaces={settings.data.restart ?? []} />}
         {section === "public-urls" && (
           <>
+            {settings.data && <PortNotes notes={settings.data.portNotes ?? []} />}
             <Section
               title="Public URLs"
               description="How browsers reach a workspace's services. Running services keep the addresses they started with, which keep working, until they restart."
@@ -205,6 +206,25 @@ function Restart({ workspaces }: { workspaces: string[] }) {
           {workspaces.length === 1 ? "runs" : "run"} at the addresses {workspaces.length === 1 ? "it" : "they"} started
           with, and those keep working. Restart from the workspace&apos;s page to move to the new URLs.
         </p>
+      </AlertDescription>
+    </Alert>
+  )
+}
+
+/** PortNotes say why the proxy listens on other ports than the settings name. */
+function PortNotes({ notes }: { notes: string[] }) {
+  if (notes.length === 0) {
+    return null
+  }
+
+  return (
+    <Alert className="border-amber-500/40 bg-amber-50 dark:bg-amber-500/10">
+      <NetworkIcon />
+      <AlertTitle>The proxy runs on other ports</AlertTitle>
+      <AlertDescription>
+        {notes.map((n) => (
+          <p key={n}>{n}</p>
+        ))}
       </AlertDescription>
     </Alert>
   )

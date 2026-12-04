@@ -126,21 +126,35 @@ func candidates(prefer, lo, hi int) iter.Seq[int] {
 // Free reports whether port is free on loopback: nothing answers on 127.0.0.1 or ::1, and both can be bound (::1
 // where the machine has IPv6). Binding alone is not enough on macOS, where 127.0.0.1 can be bound beside a listener
 // on the wildcard address (0.0.0.0 or ::), which then answers on loopback in place of the service given the port.
+//
+// A port this process may not bind (one below 1024 on macOS, or on Linux without root) is free when nothing answers
+// on it: what takes it is a container engine, which publishes it through a privileged helper.
 func Free(ctx context.Context, port int) bool {
+	var lc net.ListenConfig
+
+	return free(ctx, port, lc.Listen)
+}
+
+// listenFunc is [net.ListenConfig.Listen].
+type listenFunc func(ctx context.Context, network, address string) (net.Listener, error)
+
+func free(ctx context.Context, port int, listen listenFunc) bool {
 	if answers(ctx, "127.0.0.1", port) || answers(ctx, "::1", port) {
 		return false
 	}
 
-	var lc net.ListenConfig
+	l4, err := listen(ctx, "tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	if errors.Is(err, syscall.EACCES) {
+		return true
+	}
 
-	l4, err := lc.Listen(ctx, "tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 	if err != nil {
 		return false
 	}
 
 	defer func() { _ = l4.Close() }()
 
-	l6, err := lc.Listen(ctx, "tcp6", net.JoinHostPort("::1", strconv.Itoa(port)))
+	l6, err := listen(ctx, "tcp6", net.JoinHostPort("::1", strconv.Itoa(port)))
 	if err != nil {
 		return errors.Is(err, syscall.EADDRNOTAVAIL) || errors.Is(err, syscall.EAFNOSUPPORT)
 	}

@@ -14,7 +14,7 @@ export function ProxyRestartSection() {
   return (
     <Section
       title="Proxy"
-      description="The proxy and the DNS server run in containers of their own. Restarting makes them anew on the same ports; public URLs stop answering for a few seconds, and the CA stays."
+      description="The proxy and the DNS server run in containers of their own. Restarting makes them anew, on the ports the settings name when those are free; public URLs stop answering for a few seconds, and the CA stays."
     >
       <Button
         variant="outline"
@@ -39,5 +39,7 @@ function outcome(r: c.ProxyRestart) {
       : "No running service is exposed, so no proxy runs"
   }
 
-  return r.dns ? "Proxy and DNS server restarted" : "Proxy restarted"
+  const done = r.dns ? "Proxy and DNS server restarted" : "Proxy restarted"
+
+  return [done, ...(r.notes ?? [])].join("; ")
 }

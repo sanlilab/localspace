@@ -358,6 +358,9 @@ func writeProxyRestart(w io.Writer, r contract.ProxyRestart) error {
 	}
 
 	_, err := fmt.Fprintf(w, "%s\n%s\n", proxy, dns)
+	for _, n := range r.Notes {
+		_, _ = fmt.Fprintf(w, "note     %s\n", n)
+	}
 
 	return err
 }

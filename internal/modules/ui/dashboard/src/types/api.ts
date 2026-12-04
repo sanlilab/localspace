@@ -128,6 +128,10 @@ export interface ProxyRestart {
   proxy: boolean;
   ports: ProxyPorts;
   dns: boolean;
+  /**
+   * Notes say why a port differs from the settings, such as another program holding 443.
+   */
+  notes?: string[];
 }
 /**
  * SetRequest is `lo set`.
@@ -973,6 +977,11 @@ export interface Settings {
    * Usage is whether localspace records what workspaces use.
    */
   usage: UsageConfig;
+  /**
+   * PortNotes say why the proxy listens on other ports than the settings name, such as another program holding
+   * 443, or the port being free now for `lo proxy restart` to take.
+   */
+  portNotes?: string[];
 }
 /**
  * CAStatus says whether this machine trusts the proxy's local CA, so browsers accept its HTTPS certificates.

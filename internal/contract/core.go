@@ -181,6 +181,8 @@ type ProxyRestart struct {
 	Proxy bool       `json:"proxy"`
 	Ports ProxyPorts `json:"ports"`
 	DNS   bool       `json:"dns"`
+	// Notes say why a port differs from the settings, such as another program holding 443.
+	Notes []string `json:"notes,omitempty"`
 }
 
 // SetRequest is `lo set`.
