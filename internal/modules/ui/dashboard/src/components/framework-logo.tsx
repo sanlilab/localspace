@@ -129,6 +129,29 @@ const statusSignals: Partial<Record<string, Signal>> = {
   exited: "bad",
 }
 
+/** statusSignal is the signal a unit's status shows with, or undefined for a status that has no color. */
+export function statusSignal(status: string | undefined) {
+  return statusSignals[status ?? ""]
+}
+
+/** StatusDot is the dot that marks a unit's status on the corner of what it belongs to. */
+export function StatusDot({ status, className }: { status: string; className?: string }) {
+  const signal = statusSignal(status)
+
+  return (
+    <span
+      className={cn(
+        "absolute size-2 rounded-full ring-2 ring-card",
+        signal === undefined ? "bg-zinc-400" : signalDot[signal],
+        className
+      )}
+    >
+      {/* The dot's color is not the only cue: screen readers hear the status after the logo's name. */}
+      <span className="sr-only">{status}</span>
+    </span>
+  )
+}
+
 /**
  * UnitAvatar is a service's or resource's logo in a fixed square, so a row of them lines up like profile pictures
  * side by side whatever each logo's shape; with a status, a dot sits on the square's corner.
@@ -140,22 +163,10 @@ export function UnitAvatar({
   className,
   ...props
 }: LogoProps & { status?: string } & Omit<ComponentProps<"span">, "className">) {
-  const signal = statusSignals[status ?? ""]
-
   return (
     <span className={cn("relative inline-grid size-7 shrink-0 place-items-center", className)} {...props}>
       <ServiceLogo framework={framework} run={run} />
-      {status !== undefined && (
-        <span
-          className={cn(
-            "absolute right-0 bottom-0 size-2 rounded-full ring-2 ring-card",
-            signal === undefined ? "bg-zinc-400" : signalDot[signal]
-          )}
-        >
-          {/* The dot's color is not the only cue: screen readers hear the status after the logo's name. */}
-          <span className="sr-only">{status}</span>
-        </span>
-      )}
+      {status !== undefined && <StatusDot status={status} className="right-0 bottom-0" />}
     </span>
   )
 }
