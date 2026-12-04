@@ -3,9 +3,37 @@ title: Use services that run elsewhere
 description: Use a service or a resource that runs on staging, on a test server or at a third party, and select it for each workspace.
 ---
 
-Some parts of a system do not run on your machine. A booking service can run on staging. A database can run on a test server. A payment API can be a sandbox of a third party. localspace calls these parts remotes. It does not start, stop or remove a remote.
+Some parts of a system do not run on your machine. A booking service can run on staging. A database can run on a test server. A payment API can be a sandbox of a third party. A template lists such a part as a remote or as an external part. localspace does not start, stop or remove it.
 
 A template lists the remotes of a service or a resource. Each workspace selects if the service runs on your machine, or on one of its remotes. The services that use it get the address and the attributes of the choice, with the same references.
+
+## Remotes and external parts
+
+A remote is a deployment of a service or a resource that runs off this machine. A URL gives it. The service or the resource is in the template, and it can also run on your machine. It lists its remotes in its `remotes:` field. Each workspace selects the local copy or one remote.
+
+```yaml
+services:
+  booking:
+    port: 8080
+    remotes:
+      staging:
+        url: https://booking.staging.acme.com
+```
+
+An external part is a part that the services use and that is external to the workspace. It has no service and no resource in the template, so it has no local copy and there is nothing to select. It goes in the top-level `external:` field. Today each external part is a remote.
+
+```yaml
+external:
+  stripe:
+    url: https://api.stripe.com
+```
+
+| Term          | Where it goes in the template                     | Local copy | Selected for each workspace |
+| ------------- | ------------------------------------------------- | ---------- | --------------------------- |
+| Remote        | In `remotes:` of a service or of a resource       | Yes        | Yes                         |
+| External part | In the top-level `external:`, next to `services:` | No         | No                          |
+
+References read the two with the same form. `${booking.internal_url}` reads the remote when the workspace selects it. `${stripe.url}` reads the external part. See [template examples](/localspace/guides/template-examples/) for complete templates.
 
 ## List the remotes in the template
 

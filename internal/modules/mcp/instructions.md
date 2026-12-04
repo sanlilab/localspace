@@ -13,9 +13,14 @@ agents.
   `anyway: true` only if the user agrees.
 - `new_workspace` and `up` refuse if the template wants localspace to answer a domain that this machine does not answer.
   Show the message to the user. Do not add the domain yourself. Call again after the user adds it.
-- A service or a resource with a `remote` runs elsewhere, for example on staging. localspace does not start or stop it,
-  and `exec` and `logs` do not work for it. To use one, give `remote:<name>` or a URL in `picks` of `new_workspace` or
-  `set`.
+- A remote is a deployment off this machine, for example a copy on staging. A service or a resource can use one.
+  localspace does not start or stop it, and `exec` and `logs` do not work for it. The unit has a `remote` in the JSON
+  of the workspace. To use one, give `remote:<name>` or a URL in `picks` of `new_workspace` or `set`.
+- The workspace JSON has `external` if the template lists parts that are external to the workspace and that have no
+  service or resource. Each part is a remote with a `url` and a `status`. A status of `unreachable` has a `problem`.
+  Show it to the user.
+- To write or change a template, or the `.localspace.yaml` of a repository, read the guide that the command
+  `lo skill template` prints. Check a template with `validate_template`. It lists problems with a line and a column.
 - Run tests with `exec` in the service. The command has the env and the directory of the service, or it runs in the
   container of the service.
 - If a call fails, it returns {"error": {"code", "message"}}. These are the codes:

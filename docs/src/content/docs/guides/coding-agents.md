@@ -19,6 +19,17 @@ You can use the two ways together.
 
 The guide tells the agent how to find its workspace and how to start it. It also tells how to read logs, how to run tests and how to clean up. `lo skill --json` prints the same text in the `markdown` field.
 
+## Give the template guide to the agent
+
+An agent can also write or change a template, or the `.localspace.yaml` file of a repository. For this work, `lo skill template` prints a second guide.
+
+1. Run `lo skill template` to read the guide.
+2. Tell the agent to run `lo skill template` before it writes a template.
+
+The guide tells where templates live and which fields the file has. It gives the syntax of the references, and it has short examples. It tells the agent to check the file with `lo template validate <name>` and to read the [template reference](/localspace/reference/template/) for all fields. `lo skill template --json` prints the text in the `markdown` field. An unknown topic fails with the code `invalid`.
+
+The MCP server does not print the guide. An agent that uses MCP runs `lo skill template` in a shell, and checks a template with the tool `validate_template`.
+
 ## Turn on the MCP server
 
 The MCP server is off by default. It lets an agent start and stop workspaces and run commands in services. You decide to give that power to agents. When the server is off, `lo mcp` stops and prints an error.

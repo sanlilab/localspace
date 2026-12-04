@@ -120,7 +120,7 @@ func builtins(i do.Injector) []contract.Tool {
 	return []contract.Tool{
 		tool(i, "workspaces", contract.ToolReads,
 			"List every workspace: status, sources (each with the path it runs from), services (with hostPort and "+
-				"publicUrl) and resources.",
+				"publicUrl), resources and external (what the services use outside the workspace).",
 			func(ctx context.Context, c contract.Core, _ none) ([]contract.Workspace, error) { return c.List(ctx) }),
 		tool(i, "workspace", contract.ToolReads, "Get one workspace, by name or by a directory of its git worktree.",
 			getWorkspace),

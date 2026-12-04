@@ -1,0 +1,245 @@
+# Write a template for localspace
+
+A template tells localspace which services and resources make up a system. Read this guide when you write or change a template, or the `.localspace.yaml` of a repository. To run a workspace, read the guide of `lo skill`.
+
+Read the [template reference](https://sanlilab.github.io/localspace/reference/template/) for all fields. This guide gives the shape and short examples. The reference is the source of truth. Do not use a field that the reference does not list.
+
+## Where the file is
+
+There are two modes. The mode decides the file name.
+
+| Mode | File | Source of the code |
+| --- | --- | --- |
+| Template | `<template directory>/<name>/localspace.yaml` | Each service names a `repo` from `repos`. |
+| Worktree | `.localspace.yaml` at the root of a git repository | Each service runs from the worktree that holds the file. |
+
+- `lo template ls --json` lists the templates and the directory of each. The default directory is `~/.config/localspace/templates`. The name of the directory is the name of the template.
+- In worktree mode, the file has no `repos` and no `repo` field. `lo up` in the worktree reads the file.
+- Paths in the file start at the directory of the file. A path that starts with `~/` is in the home directory.
+- Strict mode: an unknown field or a value of an incorrect type is a problem.
+
+## The shape
+
+| Key | Meaning |
+| --- | --- |
+| `defaults.ref` | The branch that a repo uses when nothing else selects one. |
+| `repos` | Template mode only. Names of git repositories on this machine. A value is a path, or a mapping with `path` and `ref`. |
+| `services` | The processes and containers. Fields include `repo`, `port`, `expose`, `host`, `command`, `install`, `setup`, `ready`, `env`, `depends_on`, `image`, `attrs`, `remotes` and `default`. |
+| `resources` | The stateful dependencies. `kind` is `postgres`, `mongo`, `redis`, `s3` or `volume`. Fields include `version`, `seed` and `remotes`. |
+| `external` | The parts that the services use and that are external to the workspace. Each part has a `url` and `attrs`. Today each part is a remote. |
+| `domains` | The domains of the `host` names of the services. |
+
+A remote is a deployment off this machine, given by a URL. A service or a resource lists its remotes in `remotes`. A workspace selects one with `lo new` or `lo set`. The top-level `external` lists parts that have no service or resource of the template, such as the sandbox API of a third party.
+
+The name of a service, a resource and a part of `external` must be different from each other. It has lowercase letters, digits and dashes only.
+
+## References
+
+A reference is `${...}`. It works in the values of `env` of a service, and in the `url` and `attrs` of a remote.
+
+| Reference | Value |
+| --- | --- |
+| `${api.internal_url}` | The address with which a service reaches `api`. Use it between services. |
+| `${api.public_url}` | The URL that a browser uses. `api` must have `expose: true`. |
+| `${db.url}` | The URL of a resource. A `postgres` resource also has `host`, `port`, `name` and `readonly_url`. |
+| `${stripe.key}` | The attribute `key` of `external.stripe`, or of an `attrs` entry. |
+| `${secret:stripe/test_key}` | A secret. Set it with `lo secret set <path>`. Do not write a secret in the file. |
+| `${env:NAME}` | A variable of the environment of `lo`. |
+| `${workspace.name}` | The name of the workspace. |
+
+An internal reference has a different value for each consumer. Use `public_url` only for a value that a browser reads, such as the API address in a frontend. `${...}` does not work in `command`, `setup`, `ready` or `seed`. These commands get the resolved `env` from the shell.
+
+## Check the template
+
+1. Run `lo template validate <name>`. It starts nothing.
+2. If the file is correct, the output is `<file>: template <name> is valid` and the exit code is 0.
+3. If the file has problems, lo prints one line for each problem, as `<file>:<line>:<column>: <message>`. The exit code is 1. With `--json`, the `problems` list has `line`, `column`, `path` and `message`.
+4. Correct each problem. Run the command again until it prints `is valid`.
+
+These are the problems that you will see:
+
+- `unknown field "prot"`: the field name is not correct.
+- `expose needs a port`: a service with `expose: true` has no `port`.
+- `postgres resource "db" has no urll; use url, readonly_url, host, port, name`: a reference to an attribute that the resource does not have.
+- `unknown repo "web"; repos are listed under repos`: a service names a repo that `repos` does not have.
+
+`lo template ls` shows the number of problems of each template. A template that has a problem does not start. `lo template validate` does not read `.localspace.yaml`. In worktree mode, read the problems from `lo up`, which refuses to start a file that has problems.
+
+## Use the template
+
+1. Run `lo new <workspace> --template <name> [<service>=<branch> ...]`. Without a branch for a repo, lo uses `ref` of the repo or `defaults.ref`.
+2. Run `lo up <workspace>`. It waits until each service is ready.
+3. If a service fails, run `lo logs <workspace> <service>`. If it crashed, run `lo runs <workspace> <service>`.
+4. After a change in the template, run `lo up <workspace>` again. A service that runs keeps its command until it restarts.
+
+## Examples
+
+Each example is complete. Change the names and paths.
+
+### One repository and a database
+
+```yaml title="localspace.yaml"
+defaults:
+  ref: main
+
+repos:
+  app: ~/code/app
+
+services:
+  app:
+    repo: app
+    port: 3000
+    expose: true
+    command: npm run dev -- --port $PORT
+    env:
+      DATABASE_URL: ${db.url}
+
+resources:
+  db:
+    kind: postgres
+```
+
+### A web service, an API, a database and a cache
+
+`web` calls `api` from its server, and the browser calls `api` too. So `web` gets the internal URL and the public URL. `depends_on` makes `api` start after `db`, and `web` start after `api`.
+
+```yaml title="localspace.yaml"
+defaults:
+  ref: main
+
+repos:
+  web: ~/code/web
+  api: ~/code/api
+
+services:
+  web:
+    repo: web
+    port: 3000
+    expose: true
+    depends_on: [api]
+    env:
+      API_URL: ${api.internal_url}
+      NEXT_PUBLIC_API_URL: ${api.public_url}
+  api:
+    repo: api
+    port: 8080
+    expose: true
+    ready: /health
+    setup: npm run migrate
+    depends_on: [db]
+    env:
+      DATABASE_URL: ${db.url}
+      CACHE_URL: ${cache.url}
+
+resources:
+  db:
+    kind: postgres
+    seed:
+      run: npm run seed
+      service: api
+  cache:
+    kind: redis
+```
+
+### A monorepo in worktree mode
+
+The repository installs all packages at its root. So the service sets `install: false` and does the install in `setup`.
+
+```yaml title=".localspace.yaml"
+services:
+  web:
+    dir: apps/web
+    port: 3000
+    expose: true
+    install: false
+    setup: pnpm install --frozen-lockfile --filter web...
+    command: pnpm --filter web dev --port $PORT
+    env:
+      DATABASE_URL: ${db.url}
+
+resources:
+  db:
+    kind: postgres
+```
+
+### A service with a remote
+
+`booking` runs from the code on this machine. It also has a remote on staging, and the remote is the default. The remote must give each attribute in `attrs`. A secret keeps the key out of the file.
+
+```yaml title="localspace.yaml"
+defaults:
+  ref: main
+
+repos:
+  api: ~/code/api
+  web: ~/code/web
+
+services:
+  booking:
+    repo: api
+    port: 8080
+    attrs:
+      api_key: dev-key
+    remotes:
+      staging:
+        url: https://booking.staging.acme.com
+        ready: /health
+        attrs:
+          api_key: ${secret:booking/staging_key}
+    default: staging
+  web:
+    repo: web
+    port: 3000
+    env:
+      BOOKING_URL: ${booking.internal_url}
+      BOOKING_KEY: ${booking.api_key}
+```
+
+Without a selection for `booking`, a workspace uses the remote, because `default` is `staging`. To run `booking` from your code, use `lo new <workspace> --template <name> booking=<branch>`.
+
+### A part that is external to the workspace
+
+`stripe` has no service or resource in the template. The service reads its URL and its key with references.
+
+```yaml title="localspace.yaml"
+defaults:
+  ref: main
+
+repos:
+  api: ~/code/api
+
+services:
+  api:
+    repo: api
+    port: 8080
+    env:
+      STRIPE_URL: ${stripe.url}
+      STRIPE_KEY: ${stripe.key}
+
+external:
+  stripe:
+    url: https://api.stripe.com
+    attrs:
+      key: ${secret:stripe/test_key}
+```
+
+### A public name in a domain that you select
+
+The name of the service is `app.<workspace>.acme.com`. `host` must be in a domain of `domains`. If this machine does not answer the domain, `lo new` and `lo up` refuse with `conflict`. Tell the user. Run again with `--yes` only if the user agrees.
+
+```yaml title="localspace.yaml"
+defaults:
+  ref: main
+
+repos:
+  web: ~/code/web
+
+domains: [acme.com]
+
+services:
+  web:
+    repo: web
+    port: 3000
+    expose: true
+    host: app.{workspace}.acme.com
+```

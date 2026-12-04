@@ -502,6 +502,12 @@ func setCommand(i do.Injector) *cobra.Command {
 //go:embed skill.md
 var skill string
 
+//go:embed skill_template.md
+var skillTemplate string
+
+// skillTopicTemplate is the topic of the guide to write a template.
+const skillTopicTemplate = "template"
+
 // skillDoc is what `lo skill` reports.
 type skillDoc struct {
 	Markdown string `json:"markdown"`
@@ -509,11 +515,25 @@ type skillDoc struct {
 
 func skillCommand() *cobra.Command {
 	return &cobra.Command{
-		Use:   "skill",
+		Use:   "skill [template]",
 		Short: "Print the guide coding agents follow to use localspace",
-		Args:  cobra.NoArgs,
+		Long: "Print the guide that coding agents follow to use localspace. " +
+			"With the topic template, print the guide to write a template.",
+		Args:      cobra.MaximumNArgs(1),
+		ValidArgs: []cobra.Completion{skillTopicTemplate},
 		RunE: kernel.Handle(
-			func(*cobra.Command, []string) (skillDoc, error) { return skillDoc{Markdown: skill}, nil },
+			func(_ *cobra.Command, args []string) (skillDoc, error) {
+				if len(args) == 0 {
+					return skillDoc{Markdown: skill}, nil
+				}
+
+				if args[0] != skillTopicTemplate {
+					return skillDoc{}, contract.Errorf(contract.Invalid, "%q is not a skill topic, the topic is %s",
+						args[0], skillTopicTemplate)
+				}
+
+				return skillDoc{Markdown: skillTemplate}, nil
+			},
 			func(w io.Writer, s skillDoc) error {
 				_, err := io.WriteString(w, s.Markdown)
 

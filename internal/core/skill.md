@@ -7,6 +7,9 @@ with other agents.
 If your client has the MCP server of lo (`lo mcp`), its tools do the same as the commands below. The tools check the
 arguments.
 
+To write or change a template, or the `.localspace.yaml` of a repository, run `lo skill template`. It prints a second
+guide for that work.
+
 Each command takes `--json`. Read stdout as JSON. If lo refuses a command, it exits with a non-zero code and prints
 `{"error": {"code": ..., "message": ...}}`. These are the codes:
 
@@ -19,15 +22,22 @@ Each command takes `--json`. Read stdout as JSON. If lo refuses a command, it ex
 
 ## Find your workspace
 
-- `lo ls --json` lists all workspaces. A workspace has `name`, `status`, `sources`, `services` and `resources`.
-  Each source has a `path`, which is the checkout that it runs from. Each service has `hostPort` and `publicUrl`.
+- `lo ls --json` lists all workspaces. A workspace has `name`, `status`, `sources`, `services`, `resources` and, if the
+  template has parts external to the workspace, `external`. Each source has a `path`, which is the checkout that it runs
+  from. Each service has `hostPort` and `publicUrl`.
 - If you work in a git worktree of a repository with `.localspace.yaml`, run `lo up` there with no name. It makes and
   starts the workspace with the name of your branch (`feature/x` becomes `feature-x`). It runs your worktree in place.
 - To use a template, run `lo new <name> --template <t> <service>=<your-branch>`, then `lo up <name>`. If your
   worktree is on that branch, lo uses the worktree in place.
-- A service or a resource can run on a remote, such as a copy on staging. lo does not start or stop it. A service with
-  a `remote` in `lo ls --json` has no process on this machine. Do not run `lo exec` or `lo logs` for it. To use one,
-  add `<service>=remote:<name>` or `<service>=<url>` to `lo new` or `lo set`.
+- To change the branch of a service in a workspace, run `lo set <name> <service>=<branch>`. lo keeps the data and
+  restarts the service. It refuses if a worktree that it must replace holds unsaved work.
+- A remote is a deployment off this machine, such as a copy on staging. A service or a resource can use one. lo does
+  not start or stop it. A service or a resource with a `remote` in `lo ls --json` has no process on this machine. Do
+  not run `lo exec` or `lo logs` for it. To use one, add `<service>=remote:<name>` or `<service>=<url>` to `lo new` or
+  `lo set`.
+- Each part in `external` is a remote that the template lists at the top level. It has no service or resource. It has
+  a `url` and a `status`. The status is `reachable` or `unreachable` if the remote has a check, if not `remote`. A part
+  with the status `unreachable` has a `problem`. Tell the user.
 
 ## Run, read, test
 
@@ -38,7 +48,8 @@ Each command takes `--json`. Read stdout as JSON. If lo refuses a command, it ex
 - If the template has domains that this machine does not answer, `lo new` and `lo up` refuse with `conflict` and name
   them. Tell the user. Run again with `--yes` only if the user agrees to add the domains.
 - `lo env <ws> <service> --json` prints the resolved env of a service. It masks secrets.
-- `lo logs <ws> [service ...] -f --json` streams log lines, one JSON object for each line.
+- `lo logs <ws> [unit ...] -f --json` streams log lines, one JSON object for each line. Output that goes to a file has
+  no color codes.
 - `lo stats <ws> --json` shows the CPU and memory that each service and resource uses now.
 - `lo runs <ws> <service>` lists the logs of earlier runs of the service. lo keeps a log each time the service starts
   again. Add a run ID to print one log. The log shows the reason for a crash.
@@ -46,7 +57,7 @@ Each command takes `--json`. Read stdout as JSON. If lo refuses a command, it ex
 - `lo commits <ws> <service> --json` shows the branch, the checkout, the unsaved work and the latest commits of a
   service.
 - `lo exec <ws> <service> -- <command> [args ...]` runs your tests in the directory of the service with its env, or in
-  its container. lo exits with the exit code of the command. `lo logs` output that goes to a file has no color codes.
+  its container. lo exits with the exit code of the command.
 - `lo db reset <ws> <resource> --yes` makes a database again from its seed. Use it when your migrations must start
   from a clean state.
 - `lo down <ws>` stops all units. It keeps the worktrees and the data.

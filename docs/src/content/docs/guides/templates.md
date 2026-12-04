@@ -5,7 +5,7 @@ description: List the repositories, services and resources of a system in a temp
 
 A template is the description of a system. You write it one time. It lists the repositories, the services that run from them, and the resources that the services use. Then `lo new` makes any number of workspaces from it.
 
-This guide shows how to write a template, and how localspace finds out how each service runs. For each field, see the [template reference](/localspace/reference/template/).
+This guide shows how to write a template, and how localspace finds out how each service runs. For each field, see the [template reference](/localspace/reference/template/). For complete templates that you can copy, see the [template examples](/localspace/guides/template-examples/).
 
 ## Where templates live
 
@@ -262,6 +262,7 @@ If you give no `--name`, the template takes the name of the current directory. U
 
 ## Related
 
+- [Template examples](/localspace/guides/template-examples/) gives complete templates to copy.
 - [Template reference](/localspace/reference/template/) gives each field.
 - [References](/localspace/reference/references/) gives each `${...}` form.
 - [Select branches](/localspace/guides/branches/) shows how a workspace selects the source of each service.

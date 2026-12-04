@@ -45,6 +45,7 @@ export default defineConfig({
           label: "Guides",
           items: [
             "guides/templates",
+            "guides/template-examples",
             "guides/branches",
             "guides/resources",
             "guides/public-urls",
