@@ -1,0 +1,47 @@
+defaults:
+  ref: develop
+
+repos:
+  booking-service: ~/code/booking-service
+  payment-service: ~/code/payment-service
+
+services:
+  booking:
+    repo: booking-service
+    port: 8080
+    attrs:
+      api_key: dev-key
+    remotes:
+      staging:
+        url: https://booking.staging.acme.com
+        ready: /health
+        attrs:
+          api_key: ${secret:booking/staging_key}
+      qa:
+        url: ${env:BOOKING_QA_URL}
+        attrs:
+          api_key: ${secret:booking/qa_key}
+    default: staging
+  payment:
+    repo: payment-service
+    env:
+      BOOKING_URL: ${booking.internal_url}
+      BOOKING_HOST: ${booking.host}
+      BOOKING_API_KEY: ${booking.api_key}
+      BOOKING_DB: ${booking-db.url}
+      BOOKING_DB_NAME: ${booking-db.name}
+      STRIPE_KEY: ${stripe.key}
+      STRIPE_URL: ${stripe.url}
+
+resources:
+  booking-db:
+    kind: postgres
+    remotes:
+      staging:
+        url: ${secret:booking-db/staging_url}
+
+remotes:
+  stripe:
+    url: https://api.stripe.com
+    attrs:
+      key: ${secret:stripe/test_key}

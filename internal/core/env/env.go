@@ -14,6 +14,7 @@ import (
 
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/ref"
+	"github.com/sanlilab/localspace/internal/core/remote"
 	"github.com/sanlilab/localspace/internal/core/template"
 )
 
@@ -81,6 +82,18 @@ type Target struct {
 	Server *Server
 	// Refs are a resource's attributes as a consumer at an address sees them.
 	Refs func(contract.Address) map[string]string
+	// Attrs are the values, as the template writes them, of the extra attributes a service has when it runs here.
+	Attrs map[string]string
+	// Remote is set for a service or resource that runs elsewhere: references read its URL and attributes, and
+	// every consumer gets them as they are, whatever the consumer runs as.
+	Remote *Remote
+}
+
+// Remote is the URL and attributes of a service or resource that runs elsewhere, as the template or the workspace
+// writes them: they may hold ${secret:...} and ${env:...}.
+type Remote struct {
+	URL   string
+	Attrs map[string]string
 }
 
 // Server is a shared resource server.
@@ -138,42 +151,69 @@ func Build(in Input) ([]contract.EnvVar, error) {
 type builder struct {
 	in   Input
 	vars map[string]contract.EnvVar
+	// secret is set while a value expands when a secret went into it.
+	secret bool
 }
 
 func (b *builder) set(key, value string) error {
-	secret := false
+	b.secret = false
 
-	expanded, err := ref.Expand(value, func(r ref.Ref) (string, error) {
-		if r.Kind == ref.Secret {
-			secret = true
-		}
-
-		return b.resolve(r)
-	})
+	expanded, err := ref.Expand(value, b.resolve)
 	if err != nil {
 		return contract.Errorf(contract.Invalid, "%s %s: %w", b.in.Service, key, err)
 	}
 
-	b.vars[key] = contract.EnvVar{Name: key, Value: expanded, Secret: secret}
+	b.vars[key] = contract.EnvVar{Name: key, Value: expanded, Secret: b.secret}
 
 	return nil
 }
 
+// plain expands a value that stands alone, an attribute or a remote's URL, which holds secrets and variables only.
+func (b *builder) plain(value string) (string, error) {
+	out, secret, err := Plain(value, b.in.Secret)
+	b.secret = b.secret || secret
+
+	return out, err
+}
+
+// Plain expands the ${secret:...} and ${env:...} references in value, which stands alone, such as the URL of a
+// remote; it reports whether a secret went into the result. Any other reference is an error.
+func Plain(value string, secret func(path string) (string, error)) (string, bool, error) {
+	secretUsed := false
+
+	out, err := ref.Expand(value, func(r ref.Ref) (string, error) {
+		switch r.Kind {
+		case ref.Secret:
+			if secret == nil {
+				return "", contract.Errorf(contract.Unavailable, "no secret store to resolve %s", r.Raw)
+			}
+
+			secretUsed = true
+
+			return secret(r.Path)
+		case ref.Env:
+			v, ok := os.LookupEnv(r.Name)
+			if !ok {
+				return "", contract.Errorf(contract.Invalid, "env %s is not set", r.Name)
+			}
+
+			return v, nil
+		default:
+			return "", contract.Errorf(
+				contract.Invalid,
+				"%s: a remote or an attribute may use ${secret:...} and ${env:...} only",
+				r.Raw,
+			)
+		}
+	})
+
+	return out, secretUsed, err
+}
+
 func (b *builder) resolve(r ref.Ref) (string, error) {
 	switch r.Kind {
-	case ref.Secret:
-		if b.in.Secret == nil {
-			return "", contract.Errorf(contract.Unavailable, "no secret store to resolve %s", r.Raw)
-		}
-
-		return b.in.Secret(r.Path)
-	case ref.Env:
-		v, ok := os.LookupEnv(r.Name)
-		if !ok {
-			return "", contract.Errorf(contract.Invalid, "env %s is not set", r.Name)
-		}
-
-		return v, nil
+	case ref.Secret, ref.Env:
+		return b.plain(r.Raw)
 	case ref.Workspace:
 		if r.Attr == "slug" {
 			return b.in.Workspace.Slug, nil
@@ -185,6 +225,10 @@ func (b *builder) resolve(r ref.Ref) (string, error) {
 	t, ok := b.in.Targets[r.Name]
 	if !ok {
 		return "", contract.Errorf(contract.Invalid, "%s: unknown service or resource %s", r.Raw, r.Name)
+	}
+
+	if t.Remote != nil {
+		return b.remoteAttr(r, t.Remote)
 	}
 
 	addr := Address(b.in.Consumer, b.in.HostAlias, t)
@@ -218,8 +262,32 @@ func (b *builder) resolve(r ref.Ref) (string, error) {
 
 		return strconv.Itoa(b.in.PublicPort(r.Name)), nil
 	default:
-		return "", contract.Errorf(contract.Invalid, "%s: service %s has no %s", r.Raw, r.Name, r.Attr)
+		raw, listed := t.Attrs[r.Attr]
+		if !listed {
+			return "", contract.Errorf(contract.Invalid, "%s: service %s has no %s", r.Raw, r.Name, r.Attr)
+		}
+
+		return b.plain(raw)
 	}
+}
+
+// remoteAttr is attribute r of a service or resource that runs elsewhere: what its attributes list, else what its
+// URL gives.
+func (b *builder) remoteAttr(r ref.Ref, rm *Remote) (string, error) {
+	if raw, listed := rm.Attrs[r.Attr]; listed {
+		return b.plain(raw)
+	}
+
+	url, err := b.plain(rm.URL)
+	if err != nil {
+		return "", err
+	}
+
+	if v, ok := remote.Derive(url)[r.Attr]; ok {
+		return v, nil
+	}
+
+	return "", contract.Errorf(contract.Invalid, "%s: the remote of %s gives no %s", r.Raw, r.Name, r.Attr)
 }
 
 // Address is how a consumer that runs as consumer reaches t; hostAlias is how the consumer's containers

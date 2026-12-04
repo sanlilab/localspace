@@ -450,6 +450,21 @@ func (q *Queries) SetSourcePath(ctx context.Context, arg SetSourcePathParams) er
 	return err
 }
 
+const setSourceServices = `-- name: SetSourceServices :exec
+UPDATE sources SET services = ? WHERE owner = ? AND repo = ?
+`
+
+type SetSourceServicesParams struct {
+	Services string
+	Owner    string
+	Repo     string
+}
+
+func (q *Queries) SetSourceServices(ctx context.Context, arg SetSourceServicesParams) error {
+	_, err := q.db.ExecContext(ctx, setSourceServices, arg.Services, arg.Owner, arg.Repo)
+	return err
+}
+
 const setWorkspaceStatus = `-- name: SetWorkspaceStatus :execrows
 UPDATE workspaces SET status = ?1, updated_at = ?2
 WHERE id = ?3 AND status != ?1

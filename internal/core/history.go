@@ -63,8 +63,12 @@ func (c *Core) serviceCheckout(ctx context.Context, name, service string) (db.So
 		return slices.Contains(servicesOf(s), service)
 	})
 	if idx < 0 {
-		return db.Source{}, "", "", contract.Errorf(contract.NotFound,
-			"workspace %s has no source for %s; a shared service's source is its shared instance's", name, service)
+		return db.Source{}, "", "", contract.Errorf(
+			contract.NotFound,
+			"workspace %s has no source for %s; a shared service's source is its shared instance's, and a service on a remote has none",
+			name,
+			service,
+		)
 	}
 
 	s := sources[idx]

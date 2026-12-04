@@ -243,11 +243,13 @@ func newCommand(i do.Injector) *cobra.Command {
 		req       contract.NewRequest
 		isolation []string
 		env       []string
+		attrs     []string
 		yes       bool
 	)
 
 	cmd := &cobra.Command{
-		Use:               "new <workspace> --template <template> [service=ref|repo=ref|service=<path> ...]",
+		Use: "new <workspace> --template <template> " +
+			"[service=ref|repo=ref|service=<path>|service=remote:<name>|service=<url> ...]",
 		Short:             "Resolve a workspace's sources and resources and record it",
 		Args:              cobra.MinimumNArgs(1),
 		ValidArgsFunction: cobra.NoFileCompletions,
@@ -264,7 +266,11 @@ func newCommand(i do.Injector) *cobra.Command {
 					return contract.Workspace{}, err
 				}
 
-				if req.Env, err = parseEnv(env); err != nil {
+				if req.Env, err = parseDotted(env, "--env", "service.KEY=value"); err != nil {
+					return contract.Workspace{}, err
+				}
+
+				if req.Attrs, err = parseDotted(attrs, "--attr", "unit.attribute=value"); err != nil {
 					return contract.Workspace{}, err
 				}
 
@@ -294,6 +300,8 @@ func newCommand(i do.Injector) *cobra.Command {
 	cmd.Flags().StringSliceVar(&req.Share, "share", nil, "services that use a shared instance")
 	cmd.Flags().StringSliceVar(&req.Own, "own", nil, "services that the template shares but this workspace runs itself")
 	cmd.Flags().StringArrayVar(&env, "env", nil, "service.KEY=value that replaces the template's value, repeatable")
+	cmd.Flags().StringArrayVar(&attrs, "attr", nil,
+		"unit.attribute=value for the remote of a service or resource, repeatable")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false,
 		"add the domains of the template that this machine does not answer, with no prompt")
 	_ = cmd.MarkFlagRequired("template")
@@ -315,11 +323,15 @@ func lsCommand(i do.Injector) *cobra.Command {
 				_, _ = fmt.Fprintln(tw, "NAME\tTEMPLATE\tSTATUS\tSERVICES")
 
 				for _, ws := range list {
-					running, restart := 0, ""
+					running, remotes, restart := 0, 0, ""
 
 					for _, s := range ws.Services {
 						if s.Status == contract.UnitRunning {
 							running++
+						}
+
+						if s.Remote != nil {
+							remotes++
 						}
 
 						if s.NextURL != "" {
@@ -327,8 +339,12 @@ func lsCommand(i do.Injector) *cobra.Command {
 						}
 					}
 
+					if remotes > 0 {
+						restart = fmt.Sprintf(", %d remote", remotes) + restart
+					}
+
 					_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%d/%d running%s\n", ws.Name, ws.Template, ws.Status,
-						running, len(ws.Services), restart)
+						running, len(ws.Services)-remotes, restart)
 				}
 
 				return tw.Flush()
@@ -405,7 +421,12 @@ func writeWorkspace(w io.Writer, ws contract.Workspace) error {
 			addr = "shared " + s.Shared
 		}
 
-		_, _ = fmt.Fprintf(tw, "  service %s\t%s\t%s\t%s\n", s.Name, s.Run, s.Status, addr)
+		run := string(s.Run)
+		if s.Remote != nil {
+			run, addr = "-", describeRemote(*s.Remote)
+		}
+
+		_, _ = fmt.Fprintf(tw, "  service %s\t%s\t%s\t%s\n", s.Name, run, s.Status, addr)
 	}
 
 	for _, r := range ws.Resources {
@@ -414,10 +435,36 @@ func writeWorkspace(w io.Writer, ws contract.Workspace) error {
 			addr = fmt.Sprintf("127.0.0.1:%d", r.HostPort)
 		}
 
-		_, _ = fmt.Fprintf(tw, "  resource %s\t%s %s\t%s\t%s\n", r.Name, r.Kind, r.Isolation, r.Status, addr)
+		kind := r.Kind + " " + string(r.Isolation)
+		if r.Remote != nil {
+			kind, addr = r.Kind, describeRemote(*r.Remote)
+		}
+
+		_, _ = fmt.Fprintf(tw, "  resource %s\t%s\t%s\t%s\n", r.Name, kind, r.Status, addr)
+	}
+
+	for _, r := range ws.Remotes {
+		_, _ = fmt.Fprintf(tw, "  remote %s\t-\t%s\t%s\n", r.Name, r.Status, describeRemote(contract.RemoteUnit{
+			URL: r.URL, Problem: r.Problem,
+		}))
 	}
 
 	return tw.Flush()
+}
+
+// describeRemote is a remote as a table cell shows it: the remote of the template or the URL entered, the URL, and why
+// it does not answer.
+func describeRemote(r contract.RemoteUnit) string {
+	out := r.URL
+	if r.Name != "" {
+		out = r.Label() + " " + r.URL
+	}
+
+	if r.Problem != "" {
+		out += " (" + r.Problem + ")"
+	}
+
+	return out
 }
 
 // parsePairs reads key=value arguments.
@@ -445,23 +492,24 @@ func parseIsolation(args []string) (map[string]contract.Isolation, error) {
 	return lo.MapValues(pairs, func(v, _ string) contract.Isolation { return contract.Isolation(v) }), nil
 }
 
-// parseEnv reads service.KEY=value arguments into service → key → value.
-func parseEnv(args []string) (map[string]map[string]string, error) {
+// parseDotted reads the arguments of flag, each a unit.key=value, into unit → key → value; form is how an
+// argument is written, for the error.
+func parseDotted(args []string, flag, form string) (map[string]map[string]string, error) {
 	out := map[string]map[string]string{}
 
 	for _, a := range args {
 		k, v, ok := strings.Cut(a, "=")
-		svc, key, dotted := strings.Cut(k, ".")
+		unit, key, dotted := strings.Cut(k, ".")
 
-		if !ok || !dotted || svc == "" || key == "" {
-			return nil, contract.Errorf(contract.Invalid, "--env %q is not service.KEY=value", a)
+		if !ok || !dotted || unit == "" || key == "" {
+			return nil, contract.Errorf(contract.Invalid, "%s %q is not %s", flag, a, form)
 		}
 
-		if out[svc] == nil {
-			out[svc] = map[string]string{}
+		if out[unit] == nil {
+			out[unit] = map[string]string{}
 		}
 
-		out[svc][key] = v
+		out[unit][key] = v
 	}
 
 	return out, nil

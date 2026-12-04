@@ -49,6 +49,8 @@ type run struct {
 	restarting map[string]bool
 	// warnings are what the run tells the user besides what failed: a service that runs with an older plan.
 	warnings []string
+	// remoteErr is why a remote that a service depends on did not answer, by remote; nil when it did.
+	remoteErr map[string]error
 }
 
 // Up implements [contract.Core].
@@ -152,6 +154,7 @@ func (c *Core) upHeld(
 	}
 
 	c.ensureCA(ctx, l)
+	c.remoteStates(ctx, row, l.remotes, true)
 	c.runUnits(ctx, ru, ownServices(l, services), filterOwn(resources, l.resources))
 
 	if err = c.applyRoutes(ctx); err != nil {
@@ -235,7 +238,8 @@ func (c *Core) settleRestarting(ctx context.Context, row db.Workspace) {
 }
 
 // runUnits starts resources, then services in dependency order; a service whose depends_on names one that failed
-// does not start.
+// does not start. A remote is never started: a service that depends on one waits for its ready check, and does not
+// start when the remote does not answer.
 func (c *Core) runUnits(ctx context.Context, ru *run, services, resources []string) {
 	for _, name := range resources {
 		c.startResource(ctx, ru, name)
@@ -245,6 +249,18 @@ func (c *Core) runUnits(ctx context.Context, ru *run, services, resources []stri
 		deps := ru.l.t.Services[name].DependsOn
 		if i := slices.IndexFunc(deps, func(d string) bool { return slices.Contains(ru.failed, d) }); i >= 0 {
 			c.fail(ctx, ru, name, false, fmt.Errorf("%s depends on %s, which did not start", name, deps[i]))
+
+			continue
+		}
+
+		if dep, err := c.waitRemotes(ctx, ru, deps); err != nil {
+			c.fail(
+				ctx,
+				ru,
+				name,
+				false,
+				fmt.Errorf("%s depends on %s, a remote that does not answer: %w", name, dep, err),
+			)
 
 			continue
 		}
@@ -349,13 +365,13 @@ func (c *Core) syncUnits(ctx context.Context, l *loaded) error {
 	var services, resources []string
 
 	for name := range l.base.Services {
-		if _, ok := l.units[name]; !ok && !isShared(l, name) {
+		if _, ok := l.units[name]; !ok && !isShared(l, name) && !l.away(name) {
 			services = append(services, name)
 		}
 	}
 
 	for name := range l.base.Resources {
-		if _, ok := l.resources[name]; !ok && !isShared(l, name) {
+		if _, ok := l.resources[name]; !ok && !isShared(l, name) && !l.away(name) {
 			resources = append(resources, name)
 		}
 	}

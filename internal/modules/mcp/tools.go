@@ -63,12 +63,16 @@ type templateArg struct {
 type newArg struct {
 	Name     string            `json:"name"            jsonschema:"the new workspace's name"`
 	Template string            `json:"template"        jsonschema:"the template it comes from"`
-	Picks    map[string]string `json:"picks,omitempty" jsonschema:"a branch or a checkout path per service or repository; the template's default for the rest"`
+	Picks    map[string]string `json:"picks,omitempty" jsonschema:"a branch or a checkout path per service or repository, or remote:<name> or a URL for a service or resource that runs elsewhere; the template's default for the rest"`
+	// Attrs are attributes of the remotes that picks choose, by service or resource.
+	Attrs map[string]map[string]string `json:"attrs,omitempty" jsonschema:"attributes for the remote of a service or resource, by name: {booking: {api_key: ...}}; a value can be \"${secret:path}\""`
 }
 
 type setArg struct {
-	Workspace string            `json:"workspace" jsonschema:"the workspace's name"`
-	Picks     map[string]string `json:"picks"     jsonschema:"a branch or a checkout path per service or repository to switch"`
+	Workspace string            `json:"workspace"       jsonschema:"the workspace's name"`
+	Picks     map[string]string `json:"picks,omitempty" jsonschema:"a branch or a checkout path per service or repository to switch, or remote:<name> or a URL to run a service or resource on a remote"`
+	// Attrs are attributes of the remotes that picks choose, by service or resource.
+	Attrs map[string]map[string]string `json:"attrs,omitempty" jsonschema:"attributes for the remote of a service or resource, by name: {booking: {api_key: ...}}; a value can be \"${secret:path}\""`
 }
 
 type logsArg struct {
@@ -130,9 +134,12 @@ func builtins(i do.Injector) []contract.Tool {
 				return c.ValidateTemplate(ctx, a.Template)
 			}),
 		tool(i, "new_workspace", contract.ToolChanges,
-			"Create a workspace from a template, with a branch or checkout per service; starts nothing (call up).",
+			"Create a workspace from a template, with a branch or checkout per service, or a remote for a service or "+
+				"resource that runs elsewhere; starts nothing (call up).",
 			func(ctx context.Context, c contract.Core, a newArg) (contract.Workspace, error) {
-				ws, err := c.New(ctx, contract.NewRequest{Name: a.Name, Template: a.Template, Picks: a.Picks})
+				ws, err := c.New(ctx, contract.NewRequest{
+					Name: a.Name, Template: a.Template, Picks: a.Picks, Attrs: a.Attrs,
+				})
 
 				return ws, askUserDomains(err)
 			}),
@@ -166,10 +173,11 @@ func builtins(i do.Injector) []contract.Tool {
 				return c.ReleaseCheckout(ctx)
 			}),
 		tool(i, "set", contract.ToolChanges,
-			"Switch services or repositories of a workspace to other branches or checkouts, keeping its data, and "+
-				"restart what ran from them. Refuses while a worktree it would replace holds unsaved work.",
+			"Switch services or repositories of a workspace to other branches or checkouts, or a service or resource "+
+				"to a remote, keeping its data, and restart what ran from them. Refuses while a worktree it would "+
+				"replace holds unsaved work.",
 			func(ctx context.Context, c contract.Core, a setArg) (contract.SetResult, error) {
-				return c.Set(ctx, contract.SetRequest{Name: a.Workspace, Picks: a.Picks})
+				return c.Set(ctx, contract.SetRequest{Name: a.Workspace, Picks: a.Picks, Attrs: a.Attrs})
 			}),
 		tool(i, "remove_workspace", contract.ToolDestroys,
 			"Stop a workspace, drop its resources and worktrees and forget it. Refuses, removing nothing, while a "+

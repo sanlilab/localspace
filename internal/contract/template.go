@@ -52,6 +52,8 @@ type TemplateSummary struct {
 	Repos      []string           `json:"repos"`
 	Services   []TemplateService  `json:"services"`
 	Resources  []TemplateResource `json:"resources"`
+	// Remotes are the names of the remotes that have no local counterpart.
+	Remotes []string `json:"remotes,omitempty"`
 	// Problems is how many problems validation finds; a template with problems cannot be used.
 	Problems int `json:"problems"`
 	// Usage is what its workspaces used on average, nil until something was recorded or with recording off.
@@ -77,6 +79,10 @@ type TemplateService struct {
 	Shared bool   `json:"shared"`
 	// Shareable: the template lets workspaces share it (shareable or shared); nothing else may be shared.
 	Shareable bool `json:"shareable"`
+	// Remotes are the deployments of the service that run elsewhere, which a workspace may use instead; Default is
+	// the one it uses unless it chooses otherwise.
+	Remotes       []string `json:"remotes,omitempty"`
+	DefaultRemote string   `json:"defaultRemote,omitempty"`
 }
 
 // RepoBranches is what a workspace form offers for one repository of a template: its branches, read from git, and
@@ -111,6 +117,9 @@ type TemplateResource struct {
 	Shareable bool `json:"shareable"`
 	// Shared says only shared services use it, so it lives with their shared instance rather than per workspace.
 	Shared bool `json:"shared"`
+	// Remotes and DefaultRemote are as for a service.
+	Remotes       []string `json:"remotes,omitempty"`
+	DefaultRemote string   `json:"defaultRemote,omitempty"`
 }
 
 // TemplateDraft is what `lo init` drafted from the repositories under a directory: the template's YAML, every guess

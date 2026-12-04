@@ -1,4 +1,5 @@
-// Package ready waits until a unit answers: its port on 127.0.0.1 or ::1, an HTTP path, or a command.
+// Package ready waits until a unit answers: its port on 127.0.0.1 or ::1, an HTTP path, or a command. A unit that
+// runs elsewhere answers at its URL.
 package ready
 
 import (
@@ -32,6 +33,9 @@ var loopbacks = []string{"127.0.0.1", "::1"} //nolint:gochecknoglobals // a cons
 type Check struct {
 	// Port is a host port that must answer; 0 when the unit listens on none.
 	Port int
+	// URL is the address of a unit that runs elsewhere. Ready is asked of it, and no port: with no Ready there is
+	// nothing to check.
+	URL string
 	// Ready is the template's ready: "" for the port, "/path" for an HTTP GET, anything else a shell command.
 	Ready string
 	// Dir and Env are where a ready command runs.
@@ -68,9 +72,24 @@ func Wait(ctx context.Context, c Check) (string, error) {
 	}
 }
 
+// Probe asks c once, with no wait, and returns why it does not hold.
+func Probe(ctx context.Context, c Check) error {
+	_, err := once(ctx, c)
+
+	return err
+}
+
 func once(ctx context.Context, c Check) (string, error) {
 	if c.Ready != "" && !strings.HasPrefix(c.Ready, "/") {
 		return "", command(ctx, c)
+	}
+
+	if c.URL != "" {
+		if c.Ready == "" {
+			return "", nil
+		}
+
+		return "", get(ctx, strings.TrimRight(c.URL, "/")+c.Ready)
 	}
 
 	if c.Port == 0 {
@@ -82,7 +101,7 @@ func once(ctx context.Context, c Check) (string, error) {
 		return loopback, err
 	}
 
-	return loopback, get(ctx, loopback, c.Port, c.Ready)
+	return loopback, get(ctx, "http://"+net.JoinHostPort(loopback, strconv.Itoa(c.Port))+c.Ready)
 }
 
 // Answering dials port on both loopback addresses at once and returns the first that answers. A connection that
@@ -147,12 +166,10 @@ func dial(ctx context.Context, addr string, port int) error {
 	return nil
 }
 
-func get(ctx context.Context, loopback string, port int, path string) error {
-	url := "http://" + net.JoinHostPort(loopback, strconv.Itoa(port)) + path
-
+func get(ctx context.Context, url string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return fmt.Errorf("ready %s: %w", path, err)
+		return fmt.Errorf("ready %s: %w", url, err)
 	}
 
 	client := http.Client{

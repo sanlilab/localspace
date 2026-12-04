@@ -109,6 +109,7 @@ func (c *Core) summarize(
 	s := contract.TemplateSummary{
 		Name: name, Dir: dir, DefaultRef: t.Defaults.Ref, Repos: slices.Sorted(maps.Keys(t.Repos)),
 		Services: []contract.TemplateService{}, Resources: []contract.TemplateResource{}, Problems: problems,
+		Remotes: slices.Sorted(maps.Keys(t.Remotes)),
 	}
 
 	for _, n := range slices.Sorted(maps.Keys(t.Services)) {
@@ -140,6 +141,7 @@ func (c *Core) summarize(
 		s.Services = append(s.Services, contract.TemplateService{
 			Name: n, Repo: svc.Repo, Remote: remote, Image: svc.Image, Run: run, Framework: found.Framework,
 			Setup: setup, Port: svc.Port, Expose: svc.Expose, Shared: svc.Shared, Shareable: svc.CanShare(),
+			Remotes: svc.RemoteNames(), DefaultRemote: svc.Default,
 		})
 	}
 
@@ -149,10 +151,18 @@ func (c *Core) summarize(
 		r := t.Resources[n]
 		users := append([]string{}, uses[n]...)
 		s.Resources = append(s.Resources, contract.TemplateResource{
-			Name: n, Kind: r.Kind, Version: r.Version, UsedBy: users,
-			Seeded: r.Seed.File != "" || r.Seed.Run != "", ReadonlyRole: r.ReadonlyRole,
-			Isolation: c.defaultIsolation(r.Kind), Shareable: c.canIsolate(r.Kind, contract.Database),
-			Shared: len(users) > 0 && !slices.ContainsFunc(users, func(u string) bool { return !t.Services[u].Shared }),
+			Name:         n,
+			Kind:         r.Kind,
+			Version:      r.Version,
+			UsedBy:       users,
+			Seeded:       r.Seed.File != "" || r.Seed.Run != "",
+			ReadonlyRole: r.ReadonlyRole,
+			Isolation:    c.defaultIsolation(r.Kind),
+			Shareable:    c.canIsolate(r.Kind, contract.Database),
+			Shared: len(users) > 0 &&
+				!slices.ContainsFunc(users, func(u string) bool { return !t.Services[u].Shared }),
+			Remotes:       r.RemoteNames(),
+			DefaultRemote: r.Default,
 		})
 	}
 

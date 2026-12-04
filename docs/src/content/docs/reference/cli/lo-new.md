@@ -12,13 +12,14 @@ Resolve a workspace's sources and resources and record it.
 ## Usage
 
 ```sh
-lo new <workspace> --template <template> [service=ref|repo=ref|service=<path> ...] [flags]
+lo new <workspace> --template <template> [service=ref|repo=ref|service=<path>|service=remote:<name>|service=<url> ...] [flags]
 ```
 
 ## Options
 
 | Option | Description |
 | --- | --- |
+| `--attr strings` | unit.attribute=value for the remote of a service or resource, repeatable. |
 | `--env strings` | service.KEY=value that replaces the template's value, repeatable. |
 | `--isolation strings` | resource=instance\|database, repeatable. |
 | `--match word` | Take the one branch of each repo that has this word in its name. |

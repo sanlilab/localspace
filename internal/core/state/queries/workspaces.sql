@@ -36,6 +36,9 @@ FROM sources WHERE owner = ? ORDER BY repo;
 -- name: SetSourcePath :exec
 UPDATE sources SET path = ?, owned = ? WHERE owner = ? AND repo = ?;
 
+-- name: SetSourceServices :exec
+UPDATE sources SET services = ? WHERE owner = ? AND repo = ?;
+
 -- name: ReplaceSource :exec
 UPDATE sources SET ref = ?, chosen_by = ?, location = ?, worktree = ?, commit_sha = ?, path = ?, owned = ?
 WHERE owner = ? AND repo = ?;

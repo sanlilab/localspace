@@ -27,6 +27,9 @@ type loaded struct {
 	resources map[string]db.Resource
 	sources   []db.Source
 	overrides map[string]map[string]string
+	// remotes are the services and resources that run elsewhere in the workspace, and its remotes that have no
+	// local counterpart. What a unit that runs elsewhere kept in state is not in units or resources.
+	remotes map[string]remoteUse
 	// consumer is the workspace whose shared instances l reaches; shared holds their services and resources.
 	consumer string
 	shared   map[string]sharedPart
@@ -72,6 +75,10 @@ func (c *Core) loadService(ctx context.Context, name, svc string) (*loaded, temp
 	s, ok := l.t.Services[svc]
 	if !ok {
 		return nil, template.Service{}, contract.Errorf(contract.NotFound, "workspace %s has no service %s", name, svc)
+	}
+
+	if err = l.refuseAway(svc); err != nil {
+		return nil, template.Service{}, err
 	}
 
 	return l, s, nil
@@ -140,6 +147,17 @@ func (c *Core) refresh(ctx context.Context, l *loaded) error {
 		}
 
 		l.overrides[o.Service][o.Key] = o.Value
+	}
+
+	if l.remotes, err = readRemoteUses(ctx, q, l.row.ID, l.base); err != nil {
+		return err
+	}
+
+	for name := range l.remotes {
+		if l.away(name) {
+			delete(l.units, name)
+			delete(l.resources, name)
+		}
 	}
 
 	if err = c.refreshShared(ctx, l); err != nil {
@@ -265,19 +283,29 @@ func (l *loaded) resourceOf(name string) (string, db.Resource, db.Unit, bool) {
 func (c *Core) targets(ctx context.Context, l *loaded) (map[string]env.Target, error) {
 	out := map[string]env.Target{}
 
+	for name, u := range l.remotes {
+		out[name] = env.Target{Kind: env.KindService, Remote: u.env()}
+	}
+
 	for name, s := range l.t.Services {
 		u, ok := l.serviceUnit(name)
-		if !ok {
+		if !ok || l.away(name) {
 			continue
 		}
 
 		out[name] = env.Target{
 			Kind: env.KindService, Run: s.RunKind(), Alias: name, Port: s.Port, HostPort: int(u.HostPort.Int64),
-			Loopback: u.Loopback.String,
+			Loopback: u.Loopback.String, Attrs: s.Attrs,
 		}
 	}
 
 	for _, name := range slices.Sorted(maps.Keys(l.t.Resources)) {
+		if l.away(name) {
+			out[name] = env.Target{Kind: env.KindResource, Remote: l.remotes[name].env()}
+
+			continue
+		}
+
 		owner, r, u, ok := l.resourceOf(name)
 		if !ok {
 			continue

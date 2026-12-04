@@ -40,8 +40,10 @@ Each pair has the form `name=value`. The name is a service or a repository of th
 | `storefront=feature/x`         | The branch `feature/x` of the repository of the service `storefront`.                 |
 | `orders-api=feature/x`         | The branch `feature/x` of the repository `orders-api`. The name is a key in `repos:`. |
 | `storefront=~/code/storefront` | The checkout in that directory, as it is.                                             |
+| `orders-api=remote:staging`    | The remote `staging` of the service. The service does not run on your machine.        |
+| `orders-api=https://...`       | A URL that you enter as the remote of the service.                                    |
 
-A value that starts with `/`, `~/`, `./` or `../` is a path. Any other value is a branch.
+A value that starts with `/`, `~/`, `./` or `../` is a path. A value that starts with `remote:`, or that has a scheme such as `https://`, is a remote. Any other value is a branch. See [remotes](#run-a-service-on-a-remote).
 
 All the services of one repository run from the same source. If two pairs give different values for one repository, `lo new` fails. A service with an `image` has no source, and you cannot select a branch for it.
 
@@ -64,6 +66,20 @@ localspace looks at the local branches first. It looks at the branches of `origi
 ### The default ref
 
 A repository that has no pair and no match takes its default ref: the `ref` of the repository in `repos:`, or `defaults.ref` of the template. localspace reads it from `origin`, where it is always current. A repository with no `origin` remote uses the local branch. If a repository has no pair and the template gives it no default ref, `lo new` fails.
+
+## Run a service on a remote
+
+A pair can also tell that a service or a resource runs elsewhere, on a deployment that localspace does not manage. The value is `remote:<name>` for a remote that the template lists, or a URL. A resource also takes `local`.
+
+```sh
+lo new shop-b --template shop orders-api=remote:staging
+lo new shop-c --template shop orders-api=https://orders.qa.acme.com \
+  --attr orders-api.api_key='${secret:orders/qa_key}'
+```
+
+`--attr <unit>.<attribute>=<value>` gives an attribute to the remote of one workspace. It replaces the value of the template. `lo set` takes the same pairs and the same flag. See [use services that run elsewhere](/localspace/guides/remote-services/).
+
+A pair for a repository does not change a service that runs on a remote. A pair for the service does: a branch moves it to your machine.
 
 ## Where the code runs from
 
@@ -120,8 +136,8 @@ Do not use `lo set --force` on a workspace with work that you did not push. It r
 ### Cases that `lo set` refuses
 
 - The workspace runs from a worktree of a repository. That is, you started it with `lo up` in that worktree. Check out the other branch in the worktree.
-- The repository runs in a shared instance in this workspace. Make a new workspace with a pair for that repository.
-- You give no pair. `lo set` must have at least one.
+- No service of the repository runs on your machine in this workspace. The services are shared, or they run on a remote. Name a service of the repository to move it to your machine, or make a new workspace.
+- You give no pair and no `--attr`. `lo set` must have at least one.
 
 ## Related
 
@@ -129,3 +145,4 @@ Do not use `lo set --force` on a workspace with work that you did not push. It r
 - [`lo commits`](/localspace/reference/cli/lo-commits/) shows the branch, the checkout and the unsaved work of a service.
 - [`lo rm`](/localspace/reference/cli/lo-rm/) removes the owned worktrees of a workspace. It refuses while one holds unsaved work.
 - [Write a template](/localspace/guides/templates/) shows `defaults.ref` and `repos:`.
+- [Use services that run elsewhere](/localspace/guides/remote-services/) tells how to use a remote.

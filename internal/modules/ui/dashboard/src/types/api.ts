@@ -139,9 +139,15 @@ export interface ProxyRestart {
 export interface SetRequest {
   name: string;
   /**
-   * Picks map a service or repo to a branch or a checkout path, as in NewRequest.
+   * Picks map a service or repo to a branch or a checkout path, and a service or resource to its remote, as in
+   * NewRequest.
    */
   picks: { [key: string]: string};
+  /**
+   * Attrs map a service or resource that runs elsewhere to attributes of its remote for this workspace, which
+   * replace the template's.
+   */
+  attrs?: { [key: string]: { [key: string]: string}};
   /**
    * Force replaces an owned worktree even when it holds unsaved work.
    */
@@ -161,9 +167,15 @@ export interface NewRequest {
   name: string;
   template: string;
   /**
-   * Picks map a service or repo to a branch or a checkout path.
+   * Picks map a service or repo to a branch or a checkout path, and a service or resource to the remote it uses:
+   * remote:<name> for one the template lists, or a URL.
    */
   picks: { [key: string]: string};
+  /**
+   * Attrs map a service or resource that runs elsewhere to attributes of its remote for this workspace, which
+   * replace the template's.
+   */
+  attrs?: { [key: string]: { [key: string]: string}};
   /**
    * Match is the --match text.
    */
@@ -500,7 +512,7 @@ export interface GraphNode {
    */
   id: string;
   name: string;
-  kind: string; // service or resource
+  kind: string; // service, resource, or remote for one that has no local counterpart
   framework?: string;
   run?: RunKind;
   status: string;
@@ -520,6 +532,10 @@ export interface GraphNode {
    * Server is the server a resource lives on.
    */
   server?: GraphServer;
+  /**
+   * Remote is set for a service or resource that runs elsewhere, and a thing that only exists remotely.
+   */
+  remote?: RemoteUnit;
 }
 /**
  * GraphServer is the server one or more resources live on.
@@ -1169,6 +1185,10 @@ export interface TemplateSummary {
   services: TemplateService[];
   resources: TemplateResource[];
   /**
+   * Remotes are the names of the remotes that have no local counterpart.
+   */
+  remotes?: string[];
+  /**
    * Problems is how many problems validation finds; a template with problems cannot be used.
    */
   problems: number /* int */;
@@ -1206,6 +1226,12 @@ export interface TemplateService {
    * Shareable: the template lets workspaces share it (shareable or shared); nothing else may be shared.
    */
   shareable: boolean;
+  /**
+   * Remotes are the deployments of the service that run elsewhere, which a workspace may use instead; Default is
+   * the one it uses unless it chooses otherwise.
+   */
+  remotes?: string[];
+  defaultRemote?: string;
 }
 /**
  * RepoBranches is what a workspace form offers for one repository of a template: its branches, read from git, and
@@ -1262,6 +1288,11 @@ export interface TemplateResource {
    * Shared says only shared services use it, so it lives with their shared instance rather than per workspace.
    */
   shared: boolean;
+  /**
+   * Remotes and DefaultRemote are as for a service.
+   */
+  remotes?: string[];
+  defaultRemote?: string;
 }
 /**
  * TemplateDraft is what `lo init` drafted from the repositories under a directory: the template's YAML, every guess
@@ -1489,6 +1520,10 @@ export interface Workspace {
   sources: Source[];
   services: ServiceState[];
   resources: ResourceState[];
+  /**
+   * Remotes are the template's remotes that have no local counterpart, such as a third party's sandbox API.
+   */
+  remotes?: RemoteUnit[];
 }
 /**
  * Workspace modes.
@@ -1543,6 +1578,41 @@ export const UnitRestarting = "restarting";
  */
 export const UnitFailed = "failed";
 /**
+ * UnitRemote is a service or resource that runs elsewhere and has no check that says whether it answers.
+ */
+export const UnitRemote = "remote";
+/**
+ * UnitReachable and UnitUnreachable are a remote with a ready check, by what the check says.
+ */
+export const UnitReachable = "reachable";
+/**
+ * Unit statuses kept in state, besides the engine's running, exited and missing.
+ */
+export const UnitUnreachable = "unreachable";
+/**
+ * RemoteUnit is a service, a resource or a thing of the template that runs elsewhere. localspace never starts, stops or
+ * removes it; references read its URL and attributes.
+ */
+export interface RemoteUnit {
+  /**
+   * Name is the remote of the template that the workspace uses; empty for a URL entered for the workspace. For
+   * a remote that has no local counterpart it is the remote's own name.
+   */
+  name?: string;
+  /**
+   * URL is where it answers, with secrets masked.
+   */
+  url: string;
+  /**
+   * Status is UnitReachable or UnitUnreachable when the remote has a ready check, else UnitRemote.
+   */
+  status: string;
+  /**
+   * Problem says why an unreachable remote does not answer.
+   */
+  problem?: string;
+}
+/**
  * ServiceState is one service of a workspace.
  */
 export interface ServiceState {
@@ -1591,6 +1661,10 @@ export interface ServiceState {
    * service.
    */
   refers?: ServiceUse[];
+  /**
+   * Remote is set when the service runs elsewhere in this workspace; it then has no unit, port or source.
+   */
+  remote?: RemoteUnit;
 }
 /**
  * ServiceUse is how one service refers to another service of its workspace, which a shared instance may run.
@@ -1650,6 +1724,10 @@ export interface ResourceState {
    * MountedBy are the services a volume is mounted into, and where; volumes run nothing themselves.
    */
   mountedBy?: VolumeMount[];
+  /**
+   * Remote is set when the resource runs elsewhere in this workspace; localspace provides nothing for it.
+   */
+  remote?: RemoteUnit;
 }
 /**
  * VolumeMount is where a service mounts a volume resource.
@@ -1738,6 +1816,10 @@ export interface Event {
  * Event types.
  */
 export const EventWorkspaceCreated = "workspace.created";
+/**
+ * Event types.
+ */
+export const EventRemoteChanged = "remote.changed";
 /**
  * Event types.
  */

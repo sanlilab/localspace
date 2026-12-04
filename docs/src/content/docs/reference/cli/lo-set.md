@@ -1,24 +1,25 @@
 ---
 title: lo set
-description: "Switch the sources of a workspace's repos and keep the data."
+description: "Switch the sources of a workspace's repos, or where a service or resource runs, and keep the data."
 sidebar:
   label: set
 ---
 
 <!-- Generated from lo's commands by `make docs-cli`. Change the command, not this file. -->
 
-Switch the sources of a workspace's repos and keep the data.
+Switch the sources of a workspace's repos, or where a service or resource runs, and keep the data.
 
 ## Usage
 
 ```sh
-lo set <workspace> service=ref|repo=ref|service=<path> ... [flags]
+lo set <workspace> [service=ref|repo=ref|service=<path>|service=remote:<name>|service=<url> ...] [flags]
 ```
 
 ## Options
 
 | Option | Description |
 | --- | --- |
+| `--attr strings` | unit.attribute=value for the remote of a service or resource, repeatable. |
 | `--force` | Replace owned worktrees even with uncommitted or unpushed work. |
 
 ## See also

@@ -13,6 +13,9 @@ agents.
   `anyway: true` only if the user agrees.
 - `new_workspace` and `up` refuse if the template wants localspace to answer a domain that this machine does not answer.
   Show the message to the user. Do not add the domain yourself. Call again after the user adds it.
+- A service or a resource with a `remote` runs elsewhere, for example on staging. localspace does not start or stop it,
+  and `exec` and `logs` do not work for it. To use one, give `remote:<name>` or a URL in `picks` of `new_workspace` or
+  `set`.
 - Run tests with `exec` in the service. The command has the env and the directory of the service, or it runs in the
   container of the service.
 - If a call fails, it returns {"error": {"code", "message"}}. These are the codes:

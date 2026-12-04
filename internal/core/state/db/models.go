@@ -37,6 +37,20 @@ type Port struct {
 	Name  string
 }
 
+type RemoteAttr struct {
+	WorkspaceID string
+	Unit        string
+	Attr        string
+	Value       string
+}
+
+type RemoteChoice struct {
+	WorkspaceID string
+	Unit        string
+	Remote      string
+	Url         string
+}
+
 type Resource struct {
 	Owner     string
 	Name      string

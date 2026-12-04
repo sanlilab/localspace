@@ -158,6 +158,14 @@ func effective(l *loaded) template.Template {
 	t.Services = maps.Clone(l.base.Services)
 
 	for name, s := range t.Services {
+		if l.away(name) {
+			// Nothing of it runs here: no port, no public address, no route.
+			s.Port, s.Expose, s.Host = 0, false, ""
+			t.Services[name] = s
+
+			continue
+		}
+
 		u, ok := l.serviceUnit(name)
 		if !ok || u.Run == "" {
 			continue

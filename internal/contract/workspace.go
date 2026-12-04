@@ -14,6 +14,8 @@ type Workspace struct {
 	Sources   []Source        `json:"sources"`
 	Services  []ServiceState  `json:"services"`
 	Resources []ResourceState `json:"resources"`
+	// Remotes are the template's remotes that have no local counterpart, such as a third party's sandbox API.
+	Remotes []RemoteUnit `json:"remotes,omitempty"`
 }
 
 // Workspace modes.
@@ -41,7 +43,35 @@ const (
 	// UnitRestarting is a unit lo restarts, from before it stops until it is ready again or fails.
 	UnitRestarting = "restarting"
 	UnitFailed     = "failed"
+	// UnitRemote is a service or resource that runs elsewhere and has no check that says whether it answers.
+	UnitRemote = "remote"
+	// UnitReachable and UnitUnreachable are a remote with a ready check, by what the check says.
+	UnitReachable   = "reachable"
+	UnitUnreachable = "unreachable"
 )
+
+// RemoteUnit is a service, a resource or a thing of the template that runs elsewhere. localspace never starts, stops or
+// removes it; references read its URL and attributes.
+type RemoteUnit struct {
+	// Name is the remote of the template that the workspace uses; empty for a URL entered for the workspace. For
+	// a remote that has no local counterpart it is the remote's own name.
+	Name string `json:"name,omitempty"`
+	// URL is where it answers, with secrets masked.
+	URL string `json:"url"`
+	// Status is UnitReachable or UnitUnreachable when the remote has a ready check, else UnitRemote.
+	Status string `json:"status"`
+	// Problem says why an unreachable remote does not answer.
+	Problem string `json:"problem,omitempty"`
+}
+
+// Label is how a remote unit reads next to the name of what it replaces: remote:staging, or its URL when entered.
+func (r RemoteUnit) Label() string {
+	if r.Name != "" {
+		return "remote:" + r.Name
+	}
+
+	return r.URL
+}
 
 // ServiceState is one service of a workspace.
 type ServiceState struct {
@@ -74,6 +104,8 @@ type ServiceState struct {
 	// Refers are the other services it refers to, through its env's references or the template's depends_on, by
 	// service.
 	Refers []ServiceUse `json:"refers,omitempty"`
+	// Remote is set when the service runs elsewhere in this workspace; it then has no unit, port or source.
+	Remote *RemoteUnit `json:"remote,omitempty"`
 }
 
 // ServiceUse is how one service refers to another service of its workspace, which a shared instance may run.
@@ -115,6 +147,8 @@ type ResourceState struct {
 	StartedAt time.Time `json:"startedAt,omitzero"`
 	// MountedBy are the services a volume is mounted into, and where; volumes run nothing themselves.
 	MountedBy []VolumeMount `json:"mountedBy,omitempty"`
+	// Remote is set when the resource runs elsewhere in this workspace; localspace provides nothing for it.
+	Remote *RemoteUnit `json:"remote,omitempty"`
 }
 
 // VolumeMount is where a service mounts a volume resource.
@@ -185,6 +219,7 @@ type Event struct {
 // Event types.
 const (
 	EventWorkspaceCreated    = "workspace.created"
+	EventRemoteChanged       = "remote.changed"
 	EventSourceMaterialized  = "source.materialized"
 	EventUnitBuilding        = "unit.building"
 	EventUnitStarting        = "unit.starting"

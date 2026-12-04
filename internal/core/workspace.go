@@ -30,6 +30,7 @@ const (
 	reservedSlug    = "shared"
 	kindService     = "service"
 	kindResource    = "resource"
+	kindRemote      = "remote"
 	defaultEngineC  = "docker"
 	defaultEngineP  = "native"
 	defaultSecrets  = "file"
@@ -126,12 +127,25 @@ func (c *Core) New(ctx context.Context, r contract.NewRequest) (contract.Workspa
 		return contract.Workspace{}, err
 	}
 
+	placed, err := placeRequest(t, r.Picks, r.Own)
+	if err != nil {
+		return contract.Workspace{}, err
+	}
+
 	shared, err := sharingSet(t, r)
 	if err != nil {
 		return contract.Workspace{}, err
 	}
 
-	sources, err := source.Resolve(ctx, t, r.Picks, r.Match)
+	if err = checkPlacement(t, placed, r.Attrs, shared); err != nil {
+		return contract.Workspace{}, err
+	}
+
+	if err = checkIgnored(placed, r.Env, r.Isolation); err != nil {
+		return contract.Workspace{}, err
+	}
+
+	sources, err := source.Resolve(ctx, subset(t, runningHere(t, placed), nil), placed.refs, r.Match)
 	if err != nil {
 		return contract.Workspace{}, err
 	}
@@ -139,6 +153,7 @@ func (c *Core) New(ctx context.Context, r contract.NewRequest) (contract.Workspa
 	ws, err := c.create(ctx, creation{
 		name: r.Name, slug: slug, template: r.Template, dir: dir, file: file, mode: contract.ModeTemplate,
 		t: t, sources: sources, isolation: r.Isolation, env: r.Env, shared: shared,
+		remote: placed.remote, attrs: r.Attrs,
 	})
 	if err != nil {
 		return ws, err
@@ -211,14 +226,18 @@ type creation struct {
 	// shared are the services the workspace uses shared instances of; sharedIDs are those instances.
 	shared    []string
 	sharedIDs []string
+	// remote are the services and resources that run elsewhere, and attrs the attributes the workspace gives their
+	// remotes.
+	remote map[string]remoteChoice
+	attrs  map[string]map[string]string
 }
 
 func (c *Core) create(ctx context.Context, cr creation) (contract.Workspace, error) {
 	own := cr.t
 
-	if len(cr.shared) > 0 {
+	if len(cr.shared) > 0 || len(cr.remote) > 0 {
 		services, resources, owned := split(cr.t, cr.shared)
-		own = subset(cr.t, services, resources)
+		own = subset(cr.t, withoutRemote(services, cr.remote), withoutRemote(resources, cr.remote))
 
 		for _, svc := range cr.shared {
 			src, _ := sourceFor(cr.sources, cr.t, svc)
@@ -291,6 +310,10 @@ func (c *Core) record(ctx context.Context, q *db.Queries, cr creation, plan unit
 	}
 
 	if err = insertOverrides(ctx, q, id, cr.env); err != nil {
+		return err
+	}
+
+	if err = recordRemotes(ctx, q, id, cr.remote, cr.attrs); err != nil {
 		return err
 	}
 
@@ -651,6 +674,7 @@ func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, 
 	ws := contract.Workspace{
 		ID: row.ID, Name: row.Name, Slug: row.Slug, Template: row.Template, Mode: row.Mode, Status: row.Status,
 		Sources: []contract.Source{}, Services: []contract.ServiceState{}, Resources: []contract.ResourceState{},
+		Remotes: []contract.RemoteUnit{},
 	}
 
 	sources, err := q.ListSources(ctx, row.ID)
@@ -678,12 +702,20 @@ func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, 
 	unitByName := map[string]db.Unit{}
 	// The template as it is now names each service's image and public URL; a template that no longer loads names
 	// none, and the workspace still lists what its state holds.
-	var urls map[string]publicAddr
+	var (
+		urls map[string]publicAddr
+		uses map[string]remoteUse
+	)
 
 	t, terr := c.loadTemplate(row.TemplateDir, row.TemplateFile, modeOf(row))
 	if terr == nil {
 		urls = c.rowAddresses(ctx, row, t, units)
+		// A workspace on a remote its template no longer lists shows without it; lo up says why it cannot run.
+		uses, _ = readRemoteUses(ctx, q, row.ID, t)
 	}
+
+	// What a unit that runs elsewhere kept in state is not shown; the remote is, below.
+	units = slices.DeleteFunc(units, func(u db.Unit) bool { return isAway(uses, u.Name) })
 
 	for _, u := range units {
 		unitByName[u.Name] = u
@@ -702,19 +734,21 @@ func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, 
 		return ws, fmt.Errorf("read resources of %s: %w", row.Name, err)
 	}
 
+	resources = slices.DeleteFunc(resources, func(r db.Resource) bool { return isAway(uses, r.Name) })
+
 	for _, r := range resources {
-		rs := resourceState(t, r)
-		if u, ok := unitByName[r.Name]; ok {
-			rs.HostPort, rs.StartedAt = int(u.HostPort.Int64), startedAt(u)
-
-			// A resource whose server lo is stopping or restarting reads so, not the state it was provisioned in.
-			if u.Status == contract.UnitStopping || u.Status == contract.UnitRestarting {
-				rs.Status = u.Status
-			}
-		}
-
-		ws.Resources = append(ws.Resources, rs)
+		ws.Resources = append(ws.Resources, resourceViewOf(t, r, unitByName))
 	}
+
+	awayServices, awayResources, topRemotes := c.remoteViews(ctx, row, t, uses)
+
+	ws.Services = sortedByName(
+		append(ws.Services, awayServices...),
+		func(s contract.ServiceState) string { return s.Name },
+	)
+	ws.Resources = sortedByName(append(ws.Resources, awayResources...),
+		func(r contract.ResourceState) string { return r.Name })
+	ws.Remotes = append([]contract.RemoteUnit{}, topRemotes...)
 
 	shared, sharedRes, err := c.sharedStates(ctx, row)
 	if err != nil {
@@ -725,6 +759,22 @@ func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, 
 	ws.Resources = append(ws.Resources, sharedRes...)
 
 	return ws, nil
+}
+
+// resourceViewOf is resource r as a view shows it: as recorded, with what its server unit, when it has one, says.
+func resourceViewOf(t template.Template, r db.Resource, units map[string]db.Unit) contract.ResourceState {
+	rs := resourceState(t, r)
+
+	if u, ok := units[r.Name]; ok {
+		rs.HostPort, rs.StartedAt = int(u.HostPort.Int64), startedAt(u)
+
+		// A resource whose server lo is stopping or restarting reads so, not the state it was provisioned in.
+		if u.Status == contract.UnitStopping || u.Status == contract.UnitRestarting {
+			rs.Status = u.Status
+		}
+	}
+
+	return rs
 }
 
 // serviceState is the state of the service unit u runs; the caller adds its repository and URLs.

@@ -54,6 +54,10 @@ func (c *Core) Graph(ctx context.Context) (contract.Graph, error) {
 		g.workspace(ws)
 
 		for _, name := range slices.Sorted(maps.Keys(t.Services)) {
+			if g.isRemote(ws, name) {
+				continue
+			}
+
 			for _, target := range slices.Sorted(maps.Keys(t.Services[name].Reaches())) {
 				g.link(g.nodeOf(ws, name), g.nodeOf(ws, target))
 			}
@@ -133,6 +137,10 @@ func (g *graphBuilder) workspace(ws contract.Workspace) {
 			node.NextAddress = address(s.NextURL, s.HostPort)
 		}
 
+		if s.Remote != nil {
+			node.Remote, node.Address = s.Remote, s.Remote.URL
+		}
+
 		if id := g.place(ws, group, s.Shared, node); node.Public {
 			g.link(contract.GraphProxyID, id)
 		}
@@ -147,8 +155,26 @@ func (g *graphBuilder) workspace(ws contract.Workspace) {
 			node.Address = r.Server
 		}
 
+		if r.Remote != nil {
+			node.Remote, node.Address, node.Server = r.Remote, r.Remote.URL, nil
+		}
+
 		g.place(ws, group, r.Shared, node)
 	}
+
+	for i := range ws.Remotes {
+		r := ws.Remotes[i]
+		g.place(ws, group, "", contract.GraphNode{
+			Name: r.Name, Kind: kindRemote, Status: r.Status, Address: r.URL, Remote: &r,
+		})
+	}
+}
+
+// isRemote reports whether service name of ws runs elsewhere, which makes it a node with no references of its own.
+func (g *graphBuilder) isRemote(ws contract.Workspace, name string) bool {
+	return slices.ContainsFunc(ws.Services, func(s contract.ServiceState) bool {
+		return s.Name == name && s.Remote != nil
+	})
 }
 
 // serverOf is the server a resource lives on: its own instance, the user's server, or the one localspace runs for

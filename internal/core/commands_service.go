@@ -1,12 +1,14 @@
 package core
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"strings"
 	"time"
 
 	"github.com/samber/do/v2"
+	"github.com/samber/lo"
 	"github.com/spf13/cobra"
 
 	"github.com/sanlilab/localspace/internal/contract"
@@ -196,25 +198,57 @@ func writeGraph(w io.Writer, g contract.Graph) error {
 		return err
 	}
 
+	labels := nodeLabels(g)
+
 	for _, group := range g.Groups {
 		if _, err := fmt.Fprintf(w, "%s %s (%s)\n", group.Kind, group.Name, group.Status); err != nil {
 			return err
 		}
 
 		for _, n := range group.Nodes {
-			line := fmt.Sprintf("  %s %s", n.Name, n.Address)
-			if n.Server != nil {
-				line += " on " + n.Server.Name
-			}
-			if to := uses[n.ID]; len(to) > 0 {
-				line += " -> " + strings.Join(to, ", ")
-			}
+			to := lo.Map(uses[n.ID], func(id string, _ int) string { return cmp.Or(labels[id], id) })
 
-			if _, err := fmt.Fprintln(w, line); err != nil {
+			if _, err := fmt.Fprintln(w, nodeLine(n, labels[n.ID], to)); err != nil {
 				return err
 			}
 		}
 	}
 
 	return nil
+}
+
+// nodeLabels are the names that links show for the nodes that run elsewhere: booking@remote:staging.
+func nodeLabels(g contract.Graph) map[string]string {
+	labels := map[string]string{}
+
+	for _, group := range g.Groups {
+		for _, n := range group.Nodes {
+			switch {
+			case n.Kind == kindRemote:
+				labels[n.ID] = n.Name
+			case n.Remote != nil:
+				labels[n.ID] = n.Name + "@" + n.Remote.Label()
+			}
+		}
+	}
+
+	return labels
+}
+
+// nodeLine is a node with its address, its server and what it references, to.
+func nodeLine(n contract.GraphNode, label string, to []string) string {
+	line := fmt.Sprintf("  %s %s", n.Name, n.Address)
+	if n.Remote != nil {
+		line = fmt.Sprintf("  %s %s (%s)", cmp.Or(label, n.Name), n.Address, n.Status)
+	}
+
+	if n.Server != nil {
+		line += " on " + n.Server.Name
+	}
+
+	if len(to) > 0 {
+		line += " -> " + strings.Join(to, ", ")
+	}
+
+	return line
 }

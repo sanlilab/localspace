@@ -25,6 +25,7 @@ There is no escape for `${`. A `${` without a `}` is an error.
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `${<service>.<attribute>}`  | An attribute of a service. See [service attributes](#service-attributes).                                                             |
 | `${<resource>.<attribute>}` | An attribute of a resource. See [resource attributes](#resource-attributes).                                                          |
+| `${<remote>.<attribute>}`   | An attribute of a remote of the template. See [remote attributes](#remote-attributes).                                                |
 | `${workspace.name}`         | The name of the workspace.                                                                                                            |
 | `${workspace.slug}`         | The slug of the workspace: the name in lowercase, with `.` and `_` changed to `-`. It is the form that host names and file names use. |
 | `${secret:<path>}`          | A secret from the secret store. See [secrets](#secrets).                                                                              |
@@ -32,7 +33,7 @@ There is no escape for `${`. A `${` without a `}` is an error.
 
 `${env:<NAME>}` fails with the code `invalid` when `lo` does not have the variable. A name that is not a service and not a resource is also `invalid`. A reference such as `${booking}` with no attribute is a problem too.
 
-`lo template validate` checks each reference in the file. It reports an unknown name, an unknown attribute and an attribute that the service or resource cannot give. See [`lo template validate`](/localspace/reference/cli/lo-template-validate/).
+`lo template validate` checks each reference in the file. It reports an unknown name, an unknown attribute and an attribute that the service or resource and its remotes cannot give. See [`lo template validate`](/localspace/reference/cli/lo-template-validate/).
 
 ## Service attributes
 
@@ -98,6 +99,24 @@ A resource gives the attributes of its kind. A reference to an attribute that th
 | `volume`   | `name`                     | The name of the container volume.                                                                                                        |
 
 With `database` isolation, the name of a database or a bucket is different for each workspace, so workspaces do not share data. A plugin can add more kinds. The `Attributes` of the plugin give the attributes of such a kind. See [write a plugin](/localspace/plugins/write/).
+
+## Remote attributes
+
+A service or a resource can run on a remote in a workspace. The reference does not change. It reads the remote in place of the local unit. See [use services that run elsewhere](/localspace/guides/remote-services/).
+
+| Attribute                           | Value on a remote                                                             |
+| ----------------------------------- | ----------------------------------------------------------------------------- |
+| `url`, `internal_url`, `public_url` | The URL of the remote. A service has these attributes. A resource has `url`.  |
+| `host`, `internal_host`             | The host name of the URL. A resource has `host`.                              |
+| `port`, `public_port`               | The port of the URL, or the port of its scheme. A resource has `port`.        |
+| `name`                              | The path of the URL without `/`. Only a resource has `name`.                  |
+| An attribute in `attrs`             | The value of the remote, or the value that the workspace gives with `--attr`. |
+
+A value in `attrs` takes the place of an attribute that the URL gives. A container and a process get the same value, because a remote is not on the network of the workspace.
+
+A top-level remote of the template gives the same attributes. For example, `${stripe.key}` reads the attribute `key` of `remotes.stripe`.
+
+A variable that gets a secret from a remote is secret, and `lo env` shows `********` for it.
 
 ## Secrets
 

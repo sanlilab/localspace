@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/samber/do/v2"
 
@@ -89,6 +90,10 @@ type Core struct {
 	capacities sync.Map
 	// remotes caches each repository's origin remote (repository directory → contract.Remote).
 	remotes sync.Map
+	// reach caches what the ready checks of remotes said ("<workspace ID>/<unit>" → reachEntry).
+	reach sync.Map
+	// remoteWait is how long a start waits for a remote that a service depends on.
+	remoteWait time.Duration
 	// recording is whether usage is recorded: the settings' usage.record, as SetUsage last saved it.
 	recording atomic.Bool
 	// free is the memory the machine has available and what the filesystem of a path has free.
@@ -98,7 +103,7 @@ type Core struct {
 // New returns a core for the machine settings, keeping its files in home and its state in store; it reaches
 // engines, resources, secret stores and the proxy through the injector i.
 func New(settings config.Settings, home string, store *state.Store, i do.Injector) *Core {
-	c := &Core{settings: settings, home: home, store: store, i: i, free: hostFree}
+	c := &Core{settings: settings, home: home, store: store, i: i, free: hostFree, remoteWait: remoteWait}
 	c.recording.Store(settings.Usage.Records())
 
 	return c

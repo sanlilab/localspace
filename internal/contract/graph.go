@@ -48,7 +48,7 @@ type GraphNode struct {
 	// ID is "<group ID>/<name>".
 	ID        string  `json:"id"`
 	Name      string  `json:"name"`
-	Kind      string  `json:"kind"` // service or resource
+	Kind      string  `json:"kind"` // service, resource, or remote for one that has no local counterpart
 	Framework string  `json:"framework,omitempty"`
 	Run       RunKind `json:"run,omitempty"`
 	Status    string  `json:"status"`
@@ -60,6 +60,8 @@ type GraphNode struct {
 	Public bool `json:"public,omitempty"`
 	// Server is the server a resource lives on.
 	Server *GraphServer `json:"server,omitempty"`
+	// Remote is set for a service or resource that runs elsewhere, and a thing that only exists remotely.
+	Remote *RemoteUnit `json:"remote,omitempty"`
 }
 
 // GraphServer is the server one or more resources live on.

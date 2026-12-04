@@ -36,12 +36,13 @@ Relative paths in the file, such as a seed file, start at the directory of the t
 | `domains`   | list of strings             | none                                                                     | The domains of the `host` names of the services. See [domains](#domains).                            |
 | `services`  | mapping of name to service  | none                                                                     | The processes and containers of the system. See [services](#services).                               |
 | `resources` | mapping of name to resource | none                                                                     | The stateful dependencies of the system. See [resources](#resources).                                |
+| `remotes`   | mapping of name to remote   | none                                                                     | Things that run elsewhere and have no local service or resource. See [remotes](#remotes).            |
 
-An empty file is a problem. A service and a resource must not have the same name, because a reference to it is then ambiguous.
+An empty file is a problem. A service, a resource and a top-level remote must not have the same name, because a reference to it is then ambiguous.
 
 ### Names
 
-The key of a service or a resource becomes a host name and a container alias. It must have these properties:
+The key of a service or a resource becomes a host name and a container alias. The name of a remote must follow the same rules. It must have these properties:
 
 - It has lowercase letters, digits and dashes only.
 - It starts and ends with a letter or a digit.
@@ -127,6 +128,9 @@ A service runs in one of two ways:
 | `shared`     | boolean                          | `false`                                                      | Share one instance by default. It implies `shareable`.                                                                                                                              |
 | `mounts`     | mapping of resource name to path | none                                                         | Volumes to mount in the container. The service must run as a container. See [mounts](#mounts).                                                                                      |
 | `depends_on` | list of strings                  | none                                                         | The services and resources that the service must have to start. See [dependencies](#dependencies).                                                                                  |
+| `attrs`      | mapping of string to string      | none                                                         | Extra attributes that references read from the service, with the values that the service has on your machine. See [attrs](#attrs).                                                  |
+| `remotes`    | mapping of name to remote        | none                                                         | Deployments of the service that run elsewhere. See [remotes](#remotes).                                                                                                             |
+| `default`    | string                           | none                                                         | The remote of `remotes` that a workspace uses when it selects nothing. It must not be used with `shared: true`.                                                                     |
 
 ### Command and setup
 
@@ -189,6 +193,12 @@ services:
 
 Each item is the name of a service or a resource of the template. An item that is not a service or a resource is a problem. A service that lists itself is a problem. A cycle is a problem, for example when `cms` lists `orders` and `orders` lists `cms`.
 
+### Attrs
+
+`attrs` adds attributes to a service, besides the built-in ones. A reference such as `${booking.api_key}` reads one of them. The value is the one that the service has when it runs on your machine. It can have `${secret:...}` and `${env:...}`.
+
+A name has letters, digits and `_`, and it does not start with a digit. It must not be the name of a built-in attribute. Each remote of the service must give each attribute of `attrs`. See [remotes](#remotes).
+
 ### Switch and rebuild rules
 
 `lo set` moves a service to a different branch. It compares the changed files of the previous and the new source.
@@ -231,12 +241,14 @@ The key is the name of a resource of the kind `volume`. The value is an absolute
 
 A resource is a stateful dependency, such as a database. localspace makes it for each workspace. The key in `resources` is the name of the resource.
 
-| Field           | Type              | Default                                               | Meaning                                                                                                       |
-| --------------- | ----------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `kind`          | string            | none                                                  | The kind of resource: `postgres`, `mongo`, `redis`, `s3` or `volume`. A plugin can add more kinds. Necessary. |
-| `version`       | integer           | `16` for `postgres`, `8` for `mongo`, `7` for `redis` | The major version of the server image. `s3` and `volume` do not use it.                                       |
-| `seed`          | string or mapping | none                                                  | The data to load when the resource is new. See [seed](#seed).                                                 |
-| `readonly_role` | boolean           | `false`                                               | Make a read-only role in the database. It gives the attribute `readonly_url`. Only for `postgres`.            |
+| Field           | Type                      | Default                                               | Meaning                                                                                                       |
+| --------------- | ------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `kind`          | string                    | none                                                  | The kind of resource: `postgres`, `mongo`, `redis`, `s3` or `volume`. A plugin can add more kinds. Necessary. |
+| `version`       | integer                   | `16` for `postgres`, `8` for `mongo`, `7` for `redis` | The major version of the server image. `s3` and `volume` do not use it.                                       |
+| `seed`          | string or mapping         | none                                                  | The data to load when the resource is new. See [seed](#seed).                                                 |
+| `readonly_role` | boolean                   | `false`                                               | Make a read-only role in the database. It gives the attribute `readonly_url`. Only for `postgres`.            |
+| `remotes`       | mapping of name to remote | none                                                  | Deployments of the resource that run elsewhere. See [remotes](#remotes). A `volume` has none.                 |
+| `default`       | string                    | none                                                  | The remote of `remotes` that a workspace uses when it selects nothing.                                        |
 
 An unknown `kind` is a problem. The message lists the kinds that are installed.
 
@@ -270,6 +282,62 @@ A seed is a file, a command, or the two together. When the two are present, the 
 `run` and `service` go together. A `service` without `run` is a problem. A `run` without `service` is a problem. `redis`, `mongo` and `s3` take no seed file, so seed them with `run`.
 
 A seed command runs one time for each new resource. It runs again after `lo db reset`.
+
+## Remotes
+
+A remote is a deployment of a service or a resource that runs elsewhere. localspace does not start, stop or remove it. Each workspace selects if a service or a resource runs on your machine or on one of its remotes. See [use services that run elsewhere](/localspace/guides/remote-services/).
+
+A remote is a mapping with these fields:
+
+| Field   | Type                        | Default | Meaning                                                                                                                     |
+| ------- | --------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `url`   | string                      | none    | Where the remote answers. It has a scheme, such as `https://host`. It can have `${secret:...}` and `${env:...}`. Necessary. |
+| `ready` | string                      | none    | A path such as `/health`, or a shell command. See [ready](#ready-of-a-remote).                                              |
+| `attrs` | mapping of string to string | none    | The attributes that references read from the remote, besides those that its URL gives. The values can be secrets.           |
+
+A service or a resource lists its remotes in `remotes`. A remote in `remotes` at the top level has no local service or resource. A reference reads it with its name, for example `${stripe.key}`.
+
+```yaml
+services:
+  booking:
+    port: 8080
+    attrs: { api_key: dev-key }
+    remotes:
+      staging:
+        url: https://booking.staging.acme.com
+        ready: /health
+        attrs: { api_key: "${secret:booking/staging_key}" }
+    default: staging
+
+resources:
+  booking-db:
+    kind: postgres
+    remotes:
+      staging:
+        url: ${secret:booking-db/staging_url}
+
+remotes:
+  stripe:
+    url: https://api.stripe.com
+    attrs: { key: "${secret:stripe/test_key}" }
+```
+
+### Ready of a remote
+
+`ready` has two forms. A string that starts with `/` is a path. localspace sends an HTTP GET request to the URL with that path, and the remote answers when the status code is lower than 400. Any other string is a shell command on the host. The remote answers when the exit code is 0.
+
+With `ready`, the status of the remote is `reachable` or `unreachable`. localspace checks at `lo up` and when a command or a page reads the workspace. Without `ready`, the status is `remote`. A service that lists a remote in `depends_on` waits up to 15 seconds for the check, and does not start when it fails.
+
+### Problems in a remote
+
+- A remote without `url` is a problem. A `url` without a scheme is a problem.
+- A remote of a service must give each attribute in the `attrs` of the service.
+- A remote of a resource must give each attribute that an `env` reads from the resource. Its URL gives `url`, `host`, `port` and `name`.
+- `default` must name a remote of the same service or resource. It must not be used with `shared: true`.
+- A top-level remote must not have the name of a service or a resource.
+- The name of a remote must have lowercase letters, digits and dashes only.
+- A value in `url` or `attrs` can use `${secret:...}` and `${env:...}`. Other references are a problem.
+- A reference to an attribute that the service and its remotes do not give is a problem.
 
 ## Full example
 

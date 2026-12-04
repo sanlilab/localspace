@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/samber/lo"
 
@@ -40,31 +41,34 @@ func (c *Core) Set(ctx context.Context, r contract.SetRequest) (contract.SetResu
 			"%s runs from its own worktree; check out another branch there instead", r.Name)
 	}
 
-	switched, err := c.resolveSwitch(ctx, l, r.Picks)
+	if len(r.Picks) == 0 && len(r.Attrs) == 0 {
+		return contract.SetResult{}, contract.Errorf(contract.Invalid,
+			"name what to switch: service=ref, repo=ref, service=remote:<name>, service=<url>, or --attr")
+	}
+
+	placed, err := splitPicks(l.base, r.Picks)
 	if err != nil {
 		return contract.SetResult{}, err
 	}
 
-	result := contract.SetResult{Warnings: []string{}}
-	restart := map[string]string{} // service → switch action
-
-	for _, sw := range switched {
-		changed, warning, changeErr := c.compare(ctx, sw)
-		if changeErr != nil {
-			return contract.SetResult{}, changeErr
-		}
-
-		if warning != "" {
-			result.Warnings = append(result.Warnings, warning)
-		}
-
-		for _, svc := range sw.services {
-			if action := l.t.Services[svc].SwitchAction(changed); action != template.SwitchNone &&
-				l.units[svc].Status == contract.UnitRunning {
-				restart[svc] = action
-			}
-		}
+	moves, err := c.planMoves(ctx, l, placed, r.Attrs)
+	if err != nil {
+		return contract.SetResult{}, err
 	}
+
+	switched, err := c.resolveSwitch(ctx, l, placed.refs, moves.toLocal)
+	if err != nil {
+		return contract.SetResult{}, err
+	}
+
+	restart, warnings, err := c.compareSwitched(ctx, l, switched)
+	if err != nil {
+		return contract.SetResult{}, err
+	}
+
+	result := contract.SetResult{Warnings: warnings}
+
+	moves.addRestarts(l, restart)
 
 	replans, err := c.replan(ctx, l, switched, restart)
 	if err != nil {
@@ -75,10 +79,49 @@ func (c *Core) Set(ctx context.Context, r contract.SetRequest) (contract.SetResu
 		return contract.SetResult{}, err
 	}
 
-	ws, err := c.restartSwitched(ctx, l, restart)
+	if err = c.applyMoves(ctx, l, moves); err != nil {
+		return contract.SetResult{}, err
+	}
+
+	ws, err := c.restartSwitched(ctx, l, restart, moves.resources(l))
 	result.Workspace = ws
 
 	return result, err
+}
+
+// compareSwitched compares the old and the new source of each switched repository, and returns the running services
+// that restart with the action each takes, and a warning for each repository whose migrations differ.
+func (c *Core) compareSwitched(
+	ctx context.Context,
+	l *loaded,
+	switched []repoSwitch,
+) (map[string]string, []string, error) {
+	restart := map[string]string{} // service → switch action
+	warnings := []string{}
+
+	for _, sw := range switched {
+		if sw.old.Repo == "" {
+			continue // a source that is new has no older one to compare with
+		}
+
+		changed, warning, err := c.compare(ctx, sw)
+		if err != nil {
+			return nil, nil, err
+		}
+
+		if warning != "" {
+			warnings = append(warnings, warning)
+		}
+
+		for _, svc := range sw.services {
+			if action := l.t.Services[svc].SwitchAction(changed); action != template.SwitchNone &&
+				l.units[svc].Status == contract.UnitRunning {
+				restart[svc] = action
+			}
+		}
+	}
+
+	return restart, warnings, nil
 }
 
 // repoSwitch is one repository moving from its recorded source to a new one.
@@ -88,13 +131,15 @@ type repoSwitch struct {
 	services []string
 }
 
-// resolveSwitch resolves the new source of every picked repository; every pick must be a repository the workspace
-// runs itself.
-func (c *Core) resolveSwitch(ctx context.Context, l *loaded, picks map[string]string) ([]repoSwitch, error) {
-	if len(picks) == 0 {
-		return nil, contract.Errorf(contract.Invalid, "name what to switch: service=ref or repo=ref")
-	}
-
+// resolveSwitch resolves the new source of every picked repository, and of every repository a service moves back to
+// this machine from, which the workspace has no source of yet; every other pick must be a repository the workspace
+// runs itself. adding are the services that move back to run here.
+func (c *Core) resolveSwitch(
+	ctx context.Context,
+	l *loaded,
+	picks map[string]string,
+	adding []string,
+) ([]repoSwitch, error) {
 	repos := map[string]bool{}
 
 	for key := range picks {
@@ -104,6 +149,16 @@ func (c *Core) resolveSwitch(ctx context.Context, l *loaded, picks map[string]st
 		}
 
 		repos[repo] = true
+	}
+
+	for _, svc := range adding {
+		if s, isService := l.base.Services[svc]; isService && s.FromSource() && !hasSource(l, s.Repo) {
+			repos[s.Repo] = true
+		}
+	}
+
+	if len(repos) == 0 {
+		return nil, nil
 	}
 
 	services := lo.FilterMapToSlice(l.t.Services, func(name string, s template.Service) (string, bool) {
@@ -119,15 +174,21 @@ func (c *Core) resolveSwitch(ctx context.Context, l *loaded, picks map[string]st
 
 	for _, next := range resolved {
 		idx := slices.IndexFunc(l.sources, func(s db.Source) bool { return s.Repo == next.Repo })
-		if idx < 0 {
-			return nil, contract.Errorf(contract.Invalid,
-				"repo %s runs in a shared instance here; lo new a workspace with %s=<ref> to work on it",
-				next.Repo, next.Repo)
-		}
+		back := servicesOfRepo(l, adding, next.Repo)
 
-		old := l.sources[idx]
-		next.Services = sourceOf(old).Services
-		out = append(out, repoSwitch{old: old, next: next, services: next.Services})
+		switch {
+		case idx < 0 && len(back) == 0:
+			return nil, contract.Errorf(contract.Invalid,
+				"no service of repo %s runs here: they are shared or run on a remote; lo new a workspace with %s=<ref>",
+				next.Repo, next.Repo)
+		case idx < 0:
+			next.Services = back
+			out = append(out, repoSwitch{next: next, services: back})
+		default:
+			old := l.sources[idx]
+			next.Services = union(sourceOf(old).Services, back)
+			out = append(out, repoSwitch{old: old, next: next, services: next.Services})
+		}
 	}
 
 	return out, nil
@@ -170,7 +231,7 @@ func (c *Core) replan(
 		files := sourceFiles(ctx, l.base, []contract.Source{sw.next})
 
 		for _, svc := range sw.services {
-			if _, restarts := restart[svc]; l.units[svc].Status == contract.UnitRunning && !restarts {
+			if _, restarts := restart[svc]; l.away(svc) || (l.units[svc].Status == contract.UnitRunning && !restarts) {
 				continue
 			}
 
@@ -218,11 +279,8 @@ func (c *Core) replaceSources(
 		n := sw.next
 		if err := c.change(ctx, nil, l.row.ID, contract.EventSourceMaterialized, n.Repo,
 			fmt.Sprintf("%s switched to %s", n.Repo, n.Ref), func(q *db.Queries) error {
-				if err := q.ReplaceSource(ctx, db.ReplaceSourceParams{
-					Ref: n.Ref, ChosenBy: string(n.ChosenBy), Location: string(n.Location), Worktree: n.Worktree,
-					CommitSha: n.Commit, Owner: l.row.ID, Repo: n.Repo,
-				}); err != nil {
-					return fmt.Errorf("record source %s: %w", n.Repo, err)
+				if err := recordSwitch(ctx, q, l, sw); err != nil {
+					return err
 				}
 
 				return setRuns(ctx, q, l.row.ID, sw.services, replans)
@@ -232,6 +290,46 @@ func (c *Core) replaceSources(
 	}
 
 	return nil
+}
+
+// recordSwitch records the source a switch moves a repository to: in place of its old one, with the services that now
+// run from it, or as a new one when the workspace had none.
+func recordSwitch(ctx context.Context, q *db.Queries, l *loaded, sw repoSwitch) error {
+	n := sw.next
+
+	if sw.old.Repo == "" {
+		return insertSources(ctx, q, l.row.ID, creation{t: l.base, mode: l.row.Mode, sources: []contract.Source{n}})
+	}
+
+	if err := q.ReplaceSource(ctx, db.ReplaceSourceParams{
+		Ref: n.Ref, ChosenBy: string(n.ChosenBy), Location: string(n.Location), Worktree: n.Worktree,
+		CommitSha: n.Commit, Owner: l.row.ID, Repo: n.Repo,
+	}); err != nil {
+		return fmt.Errorf("record source %s: %w", n.Repo, err)
+	}
+
+	return q.SetSourceServices(ctx, db.SetSourceServicesParams{
+		Services: strings.Join(n.Services, servicesJoinSep), Owner: l.row.ID, Repo: n.Repo,
+	})
+}
+
+// hasSource reports whether l has a source of repo.
+func hasSource(l *loaded, repo string) bool {
+	return slices.ContainsFunc(l.sources, func(s db.Source) bool { return s.Repo == repo })
+}
+
+// servicesOfRepo are the services among names that run from repo, sorted.
+func servicesOfRepo(l *loaded, names []string, repo string) []string {
+	return slices.Sorted(slices.Values(lo.Filter(names, func(name string, _ int) bool {
+		s, isService := l.base.Services[name]
+
+		return isService && s.FromSource() && s.Repo == repo
+	})))
+}
+
+// union is a and b with each name once, sorted.
+func union(a, b []string) []string {
+	return slices.Compact(slices.Sorted(slices.Values(slices.Concat(a, b))))
 }
 
 // refuseUnsaved refuses a switch while an owned worktree it would remove holds unsaved work.
@@ -278,7 +376,12 @@ func setRuns(
 }
 
 // restartSwitched materializes the new sources and starts again the services that ran from the old ones.
-func (c *Core) restartSwitched(ctx context.Context, l *loaded, restart map[string]string) (contract.Workspace, error) {
+func (c *Core) restartSwitched(
+	ctx context.Context,
+	l *loaded,
+	restart map[string]string,
+	resources []string,
+) (contract.Workspace, error) {
 	ru := &run{l: l, causes: map[string]error{}, noCache: map[string]bool{}}
 
 	var err error
@@ -288,6 +391,16 @@ func (c *Core) restartSwitched(ctx context.Context, l *loaded, restart map[strin
 
 	if err = c.refresh(ctx, l); err != nil {
 		return contract.Workspace{}, err
+	}
+
+	if len(restart) > 0 || len(resources) > 0 {
+		if err = c.prepareMoved(ctx, l); err != nil {
+			return contract.Workspace{}, err
+		}
+	}
+
+	for _, name := range resources {
+		c.startResource(ctx, ru, name)
 	}
 
 	for svc, action := range restart {
@@ -302,7 +415,7 @@ func (c *Core) restartSwitched(ctx context.Context, l *loaded, restart map[strin
 		return contract.Workspace{}, err
 	}
 
-	if len(restart) > 0 {
+	if len(restart) > 0 || len(resources) > 0 {
 		return c.settle(ctx, l)
 	}
 

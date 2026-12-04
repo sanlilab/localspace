@@ -25,6 +25,9 @@ Each command takes `--json`. Read stdout as JSON. If lo refuses a command, it ex
   starts the workspace with the name of your branch (`feature/x` becomes `feature-x`). It runs your worktree in place.
 - To use a template, run `lo new <name> --template <t> <service>=<your-branch>`, then `lo up <name>`. If your
   worktree is on that branch, lo uses the worktree in place.
+- A service or a resource can run on a remote, such as a copy on staging. lo does not start or stop it. A service with
+  a `remote` in `lo ls --json` has no process on this machine. Do not run `lo exec` or `lo logs` for it. To use one,
+  add `<service>=remote:<name>` or `<service>=<url>` to `lo new` or `lo set`.
 
 ## Run, read, test
 

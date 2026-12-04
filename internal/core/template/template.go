@@ -23,6 +23,7 @@ import (
 	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/ref"
+	"github.com/sanlilab/localspace/internal/core/remote"
 )
 
 // FileName is the template file inside a template's directory.
@@ -52,6 +53,9 @@ type Template struct {
 	Domains   []string            `yaml:"domains"`
 	Services  map[string]Service  `yaml:"services"`
 	Resources map[string]Resource `yaml:"resources"`
+	// Remotes are deployments that run elsewhere and have no local counterpart in the template, such as a third
+	// party's sandbox API.
+	Remotes map[string]Remote `yaml:"remotes"`
 }
 
 // TLS reports whether the template's public URLs are HTTPS: what the template says, else machine, the machine
@@ -101,6 +105,13 @@ type Service struct {
 	// DependsOn are the services and resources s needs to start; when it names any, they replace its references as
 	// what it starts after.
 	DependsOn []string `yaml:"depends_on"`
+	// Attrs are the attributes, besides the built-in ones, that references read from the service, with the values
+	// the service has when it runs here. Every remote of the service gives each of them.
+	Attrs map[string]string `yaml:"attrs"`
+	// Remotes are deployments of the service that already run elsewhere, which a workspace may use in place of
+	// running the service; Default names the one a workspace uses when it chooses none.
+	Remotes map[string]Remote `yaml:"remotes"`
+	Default string            `yaml:"default"`
 }
 
 // CanShare reports whether workspaces may share the service: only when its template says so.
@@ -228,6 +239,9 @@ type Resource struct {
 	Version      int    `yaml:"version"`
 	Seed         Seed   `yaml:"seed"`
 	ReadonlyRole bool   `yaml:"readonly_role"`
+	// Remotes and Default are as for a service.
+	Remotes map[string]Remote `yaml:"remotes"`
+	Default string            `yaml:"default"`
 }
 
 const (
@@ -366,6 +380,7 @@ func (c *checker) parse(src []byte) {
 	c.checkServices()
 	c.checkHosts()
 	c.checkResources()
+	c.checkRemotes()
 }
 
 func (c *checker) addDecodeError(msg string) {
@@ -446,6 +461,7 @@ func (c *checker) checkServices() {
 		c.checkSource(at, name, s)
 		c.checkRun(at, s)
 		c.checkMounts(at, s)
+		c.checkServiceRemotes(at, name, s)
 		c.checkDependsOn(at, name, s)
 
 		for _, key := range slices.Sorted(maps.Keys(s.Env)) {
@@ -540,11 +556,12 @@ func (c *checker) checkDependsOn(at func(...string) []string, name string, s Ser
 	for _, dep := range s.DependsOn {
 		_, isService := c.t.Services[dep]
 		_, isResource := c.t.Resources[dep]
+		_, isRemote := c.t.Remotes[dep]
 
 		switch {
 		case dep == name:
 			c.addf(at("depends_on"), "%s cannot depend on itself", name)
-		case !isService && !isResource:
+		case !isService && !isResource && !isRemote:
 			c.addf(at("depends_on"), "unknown service or resource %q", dep)
 		}
 	}
@@ -612,6 +629,8 @@ func (c *checker) checkResources() {
 		if !r.Seed.IsZero() {
 			c.checkSeed(at, name, r)
 		}
+
+		c.checkResourceRemotes(at, name, r)
 	}
 }
 
@@ -727,10 +746,30 @@ func (c *checker) checkReference(r ref.Ref) string {
 		return checkResourceReference(r.Name, r.Attr, res, c.kinds)
 	}
 
+	if rm, isRemote := c.t.Remotes[r.Name]; isRemote {
+		return checkRemoteReference(r.Name, r.Attr, rm)
+	}
+
 	return fmt.Sprintf("unknown service or resource %q", r.Name)
 }
 
+// checkServiceReference returns what is wrong with reading attr from service name: the service has no such
+// attribute, and none of its remotes gives it either.
 func checkServiceReference(name, attr string, s Service) string {
+	if _, listed := s.Attrs[attr]; listed {
+		return ""
+	}
+
+	msg := localServiceProblem(name, attr, s)
+	if msg == "" || (len(s.Remotes) > 0 && remote.Gives(attr, false)) {
+		return ""
+	}
+
+	return msg
+}
+
+// localServiceProblem is what keeps the service running here from giving attr, or "".
+func localServiceProblem(name, attr string, s Service) string {
 	switch attr {
 	case "internal_url", "internal_host", "port":
 		if s.Port == 0 {
@@ -741,8 +780,11 @@ func checkServiceReference(name, attr string, s Service) string {
 			return fmt.Sprintf("%s needs service %q to have expose: true", attr, name)
 		}
 	default:
-		return fmt.Sprintf("service %q has no %s; use internal_url, internal_host, port, public_url or public_port",
-			name, attr)
+		return fmt.Sprintf(
+			"service %q has no %s; use internal_url, internal_host, port, public_url or public_port, or list it in attrs",
+			name,
+			attr,
+		)
 	}
 
 	return ""

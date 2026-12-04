@@ -195,8 +195,12 @@ type ProxyRestart struct {
 // SetRequest is `lo set`.
 type SetRequest struct {
 	Name string `json:"name"`
-	// Picks map a service or repo to a branch or a checkout path, as in NewRequest.
+	// Picks map a service or repo to a branch or a checkout path, and a service or resource to its remote, as in
+	// NewRequest.
 	Picks map[string]string `json:"picks"`
+	// Attrs map a service or resource that runs elsewhere to attributes of its remote for this workspace, which
+	// replace the template's.
+	Attrs map[string]map[string]string `json:"attrs,omitempty"`
 	// Force replaces an owned worktree even when it holds unsaved work.
 	Force bool `json:"force"`
 }
@@ -211,8 +215,12 @@ type SetResult struct {
 type NewRequest struct {
 	Name     string `json:"name"`
 	Template string `json:"template"`
-	// Picks map a service or repo to a branch or a checkout path.
+	// Picks map a service or repo to a branch or a checkout path, and a service or resource to the remote it uses:
+	// remote:<name> for one the template lists, or a URL.
 	Picks map[string]string `json:"picks"`
+	// Attrs map a service or resource that runs elsewhere to attributes of its remote for this workspace, which
+	// replace the template's.
+	Attrs map[string]map[string]string `json:"attrs,omitempty"`
 	// Match is the --match text.
 	Match string `json:"match"`
 	// Isolation overrides the machine settings' isolation per resource.

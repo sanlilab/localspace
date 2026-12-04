@@ -1,0 +1,47 @@
+repos:
+  booking-service: ~/code/booking-service
+
+services:
+  booking:
+    repo: booking-service
+    port: 8080
+    attrs:
+      api_key: dev-key
+      port: "1"
+    remotes:
+      staging:
+        ready: /health
+      qa:
+        url: booking.qa.acme.com
+        attrs: {api_key: x}
+      Prod:
+        url: https://booking.acme.com
+      sandbox:
+        url: https://sandbox.acme.com
+        attrs:
+          api_key: ${booking.api_key}
+    default: prod
+  payment:
+    repo: booking-service
+    env:
+      BOOKING_TOKEN: ${booking.token}
+      DB_REPLICA: ${booking-db.readonly_url}
+      CARD: ${stripe.token}
+
+resources:
+  booking-db:
+    kind: postgres
+    readonly_role: true
+    remotes:
+      staging:
+        url: postgres://db.staging.acme.com/booking
+  files:
+    kind: volume
+    remotes:
+      staging: {url: https://files.acme.com}
+
+remotes:
+  payment:
+    url: https://pay.acme.com
+  stripe:
+    url: https://api.stripe.com

@@ -58,7 +58,7 @@ func upCommand(i do.Injector) *cobra.Command {
 		Args:              cobra.MaximumNArgs(1),
 		RunE: kernel.Handle(
 			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (contract.UpResult, error) {
-				flags, err := parseEnv(envFlags)
+				flags, err := parseDotted(envFlags, "--env", "service.KEY=value")
 				if err != nil {
 					return contract.UpResult{}, err
 				}
@@ -459,19 +459,26 @@ func sharedCommand(i do.Injector) *cobra.Command {
 }
 
 func setCommand(i do.Injector) *cobra.Command {
-	var req contract.SetRequest
+	var (
+		req   contract.SetRequest
+		attrs []string
+	)
 
 	cmd := &cobra.Command{
-		Use:               "set <workspace> service=ref|repo=ref|service=<path> ...",
+		Use:               "set <workspace> [service=ref|repo=ref|service=<path>|service=remote:<name>|service=<url> ...]",
 		ValidArgsFunction: completeArgs(i),
-		Short:             "Switch the sources of a workspace's repos and keep the data",
-		Args:              cobra.MinimumNArgs(2), //nolint:mnd // a workspace and at least one pick
+		Short:             "Switch the sources of a workspace's repos, or where a service or resource runs, and keep the data",
+		Args:              cobra.MinimumNArgs(1),
 		RunE: kernel.Handle(
 			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (contract.SetResult, error) {
 				req.Name = args[0]
 
 				var err error
 				if req.Picks, err = parsePairs(args[1:], "service=ref"); err != nil {
+					return contract.SetResult{}, err
+				}
+
+				if req.Attrs, err = parseDotted(attrs, "--attr", "unit.attribute=value"); err != nil {
 					return contract.SetResult{}, err
 				}
 
@@ -486,6 +493,8 @@ func setCommand(i do.Injector) *cobra.Command {
 	}
 
 	cmd.Flags().BoolVar(&req.Force, "force", false, "replace owned worktrees even with uncommitted or unpushed work")
+	cmd.Flags().StringArrayVar(&attrs, "attr", nil,
+		"unit.attribute=value for the remote of a service or resource, repeatable")
 
 	return cmd
 }

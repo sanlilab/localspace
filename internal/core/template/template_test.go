@@ -109,3 +109,64 @@ func TestAPluginsResourceKindIsCheckedLikeABuiltIn(t *testing.T) {
 		}
 	}
 }
+
+// A template with remotes: every form validates, and a reference reads an attribute that a remote gives.
+func TestRemotesValidate(t *testing.T) {
+	t.Parallel()
+
+	report, err := template.Validate("testdata/remotes", builtins())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(report.Problems) != 0 {
+		t.Errorf("problems: %+v", report.Problems)
+	}
+}
+
+// Remotes that cannot work are reported at their lines: no URL, a URL without a scheme, a missing attribute, a
+// default that names no remote, a remote named like a service, a name that is no DNS label, a reference to an
+// attribute nothing gives.
+func TestRemoteMistakesAreReportedAtTheirLines(t *testing.T) {
+	t.Parallel()
+
+	report, err := template.Validate("testdata/remotes-broken", builtins())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []struct {
+		line int
+		msg  string
+	}{
+		{10, `port is a built-in attribute of a service`},
+		{13, `remote "staging" needs a url`},
+		{13, `remote "staging" of booking gives no api_key, which booking has`},
+		{15, `url "booking.qa.acme.com" is not a URL with a scheme`},
+		{18, `"Prod" must be lowercase letters`},
+		{18, `remote "Prod" of booking gives no api_key, which booking has`},
+		{22, `a remote or an attribute may use`},
+		{23, `default names "prod", which is not a remote of booking`},
+		{27, `service "booking" has no token`},
+		{29, `remote "stripe" has no token`},
+		{37, `remote of booking-db gives no readonly_url`},
+		{41, `a volume holds files in this machine's engine`},
+		{45, `"payment" is a remote and also a service or resource`},
+	}
+
+	for i, w := range want {
+		if i >= len(report.Problems) {
+			t.Errorf("missing problem at line %d: %s", w.line, w.msg)
+
+			continue
+		}
+
+		if p := report.Problems[i]; p.Line != w.line || !strings.Contains(p.Message, w.msg) {
+			t.Errorf("problem %d: got line %d %q, want line %d %q", i, p.Line, p.Message, w.line, w.msg)
+		}
+	}
+
+	if len(report.Problems) != len(want) {
+		t.Errorf("got %d problems, want %d: %+v", len(report.Problems), len(want), report.Problems)
+	}
+}
