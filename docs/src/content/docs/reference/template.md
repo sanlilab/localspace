@@ -31,7 +31,7 @@ Relative paths in the file, such as a seed file, start at the directory of the t
 | Field       | Type                        | Default                                                                  | Meaning                                                                                              |
 | ----------- | --------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
 | `defaults`  | mapping                     | none                                                                     | Values that apply to all services. See [defaults](#defaults).                                        |
-| `repos`     | mapping of name to path     | none                                                                     | The git repositories of the template. Template mode only. See [repos](#repos).                       |
+| `repos`     | mapping of name to repo     | none                                                                     | The git repositories of the template. Template mode only. See [repos](#repos).                       |
 | `https`     | boolean                     | The machine setting [`proxy.https`](/localspace/reference/config/#proxy) | Set to `true` or `false` to select the scheme of the public URLs of the workspaces of this template. |
 | `services`  | mapping of name to service  | none                                                                     | The processes and containers of the system. See [services](#services).                               |
 | `resources` | mapping of name to resource | none                                                                     | The stateful dependencies of the system. See [resources](#resources).                                |
@@ -48,15 +48,44 @@ The key of a service or a resource becomes a host name and a container alias. It
 
 ### Defaults
 
-| Field          | Type   | Default | Meaning                                                              |
-| -------------- | ------ | ------- | -------------------------------------------------------------------- |
-| `defaults.ref` | string | none    | The branch or ref that each repo uses when nothing else selects one. |
+| Field          | Type   | Default | Meaning                                                                                                             |
+| -------------- | ------ | ------- | ------------------------------------------------------------------------------------------------------------------- |
+| `defaults.ref` | string | none    | The branch or ref that each repo uses when nothing else selects one. The `ref` of a repo replaces it for that repo. |
 
-When no field selects a ref for a repo and `defaults.ref` is empty, the command fails with the code `invalid`. See [errors](/localspace/reference/errors/).
+`lo new` selects the ref of a repo in this order:
+
+1. A `repo=ref` or `service=ref` pair of `lo new`, or the one branch that `--match` finds.
+2. The `ref` of the repo in `repos`.
+3. `defaults.ref`.
+
+When none of them gives a ref, the command fails with the code `invalid`. See [errors](/localspace/reference/errors/).
 
 ### Repos
 
-`repos` maps the name of a repo to the path of a local git checkout of that repo. The path starts with `/` or `~/`. A service names one of these repos in its `repo` field.
+`repos` maps the name of a repo to a local git checkout of that repo. A service names one of these repos in its `repo` field. A repo has two forms:
+
+| Form      | Meaning                                                       |
+| --------- | ------------------------------------------------------------- |
+| A string  | The path of the checkout. It is the same as `{path: <path>}`. |
+| A mapping | The fields `path` and `ref`. Other keys are a problem.        |
+
+| Field  | Type   | Meaning                                                                                                    |
+| ------ | ------ | ---------------------------------------------------------------------------------------------------------- |
+| `path` | string | The path of the checkout. It starts with `/` or `~/`. Necessary.                                           |
+| `ref`  | string | The branch or ref that the repo uses when `lo new` selects none. It replaces `defaults.ref` for this repo. |
+
+```yaml
+defaults:
+  ref: develop
+
+repos:
+  api: ~/code/api
+  frontend:
+    path: ~/code/frontend
+    ref: release/next
+```
+
+In this example, `api` uses `develop` and `frontend` uses `release/next`.
 
 In worktree mode, `repos` must not be present. Each service runs from the worktree that holds `.localspace.yaml`.
 
@@ -69,23 +98,25 @@ A service runs in one of two ways:
 - A source service runs code from a repo, or from the worktree in worktree mode. It has no `image` field.
 - An image service runs a prebuilt container image. It has the `image` field.
 
-| Field        | Type                             | Default                                                      | Meaning                                                                                                                                |
-| ------------ | -------------------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `image`      | string                           | none                                                         | A prebuilt container image, such as `chrislusf/seaweedfs:4.55`. The service always runs as a container.                                |
-| `repo`       | string                           | none                                                         | The name of a repo in `repos`. Necessary for a source service in template mode. Invalid in worktree mode and with `image`.             |
-| `dir`        | string                           | The root of the repo                                         | A directory in the repo that holds the code. It must stay in the repository. Invalid with `image`.                                     |
-| `run`        | `container` or `process`         | `container` if the source has a Dockerfile, if not `process` | How the service runs. `process` runs on the host. `container` must have a Dockerfile in the source. `process` is invalid with `image`. |
-| `command`    | string                           | Found by discovery for a process                             | The command that starts the service. See [command and setup](#command-and-setup).                                                      |
-| `setup`      | string                           | none                                                         | A command that runs before each start of the service. Invalid with `image`.                                                            |
-| `port`       | integer, 0 to 65535              | `0` (no port)                                                | The port on which the service listens. localspace also gives it to the service in the variable `PORT`.                                 |
-| `expose`     | boolean                          | `false`                                                      | Give the service a public URL. The service must have a `port`.                                                                         |
-| `env`        | mapping of string to string      | none                                                         | The environment variables of the service. The values can have [references](/localspace/reference/references/).                         |
-| `ready`      | string                           | A connection to the `port`                                   | How localspace tells that the service is ready. See [ready](#ready).                                                                   |
-| `on_switch`  | `restart`, `rebuild` or `none`   | `restart`                                                    | The action that `lo set` takes to a running service when the code changes. Invalid with `image`.                                       |
-| `rebuild_on` | list of strings                  | none                                                         | Paths that make `lo set` rebuild the service when they change. Invalid with `image`.                                                   |
-| `shareable`  | boolean                          | `false`                                                      | Let workspaces share one instance of the service.                                                                                      |
-| `shared`     | boolean                          | `false`                                                      | Share one instance by default. It implies `shareable`.                                                                                 |
-| `mounts`     | mapping of resource name to path | none                                                         | Volumes to mount in the container. The service must run as a container. See [mounts](#mounts).                                         |
+| Field        | Type                             | Default                                                      | Meaning                                                                                                                                                                             |
+| ------------ | -------------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `image`      | string                           | none                                                         | A prebuilt container image, such as `chrislusf/seaweedfs:4.55`. The service always runs as a container.                                                                             |
+| `repo`       | string                           | none                                                         | The name of a repo in `repos`. Necessary for a source service in template mode. Invalid in worktree mode and with `image`.                                                          |
+| `dir`        | string                           | The root of the repo                                         | A directory in the repo that holds the code. It must stay in the repository. Invalid with `image`.                                                                                  |
+| `run`        | `container` or `process`         | `container` if the source has a Dockerfile, if not `process` | How the service runs. `process` runs on the host. `container` must have a Dockerfile in the source. `process` is invalid with `image`.                                              |
+| `command`    | string                           | Found by discovery for a process                             | The command that starts the service. See [command and setup](#command-and-setup).                                                                                                   |
+| `setup`      | string                           | none                                                         | A command that runs before each start of the service. Invalid with `image`.                                                                                                         |
+| `install`    | string or `false`                | The install command that discovery finds                     | The install step of a process. A string replaces the install step. `false` removes it. See [command and setup](#command-and-setup). Invalid with `image` and with `run: container`. |
+| `port`       | integer, 0 to 65535              | `0` (no port)                                                | The port on which the service listens. localspace also gives it to the service in the variable `PORT`.                                                                              |
+| `expose`     | boolean                          | `false`                                                      | Give the service a public URL. The service must have a `port`.                                                                                                                      |
+| `env`        | mapping of string to string      | none                                                         | The environment variables of the service. The values can have [references](/localspace/reference/references/).                                                                      |
+| `ready`      | string                           | A connection to the `port`                                   | How localspace tells that the service is ready. See [ready](#ready).                                                                                                                |
+| `on_switch`  | `restart`, `rebuild` or `none`   | `restart`                                                    | The action that `lo set` takes to a running service when the code changes. Invalid with `image`.                                                                                    |
+| `rebuild_on` | list of strings                  | none                                                         | Paths that make `lo set` rebuild the service when they change. Invalid with `image`.                                                                                                |
+| `shareable`  | boolean                          | `false`                                                      | Let workspaces share one instance of the service.                                                                                                                                   |
+| `shared`     | boolean                          | `false`                                                      | Share one instance by default. It implies `shareable`.                                                                                                                              |
+| `mounts`     | mapping of resource name to path | none                                                         | Volumes to mount in the container. The service must run as a container. See [mounts](#mounts).                                                                                      |
+| `depends_on` | list of strings                  | none                                                         | The services and resources that the service must have to start. See [dependencies](#dependencies).                                                                                  |
 
 ### Command and setup
 
@@ -93,9 +124,21 @@ For a process, localspace runs `command` with `sh -c` in the directory of the se
 
 For a container, `command` replaces the command of the image. localspace runs `sh -c <command>`, so the image must have `/bin/sh`.
 
-`setup` runs before each start. For a process, it runs on the host in the directory of the service. For a container, it runs one time in a container of the same image. When discovery finds an install command, such as `composer install`, that command runs first. Then `setup` runs.
+`setup` runs before each start. For a process, it runs on the host in the directory of the service. For a container, it runs one time in a container of the same image.
 
-The two commands get the environment of the service.
+For a process, an install step runs before `setup`. By default, it is the install command that discovery finds, such as `npm ci` or `composer install`. `install` changes it:
+
+| Value     | Install step                                               |
+| --------- | ---------------------------------------------------------- |
+| Empty     | The install command that discovery finds.                  |
+| A command | The command, in place of the install command of discovery. |
+| `false`   | No install step. `setup` does all the work.                |
+
+Use a command when the install of discovery fails for the repo, for example `npm install --legacy-peer-deps`. Use `false` for a service in a monorepo that installs at the root in its `setup`. A container installs in its Dockerfile, so `install` is invalid with `run: container`. When discovery selects a container, `install` has no effect.
+
+The install step, `setup` and `command` get the environment of the service. `lo ls --json` shows the full command that runs before each start, in the field `setup` of each service.
+
+`lo up` and `lo restart` read `run`, `command`, `install` and `setup` from the template each time they start a service that does not run. If the template changes `run`, the service starts with the new run kind, and localspace removes the container or the process of the previous kind. A service that runs keeps its command and setup until it restarts. `lo up` shows a warning when the template is different from the values of the service.
 
 The service reads its port from the variable `PORT`. The value is the port in the container for a container. It is the host port for a process.
 
@@ -110,6 +153,31 @@ The service reads its port from the variable `PORT`. The value is the port in th
 | Any other string              | It runs the string as a shell command on the host, in the directory of the service and with the environment of the service. The service is ready when the exit code is 0. |
 
 localspace tests again each 250 milliseconds. The service fails when it is not ready after 120 seconds.
+
+### Dependencies
+
+A reference such as `${orders.internal_url}` can have two uses. A service can call `orders` to start, or it can only keep the address, for example for a webhook. `depends_on` tells localspace which services and resources a service must have.
+
+```yaml
+services:
+  cms:
+    depends_on: [db]
+    env:
+      DATABASE_HOST: ${db.internal_host}
+      ORDERS_WEBHOOK_URL: ${orders.internal_url}/hook
+  orders:
+    depends_on: [db, cms]
+    env:
+      CMS_URL: ${cms.internal_url}/api
+```
+
+`depends_on` changes three things:
+
+- **Start order.** A service starts after the items in its `depends_on`. A service without `depends_on` starts after the services that it references. In the example, `cms` starts before `orders`, although `cms` references `orders`.
+- **`--service`.** `lo up --service orders` also starts the items in the `depends_on` of `orders`, and then their `depends_on`. It starts the resources that these services reference.
+- **Failures.** If an item in the `depends_on` of a service fails to start, the service does not start. `lo up` records it as `failed`.
+
+Each item is the name of a service or a resource of the template. An item that is not a service or a resource is a problem. A service that lists itself is a problem. A cycle is a problem, for example when `cms` lists `orders` and `orders` lists `cms`.
 
 ### Switch and rebuild rules
 
@@ -129,6 +197,8 @@ The key is the name of a resource of the kind `volume`. The value is an absolute
 - A source service in template mode must have a `repo`, and the repo must be in `repos`.
 - `expose: true` is invalid without a `port`.
 - A reference in `env` must name a service or a resource of the template. The attribute must be one that the service or the resource has. See [references](/localspace/reference/references/).
+- An item in `depends_on` must name a service or a resource of the template, and `depends_on` must not make a cycle.
+- `install` is invalid with `image` and with `run: container`.
 
 ## Resources
 
@@ -182,7 +252,9 @@ defaults:
 
 repos:
   booking-service: ~/code/booking-service
-  customer-service: ~/code/customer-service
+  customer-service:
+    path: ~/code/customer-service
+    ref: main
   frontend: ~/code/frontend
 
 https: true
@@ -206,7 +278,8 @@ services:
     dir: server
     port: 8080
     shareable: true
-    setup: npm ci
+    install: npm install --legacy-peer-deps
+    setup: npm run migrate
     command: npm start
     env:
       DATABASE_URL: ${customer-db.url}
@@ -214,6 +287,7 @@ services:
     repo: frontend
     port: 3000
     expose: true
+    depends_on: [booking]
     env:
       VITE_BOOKING_URL: ${booking.public_url}
   storage:

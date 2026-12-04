@@ -47,7 +47,7 @@ sequenceDiagram
   U->>S: record new units, set the status to starting, allocate ports
   U->>G: make or reuse a worktree for each source
   U->>E: start shared instances, then the resources
-  loop each service, in reference order
+  loop each service, in dependency order
     U->>U: resolve the environment variables
     U->>E: run setup and seed commands, then start the unit
     U->>U: wait until the unit is ready
@@ -73,7 +73,7 @@ For each source, `lo up` makes a git worktree in the localspace home, in `worktr
 
 ### Resources, shared instances and services
 
-`lo up` starts the shared instances that the workspace uses, in reference order. It then starts the resources in alphabetical order. Last, it starts the services. A service starts after the services that it references.
+`lo up` starts the shared instances that the workspace uses, in reference order. It then starts the resources in alphabetical order. Last, it starts the services. A service starts after the items in its `depends_on`. A service without `depends_on` starts after the services that it references.
 
 A resource with `instance` isolation starts a server. A resource with `database` isolation makes a database on a server that workspaces use together. The server starts if it does not run. The provider then makes the database, or finds the one that carries the marker of the workspace.
 
@@ -89,7 +89,7 @@ For each service, `lo up` does these actions in order:
 
 A unit is ready when its host port accepts connections. A `ready` setting can change this check to an HTTP path or to a command. The wait stops after 120 seconds, and the unit is `failed`.
 
-A failed unit does not stop the other units. `lo up` keeps going, and the result lists the units that failed. Read their logs with `lo logs`.
+A failed unit does not stop the other units. `lo up` keeps going, and the result lists the units that failed. Read their logs with `lo logs`. The one exception is `depends_on`: a service does not start if an item in its `depends_on` failed.
 
 ### After the units start
 

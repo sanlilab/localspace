@@ -194,11 +194,13 @@ export interface UpRequest {
   anyway: boolean;
 }
 /**
- * UpResult is the workspace after `lo up` and the units that failed to start.
+ * UpResult is the workspace after `lo up` and the units that failed to start, with warnings such as a service that
+ * keeps running with an older command or setup than its template.
  */
 export interface UpResult {
   workspace: Workspace;
   failed: string[];
+  warnings?: string[];
 }
 
 //////////
@@ -1121,6 +1123,11 @@ export interface TemplateService {
   image?: string;
   run: RunKind;
   framework?: string;
+  /**
+   * Setup is what runs before each start: the install, the template's or the one discovery found, then the
+   * template's setup.
+   */
+  setup?: string;
   port?: number /* int */;
   expose: boolean;
   shared: boolean;
@@ -1494,10 +1501,12 @@ export interface ServiceState {
   shared?: string;
   /**
    * Framework is what discovery recognized in its source (nestjs, vite, go, …); Command is what starts it as a
-   * process, from the template or discovery.
+   * process, from the template or discovery; Setup is what runs before each start: the install, the template's or
+   * the one discovery found, then the template's setup.
    */
   framework?: string;
   command?: string;
+  setup?: string;
   /**
    * StartedAt is when its current run started; its earlier runs' logs are kept.
    */
@@ -1506,6 +1515,25 @@ export interface ServiceState {
    * Uses are the resources the service reaches, through its env's references or a mount, by resource.
    */
   uses?: ResourceUse[];
+  /**
+   * Refers are the other services it refers to, through its env's references or the template's depends_on, by
+   * service.
+   */
+  refers?: ServiceUse[];
+}
+/**
+ * ServiceUse is how one service refers to another service of its workspace, which a shared instance may run.
+ */
+export interface ServiceUse {
+  service: string;
+  /**
+   * Vars are the env variables whose values refer to the service, with the attribute each reads.
+   */
+  vars?: UsedVar[];
+  /**
+   * DependsOn is set when the template lists the service in depends_on.
+   */
+  dependsOn?: boolean;
 }
 /**
  * ResourceUse is how one service reaches one resource.
@@ -1522,7 +1550,7 @@ export interface ResourceUse {
   mount?: string;
 }
 /**
- * UsedVar is an env variable that reads an attribute of a resource, such as DB_URL reading url.
+ * UsedVar is an env variable that reads an attribute of a resource or service, such as DB_URL reading url.
  */
 export interface UsedVar {
   name: string;

@@ -19,12 +19,12 @@ This page gives the terms of localspace. Each term has one meaning in all the do
 
 ## Sources
 
-| Term           | Meaning                                                                                                                  |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Source         | The place where the code of a service comes from in a workspace. It is a ref, a worktree of the user, or a path.         |
-| Ref            | The git branch, tag or commit that a source uses. A branch is the most common ref.                                       |
-| Default ref    | The ref that a service uses when nobody selects one. The `defaults.ref` key of the template sets it, for example `main`. |
-| Owned worktree | A git worktree that localspace made for a workspace. It is the only kind of worktree that localspace removes.            |
+| Term           | Meaning                                                                                                                                                    |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Source         | The place where the code of a service comes from in a workspace. It is a ref, a worktree of the user, or a path.                                           |
+| Ref            | The git branch, tag or commit that a source uses. A branch is the most common ref.                                                                         |
+| Default ref    | The ref that a service uses when nobody selects one. The `ref` of the repository in the template sets it, else the `defaults.ref` key, for example `main`. |
+| Owned worktree | A git worktree that localspace made for a workspace. It is the only kind of worktree that localspace removes.                                              |
 
 ## Wiring
 

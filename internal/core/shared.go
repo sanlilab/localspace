@@ -345,6 +345,12 @@ func (c *Core) upOneShared(ctx context.Context, inst db.SharedInstance, consumer
 		return err
 	}
 
+	if err = c.syncPlans(ctx, shared, ownServices(l, nil)); err != nil {
+		return err
+	}
+
+	ru.warnings = append(ru.warnings, shared.warnings...)
+
 	c.ensureCA(ctx, l)
 
 	c.runUnits(ctx, shared, ownServices(l, nil), ownResources(l))

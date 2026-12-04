@@ -4,6 +4,7 @@
 package source
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -41,7 +42,7 @@ func Resolve(
 	sources := make([]contract.Source, 0, len(services))
 
 	for _, repo := range slices.Sorted(maps.Keys(services)) {
-		s, resolveErr := r.resolve(ctx, repo, config.ExpandHome(t.Repos[repo]), explicit[repo])
+		s, resolveErr := r.resolve(ctx, repo, t.RepoDir(repo), explicit[repo])
 		if resolveErr != nil {
 			return nil, resolveErr
 		}
@@ -98,13 +99,16 @@ func pickedRefs(t template.Template, picks map[string]string) (map[string]string
 
 type resolver struct {
 	defaultRef string
-	match      string
-	matcher    *regexp.Regexp
+	// repos give the refs repos name for themselves, which take the place of defaultRef.
+	repos   map[string]template.Repo
+	match   string
+	matcher *regexp.Regexp
 }
 
 // newResolver picks refs for t's repositories: the branch that matches match, when one does, else the default.
 func newResolver(t template.Template, match string) resolver {
-	r := resolver{defaultRef: t.Defaults.Ref}
+	r := resolver{defaultRef: t.Defaults.Ref, repos: t.Repos}
+
 	if match != "" {
 		r.match = match
 		r.matcher = regexp.MustCompile(`(?i)(^|/)` + regexp.QuoteMeta(match) + `([-_./]|$)`)
@@ -152,7 +156,7 @@ func (r resolver) resolve(ctx context.Context, repo, dir, explicit string) (cont
 }
 
 // choose picks the ref: the explicit one, else the only branch --match finds (local branches first, then origin),
-// else the template's default.
+// else the repo's own ref in the template, else the template's default.
 func (r resolver) choose(
 	ctx context.Context,
 	g repoGit,
@@ -180,12 +184,13 @@ func (r resolver) choose(
 		}
 	}
 
-	if r.defaultRef == "" {
+	ref := cmp.Or(r.repos[repo].Ref, r.defaultRef)
+	if ref == "" {
 		return "", "", contract.Errorf(contract.Invalid,
-			"repo %s: nothing chose a ref and the template has no defaults.ref", repo)
+			"repo %s: nothing chose a ref, and the template has no repos.%s.ref or defaults.ref", repo, repo)
 	}
 
-	return r.defaultRef, contract.ChosenByDefault, nil
+	return ref, contract.ChosenByDefault, nil
 }
 
 // matching returns the local branches that match, or, when none does, the origin branches that match.

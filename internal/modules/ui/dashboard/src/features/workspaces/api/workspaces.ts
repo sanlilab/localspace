@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query"
 import { useAct } from "@/hooks/use-act"
 import { useGuardedUp } from "@/hooks/use-guarded-start"
 import { api, keys } from "@/lib/api-client"
+import { withWarnings } from "@/utils/warnings"
 
 /** useDataSizes is how much data each resource holds, `lo db size`, measured again every half minute. */
 export function useDataSizes(name: string) {
@@ -22,7 +23,7 @@ export function useWorkspaceActions(name: string) {
   return {
     up: useAct(
       () => up(name),
-      (r) => (r.failed.length > 0 ? `${name}: ${r.failed.join(", ")} failed` : `${name} is up`)
+      (r) => withWarnings(r.failed.length > 0 ? `${name}: ${r.failed.join(", ")} failed` : `${name} is up`, r.warnings)
     ),
     down: useAct(
       () => api.down(name),

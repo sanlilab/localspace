@@ -5,7 +5,7 @@ import { TabCard } from "@/components/tab-card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { CommitsTab } from "@/features/workspaces/components/commits-tab"
 import { HistoryTab } from "@/features/workspaces/components/history-tab"
-import { UsedByTab, UsesTab } from "@/features/workspaces/components/unit-resources-tab"
+import { DependsOnTab, ServiceUsedByTab, UsedByTab, UsesTab } from "@/features/workspaces/components/unit-resources-tab"
 import { LogStream } from "@/features/workspaces/components/logs-tab"
 
 /** A unit is a service or a resource of a workspace, with what the page shows for either. */
@@ -19,8 +19,8 @@ interface UnitTabsProps {
 }
 
 /**
- * UnitTabs are a unit's logs and earlier runs; for a service also the resources it is connected to, its commits and
- * a terminal in it, and for a resource the services that use it.
+ * UnitTabs are a unit's logs, earlier runs and the services that use it; for a service also the services and resources
+ * it depends on, its commits and a terminal in it.
  */
 export function UnitTabs({ workspace: w, unit, tab, onTab }: UnitTabsProps) {
   const name = unit.state.name
@@ -33,8 +33,9 @@ export function UnitTabs({ workspace: w, unit, tab, onTab }: UnitTabsProps) {
     <Tabs value={tab} onValueChange={onTab}>
       <TabsList>
         <TabsTrigger value="logs">Logs</TabsTrigger>
+        {unit.kind === "service" && <TabsTrigger value="depends-on">Depends on</TabsTrigger>}
         {unit.kind === "service" && <TabsTrigger value="resources">Resources</TabsTrigger>}
-        {unit.kind === "resource" && <TabsTrigger value="used-by">Used by</TabsTrigger>}
+        <TabsTrigger value="used-by">Used by</TabsTrigger>
         <TabsTrigger value="history">Earlier runs</TabsTrigger>
         {commits && <TabsTrigger value="commits">Commits</TabsTrigger>}
         {terminal && (
@@ -48,19 +49,29 @@ export function UnitTabs({ workspace: w, unit, tab, onTab }: UnitTabsProps) {
           <LogStream url={logsURL(w.name, [name], true)} showUnit={false} />
         </TabCard>
       </TabsContent>
-      {unit.kind === "service" ? (
-        <TabsContent value="resources">
-          <TabCard flush>
-            <UsesTab workspace={w} service={unit.state} />
-          </TabCard>
-        </TabsContent>
-      ) : (
-        <TabsContent value="used-by">
-          <TabCard flush>
-            <UsedByTab workspace={w} resource={unit.state} />
-          </TabCard>
-        </TabsContent>
+      {unit.kind === "service" && (
+        <>
+          <TabsContent value="depends-on">
+            <TabCard flush>
+              <DependsOnTab workspace={w} service={unit.state} />
+            </TabCard>
+          </TabsContent>
+          <TabsContent value="resources">
+            <TabCard flush>
+              <UsesTab workspace={w} service={unit.state} />
+            </TabCard>
+          </TabsContent>
+        </>
       )}
+      <TabsContent value="used-by">
+        <TabCard flush>
+          {unit.kind === "service" ? (
+            <ServiceUsedByTab workspace={w} service={unit.state} />
+          ) : (
+            <UsedByTab workspace={w} resource={unit.state} />
+          )}
+        </TabCard>
+      </TabsContent>
       <TabsContent value="history">
         <TabCard flush>
           <HistoryTab workspace={w.name} unit={name} />

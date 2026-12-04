@@ -48,7 +48,14 @@ Run `lo template ls` to list the templates in all the directories. For each temp
      orders-api: ~/code/orders-api
    ```
 
-3. Set `defaults.ref`. It is the branch that a service takes when nothing else selects one. If the template has no `defaults.ref` and you select no branch, `lo new` fails.
+3. Set `defaults.ref`. It is the branch that a service takes when nothing else selects one. If the template has no `defaults.ref` and you select no branch, `lo new` fails. A repo that uses a different branch can set its `ref`:
+
+   ```yaml title="localspace.yaml"
+   repos:
+     storefront:
+       path: ~/code/storefront
+       ref: release/next
+   ```
 
 4. Add the services. Each service names its `repo`. Set `port` to the port that the service listens on. Set `expose: true` if the browser must reach the service through a public URL.
 
@@ -104,22 +111,24 @@ Service names and resource names become host names. Use only lowercase letters, 
 
 ## Fields of a service
 
-| Field     | Use                                                                                                                                                     |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `repo`    | The key in `repos:` that the code comes from.                                                                                                           |
-| `dir`     | A directory in the repository, for a monorepo. It must stay in the repository.                                                                          |
-| `port`    | The port that the service listens on.                                                                                                                   |
-| `expose`  | Gives the service a public URL. It is only possible with a `port`.                                                                                      |
-| `env`     | The variables of the service. Values can hold references.                                                                                               |
-| `setup`   | A command that runs before each start of the service, after the install that localspace found.                                                          |
-| `command` | The command that starts the service. Use it for a service that runs as a process.                                                                       |
-| `run`     | `container` or `process`. See [How a service runs](#how-a-service-runs).                                                                                |
-| `image`   | A prebuilt image, as an alternative to code from a repository.                                                                                          |
-| `ready`   | How localspace tests that the service is ready. The default is the port. A path that starts with `/` is an HTTP request. Other text is a shell command. |
+| Field        | Use                                                                                                                                                     |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `repo`       | The key in `repos:` that the code comes from.                                                                                                           |
+| `dir`        | A directory in the repository, for a monorepo. It must stay in the repository.                                                                          |
+| `port`       | The port that the service listens on.                                                                                                                   |
+| `expose`     | Gives the service a public URL. It is only possible with a `port`.                                                                                      |
+| `env`        | The variables of the service. Values can hold references.                                                                                               |
+| `setup`      | A command that runs before each start of the service, after the install that localspace found.                                                          |
+| `install`    | The install step of a process, in place of the install that localspace found. `false` removes the install step.                                         |
+| `command`    | The command that starts the service. Use it for a service that runs as a process.                                                                       |
+| `run`        | `container` or `process`. See [How a service runs](#how-a-service-runs).                                                                                |
+| `image`      | A prebuilt image, as an alternative to code from a repository.                                                                                          |
+| `ready`      | How localspace tests that the service is ready. The default is the port. A path that starts with `/` is an HTTP request. Other text is a shell command. |
+| `depends_on` | The services and resources that the service must have to start. See [Start order](#start-order).                                                        |
 
 localspace sets `PORT` in the environment of each service that has a `port`. A process listens on a host port that localspace selects, and gets that number in `PORT`.
 
-A service with an `image` has no source. It cannot have `repo`, `dir`, `setup`, `rebuild_on` or `on_switch`, and it always runs as a container.
+A service with an `image` has no source. It cannot have `repo`, `dir`, `setup`, `install`, `rebuild_on` or `on_switch`, and it always runs as a container.
 
 For the other fields, such as `mounts`, `shareable`, `on_switch` and `rebuild_on`, see the [template reference](/localspace/reference/template/).
 
@@ -138,6 +147,22 @@ A value in `env` can hold a reference in the form `${...}`. localspace replaces 
 
 The template checker tests each reference. A reference to a service or resource that is not in the template, or to an attribute that it does not have, is a problem. See the full list in the [references reference](/localspace/reference/references/).
 
+### Start order
+
+`lo up` starts a service after the services that it references. Some references are only addresses, for example a webhook URL. To tell localspace which services a service must have, list them in `depends_on`:
+
+```yaml title="localspace.yaml"
+services:
+  orders:
+    repo: orders-api
+    depends_on: [orders-db, pricing]
+    env:
+      PRICING_URL: ${pricing.internal_url}
+      ADMIN_URL: ${admin.public_url}
+```
+
+A service with `depends_on` starts after the items in the list, and its other references do not change the order. `lo up --service orders` also starts `pricing` and `orders-db`. If `pricing` fails, `orders` does not start. See [dependencies](/localspace/reference/template/#dependencies).
+
 ## How a service runs
 
 A service runs as a container or as a host process. You do not have to select one. localspace looks at the source of the service:
@@ -149,7 +174,13 @@ A service runs as a container or as a host process. You do not have to select on
 
 The container engine runs containers and the process engine runs processes. See [Engines](/localspace/guides/engines/).
 
-localspace fixes how a service runs when it makes the workspace. It reads the source that the service runs from. It reads the source again when `lo set` changes that source.
+localspace selects how a service runs when it makes the workspace. It reads the source that the service runs from. It reads the source again when `lo set` changes that source.
+
+### Change the template of a workspace
+
+`lo up` and `lo restart` read `run`, `command`, `install` and `setup` from the template again each time they start a service that does not run. When you change one of these fields, the next start of the service uses the new value. The workspace keeps its worktrees and its data, so `lo rm` and `lo new` are not necessary.
+
+A service that runs keeps its command until it restarts. `lo up` then shows a warning. To apply the change, run `lo restart <workspace> --service <service>`.
 
 ### Services without a command
 
@@ -192,6 +223,17 @@ services:
     repo: orders-api
     port: 8080
     setup: pnpm prisma migrate deploy
+```
+
+If the install step of discovery does not work for a repo, set `install`. A command replaces the install step. `install: false` removes it, and `setup` does all the work, for example an install at the root of a monorepo.
+
+```yaml title="localspace.yaml"
+services:
+  web:
+    repo: shop
+    dir: apps/web
+    install: false
+    setup: cd ../.. && pnpm install --frozen-lockfile
 ```
 
 A value in the template always wins. If you set `command`, localspace does not use the command that discovery found. If discovery finds no command to start a process, `lo new` fails and tells you to set `command`.

@@ -37,7 +37,7 @@ func TestShoppingExampleIsValid(t *testing.T) {
 
 // Typical mistakes must all be reported in one run, each at its line, before anything starts. The misspelt
 // "exspose" also leaves booking unexposed, so the frontend's public_url is reported too; an image service has no
-// source, so a repo on it is a mistake.
+// source, so a repo or an install on it is a mistake. A depends_on cycle is reported once.
 func TestMistakesAreReportedAtTheirLines(t *testing.T) {
 	t.Parallel()
 
@@ -54,7 +54,11 @@ func TestMistakesAreReportedAtTheirLines(t *testing.T) {
 		{13, `unknown service or resource "booking-bd"`},
 		{21, `public_url needs service "booking" to have expose: true`},
 		{24, `repo is for services built from a source`},
-		{30, `unknown resource kind "mongodb"`},
+		{25, `install is for services built from a source`},
+		{29, `install is for a process`},
+		{30, `unknown service or resource "cache"`},
+		{30, `cycle: api -> queue -> api`},
+		{40, `unknown resource kind "mongodb"`},
 	}
 
 	if len(report.Problems) != len(want) {

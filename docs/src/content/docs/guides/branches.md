@@ -63,7 +63,7 @@ localspace looks at the local branches first. It looks at the branches of `origi
 
 ### The default ref
 
-A repository that has no pair and no match takes `defaults.ref` of the template. localspace reads it from `origin`, where it is always current. A repository with no `origin` remote uses the local branch. If a repository has no pair and the template has no `defaults.ref`, `lo new` fails.
+A repository that has no pair and no match takes its default ref: the `ref` of the repository in `repos:`, or `defaults.ref` of the template. localspace reads it from `origin`, where it is always current. A repository with no `origin` remote uses the local branch. If a repository has no pair and the template gives it no default ref, `lo new` fails.
 
 ## Where the code runs from
 

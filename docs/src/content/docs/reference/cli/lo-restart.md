@@ -19,7 +19,7 @@ lo restart <workspace> [flags]
 
 | Option | Description |
 | --- | --- |
-| `--service service` | Restart only these services. |
+| `--service service` | Restart only these services, and start the services in their depends_on that are stopped. |
 
 ## See also
 

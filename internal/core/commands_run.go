@@ -99,6 +99,8 @@ func upCommand(i do.Injector) *cobra.Command {
 				return c.Up(cmd.Context(), r)
 			}),
 			func(w io.Writer, r contract.UpResult) error {
+				writeWarnings(w, r.Warnings)
+
 				if err := writeWorkspace(w, r.Workspace); err != nil {
 					return err
 				}
@@ -112,7 +114,8 @@ func upCommand(i do.Injector) *cobra.Command {
 		),
 	}
 
-	cmd.Flags().StringSliceVar(&services, "service", nil, "start only these `service`s and their dependencies")
+	cmd.Flags().StringSliceVar(&services, "service", nil,
+		"start only these `service`s, the services in their depends_on, and the resources that they use")
 	cmd.Flags().StringArrayVar(&envFlags, "env", nil, "service.KEY=value for this run, repeatable")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false,
 		"skip the prompt when this machine has less free memory or disk than the workspace uses on average")
@@ -425,9 +428,7 @@ func setCommand(i do.Injector) *cobra.Command {
 				return c.Set(cmd.Context(), req)
 			}),
 			func(w io.Writer, r contract.SetResult) error {
-				for _, warning := range r.Warnings {
-					_, _ = fmt.Fprintf(w, "warning: %s\n", warning)
-				}
+				writeWarnings(w, r.Warnings)
 
 				return writeWorkspace(w, r.Workspace)
 			},

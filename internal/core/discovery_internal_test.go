@@ -8,8 +8,9 @@ import (
 )
 
 // A template's setup adds to the install discovery found instead of replacing it, so a template that names only its
-// migration still gets its dependencies installed, in any language discovery knows.
-func TestProcessCommandsRunTheTemplateSetupAfterTheDiscoveredInstall(t *testing.T) {
+// migration still gets its dependencies installed, in any language discovery knows. A template's install replaces
+// the discovered one, and install: false leaves setup alone.
+func TestProcessCommandsRunTheTemplateSetupAfterTheInstall(t *testing.T) {
 	t.Parallel()
 
 	nest := discover.Result{Command: "pnpm run start:dev", Setup: "pnpm install --frozen-lockfile"}
@@ -36,6 +37,18 @@ func TestProcessCommandsRunTheTemplateSetupAfterTheDiscoveredInstall(t *testing.
 		},
 		{"nothing to install", template.Service{Setup: "goose up"}, goMod, "go run .", "goose up"},
 		{"nothing found", template.Service{Command: "./run", Setup: "make"}, discover.Result{}, "./run", "make"},
+		{
+			"install replaced",
+			template.Service{Install: template.Install{Command: "pnpm install"}, Setup: "pnpm build"},
+			nest,
+			"pnpm run start:dev", "pnpm install && pnpm build",
+		},
+		{
+			"no install",
+			template.Service{Install: template.Install{Skip: true}, Setup: "pnpm -w install"},
+			nest,
+			"pnpm run start:dev", "pnpm -w install",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

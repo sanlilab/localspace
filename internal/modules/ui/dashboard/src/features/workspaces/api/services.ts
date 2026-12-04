@@ -5,6 +5,7 @@ import { useAct } from "@/hooks/use-act"
 import { useGuardedUp } from "@/hooks/use-guarded-start"
 import { api, keys } from "@/lib/api-client"
 import type * as c from "@/types/api"
+import { withWarnings } from "@/utils/warnings"
 
 /** useServiceActions start, stop and restart one service of a workspace, each reporting its outcome. */
 export function useServiceActions(workspace: string, service: string) {
@@ -13,7 +14,7 @@ export function useServiceActions(workspace: string, service: string) {
   return {
     up: useAct(
       () => up(workspace, [service]),
-      (r) => (r.failed.includes(service) ? `${service} failed` : `${service} is running`)
+      (r) => withWarnings(r.failed.includes(service) ? `${service} failed` : `${service} is running`, r.warnings)
     ),
     down: useAct(
       () => api.down(workspace, [service]),

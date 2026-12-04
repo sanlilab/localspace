@@ -353,6 +353,13 @@ func rmCommand(i do.Injector) *cobra.Command {
 	return cmd
 }
 
+// writeWarnings prints each warning of a result on its own line.
+func writeWarnings(w io.Writer, warnings []string) {
+	for _, warning := range warnings {
+		_, _ = fmt.Fprintf(w, "warning: %s\n", warning)
+	}
+}
+
 // writeWorkspace prints a workspace's sources, services and resources.
 func writeWorkspace(w io.Writer, ws contract.Workspace) error {
 	tw := kernel.Table(w)

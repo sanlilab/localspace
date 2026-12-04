@@ -1,0 +1,74 @@
+import { Link } from "@tanstack/react-router"
+
+import type * as c from "@/types/api"
+import { StatusBadge } from "@/components/status-badge"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { UnitCell } from "@/components/unit-cell"
+import { Through } from "@/features/workspaces/components/resource-through"
+
+/**
+ * Related is a service tied to the unit a table is about, and through what. service is missing for one that has no
+ * state in the workspace yet, such as a shared service before its first start; dependsOn marks one the template lists
+ * in depends_on.
+ */
+export interface Related {
+  name: string
+  service?: c.ServiceState
+  use: c.ResourceUse
+  dependsOn?: boolean
+}
+
+/** UsersTable lists the services tied to a unit, through what, and how each is doing. */
+export function UsersTable({ workspace, users }: { workspace: c.Workspace; users: Related[] }) {
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Service</TableHead>
+          <TableHead>Through</TableHead>
+          <TableHead>Status</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {users.map(({ name, service: s, use, dependsOn }) => (
+          <TableRow key={name}>
+            <TableCell>
+              <UnitCell
+                framework={s?.framework}
+                run={s?.run}
+                details={[s?.shared && `shared ${s.shared}`]}
+                name={
+                  s ? (
+                    <Link
+                      to="/workspaces/$name/units/$unit"
+                      params={{ name: workspace.name, unit: name }}
+                      className="hover:underline"
+                    >
+                      {name}
+                    </Link>
+                  ) : (
+                    name
+                  )
+                }
+              />
+            </TableCell>
+            <TableCell>
+              <div className="flex flex-col gap-1">
+                <Through use={use} />
+                {dependsOn === true && (
+                  <span className="flex items-baseline gap-2">
+                    <code className="font-mono text-xs">depends_on</code>
+                    <span className="text-xs text-muted-foreground">starts first</span>
+                  </span>
+                )}
+              </div>
+            </TableCell>
+            <TableCell>
+              <StatusBadge status={s?.status ?? "not started"} />
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  )
+}

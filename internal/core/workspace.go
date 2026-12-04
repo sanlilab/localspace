@@ -17,7 +17,6 @@ import (
 	"github.com/samber/do/v2"
 	"github.com/samber/lo"
 
-	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/ref"
 	"github.com/sanlilab/localspace/internal/core/source"
@@ -318,7 +317,7 @@ func (c *Core) freeID(ctx context.Context, q *db.Queries) (string, error) {
 
 func insertSources(ctx context.Context, q *db.Queries, owner string, cr creation) error {
 	for _, s := range cr.sources {
-		repoDir := config.ExpandHome(cr.t.Repos[s.Repo])
+		repoDir := cr.t.RepoDir(s.Repo)
 		if cr.mode == contract.ModeWorktree {
 			repoDir = s.Worktree
 		}
@@ -713,8 +712,8 @@ func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, 
 func serviceState(t template.Template, u db.Unit) contract.ServiceState {
 	return contract.ServiceState{
 		Name: u.Name, Image: t.Services[u.Name].Image, Run: contract.RunKind(u.Run), Engine: u.Engine,
-		Status: u.Status, HostPort: int(u.HostPort.Int64), Framework: u.Framework, Command: u.Command,
-		StartedAt: startedAt(u), Uses: resourceUses(t, u.Name),
+		Status: u.Status, HostPort: int(u.HostPort.Int64), Framework: u.Framework, Command: u.Command, Setup: u.Setup,
+		StartedAt: startedAt(u), Uses: resourceUses(t, u.Name), Refers: serviceRefers(t, u.Name),
 	}
 }
 
@@ -813,8 +812,25 @@ func mountsOf(t template.Template, res string) []contract.VolumeMount {
 	return out
 }
 
+// envReads lists, by the name each refers to, the attributes that the env of service s reads and the variables that
+// read them. A value that does not scan was reported when the template loaded.
+func envReads(s template.Service) map[string][]contract.UsedVar {
+	reads := map[string][]contract.UsedVar{}
+
+	for _, key := range slices.Sorted(maps.Keys(s.Env)) {
+		refs, _ := ref.Scan(s.Env[key])
+		for _, r := range refs {
+			if r.Kind == ref.Attr {
+				reads[r.Name] = append(reads[r.Name], contract.UsedVar{Name: key, Attr: r.Attr})
+			}
+		}
+	}
+
+	return reads
+}
+
 // resourceUses lists the resources of t that service name reaches, by resource: the env variables whose values
-// refer to each, and where it mounts a volume. A value that does not scan was reported when the template loaded.
+// refer to each, and where it mounts a volume.
 func resourceUses(t template.Template, name string) []contract.ResourceUse {
 	s := t.Services[name]
 	byRes := map[string]*contract.ResourceUse{}
@@ -826,13 +842,9 @@ func resourceUses(t template.Template, name string) []contract.ResourceUse {
 		return byRes[res]
 	}
 
-	for _, key := range slices.Sorted(maps.Keys(s.Env)) {
-		refs, _ := ref.Scan(s.Env[key])
-		for _, r := range refs {
-			if _, isResource := t.Resources[r.Name]; r.Kind == ref.Attr && isResource {
-				u := use(r.Name)
-				u.Vars = append(u.Vars, contract.UsedVar{Name: key, Attr: r.Attr})
-			}
+	for target, vars := range envReads(s) {
+		if _, isResource := t.Resources[target]; isResource {
+			use(target).Vars = vars
 		}
 	}
 
@@ -841,4 +853,34 @@ func resourceUses(t template.Template, name string) []contract.ResourceUse {
 	}
 
 	return lo.Map(slices.Sorted(maps.Keys(byRes)), func(res string, _ int) contract.ResourceUse { return *byRes[res] })
+}
+
+// serviceRefers lists the other services of t that service name refers to, by service: the env variables whose values
+// refer to each, and whether the template says it depends on it.
+func serviceRefers(t template.Template, name string) []contract.ServiceUse {
+	s := t.Services[name]
+	byService := map[string]*contract.ServiceUse{}
+	refer := func(target string) *contract.ServiceUse {
+		if byService[target] == nil {
+			byService[target] = &contract.ServiceUse{Service: target}
+		}
+
+		return byService[target]
+	}
+
+	for target, vars := range envReads(s) {
+		if _, isService := t.Services[target]; isService && target != name {
+			refer(target).Vars = vars
+		}
+	}
+
+	for _, target := range s.DependsOn {
+		if _, isService := t.Services[target]; isService && target != name {
+			refer(target).DependsOn = true
+		}
+	}
+
+	return lo.Map(slices.Sorted(maps.Keys(byService)), func(target string, _ int) contract.ServiceUse {
+		return *byService[target]
+	})
 }

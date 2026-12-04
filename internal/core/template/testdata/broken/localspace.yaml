@@ -22,6 +22,16 @@ services:
   storage:
     image: chrislusf/seaweedfs:4.55
     repo: booking-service
+    install: npm ci
+  api:
+    repo: booking-service
+    run: container
+    install: false
+    depends_on: [cache, queue]
+  queue:
+    repo: booking-service
+    run: process
+    depends_on: [api]
 
 resources:
   booking-db:

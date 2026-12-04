@@ -6,7 +6,6 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/template"
 )
@@ -22,7 +21,7 @@ func Branches(ctx context.Context, t template.Template, match string) ([]contrac
 
 	for _, repo := range slices.Sorted(maps.Keys(services)) {
 		b := contract.RepoBranches{Repo: repo, Services: services[repo], Branches: []string{}}
-		g := repoGit{dir: config.ExpandHome(t.Repos[repo])}
+		g := repoGit{dir: t.RepoDir(repo)}
 
 		if _, err := g.run(ctx, "rev-parse", "--git-dir"); err != nil {
 			b.Problem = g.dir + " is not a git repository"

@@ -10,7 +10,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/discover"
 	"github.com/sanlilab/localspace/internal/core/state/db"
@@ -117,7 +116,7 @@ func (c *Core) summarize(
 
 		found := discover.Result{Dockerfile: true, Framework: discover.Image(svc.Image)}
 		if svc.FromSource() {
-			found = discover.Detect(os.DirFS(filepath.Join(config.ExpandHome(t.Repos[svc.Repo]), svc.Dir)))
+			found = discover.Detect(os.DirFS(filepath.Join(t.RepoDir(svc.Repo), svc.Dir)))
 		}
 
 		run := contract.RunKind(svc.Run)
@@ -130,12 +129,17 @@ func (c *Core) summarize(
 
 		var remote contract.Remote
 		if svc.FromSource() {
-			remote = c.remote(ctx, config.ExpandHome(t.Repos[svc.Repo]))
+			remote = c.remote(ctx, t.RepoDir(svc.Repo))
+		}
+
+		setup := svc.Setup
+		if run == contract.RunProcess {
+			_, setup = processCommands(svc, found)
 		}
 
 		s.Services = append(s.Services, contract.TemplateService{
 			Name: n, Repo: svc.Repo, Remote: remote, Image: svc.Image, Run: run, Framework: found.Framework,
-			Port: svc.Port, Expose: svc.Expose, Shared: svc.Shared, Shareable: svc.CanShare(),
+			Setup: setup, Port: svc.Port, Expose: svc.Expose, Shared: svc.Shared, Shareable: svc.CanShare(),
 		})
 	}
 

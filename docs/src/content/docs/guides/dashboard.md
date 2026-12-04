@@ -65,8 +65,9 @@ Click a service or a resource to open its page. These tabs show:
 
 - **Logs**: the live log of the unit.
 - **Earlier runs**: the logs of earlier runs, as `lo runs` shows them.
+- <!-- vale STE.Words = NO -->**Depends on**<!-- vale STE.Words = YES -->: for a service, the other services that it refers to in its env or lists in `depends_on`. The tab shows the variables that read them, their status, and the shared instance of a shared service.
 - **Resources**: for a service, the resources that it uses.
-- **Used by**: for a resource, the services that use it.
+- **Used by**: the services of the workspace that refer to a service, or that use a resource.
 - **Commits**: for a service with code, the branch, the unsaved work and the latest commits. A service with an image or a shared service has no commits.
 - **Terminal**: a shell in the service, with its env and directory. For a service in a container, the tab is **Container terminal** and the shell runs in the container. A shared service has no terminal.
 

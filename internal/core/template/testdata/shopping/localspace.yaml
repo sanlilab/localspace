@@ -5,7 +5,9 @@ defaults:
 repos:
   booking-service: ~/code/booking-service
   payment-service: ~/code/payment-service
-  customer-service: ~/code/customer-service
+  customer-service:          # a repo with its own default branch, in place of defaults.ref
+    path: ~/code/customer-service
+    ref: release/next
   frontend: ~/code/frontend
   strapi: ~/code/strapi
 
@@ -23,6 +25,7 @@ services:
   payment:
     repo: payment-service
     port: 8080
+    depends_on: [booking-db] # booking is only an address to it, so payment starts without it
     env:
       BOOKING_URL: ${booking.internal_url}
       BOOKING_DB_URL: ${booking-db.readonly_url}   # read-only access to booking's tables
@@ -45,6 +48,7 @@ services:
   frontend:
     repo: frontend
     port: 3000
+    install: npm install --legacy-peer-deps   # in place of the npm ci discovery finds
     expose: true             # reachable from the browser; gets a public port and URL
     env:
       VITE_BOOKING_URL: ${booking.public_url}   # read by the browser, so the public address

@@ -42,7 +42,7 @@ func newRepo(t *testing.T, root, name string) string {
 	return clone
 }
 
-func shopping(repos map[string]string) template.Template {
+func shopping(repos map[string]template.Repo) template.Template {
 	return template.Template{
 		Defaults: template.Defaults{Ref: "develop"},
 		Repos:    repos,
@@ -56,8 +56,9 @@ func shopping(repos map[string]string) template.Template {
 }
 
 // The three ways a source is chosen, and where each one is found: an agent's unpushed
-// branch found by --match in its worktree, an explicit branch that exists only on origin, and the default ref. The
-// ticket MELIH-001 must not match MELIH-0010.
+// branch found by --match in its worktree, an explicit branch that exists only on origin, and the default ref, the
+// repo's own before defaults.ref. The ticket MELIH-001 must not match MELIH-0010; a match and an explicit pick win
+// over the repo's own ref.
 func TestResolveChoosesEverySourceAndFindsWhereItIs(t *testing.T) {
 	t.Parallel()
 
@@ -75,9 +76,11 @@ func TestResolveChoosesEverySourceAndFindsWhereItIs(t *testing.T) {
 	git(t, booking, "worktree", "add", "--quiet", "-b", "feature/MELIH-001", agentWorktree)
 	git(t, booking, "branch", "feature/MELIH-0010")
 	git(t, payment, "push", "--quiet", "origin", "develop:refs/heads/fix/y")
+	git(t, customer, "push", "--quiet", "origin", "develop:refs/heads/release/next")
 
-	tmpl := shopping(map[string]string{
-		"booking-service": booking, "payment-service": payment, "customer-service": customer,
+	own := func(path string) template.Repo { return template.Repo{Path: path, Ref: "release/next"} }
+	tmpl := shopping(map[string]template.Repo{
+		"booking-service": own(booking), "payment-service": own(payment), "customer-service": own(customer),
 	})
 
 	got, err := source.Resolve(t.Context(), tmpl, map[string]string{"payment": "fix/y"}, "melih-001")
@@ -91,7 +94,7 @@ func TestResolveChoosesEverySourceAndFindsWhereItIs(t *testing.T) {
 			ChosenBy: contract.ChosenByMatch, Location: contract.InWorktree, Worktree: agentWorktree,
 		},
 		{
-			Repo: "customer-service", Services: []string{"customer"}, Ref: "develop",
+			Repo: "customer-service", Services: []string{"customer"}, Ref: "release/next",
 			ChosenBy: contract.ChosenByDefault, Location: contract.OnOrigin,
 		},
 		{
@@ -132,7 +135,7 @@ func TestAmbiguousMatchIsRefused(t *testing.T) {
 
 	tmpl := template.Template{
 		Defaults: template.Defaults{Ref: "develop"},
-		Repos:    map[string]string{"booking-service": booking},
+		Repos:    map[string]template.Repo{"booking-service": {Path: booking}},
 		Services: map[string]template.Service{"booking": {Repo: "booking-service"}},
 	}
 
@@ -155,7 +158,7 @@ func TestFailedFetchIsNeverAFallback(t *testing.T) {
 
 	tmpl := template.Template{
 		Defaults: template.Defaults{Ref: "develop"},
-		Repos:    map[string]string{"payment-service": payment},
+		Repos:    map[string]template.Repo{"payment-service": {Path: payment}},
 		Services: map[string]template.Service{"payment": {Repo: "payment-service"}},
 	}
 

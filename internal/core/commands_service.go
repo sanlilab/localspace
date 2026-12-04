@@ -99,11 +99,16 @@ func restartCommand(i do.Injector) *cobra.Command {
 					},
 				})
 			}),
-			func(w io.Writer, r contract.UpResult) error { return writeWorkspace(w, r.Workspace) },
+			func(w io.Writer, r contract.UpResult) error {
+				writeWarnings(w, r.Warnings)
+
+				return writeWorkspace(w, r.Workspace)
+			},
 		),
 	}
 
-	cmd.Flags().StringSliceVar(&services, "service", nil, "restart only these `service`s")
+	cmd.Flags().StringSliceVar(&services, "service", nil,
+		"restart only these `service`s, and start the services in their depends_on that are stopped")
 
 	return cmd
 }

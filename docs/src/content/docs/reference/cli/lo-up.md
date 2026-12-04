@@ -20,7 +20,7 @@ lo up [<workspace>] [flags]
 | Option | Description |
 | --- | --- |
 | `--env strings` | service.KEY=value for this run, repeatable. |
-| `--service service` | Start only these services and their dependencies. |
+| `--service service` | Start only these services, the services in their depends_on, and the resources that they use. |
 | `-y, --yes` | Skip the prompt when this machine has less free memory or disk than the workspace uses on average. |
 
 ## See also

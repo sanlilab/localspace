@@ -1,0 +1,157 @@
+package core
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+
+	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/internal/core/state/db"
+	"github.com/sanlilab/localspace/internal/core/template"
+)
+
+// syncPlans plans again, from the template and sources as they are now, the services names of ru's workspace, so a
+// template edit reaches a workspace made before it. A service that is not running records the new plan, which its
+// next start uses. A service that runs keeps its plan until it restarts; it gets a warning when the plan differs.
+// It runs after materialize, so it reads the sources as they are now.
+func (c *Core) syncPlans(ctx context.Context, ru *run, names []string) error {
+	l := ru.l
+	files := stateFiles(ctx, l.base, l.sources)
+	changed := false
+
+	for _, name := range names {
+		u, ok := l.units[name]
+		s, inTemplate := l.base.Services[name]
+		fsys := files(name)
+
+		// Without its source a service cannot be planned: it keeps what it has.
+		if !ok || u.Kind != kindService || !inTemplate || (s.FromSource() && fsys == nil) {
+			continue
+		}
+
+		applied, err := c.syncPlan(ctx, ru, u, s, fsys)
+		if err != nil {
+			return err
+		}
+
+		changed = changed || applied
+	}
+
+	if !changed {
+		return nil
+	}
+
+	return c.refresh(ctx, l)
+}
+
+// syncPlan plans unit u again from its service s and the files of its source, and reports whether it recorded a
+// new plan.
+func (c *Core) syncPlan(ctx context.Context, ru *run, u db.Unit, s template.Service, fsys fs.FS) (bool, error) {
+	// A service keeps its engine unless the template changes how it runs, and keeps the run discovery chose,
+	// which changes only with its source through lo set.
+	if s.Run == "" {
+		s.Run = u.Run
+	}
+
+	pins := make(map[contract.RunKind][2]string)
+	pins[contract.RunKind(u.Run)] = [2]string{u.Engine, u.Endpoint}
+
+	plan, err := c.planService(ctx, pins, u.Name, s, fsys)
+
+	if c.unitRuns(ctx, ru.l, u) {
+		if err == nil && !samePlan(u, plan, false) {
+			ru.warnings = append(ru.warnings, staleWarning(ru.l, u.Name))
+		}
+
+		return false, nil
+	}
+
+	// A template the source does not fit, such as run: container without a Dockerfile, leaves the earlier plan
+	// in place rather than stopping the whole start.
+	if err != nil {
+		if _, refused := errors.AsType[*contract.Error](err); !refused {
+			return false, err
+		}
+
+		ru.warnings = append(ru.warnings, fmt.Sprintf("%s keeps its earlier command and setup: %v", u.Name, err))
+
+		return false, nil
+	}
+
+	if samePlan(u, plan, true) {
+		return false, nil
+	}
+
+	return true, c.applyPlan(ctx, ru, u, plan)
+}
+
+// samePlan reports whether unit u records plan p; the framework counts when withFramework is set.
+func samePlan(u db.Unit, p db.InsertUnitParams, withFramework bool) bool {
+	return u.Run == p.Run && u.Command == p.Command && u.Setup == p.Setup &&
+		(!withFramework || u.Framework == p.Framework)
+}
+
+// unitRuns reports whether unit u runs now, by its engine.
+func (c *Core) unitRuns(ctx context.Context, l *loaded, u db.Unit) bool {
+	engine, err := c.engine(u.Engine)
+
+	return err == nil && running(ctx, engine, c.engineUnit(l.row, u), handleOf(u))
+}
+
+func staleWarning(l *loaded, name string) string {
+	if l.instance != nil {
+		return fmt.Sprintf("%s/%s runs an older command or setup than its template", l.row.Name, name)
+	}
+
+	return fmt.Sprintf("%s runs an older command or setup than its template; lo restart %s applies it", name, name)
+}
+
+// applyPlan records plan p as how the stopped unit u runs. A framework that changed alone is recorded quietly. When
+// the run kind changes, what the old engine kept of the unit goes first, and the unit forgets its handle.
+func (c *Core) applyPlan(ctx context.Context, ru *run, u db.Unit, p db.InsertUnitParams) error {
+	l := ru.l
+	plans := map[string]db.InsertUnitParams{u.Name: p}
+
+	if samePlan(u, p, false) {
+		return c.store.Tx(ctx, func(q *db.Queries) error { return setRuns(ctx, q, l.row.ID, []string{u.Name}, plans) })
+	}
+
+	kindChanged := u.Run != p.Run
+	msg := u.Name + " now runs with the command and setup of its template"
+
+	if kindChanged {
+		if err := c.dropRun(ctx, l, u); err != nil {
+			return err
+		}
+
+		msg = fmt.Sprintf("%s now runs as a %s, as its template says", u.Name, p.Run)
+	}
+
+	return c.change(ctx, ru.emit, l.row.ID, contract.EventUnitStarting, u.Name, msg, func(q *db.Queries) error {
+		if err := setRuns(ctx, q, l.row.ID, []string{u.Name}, plans); err != nil {
+			return err
+		}
+
+		if !kindChanged {
+			return nil
+		}
+
+		return q.SetUnitHandle(ctx, db.SetUnitHandleParams{Owner: l.row.ID, Name: u.Name})
+	})
+}
+
+// dropRun removes what the engine of unit u kept of its last run, which a stop leaves: a container.
+func (c *Core) dropRun(ctx context.Context, l *loaded, u db.Unit) error {
+	h := handleOf(u)
+	if h == nil {
+		return nil
+	}
+
+	engine, err := c.engine(u.Engine)
+	if err != nil {
+		return err
+	}
+
+	return engine.Remove(ctx, c.engineUnit(l.row, u), h)
+}

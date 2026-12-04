@@ -47,6 +47,8 @@ type run struct {
 	noCache map[string]bool
 	// restarting names the units a restart stopped, which read restarting until they are ready or fail.
 	restarting map[string]bool
+	// warnings are what the run tells the user besides what failed: a service that runs with an older plan.
+	warnings []string
 }
 
 // Up implements [contract.Core].
@@ -135,6 +137,10 @@ func (c *Core) upHeld(
 		return contract.UpResult{}, err
 	}
 
+	if err = c.syncPlans(ctx, ru, ownServices(l, services)); err != nil {
+		return contract.UpResult{}, err
+	}
+
 	c.ensureCA(ctx, l)
 	c.runUnits(ctx, ru, ownServices(l, services), filterOwn(resources, l.resources))
 
@@ -144,7 +150,9 @@ func (c *Core) upHeld(
 
 	ws, err := c.settle(ctx, l)
 
-	return contract.UpResult{Workspace: ws, Failed: append([]string{}, ru.failed...)}, err
+	return contract.UpResult{
+		Workspace: ws, Failed: append([]string{}, ru.failed...), Warnings: ru.warnings,
+	}, err
 }
 
 // Restart implements [contract.Core]: down, then up, under one hold of the workspace, so no read in between finds
@@ -216,13 +224,21 @@ func (c *Core) settleRestarting(ctx context.Context, row db.Workspace) {
 	}
 }
 
-// runUnits starts resources, then services in reference order.
+// runUnits starts resources, then services in dependency order; a service whose depends_on names one that failed
+// does not start.
 func (c *Core) runUnits(ctx context.Context, ru *run, services, resources []string) {
 	for _, name := range resources {
 		c.startResource(ctx, ru, name)
 	}
 
 	for _, name := range order(ru.l.t, services) {
+		deps := ru.l.t.Services[name].DependsOn
+		if i := slices.IndexFunc(deps, func(d string) bool { return slices.Contains(ru.failed, d) }); i >= 0 {
+			c.fail(ctx, ru, name, false, fmt.Errorf("%s depends on %s, which did not start", name, deps[i]))
+
+			continue
+		}
+
 		c.startService(ctx, ru, name)
 	}
 }
@@ -392,28 +408,41 @@ func (c *Core) recordStatus(
 }
 
 // selection returns the services to start and the resources they need: everything when names is empty, else the
-// named services and the resources their env and mounts reference.
+// named services and what they depend on, followed through depends_on, with the resources each reaches.
 func selection(t template.Template, names []string) ([]string, []string, error) {
 	if len(names) == 0 {
 		return slices.Sorted(maps.Keys(t.Services)), slices.Sorted(maps.Keys(t.Resources)), nil
 	}
 
-	resources := map[string]bool{}
-
 	for _, name := range names {
 		if _, ok := t.Services[name]; !ok {
 			return nil, nil, contract.Errorf(contract.NotFound, "the template has no service %s", name)
 		}
+	}
+
+	var services []string
+
+	resources := map[string]bool{}
+
+	for _, name := range t.Needing(names) {
+		if _, isService := t.Services[name]; !isService {
+			resources[name] = true
+
+			continue
+		}
+
+		services = append(services, name)
 
 		for _, res := range t.ResourcesOf(name) {
 			resources[res] = true
 		}
 	}
 
-	return names, slices.Sorted(maps.Keys(resources)), nil
+	return services, slices.Sorted(maps.Keys(resources)), nil
 }
 
-// order sorts services so that each comes after the services it references; a cycle is broken by name order.
+// order sorts services so that each comes after what it depends on, or, when it names nothing in depends_on, after
+// the services it references; a cycle of references is broken by name order.
 func order(t template.Template, services []string) []string {
 	want := lo.SliceToMap(services, func(s string) (string, bool) { return s, true })
 
@@ -430,8 +459,7 @@ func order(t template.Template, services []string) []string {
 
 		state[name] = 1
 
-		deps := t.Services[name].References()
-		for _, dep := range slices.Sorted(maps.Keys(deps)) {
+		for _, dep := range slices.Sorted(maps.Keys(t.Services[name].After())) {
 			if want[dep] {
 				visit(dep)
 			}

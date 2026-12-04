@@ -43,8 +43,8 @@ const (
 
 // Template is a template's localspace.yaml.
 type Template struct {
-	Defaults Defaults          `yaml:"defaults"`
-	Repos    map[string]string `yaml:"repos"`
+	Defaults Defaults        `yaml:"defaults"`
+	Repos    map[string]Repo `yaml:"repos"`
 	// HTTPS is nil when the template does not say, which leaves the scheme to the machine settings.
 	HTTPS     *bool               `yaml:"https"`
 	Services  map[string]Service  `yaml:"services"`
@@ -61,6 +61,11 @@ func (t Template) TLS(machine bool) bool {
 	return machine
 }
 
+// RepoDir is the checkout of repo on this machine.
+func (t Template) RepoDir(repo string) string {
+	return config.ExpandHome(t.Repos[repo].Path)
+}
+
 // Defaults apply to every service unless a workspace chooses otherwise.
 type Defaults struct {
 	Ref string `yaml:"ref"`
@@ -75,6 +80,7 @@ type Service struct {
 	Run       string            `yaml:"run"`
 	Command   string            `yaml:"command"`
 	Setup     string            `yaml:"setup"`
+	Install   Install           `yaml:"install"`
 	Port      int               `yaml:"port"`
 	Expose    bool              `yaml:"expose"`
 	Env       map[string]string `yaml:"env"`
@@ -86,6 +92,9 @@ type Service struct {
 	Shareable bool              `yaml:"shareable"`
 	Shared    bool              `yaml:"shared"`
 	Mounts    map[string]string `yaml:"mounts"`
+	// DependsOn are the services and resources s needs to start; when it names any, they replace its references as
+	// what it starts after.
+	DependsOn []string `yaml:"depends_on"`
 }
 
 // CanShare reports whether workspaces may share the service: only when its template says so.
@@ -130,6 +139,36 @@ func (s Service) References() map[string]bool {
 	}
 
 	return out
+}
+
+// After are the services and resources s starts after: what it depends on when it says, else what its env refers
+// to, since an author may refer to a service only for its address.
+func (s Service) After() map[string]bool {
+	if len(s.DependsOn) == 0 {
+		return s.References()
+	}
+
+	return lo.SliceToMap(s.DependsOn, func(name string) (string, bool) { return name, true })
+}
+
+// Needing are names and the services and resources they depend on, followed transitively, sorted.
+func (t Template) Needing(names []string) []string {
+	seen := map[string]bool{}
+	queue := slices.Clone(names)
+
+	for len(queue) > 0 {
+		name := queue[0]
+		queue = queue[1:]
+
+		if seen[name] {
+			continue
+		}
+
+		seen[name] = true
+		queue = append(queue, t.Services[name].DependsOn...)
+	}
+
+	return slices.Sorted(maps.Keys(seen))
 }
 
 // Reaches are what s refers to in its env and the volumes it mounts.
@@ -311,6 +350,12 @@ func (c *checker) parse(src []byte) {
 		c.addf([]string{"repos"}, "repos are not used in %s; every service runs from this worktree", RepoFileName)
 	}
 
+	for _, name := range slices.Sorted(maps.Keys(c.t.Repos)) {
+		if c.t.Repos[name].Path == "" {
+			c.addf([]string{"repos", name}, "repo %q needs the path of its checkout", name)
+		}
+	}
+
 	c.checkServices()
 	c.checkResources()
 }
@@ -393,6 +438,7 @@ func (c *checker) checkServices() {
 		c.checkSource(at, name, s)
 		c.checkRun(at, s)
 		c.checkMounts(at, s)
+		c.checkDependsOn(at, name, s)
 
 		for _, key := range slices.Sorted(maps.Keys(s.Env)) {
 			c.checkValue(at("env", key), s.Env[key])
@@ -414,13 +460,19 @@ func (c *checker) checkSource(at func(...string) []string, name string, s Servic
 		}
 	case s.Repo == "":
 		c.addf(at(), "service %q needs a repo", name)
-	case c.t.Repos[s.Repo] == "":
+	case !c.hasRepo(s.Repo):
 		c.addf(at("repo"), "unknown repo %q; repos are listed under repos", s.Repo)
 	}
 
 	if s.Dir != "" && !filepath.IsLocal(s.Dir) {
 		c.addf(at("dir"), "dir %q must stay inside the repository", s.Dir)
 	}
+}
+
+func (c *checker) hasRepo(name string) bool {
+	_, ok := c.t.Repos[name]
+
+	return ok
 }
 
 // checkImage refuses what only code from a source has: a repo and a directory in it, running on the host, the
@@ -433,6 +485,7 @@ func (c *checker) checkImage(at func(...string) []string, s Service) {
 		{"repo", s.Repo != ""},
 		{"dir", s.Dir != ""},
 		{"setup", s.Setup != ""},
+		{"install", !s.Install.IsZero()},
 		{"rebuild_on", len(s.RebuildOn) > 0},
 		{"on_switch", s.OnSwitch != ""},
 	} {
@@ -467,6 +520,49 @@ func (c *checker) checkRun(at func(...string) []string, s Service) {
 	default:
 		c.addf(at("on_switch"), "unknown on_switch %q; use restart, rebuild or none", s.OnSwitch)
 	}
+
+	if s.Run == runContainer && !s.Install.IsZero() {
+		c.addf(at("install"), "install is for a process; a container installs in its Dockerfile")
+	}
+}
+
+// checkDependsOn refuses a name that is not a service or resource of the template, and a cycle, which leaves no
+// order to start in.
+func (c *checker) checkDependsOn(at func(...string) []string, name string, s Service) {
+	for _, dep := range s.DependsOn {
+		_, isService := c.t.Services[dep]
+		_, isResource := c.t.Resources[dep]
+
+		switch {
+		case dep == name:
+			c.addf(at("depends_on"), "%s cannot depend on itself", name)
+		case !isService && !isResource:
+			c.addf(at("depends_on"), "unknown service or resource %q", dep)
+		}
+	}
+
+	// A cycle is reported once, on the first of its services by name.
+	if cycle := c.cycleFrom(name, []string{name}); cycle != nil && slices.Min(cycle) == name {
+		c.addf(at("depends_on"), "depends_on goes round in a cycle: %s", strings.Join(cycle, " -> "))
+	}
+}
+
+// cycleFrom follows depends_on from the last name of path and returns the path back to its first name, or nil.
+func (c *checker) cycleFrom(start string, path []string) []string {
+	for _, dep := range c.t.Services[path[len(path)-1]].DependsOn {
+		switch {
+		case dep == start && len(path) > 1:
+			return append(path, dep)
+		case slices.Contains(path, dep):
+			continue
+		}
+
+		if cycle := c.cycleFrom(start, append(slices.Clone(path), dep)); cycle != nil {
+			return cycle
+		}
+	}
+
+	return nil
 }
 
 func (c *checker) checkMounts(at func(...string) []string, s Service) {

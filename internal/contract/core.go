@@ -227,10 +227,12 @@ type UpRequest struct {
 	Anyway bool `json:"anyway"`
 }
 
-// UpResult is the workspace after `lo up` and the units that failed to start.
+// UpResult is the workspace after `lo up` and the units that failed to start, with warnings such as a service that
+// keeps running with an older command or setup than its template.
 type UpResult struct {
 	Workspace Workspace `json:"workspace"`
 	Failed    []string  `json:"failed"`
+	Warnings  []string  `json:"warnings,omitempty"`
 }
 
 // Failure reports failed units, so `lo up` exits non-zero after printing the workspace.

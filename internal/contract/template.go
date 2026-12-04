@@ -69,9 +69,12 @@ type TemplateService struct {
 	Image     string  `json:"image,omitempty"`
 	Run       RunKind `json:"run"`
 	Framework string  `json:"framework,omitempty"`
-	Port      int     `json:"port,omitzero"`
-	Expose    bool    `json:"expose"`
-	Shared    bool    `json:"shared"`
+	// Setup is what runs before each start: the install, the template's or the one discovery found, then the
+	// template's setup.
+	Setup  string `json:"setup,omitempty"`
+	Port   int    `json:"port,omitzero"`
+	Expose bool   `json:"expose"`
+	Shared bool   `json:"shared"`
 	// Shareable: the template lets workspaces share it (shareable or shared); nothing else may be shared.
 	Shareable bool `json:"shareable"`
 }

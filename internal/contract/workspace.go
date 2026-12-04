@@ -62,13 +62,27 @@ type ServiceState struct {
 	// Shared is "<service>@<ref>" when a shared instance serves it.
 	Shared string `json:"shared,omitempty"`
 	// Framework is what discovery recognized in its source (nestjs, vite, go, …); Command is what starts it as a
-	// process, from the template or discovery.
+	// process, from the template or discovery; Setup is what runs before each start: the install, the template's or
+	// the one discovery found, then the template's setup.
 	Framework string `json:"framework,omitempty"`
 	Command   string `json:"command,omitempty"`
+	Setup     string `json:"setup,omitempty"`
 	// StartedAt is when its current run started; its earlier runs' logs are kept.
 	StartedAt time.Time `json:"startedAt,omitzero"`
 	// Uses are the resources the service reaches, through its env's references or a mount, by resource.
 	Uses []ResourceUse `json:"uses,omitempty"`
+	// Refers are the other services it refers to, through its env's references or the template's depends_on, by
+	// service.
+	Refers []ServiceUse `json:"refers,omitempty"`
+}
+
+// ServiceUse is how one service refers to another service of its workspace, which a shared instance may run.
+type ServiceUse struct {
+	Service string `json:"service"`
+	// Vars are the env variables whose values refer to the service, with the attribute each reads.
+	Vars []UsedVar `json:"vars,omitempty"`
+	// DependsOn is set when the template lists the service in depends_on.
+	DependsOn bool `json:"dependsOn,omitempty"`
 }
 
 // ResourceUse is how one service reaches one resource.
@@ -80,7 +94,7 @@ type ResourceUse struct {
 	Mount string `json:"mount,omitempty"`
 }
 
-// UsedVar is an env variable that reads an attribute of a resource, such as DB_URL reading url.
+// UsedVar is an env variable that reads an attribute of a resource or service, such as DB_URL reading url.
 type UsedVar struct {
 	Name string `json:"name"`
 	Attr string `json:"attr"`
