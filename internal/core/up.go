@@ -149,6 +149,10 @@ func (c *Core) upHeld(
 		return contract.UpResult{}, err
 	}
 
+	if err = c.upLinks(ctx, l, ru, ownServices(l, services), r); err != nil {
+		return contract.UpResult{}, err
+	}
+
 	if err = c.syncPlans(ctx, ru, ownServices(l, services)); err != nil {
 		return contract.UpResult{}, err
 	}
@@ -832,6 +836,10 @@ func (c *Core) runService(ctx context.Context, ru *run, name string) error {
 		return err
 	}
 
+	if err = c.recordUses(ctx, l, name); err != nil {
+		return err
+	}
+
 	if h, err = engine.Start(ctx, u); err != nil {
 		return err
 	}
@@ -984,7 +992,7 @@ func (c *Core) settle(ctx context.Context, l *loaded) (contract.Workspace, error
 }
 
 // Down implements [contract.Core].
-func (c *Core) Down(ctx context.Context, name string, services []string) (contract.Workspace, error) {
+func (c *Core) Down(ctx context.Context, name string, services []string, force bool) (contract.Workspace, error) {
 	row, err := c.workspaceRow(ctx, name)
 	if err != nil {
 		return contract.Workspace{}, err
@@ -995,6 +1003,12 @@ func (c *Core) Down(ctx context.Context, name string, services []string) (contra
 		return contract.Workspace{}, err
 	}
 	defer unlock()
+
+	if !force {
+		if err = c.checkUsers(ctx, row, services); err != nil {
+			return contract.Workspace{}, err
+		}
+	}
 
 	if err = c.downHeld(ctx, row, services); err != nil {
 		return contract.Workspace{}, err

@@ -109,7 +109,7 @@ func (c *Core) summarize(
 	s := contract.TemplateSummary{
 		Name: name, Dir: dir, DefaultRef: t.Defaults.Ref, Repos: slices.Sorted(maps.Keys(t.Repos)),
 		Services: []contract.TemplateService{}, Resources: []contract.TemplateResource{}, Problems: problems,
-		External: slices.Sorted(maps.Keys(t.External)),
+		External: templateExternal(t.External),
 	}
 
 	for _, n := range slices.Sorted(maps.Keys(t.Services)) {
@@ -194,6 +194,36 @@ func templateRemotes(remotes map[string]template.Remote) []contract.TemplateRemo
 	for _, name := range slices.Sorted(maps.Keys(remotes)) {
 		rm := remotes[name]
 		out = append(out, contract.TemplateRemote{Name: name, URL: shownURL(rm.URL), Attrs: hideAttrs(rm.Attrs)})
+	}
+
+	return out
+}
+
+func templateExternal(parts map[string]template.External) []contract.TemplateExternal {
+	var out []contract.TemplateExternal
+
+	for _, name := range slices.Sorted(maps.Keys(parts)) {
+		e := parts[name]
+		te := contract.TemplateExternal{Name: name, Service: e.Service, Start: e.Start, Create: e.Create}
+
+		if len(e.From) == 0 {
+			te.URL = shownURL(e.URL)
+		}
+
+		for _, s := range e.From {
+			if s.Workspace != nil {
+				te.Sources = append(
+					te.Sources,
+					contract.TemplateSource{Template: s.Workspace.Template, Ref: s.Workspace.Ref},
+				)
+
+				continue
+			}
+
+			te.Sources = append(te.Sources, contract.TemplateSource{Name: s.Name, URL: shownURL(s.URL)})
+		}
+
+		out = append(out, te)
 	}
 
 	return out

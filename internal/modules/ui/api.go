@@ -59,7 +59,7 @@ func (a *api) routes(mux *http.ServeMux) {
 		)
 	}))
 	mux.HandleFunc("POST /api/workspaces/{ws}/down", handleBody(func(r *http.Request, req downRequest) (any, error) {
-		return core.Down(detached(r), r.PathValue("ws"), req.Services)
+		return core.Down(detached(r), r.PathValue("ws"), req.Services, req.Force)
 	}))
 	mux.HandleFunc(
 		"POST /api/workspaces/{ws}/set",
@@ -282,6 +282,7 @@ type upRequest struct {
 // downRequest is the body of POST .../down.
 type downRequest struct {
 	Services []string `json:"services"`
+	Force    bool     `json:"force"`
 }
 
 // secretRequest is the body of PUT /api/secrets/{path}.

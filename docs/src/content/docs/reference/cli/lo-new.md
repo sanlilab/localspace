@@ -12,7 +12,7 @@ Resolve a workspace's sources and resources and record it.
 ## Usage
 
 ```sh
-lo new <workspace> --template <template> [service=ref|repo=ref|service=<path>|service=remote:<name>|service=<url> ...] [flags]
+lo new <workspace> --template <template> [service=ref|repo=ref|service=<path>|service=remote:<name>|service=<url>|part=workspace:<name> ...] [flags]
 ```
 
 ## Options

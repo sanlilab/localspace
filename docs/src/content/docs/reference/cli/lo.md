@@ -51,7 +51,7 @@ lo
 | [lo rm](/localspace/reference/cli/lo-rm/) | Stop a workspace, drop its resources, remove its owned worktrees and forget it. |
 | [lo runs](/localspace/reference/cli/lo-runs/) | List the logs of the earlier runs of a unit, print one, or delete them with --rm. |
 | [lo secret](/localspace/reference/cli/lo-secret/) | Store the values behind ${secret:...} references. |
-| [lo set](/localspace/reference/cli/lo-set/) | Switch the sources of a workspace's repos, or where a service or resource runs, and keep the data. |
+| [lo set](/localspace/reference/cli/lo-set/) | Switch the sources of a workspace's repos, or where a service, resource or external part runs, and keep the data. |
 | [lo settings](/localspace/reference/cli/lo-settings/) | Show the machine settings that the dashboard's settings page edits: how public URLs are named, and the DNS that they must have. |
 | [lo setup](/localspace/reference/cli/lo-setup/) | Set up this machine one time for names in the domain and HTTPS certificates, with sudo and a password prompt. |
 | [lo shared](/localspace/reference/cli/lo-shared/) | Work with service instances that some workspaces share. |

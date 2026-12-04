@@ -31,6 +31,15 @@ type Event struct {
 	Message string
 }
 
+type ExternalUse struct {
+	WorkspaceID   string
+	Service       string
+	Part          string
+	Source        string
+	TargetID      string
+	TargetService string
+}
+
 type Port struct {
 	Port  int64
 	Owner string
@@ -49,6 +58,7 @@ type RemoteChoice struct {
 	Unit        string
 	Remote      string
 	Url         string
+	Workspace   string
 }
 
 type Resource struct {

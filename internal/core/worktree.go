@@ -14,7 +14,8 @@ import (
 )
 
 // WorkspaceAt implements [contract.Core]: the worktree-mode workspace of the git worktree dir is in, named after
-// its branch. With create, a missing workspace is recorded from the worktree's .localspace.yaml.
+// its branch, or after its repository and branch when a workspace of another checkout has that name. With create, a
+// missing workspace is recorded from the worktree's .localspace.yaml.
 func (c *Core) WorkspaceAt(ctx context.Context, dir string, create bool) (string, error) {
 	notHere := contract.Errorf(contract.Invalid,
 		"name a workspace, or run lo up inside a worktree of a repository with %s", template.RepoFileName)
@@ -34,24 +35,34 @@ func (c *Core) WorkspaceAt(ctx context.Context, dir string, create bool) (string
 			"%s is on a detached HEAD; check out a branch, whose name becomes the workspace's", co.Top)
 	}
 
-	name := strings.ReplaceAll(co.Branch, "/", "-")
+	branch := strings.ReplaceAll(co.Branch, "/", "-")
+	free := ""
 
-	row, err := c.store.Q().GetWorkspaceByName(ctx, name)
+	for _, name := range []string{branch, co.Repo + "--" + branch} {
+		row, rowErr := c.store.Q().GetWorkspaceByName(ctx, name)
+
+		switch {
+		case rowErr == nil && row.Mode == contract.ModeWorktree && row.TemplateDir == co.Top:
+			return name, nil
+		case rowErr == nil:
+			continue
+		case !errors.Is(rowErr, sql.ErrNoRows):
+			return "", fmt.Errorf("read workspace %s: %w", name, rowErr)
+		case free == "":
+			free = name
+		}
+	}
 
 	switch {
-	case err == nil:
-		if row.Mode != contract.ModeWorktree || row.TemplateDir != co.Top {
-			return "", contract.Errorf(contract.Conflict,
-				"workspace %s already exists for %s; rename the branch or remove that workspace", name,
-				row.TemplateDir)
-		}
-
-		return name, nil
-	case !errors.Is(err, sql.ErrNoRows):
-		return "", fmt.Errorf("read workspace %s: %w", name, err)
+	case free == "":
+		return "", contract.Errorf(contract.Conflict,
+			"workspaces %s and %s--%s exist for other checkouts; rename the branch or remove one of them", branch,
+			co.Repo, branch)
 	case !create:
 		return "", contract.Errorf(contract.NotFound, "no workspace for %s; run lo up here first", co.Top)
 	}
+
+	name := free
 
 	slug, err := checkName(name)
 	if err != nil {

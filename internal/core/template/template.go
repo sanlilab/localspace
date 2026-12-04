@@ -54,8 +54,8 @@ type Template struct {
 	Services  map[string]Service  `yaml:"services"`
 	Resources map[string]Resource `yaml:"resources"`
 	// External are what the template's services use from outside the workspace and the template has no unit for,
-	// such as a third party's sandbox API: today a remote, a deployment off this machine.
-	External map[string]Remote `yaml:"external"`
+	// such as a third party's sandbox API or a service of another workspace.
+	External map[string]External `yaml:"external"`
 }
 
 // TLS reports whether the template's public URLs are HTTPS: what the template says, else machine, the machine
@@ -433,11 +433,20 @@ func (c *checker) node(path []string) *yaml.Node {
 	return n
 }
 
-func valueOf(mapping *yaml.Node, key string) *yaml.Node {
-	if mapping.Kind != yaml.MappingNode {
+func valueOf(n *yaml.Node, key string) *yaml.Node {
+	if n.Kind == yaml.SequenceNode {
+		if i, err := strconv.Atoi(key); err == nil && i >= 0 && i < len(n.Content) {
+			return n.Content[i]
+		}
+
 		return nil
 	}
 
+	if n.Kind != yaml.MappingNode {
+		return nil
+	}
+
+	mapping := n
 	for i := 0; i+1 < len(mapping.Content); i += 2 {
 		if mapping.Content[i].Value == key {
 			return mapping.Content[i+1]
@@ -746,8 +755,8 @@ func (c *checker) checkReference(r ref.Ref) string {
 		return checkResourceReference(r.Name, r.Attr, res, c.kinds)
 	}
 
-	if rm, isRemote := c.t.External[r.Name]; isRemote {
-		return checkRemoteReference(r.Name, r.Attr, rm)
+	if e, isExternal := c.t.External[r.Name]; isExternal {
+		return checkExternalReference(r.Name, r.Attr, e)
 	}
 
 	return fmt.Sprintf("unknown service or resource %q", r.Name)

@@ -36,18 +36,23 @@ func (c *Core) Set(ctx context.Context, r contract.SetRequest) (contract.SetResu
 		return contract.SetResult{}, err
 	}
 
-	if row.Mode == contract.ModeWorktree {
-		return contract.SetResult{}, contract.Errorf(contract.Invalid,
-			"%s runs from its own worktree; check out another branch there instead", r.Name)
-	}
-
 	if len(r.Picks) == 0 && len(r.Attrs) == 0 {
 		return contract.SetResult{}, contract.Errorf(contract.Invalid,
-			"name what to switch: service=ref, repo=ref, service=remote:<name>, service=<url>, or --attr")
+			"name what to switch: service=ref, repo=ref, service=remote:<name>, service=<url>, part=workspace:<name>, "+
+				"part=auto, or --attr")
 	}
 
 	placed, err := splitPicks(l.base, r.Picks)
 	if err != nil {
+		return contract.SetResult{}, err
+	}
+
+	if row.Mode == contract.ModeWorktree && len(placed.refs) > 0 {
+		return contract.SetResult{}, contract.Errorf(contract.Invalid,
+			"%s runs from its own worktree; check out another branch there instead", r.Name)
+	}
+
+	if err = c.checkPins(ctx, row.Name, placed); err != nil {
 		return contract.SetResult{}, err
 	}
 
@@ -412,6 +417,10 @@ func (c *Core) restartSwitched(
 
 	for svc, action := range restart {
 		ru.noCache[svc] = action == template.SwitchRebuild
+	}
+
+	if err = c.upLinks(ctx, l, ru, slices.Collect(maps.Keys(restart)), contract.UpRequest{}); err != nil {
+		return contract.Workspace{}, err
 	}
 
 	for _, svc := range order(l.t, slices.Collect(maps.Keys(restart))) {

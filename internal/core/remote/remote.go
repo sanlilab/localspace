@@ -27,6 +27,12 @@ const (
 // Prefix starts a pick that names a remote of the template: remote:staging.
 const Prefix = "remote:"
 
+// WorkspacePrefix starts a pick that names the workspace whose service an external part reaches: workspace:backend.
+const WorkspacePrefix = "workspace:"
+
+// Auto is the pick that gives an external part back to the order of its sources.
+const Auto = "auto"
+
 var scheme = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://`)
 
 // ServiceAttrs are the built-in attributes of a service that its remote's URL gives.
@@ -60,12 +66,18 @@ const (
 	Template
 	// Entered is a URL, or ${secret:...} holding one, given when the workspace is made or switched.
 	Entered
+	// Workspace is workspace:<name>, a workspace whose service an external part reaches.
+	Workspace
 )
 
-// KindOf says how pick names its target, and the remote's name for [Template].
+// KindOf says how pick names its target, and the name of the remote or workspace for [Template] and [Workspace].
 func KindOf(pick string) (Kind, string) {
 	if name, ok := strings.CutPrefix(pick, Prefix); ok {
 		return Template, name
+	}
+
+	if name, ok := strings.CutPrefix(pick, WorkspacePrefix); ok {
+		return Workspace, name
 	}
 
 	if IsURL(pick) || IsSecret(pick) {

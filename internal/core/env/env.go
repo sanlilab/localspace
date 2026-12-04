@@ -87,6 +87,13 @@ type Target struct {
 	// Remote is set for a service or resource that runs elsewhere: references read its URL and attributes, and
 	// every consumer gets them as they are, whatever the consumer runs as.
 	Remote *Remote
+	// Linked is set for a service of another workspace that an external part reaches: the consumer reaches it
+	// through the host, url and host read as internal_url and internal_host, and PublicURL and PublicPort are its own.
+	Linked     bool
+	PublicURL  string
+	PublicPort int
+	// Problem is set when the target cannot be read now; a reference to it fails with it.
+	Problem string
 }
 
 // Remote is the URL and attributes of a service or resource that runs elsewhere, as the template or the workspace
@@ -227,8 +234,16 @@ func (b *builder) resolve(r ref.Ref) (string, error) {
 		return "", contract.Errorf(contract.Invalid, "%s: unknown service or resource %s", r.Raw, r.Name)
 	}
 
+	if t.Problem != "" {
+		return "", contract.Errorf(contract.Unavailable, "%s: %s", r.Raw, t.Problem)
+	}
+
 	if t.Remote != nil {
 		return b.remoteAttr(r, t.Remote)
+	}
+
+	if t.Linked {
+		return b.linkedAttr(r, t)
 	}
 
 	addr := Address(b.in.Consumer, b.in.HostAlias, t)
@@ -265,6 +280,32 @@ func (b *builder) resolve(r ref.Ref) (string, error) {
 		raw, listed := t.Attrs[r.Attr]
 		if !listed {
 			return "", contract.Errorf(contract.Invalid, "%s: service %s has no %s", r.Raw, r.Name, r.Attr)
+		}
+
+		return b.plain(raw)
+	}
+}
+
+// linkedAttr is attribute r of a service of another workspace, which its consumer reaches through the host.
+func (b *builder) linkedAttr(r ref.Ref, t Target) (string, error) {
+	addr := Address(b.in.Consumer, b.in.HostAlias, t)
+
+	switch r.Attr {
+	case "internal_url", "url":
+		return "http://" + net.JoinHostPort(addr.Host, strconv.Itoa(addr.Port)), nil
+	case "internal_host", "host":
+		return addr.Host, nil
+	case "port":
+		return strconv.Itoa(addr.Port), nil
+	case "public_url":
+		return t.PublicURL, nil
+	case "public_port":
+		return strconv.Itoa(t.PublicPort), nil
+	default:
+		raw, listed := t.Attrs[r.Attr]
+		if !listed {
+			return "", contract.Errorf(contract.Invalid, "%s: the service that %s reaches has no %s", r.Raw, r.Name,
+				r.Attr)
 		}
 
 		return b.plain(raw)

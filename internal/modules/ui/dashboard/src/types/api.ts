@@ -1185,9 +1185,9 @@ export interface TemplateSummary {
   services: TemplateService[];
   resources: TemplateResource[];
   /**
-   * External are the names of what the template's services use from outside the workspace, such as a remote.
+   * External are what the template's services use from outside the workspace, such as a remote.
    */
-  external?: string[];
+  external?: TemplateExternal[];
   /**
    * Problems is how many problems validation finds; a template with problems cannot be used.
    */
@@ -1237,6 +1237,36 @@ export interface TemplateService {
    * Every remote of the service gives each of them.
    */
   attrs?: string[];
+}
+/**
+ * TemplateExternal is an external part of a template: one remote, given by URL, or the sources it tries in order.
+ */
+export interface TemplateExternal {
+  name: string;
+  /**
+   * URL is set for a part that is one remote.
+   */
+  url?: string;
+  /**
+   * Sources are the sources of from, in order.
+   */
+  sources?: TemplateSource[];
+  /**
+   * Service is the service a workspace source reaches.
+   */
+  service?: string;
+  start?: boolean;
+  create?: boolean;
+}
+/**
+ * TemplateSource is one source of an external part: a workspace by template and ref, or a remote, by name when it has
+ * one.
+ */
+export interface TemplateSource {
+  template?: string;
+  ref?: string;
+  name?: string;
+  url?: string;
 }
 /**
  * TemplateRemote is a remote of a service or resource, as the template writes it, with secrets masked.
@@ -1606,8 +1636,13 @@ export const UnitReachable = "reachable";
  */
 export const UnitUnreachable = "unreachable";
 /**
+ * UnitUnresolved is an external part none of whose sources is available; its Problem says why.
+ */
+export const UnitUnresolved = "unresolved";
+/**
  * RemoteUnit is a service, a resource or a thing of the template that runs elsewhere. localspace never starts, stops or
- * removes it; references read its URL and attributes.
+ * removes it; references read its URL and attributes. An external part may instead reach a service of another
+ * workspace on this machine, which its Workspace and Service name.
  */
 export interface RemoteUnit {
   /**
@@ -1616,21 +1651,36 @@ export interface RemoteUnit {
    */
   name?: string;
   /**
-   * URL is where it answers, with secrets masked.
+   * URL is where it answers, with secrets masked; for a service of another workspace, its address on this host.
    */
   url: string;
   /**
-   * Status is UnitReachable or UnitUnreachable when the remote has a ready check, else UnitRemote.
+   * Status is UnitReachable or UnitUnreachable when the remote has a ready check, else UnitRemote. For a service
+   * of another workspace it is the status of that service; UnitUnresolved when no source is available.
    */
   status: string;
   /**
-   * Problem says why an unreachable remote does not answer.
+   * Problem says why an unreachable remote does not answer, or why no source of an external part is available.
    */
   problem?: string;
   /**
    * Attrs are the attributes the remote lists for this workspace, with secrets masked.
    */
   attrs?: { [key: string]: string};
+  /**
+   * Workspace and Service are the service of another workspace that an external part reaches.
+   */
+  workspace?: string;
+  service?: string;
+  /**
+   * Source is the source of an external part that won: workspace:<name>, remote:<name> or a URL.
+   */
+  source?: string;
+  /**
+   * Pick is what the workspace set an external part to, the same forms as Source; empty when the order of its
+   * sources decides.
+   */
+  pick?: string;
 }
 /**
  * ServiceState is one service of a workspace.
@@ -1685,6 +1735,27 @@ export interface ServiceState {
    * Remote is set when the service runs elsewhere in this workspace; it then has no unit, port or source.
    */
   remote?: RemoteUnit;
+  /**
+   * RestartFor are the external parts the running service reads that resolve to another source than when it
+   * started: a restart gives it the new one.
+   */
+  restartFor?: string[];
+  /**
+   * Users are the services of other workspaces that reached it through an external part when they last started.
+   */
+  users?: ExternalUser[];
+}
+/**
+ * ExternalUser is a service of a different workspace that reaches a service through its external part Part.
+ */
+export interface ExternalUser {
+  workspace: string;
+  service: string;
+  part: string;
+  /**
+   * Running says the user runs now, which keeps lo down of the service from stopping it without force.
+   */
+  running: boolean;
 }
 /**
  * ServiceUse is how one service refers to another service of its workspace, which a shared instance may run.

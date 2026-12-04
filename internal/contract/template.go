@@ -52,8 +52,8 @@ type TemplateSummary struct {
 	Repos      []string           `json:"repos"`
 	Services   []TemplateService  `json:"services"`
 	Resources  []TemplateResource `json:"resources"`
-	// External are the names of what the template's services use from outside the workspace, such as a remote.
-	External []string `json:"external,omitempty"`
+	// External are what the template's services use from outside the workspace, such as a remote.
+	External []TemplateExternal `json:"external,omitempty"`
 	// Problems is how many problems validation finds; a template with problems cannot be used.
 	Problems int `json:"problems"`
 	// Usage is what its workspaces used on average, nil until something was recorded or with recording off.
@@ -86,6 +86,28 @@ type TemplateService struct {
 	// Attrs are the names of the attributes, besides the built-in ones, that the service has when it runs here.
 	// Every remote of the service gives each of them.
 	Attrs []string `json:"attrs,omitempty"`
+}
+
+// TemplateExternal is an external part of a template: one remote, given by URL, or the sources it tries in order.
+type TemplateExternal struct {
+	Name string `json:"name"`
+	// URL is set for a part that is one remote.
+	URL string `json:"url,omitempty"`
+	// Sources are the sources of from, in order.
+	Sources []TemplateSource `json:"sources,omitempty"`
+	// Service is the service a workspace source reaches.
+	Service string `json:"service,omitempty"`
+	Start   bool   `json:"start,omitempty"`
+	Create  bool   `json:"create,omitempty"`
+}
+
+// TemplateSource is one source of an external part: a workspace by template and ref, or a remote, by name when it has
+// one.
+type TemplateSource struct {
+	Template string `json:"template,omitempty"`
+	Ref      string `json:"ref,omitempty"`
+	Name     string `json:"name,omitempty"`
+	URL      string `json:"url,omitempty"`
 }
 
 // TemplateRemote is a remote of a service or resource, as the template writes it, with secrets masked.

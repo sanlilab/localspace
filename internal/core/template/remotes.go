@@ -1,7 +1,6 @@
 package template
 
 import (
-	"fmt"
 	"maps"
 	"regexp"
 	"slices"
@@ -40,25 +39,6 @@ func (s Service) RemoteNames() []string {
 // RemoteNames are the names of the remotes of resource r, sorted.
 func (r Resource) RemoteNames() []string {
 	return slices.Sorted(maps.Keys(r.Remotes))
-}
-
-// checkExternal checks what the template's services use from outside the workspace.
-func (c *checker) checkExternal() {
-	for _, name := range slices.Sorted(maps.Keys(c.t.External)) {
-		at := []string{"external", name}
-		r := c.t.External[name]
-
-		c.checkKey(at, name)
-
-		_, isService := c.t.Services[name]
-		_, isResource := c.t.Resources[name]
-
-		if isService || isResource {
-			c.addf(at, "%q is external and also a service or resource, so references to it are ambiguous", name)
-		}
-
-		c.checkRemote(at, name, r)
-	}
 }
 
 func (c *checker) checkServiceRemotes(at func(...string) []string, name string, s Service) {
@@ -139,15 +119,7 @@ func (c *checker) checkRemote(path []string, name string, r Remote) {
 		c.checkPlainValue(append(slices.Clone(path), "url"), r.URL)
 	}
 
-	for _, attr := range slices.Sorted(maps.Keys(r.Attrs)) {
-		attrPath := append(slices.Clone(path), "attrs", attr)
-
-		if !attrPattern.MatchString(attr) {
-			c.addf(attrPath, "%q is not an attribute name: use letters, digits and _", attr)
-		}
-
-		c.checkPlainValue(attrPath, r.Attrs[attr])
-	}
+	c.checkAttrs(path, r.Attrs)
 }
 
 // checkResourceReads refuses a remote of resource name that cannot give an attribute of its kind that some env value
@@ -199,16 +171,6 @@ func (c *checker) checkPlainValue(path []string, value string) {
 	if err != nil {
 		c.addf(path, "%s", err.Error())
 	}
-}
-
-// checkRemoteReference returns what is wrong with reading attr from the external part name, or "".
-func checkRemoteReference(name, attr string, r Remote) string {
-	if _, listed := r.Attrs[attr]; listed || remote.Gives(attr, false) {
-		return ""
-	}
-
-	return fmt.Sprintf("remote %q has no %s; use %s, or list it in its attrs", name, attr,
-		strings.Join(remote.ServiceAttrs(), ", "))
 }
 
 // GivesLocally reports whether service name gives attr to references when it runs here: it is one of its attrs, or a

@@ -249,7 +249,7 @@ func newCommand(i do.Injector) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use: "new <workspace> --template <template> " +
-			"[service=ref|repo=ref|service=<path>|service=remote:<name>|service=<url> ...]",
+			"[service=ref|repo=ref|service=<path>|service=remote:<name>|service=<url>|part=workspace:<name> ...]",
 		Short:             "Resolve a workspace's sources and resources and record it",
 		Args:              cobra.MinimumNArgs(1),
 		ValidArgsFunction: cobra.NoFileCompletions,
@@ -408,24 +408,7 @@ func writeWorkspace(w io.Writer, ws contract.Workspace) error {
 	}
 
 	for _, s := range ws.Services {
-		addr := s.PublicURL
-		if addr == "" && s.HostPort > 0 {
-			addr = fmt.Sprintf("127.0.0.1:%d", s.HostPort)
-		}
-
-		if s.NextURL != "" {
-			addr += " (restart for " + s.NextURL + ")"
-		}
-
-		if s.Shared != "" {
-			addr = "shared " + s.Shared
-		}
-
-		run := string(s.Run)
-		if s.Remote != nil {
-			run, addr = "-", describeRemote(*s.Remote)
-		}
-
+		run, addr := serviceCells(s)
 		_, _ = fmt.Fprintf(tw, "  service %s\t%s\t%s\t%s\n", s.Name, run, s.Status, addr)
 	}
 
@@ -444,12 +427,47 @@ func writeWorkspace(w io.Writer, ws contract.Workspace) error {
 	}
 
 	for _, r := range ws.External {
-		_, _ = fmt.Fprintf(tw, "  remote %s\t-\t%s\t%s\n", r.Name, r.Status, describeRemote(contract.RemoteUnit{
-			URL: r.URL, Problem: r.Problem,
-		}))
+		via := "-"
+		if r.Workspace != "" {
+			via = r.Workspace + "/" + r.Service
+		}
+
+		cell := describeRemote(contract.RemoteUnit{URL: r.URL, Problem: r.Problem})
+		if r.Pick != "" {
+			cell = strings.TrimSpace(cell + " (set to " + r.Pick + ")")
+		}
+
+		_, _ = fmt.Fprintf(tw, "  external %s\t%s\t%s\t%s\n", r.Name, via, r.Status, cell)
 	}
 
 	return tw.Flush()
+}
+
+// serviceCells are how a service's run and address read in a table: its port or public URL, what a restart changes,
+// its shared instance, or its remote.
+func serviceCells(s contract.ServiceState) (string, string) {
+	if s.Remote != nil {
+		return "-", describeRemote(*s.Remote)
+	}
+
+	addr := s.PublicURL
+	if addr == "" && s.HostPort > 0 {
+		addr = fmt.Sprintf("127.0.0.1:%d", s.HostPort)
+	}
+
+	if s.NextURL != "" {
+		addr += " (restart for " + s.NextURL + ")"
+	}
+
+	if s.Shared != "" {
+		addr = "shared " + s.Shared
+	}
+
+	if len(s.RestartFor) > 0 {
+		addr += " (restart for " + strings.Join(s.RestartFor, ", ") + ")"
+	}
+
+	return string(s.Run), addr
 }
 
 // describeRemote is a remote as a table cell shows it: the remote of the template or the URL entered, the URL, and why

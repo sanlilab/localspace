@@ -170,3 +170,41 @@ func TestRemoteMistakesAreReportedAtTheirLines(t *testing.T) {
 		t.Errorf("got %d problems, want %d: %+v", len(report.Problems), len(want), report.Problems)
 	}
 }
+
+// External parts whose sources cannot work are reported at their lines: a url beside from, a source that is a
+// workspace and a url, a workspace source without its template, ref: same with several repos and no repo, repo with a
+// fixed ref, two sources of one name, a workspace source with no service, start without a workspace source, and an
+// attribute that a remote source does not give.
+func TestExternalMistakesAreReportedAtTheirLines(t *testing.T) {
+	t.Parallel()
+
+	report, err := template.Validate("testdata/external-broken", builtins())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []struct {
+		line int
+		msg  string
+	}{
+		{10, `a source of "search" has no token`},
+		{14, `api lists its sources in from, so a url and its ready go on a source`},
+		{14, `api reaches a service of a workspace; name it in service`},
+		{16, `a source is a workspace or a url, not both`},
+		{18, `a workspace source needs the template of the workspace`},
+		{19, `ref: same reads the branch of one repo; name it in repo, one of api, web`},
+		{20, `repo says whose branch ref: same reads; ref main needs none`},
+		{23, `api names two sources "staging"`},
+		{26, `service, start and create go with a workspace source in from`},
+	}
+
+	if len(report.Problems) != len(want) {
+		t.Fatalf("got %d problems, want %d: %+v", len(report.Problems), len(want), report.Problems)
+	}
+
+	for i, w := range want {
+		if p := report.Problems[i]; p.Line != w.line || !strings.Contains(p.Message, w.msg) {
+			t.Errorf("problem %d: got line %d %q, want line %d %q", i, p.Line, p.Message, w.line, w.msg)
+		}
+	}
+}

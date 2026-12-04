@@ -1,0 +1,238 @@
+package core_test
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"testing"
+
+	"github.com/samber/do/v2"
+
+	"github.com/sanlilab/localspace/internal/config"
+	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/internal/core"
+	"github.com/sanlilab/localspace/internal/core/state"
+)
+
+// linkedCore is a core with two templates: backend runs api, frontend runs web, which reaches api of a backend
+// workspace through the external part api, whose sources frontendExternal gives. Both repositories have the branch
+// feature-x.
+func linkedCore(t *testing.T, frontendExternal string) *core.Core {
+	t.Helper()
+
+	root := t.TempDir()
+	backend, frontend := newRepo(t, root, "backend"), newRepo(t, root, "frontend")
+	git(t, backend, "branch", "feature-x")
+	git(t, frontend, "branch", "feature-x")
+
+	templates := map[string]string{
+		"backend": fmt.Sprintf(`
+defaults: {ref: develop}
+repos: {backend: %s}
+services:
+  api: {repo: backend, run: process, command: "true", ready: "true", port: 8080, attrs: {api_key: dev-key}}
+`, backend),
+		"frontend": fmt.Sprintf(`
+defaults: {ref: develop}
+repos: {frontend: %s}
+external:
+  api:
+%s
+services:
+  web:
+    repo: frontend
+    run: process
+    command: "true"
+    depends_on: [api]
+    env:
+      API_URL: ${api.internal_url}
+      API_KEY: ${api.api_key}
+`, frontend, frontendExternal),
+	}
+
+	dir := t.TempDir()
+
+	for name, yaml := range templates {
+		if err := os.MkdirAll(filepath.Join(dir, name), 0o750); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.WriteFile(filepath.Join(dir, name, "localspace.yaml"), []byte(yaml), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	home := t.TempDir()
+
+	store, err := state.Open(t.Context(), filepath.Join(home, "localspace.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	i := do.New()
+	do.ProvideNamedValue[contract.Engine](i, "engine.native", &fleetEngine{running: map[string]bool{}})
+
+	c := core.New(config.Settings{Templates: []string{dir}}, home, store, i)
+	t.Cleanup(func() { _ = c.Shutdown(t.Context()) })
+
+	return c
+}
+
+func mustNew(t *testing.T, c *core.Core, name, tmpl string, picks map[string]string) {
+	t.Helper()
+
+	if _, err := c.New(t.Context(), contract.NewRequest{Name: name, Template: tmpl, Picks: picks}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// service is service name of workspace ws.
+func service(t *testing.T, c *core.Core, ws, name string) contract.ServiceState {
+	t.Helper()
+
+	w, err := c.Get(t.Context(), ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	i := slices.IndexFunc(w.Services, func(s contract.ServiceState) bool { return s.Name == name })
+	if i < 0 {
+		t.Fatalf("%s has no service %s: %+v", ws, name, w.Services)
+	}
+
+	return w.Services[i]
+}
+
+// envOf is variable key of service svc of workspace ws, secrets shown.
+func envOf(t *testing.T, c *core.Core, ws, svc, key string) string {
+	t.Helper()
+
+	vars, err := c.Env(t.Context(), ws, svc, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return envValue(vars, key)
+}
+
+const backendOnBranchElseDevelop = `
+    from:
+      - workspace: {template: backend, ref: same}
+      - workspace: {template: backend, ref: develop}
+    service: api
+    start: true
+`
+
+// A frontend workspace on feature-x reaches api of the backend workspace on feature-x, starting it first; falls back
+// to the develop backend once that one is gone, which marks web for a restart; and a backend that a running web uses
+// does not stop without force.
+func TestAnExternalPartReachesTheBackendOnTheSameBranch(t *testing.T) {
+	t.Parallel()
+
+	c := linkedCore(t, backendOnBranchElseDevelop)
+	mustNew(t, c, "back-develop", "backend", nil)
+	mustNew(t, c, "back-x", "backend", map[string]string{"api": "feature-x"})
+	mustNew(t, c, "front-x", "frontend", map[string]string{"web": "feature-x"})
+
+	res, err := c.Up(t.Context(), contract.UpRequest{Name: "front-x"})
+	if err != nil || len(res.Failed) > 0 {
+		t.Fatalf("up: %v %+v", err, res.Failed)
+	}
+
+	apiX := service(t, c, "back-x", "api")
+	if apiX.Status != contract.UnitRunning || service(t, c, "back-develop", "api").Status == contract.UnitRunning {
+		t.Fatalf("api of back-x is %s; only it should run", apiX.Status)
+	}
+
+	if got, want := envOf(
+		t,
+		c,
+		"front-x",
+		"web",
+		"API_URL",
+	), "http://127.0.0.1:"+strconv.Itoa(
+		apiX.HostPort,
+	); got != want {
+		t.Errorf("API_URL = %s, want %s", got, want)
+	}
+
+	if got := envOf(t, c, "front-x", "web", "API_KEY"); got != "dev-key" {
+		t.Errorf("API_KEY = %s, want the backend's own attribute", got)
+	}
+
+	var e *contract.Error
+	if _, err = c.Down(t.Context(), "back-x", nil, false); !errors.As(err, &e) || e.Code != contract.Conflict {
+		t.Fatalf("down of a backend in use: %v, want a conflict", err)
+	}
+
+	if _, err = c.Remove(t.Context(), "back-x", true); err != nil {
+		t.Fatal(err)
+	}
+
+	if web := service(t, c, "front-x", "web"); !slices.Equal(web.RestartFor, []string{"api"}) {
+		t.Fatalf("restartFor = %v, want [api] once api resolves to back-develop", web.RestartFor)
+	}
+
+	if _, err = c.Restart(t.Context(), contract.UpRequest{Name: "front-x", Services: []string{"web"}}); err != nil {
+		t.Fatal(err)
+	}
+
+	apiDevelop := service(t, c, "back-develop", "api")
+	want := "http://127.0.0.1:" + strconv.Itoa(apiDevelop.HostPort)
+
+	if got := envOf(t, c, "front-x", "web", "API_URL"); got != want || apiDevelop.Status != contract.UnitRunning {
+		t.Errorf("after restart API_URL = %s (api %s), want %s from a running back-develop", got,
+			apiDevelop.Status, want)
+	}
+
+	if web := service(t, c, "front-x", "web"); len(web.RestartFor) > 0 {
+		t.Errorf("restartFor = %v after the restart", web.RestartFor)
+	}
+}
+
+// With no backend on the branch and nothing to fall back to, web does not start and the part says why; with create,
+// the start makes the backend workspace for the branch and runs it.
+func TestAnExternalPartWithNoSourceFailsOrCreatesOne(t *testing.T) {
+	t.Parallel()
+
+	c := linkedCore(t, `
+    from:
+      - workspace: {template: backend, ref: same}
+    service: api
+`)
+	mustNew(t, c, "front-x", "frontend", map[string]string{"web": "feature-x"})
+
+	res, err := c.Up(t.Context(), contract.UpRequest{Name: "front-x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ws, err := c.Get(t.Context(), "front-x")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !slices.Contains(res.Failed, "web") || len(ws.External) != 1 ||
+		ws.External[0].Status != contract.UnitUnresolved {
+		t.Fatalf("failed %v, external %+v: want web failed and api unresolved", res.Failed, ws.External)
+	}
+
+	c = linkedCore(t, `
+    from:
+      - workspace: {template: backend, ref: same}
+    service: api
+    create: true
+`)
+	mustNew(t, c, "front-x", "frontend", map[string]string{"web": "feature-x"})
+
+	if res, err = c.Up(t.Context(), contract.UpRequest{Name: "front-x"}); err != nil || len(res.Failed) > 0 {
+		t.Fatalf("up: %v %+v", err, res.Failed)
+	}
+
+	if api := service(t, c, "feature-x", "api"); api.Status != contract.UnitRunning {
+		t.Fatalf("the made backend's api is %s", api.Status)
+	}
+}

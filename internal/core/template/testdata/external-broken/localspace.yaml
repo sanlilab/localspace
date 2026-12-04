@@ -1,0 +1,28 @@
+repos:
+  web: ~/code/web
+  api: ~/code/api
+
+services:
+  web:
+    repo: web
+    env:
+      API: ${api.internal_url}
+      SEARCH_TOKEN: ${search.token}
+
+external:
+  api:
+    url: https://api.acme.com
+    from:
+      - workspace: {template: backend, ref: same}
+        url: https://x.acme.com
+      - workspace: {ref: main}
+      - workspace: {template: backend, ref: same}
+      - workspace: {template: backend, ref: main, repo: web}
+      - name: staging
+        url: https://s.acme.com
+      - name: staging
+        url: https://t.acme.com
+  search:
+    from:
+      - url: https://search.acme.com
+    start: true

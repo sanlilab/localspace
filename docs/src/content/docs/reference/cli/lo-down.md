@@ -19,6 +19,7 @@ lo down [<workspace>] [flags]
 
 | Option | Description |
 | --- | --- |
+| `--force` | Stop it although a running service of a different workspace reaches it through an external part. |
 | `--service service` | Stop only these services. |
 
 ## See also

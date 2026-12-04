@@ -9,6 +9,20 @@ import (
 	"context"
 )
 
+const deleteExternalUses = `-- name: DeleteExternalUses :exec
+DELETE FROM external_uses WHERE workspace_id = ? AND service = ?
+`
+
+type DeleteExternalUsesParams struct {
+	WorkspaceID string
+	Service     string
+}
+
+func (q *Queries) DeleteExternalUses(ctx context.Context, arg DeleteExternalUsesParams) error {
+	_, err := q.db.ExecContext(ctx, deleteExternalUses, arg.WorkspaceID, arg.Service)
+	return err
+}
+
 const deleteRemoteAttrs = `-- name: DeleteRemoteAttrs :exec
 DELETE FROM remote_attrs WHERE workspace_id = ? AND unit = ?
 `
@@ -35,6 +49,85 @@ type DeleteRemoteChoiceParams struct {
 func (q *Queries) DeleteRemoteChoice(ctx context.Context, arg DeleteRemoteChoiceParams) error {
 	_, err := q.db.ExecContext(ctx, deleteRemoteChoice, arg.WorkspaceID, arg.Unit)
 	return err
+}
+
+const listExternalUsers = `-- name: ListExternalUsers :many
+SELECT w.name AS workspace, e.service, e.part, e.target_service, u.status
+FROM external_uses e
+JOIN workspaces w ON w.id = e.workspace_id
+JOIN units u ON u.owner = e.workspace_id AND u.name = e.service
+WHERE e.target_id = ? AND e.workspace_id != e.target_id
+ORDER BY w.name, e.service, e.part
+`
+
+type ListExternalUsersRow struct {
+	Workspace     string
+	Service       string
+	Part          string
+	TargetService string
+	Status        string
+}
+
+func (q *Queries) ListExternalUsers(ctx context.Context, targetID string) ([]ListExternalUsersRow, error) {
+	rows, err := q.db.QueryContext(ctx, listExternalUsers, targetID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListExternalUsersRow
+	for rows.Next() {
+		var i ListExternalUsersRow
+		if err := rows.Scan(
+			&i.Workspace,
+			&i.Service,
+			&i.Part,
+			&i.TargetService,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listExternalUses = `-- name: ListExternalUses :many
+SELECT service, part, source FROM external_uses WHERE workspace_id = ? ORDER BY service, part
+`
+
+type ListExternalUsesRow struct {
+	Service string
+	Part    string
+	Source  string
+}
+
+func (q *Queries) ListExternalUses(ctx context.Context, workspaceID string) ([]ListExternalUsesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listExternalUses, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListExternalUsesRow
+	for rows.Next() {
+		var i ListExternalUsesRow
+		if err := rows.Scan(&i.Service, &i.Part, &i.Source); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listRemoteAttrs = `-- name: ListRemoteAttrs :many
@@ -71,13 +164,14 @@ func (q *Queries) ListRemoteAttrs(ctx context.Context, workspaceID string) ([]Li
 }
 
 const listRemoteChoices = `-- name: ListRemoteChoices :many
-SELECT unit, remote, url FROM remote_choices WHERE workspace_id = ? ORDER BY unit
+SELECT unit, remote, url, workspace FROM remote_choices WHERE workspace_id = ? ORDER BY unit
 `
 
 type ListRemoteChoicesRow struct {
-	Unit   string
-	Remote string
-	Url    string
+	Unit      string
+	Remote    string
+	Url       string
+	Workspace string
 }
 
 func (q *Queries) ListRemoteChoices(ctx context.Context, workspaceID string) ([]ListRemoteChoicesRow, error) {
@@ -89,7 +183,12 @@ func (q *Queries) ListRemoteChoices(ctx context.Context, workspaceID string) ([]
 	var items []ListRemoteChoicesRow
 	for rows.Next() {
 		var i ListRemoteChoicesRow
-		if err := rows.Scan(&i.Unit, &i.Remote, &i.Url); err != nil {
+		if err := rows.Scan(
+			&i.Unit,
+			&i.Remote,
+			&i.Url,
+			&i.Workspace,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -101,6 +200,33 @@ func (q *Queries) ListRemoteChoices(ctx context.Context, workspaceID string) ([]
 		return nil, err
 	}
 	return items, nil
+}
+
+const setExternalUse = `-- name: SetExternalUse :exec
+INSERT INTO external_uses (workspace_id, service, part, source, target_id, target_service) VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT (workspace_id, service, part) DO UPDATE SET source = excluded.source, target_id = excluded.target_id,
+  target_service = excluded.target_service
+`
+
+type SetExternalUseParams struct {
+	WorkspaceID   string
+	Service       string
+	Part          string
+	Source        string
+	TargetID      string
+	TargetService string
+}
+
+func (q *Queries) SetExternalUse(ctx context.Context, arg SetExternalUseParams) error {
+	_, err := q.db.ExecContext(ctx, setExternalUse,
+		arg.WorkspaceID,
+		arg.Service,
+		arg.Part,
+		arg.Source,
+		arg.TargetID,
+		arg.TargetService,
+	)
+	return err
 }
 
 const setRemoteAttr = `-- name: SetRemoteAttr :exec
@@ -126,8 +252,9 @@ func (q *Queries) SetRemoteAttr(ctx context.Context, arg SetRemoteAttrParams) er
 }
 
 const setRemoteChoice = `-- name: SetRemoteChoice :exec
-INSERT INTO remote_choices (workspace_id, unit, remote, url) VALUES (?, ?, ?, ?)
-ON CONFLICT (workspace_id, unit) DO UPDATE SET remote = excluded.remote, url = excluded.url
+INSERT INTO remote_choices (workspace_id, unit, remote, url, workspace) VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (workspace_id, unit) DO UPDATE SET remote = excluded.remote, url = excluded.url,
+  workspace = excluded.workspace
 `
 
 type SetRemoteChoiceParams struct {
@@ -135,6 +262,7 @@ type SetRemoteChoiceParams struct {
 	Unit        string
 	Remote      string
 	Url         string
+	Workspace   string
 }
 
 func (q *Queries) SetRemoteChoice(ctx context.Context, arg SetRemoteChoiceParams) error {
@@ -143,6 +271,7 @@ func (q *Queries) SetRemoteChoice(ctx context.Context, arg SetRemoteChoiceParams
 		arg.Unit,
 		arg.Remote,
 		arg.Url,
+		arg.Workspace,
 	)
 	return err
 }

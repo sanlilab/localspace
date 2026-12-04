@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
@@ -164,8 +165,14 @@ func (g *graphBuilder) workspace(ws contract.Workspace) {
 
 	for i := range ws.External {
 		r := ws.External[i]
+
+		addr := r.URL
+		if r.Workspace != "" {
+			addr = strings.TrimSpace(r.Workspace + "/" + r.Service + " " + r.URL)
+		}
+
 		g.place(ws, group, "", contract.GraphNode{
-			Name: r.Name, Kind: kindRemote, Status: r.Status, Address: r.URL, Remote: &r,
+			Name: r.Name, Kind: kindRemote, Status: r.Status, Address: addr, Remote: &r,
 		})
 	}
 }

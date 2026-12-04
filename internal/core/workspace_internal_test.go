@@ -15,7 +15,7 @@ func TestServiceRefersListsServicesAndRemotes(t *testing.T) {
 
 	tpl := template.Template{
 		Resources: map[string]template.Resource{"cache": {}},
-		External:  map[string]template.Remote{"stripe": {}},
+		External:  map[string]template.External{"stripe": {}},
 		Services: map[string]template.Service{
 			"api": {
 				Env: map[string]string{

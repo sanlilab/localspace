@@ -33,10 +33,12 @@ const (
 )
 
 // remoteChoice is where a service or resource runs when it runs elsewhere in a workspace: a remote of the template,
-// by name, or a URL entered for the workspace, which may be a ${secret:...} reference that holds one.
+// by name, or a URL entered for the workspace, which may be a ${secret:...} reference that holds one. For an external
+// part it may instead name the workspace whose service the part reaches.
 type remoteChoice struct {
-	name string
-	url  string
+	name      string
+	url       string
+	workspace string
 }
 
 // remoteUse is a service, a resource or a thing of the template that runs elsewhere in a workspace: what the
@@ -51,6 +53,23 @@ type remoteUse struct {
 	attrs map[string]string
 	// own is set for a remote of the template that has no local counterpart.
 	own bool
+
+	// pending is set for an external part whose sources are still to be tried against the other workspaces; pin is
+	// the workspace the workspace set it to, and picked the named remote source or URL it was set to.
+	pending bool
+	pin     string
+	picked  string
+	// link is set when an external part reaches a service of another workspace.
+	link *link
+	// create is set when no workspace of a source is found yet and the part makes one at the next start.
+	create *wanted
+	// problem says why an external part has no source that is available.
+	problem string
+	// source names the source of an external part that won, as its readers record it; label is how it shows.
+	source string
+	label  string
+	// extra are the attributes the workspace gives a pending part, laid over what its source gives.
+	extra map[string]string
 }
 
 func (u remoteUse) env() *env.Remote {
@@ -58,9 +77,10 @@ func (u remoteUse) env() *env.Remote {
 }
 
 // gives reports whether the remote gives attr to references: it lists it, or its URL holds it. A URL that is not
-// known before it is read, because it holds a secret or a variable, is taken to give what a URL can.
+// known before it is read, because it holds a secret or a variable, is taken to give what a URL can. A service of
+// another workspace, or a part whose source is not known yet, is taken to give what is read.
 func (u remoteUse) gives(attr string, resource bool) bool {
-	if _, listed := u.attrs[attr]; listed {
+	if _, listed := u.attrs[attr]; listed || u.pending || u.link != nil || u.problem != "" {
 		return true
 	}
 
@@ -98,6 +118,10 @@ func splitPicks(t template.Template, picks map[string]string) (placement, error)
 
 // add records the pick key=value: where a service or resource runs, or a ref for source resolution.
 func (p placement) add(t template.Template, key, value string) error {
+	if e, isExternal := t.External[key]; isExternal {
+		return p.addExternal(key, value, e)
+	}
+
 	kind, name := remote.KindOf(value)
 	s, isService := t.Services[key]
 	res, isResource := t.Resources[key]
@@ -105,8 +129,8 @@ func (p placement) add(t template.Template, key, value string) error {
 	if !isService && !isResource {
 		if kind != remote.Ref {
 			return contract.Errorf(contract.Invalid,
-				"%s=%s: only a service or a resource runs elsewhere; a repo takes a branch or a checkout path",
-				key, remote.Hide(value))
+				"%s=%s: only a service, a resource or an external part runs elsewhere; a repo takes a branch or a "+
+					"checkout path", key, remote.Hide(value))
 		}
 
 		p.refs[key] = value
@@ -128,6 +152,10 @@ func (p placement) add(t template.Template, key, value string) error {
 		}
 
 		p.remote[key] = remoteChoice{url: value}
+	case remote.Workspace:
+		return contract.Errorf(contract.Invalid,
+			"%s=%s: only an external part reaches another workspace; %s takes remote:<name>, a URL, or %s", key,
+			value, key, localPick)
 	case remote.Ref:
 		if isResource && value != localPick {
 			return contract.Errorf(contract.Invalid,
@@ -138,6 +166,49 @@ func (p placement) add(t template.Template, key, value string) error {
 		if isService && value != localPick {
 			p.refs[key] = value
 		}
+	}
+
+	return nil
+}
+
+// addExternal records the pick key=value for external part e: a workspace, a named remote source, a URL, or auto,
+// which gives the part back to the order of its sources.
+func (p placement) addExternal(key, value string, e template.External) error {
+	kind, name := remote.KindOf(value)
+
+	switch kind {
+	case remote.Template:
+		if _, listed := e.Named(name); !listed {
+			names := "no named remote sources"
+			if rn := e.RemoteNames(); len(rn) > 0 {
+				names = "the remote sources " + strings.Join(rn, ", ")
+			}
+
+			return contract.Errorf(contract.Invalid, "%s=%s: %s lists %s", key, value, key, names)
+		}
+
+		p.remote[key] = remoteChoice{name: name}
+	case remote.Entered:
+		if err := checkEntered(key, value); err != nil {
+			return err
+		}
+
+		p.remote[key] = remoteChoice{url: value}
+	case remote.Workspace:
+		if !e.Linked() || name == "" {
+			return contract.Errorf(contract.Invalid,
+				"%s=%s: %s reaches no workspace; it takes remote:<name>, a URL, or %s", key, value, key, remote.Auto)
+		}
+
+		p.remote[key] = remoteChoice{workspace: name}
+	case remote.Ref:
+		if value != remote.Auto {
+			return contract.Errorf(contract.Invalid,
+				"%s=%s: %s is external; it takes workspace:<name>, remote:<name>, a URL, or %s", key, value, key,
+				remote.Auto)
+		}
+
+		p.local[key] = true
 	}
 
 	return nil
@@ -240,21 +311,28 @@ func resolveUses(
 		out[unit] = remoteUse{name: ch.name, url: rm.URL, ready: rm.Ready, attrs: rm.Attrs}
 	}
 
-	for name, rm := range t.External {
-		out[name] = remoteUse{name: name, url: rm.URL, ready: rm.Ready, attrs: rm.Attrs, own: true}
+	for _, name := range slices.Sorted(maps.Keys(t.External)) {
+		u, err := externalUse(name, t.External[name], choices[name])
+		if err != nil {
+			return nil, err
+		}
+
+		out[name] = u
 	}
 
 	for unit, set := range attrs {
-		if u, ok := out[unit]; ok {
-			merged := maps.Clone(u.attrs)
-			if merged == nil {
-				merged = map[string]string{}
-			}
-
-			maps.Copy(merged, set)
-			u.attrs = merged
-			out[unit] = u
+		u, ok := out[unit]
+		if !ok {
+			continue
 		}
+
+		if u.pending {
+			u.extra = set
+		} else {
+			u.attrs = mergedAttrs(u.attrs, set)
+		}
+
+		out[unit] = u
 	}
 
 	return out, nil
@@ -278,7 +356,7 @@ func readRemoteRows(
 
 	choices := make(map[string]remoteChoice, len(rows))
 	for _, r := range rows {
-		choices[r.Unit] = remoteChoice{name: r.Remote, url: r.Url}
+		choices[r.Unit] = remoteChoice{name: r.Remote, url: r.Url, workspace: r.Workspace}
 	}
 
 	attrs := map[string]map[string]string{}
@@ -315,6 +393,7 @@ func recordRemotes(
 	for _, unit := range slices.Sorted(maps.Keys(choices)) {
 		if err := q.SetRemoteChoice(ctx, db.SetRemoteChoiceParams{
 			WorkspaceID: id, Unit: unit, Remote: choices[unit].name, Url: choices[unit].url,
+			Workspace: choices[unit].workspace,
 		}); err != nil {
 			return fmt.Errorf("record the remote of %s: %w", unit, err)
 		}
@@ -357,19 +436,29 @@ func checkPlacement(
 		return err
 	}
 
-	if err = checkAttrs(uses, attrs); err != nil {
+	if err = checkAttrs(t, uses, attrs); err != nil {
 		return err
 	}
 
 	return checkReads(t, uses)
 }
 
-// checkAttrs refuses attributes for a unit that does not run elsewhere.
-func checkAttrs(uses map[string]remoteUse, attrs map[string]map[string]string) error {
+// checkAttrs refuses attributes for a unit that does not run elsewhere, and attributes that the URL gives, which a
+// workspace changes by entering another URL.
+func checkAttrs(t template.Template, uses map[string]remoteUse, attrs map[string]map[string]string) error {
 	for _, unit := range slices.Sorted(maps.Keys(attrs)) {
 		if _, ok := uses[unit]; !ok {
 			return contract.Errorf(contract.Invalid,
 				"--attr %s: %s does not run elsewhere in this workspace; pick a remote for it first", unit, unit)
+		}
+
+		_, isResource := t.Resources[unit]
+
+		for _, attr := range slices.Sorted(maps.Keys(attrs[unit])) {
+			if remote.Gives(attr, isResource) {
+				return contract.Errorf(contract.Invalid,
+					"--attr %s.%s: %s comes from the URL; set %s=<url> instead", unit, attr, attr, unit)
+			}
 		}
 	}
 
@@ -561,9 +650,17 @@ func (c *Core) remoteUnit(
 	u remoteUse,
 	fresh bool,
 ) contract.RemoteUnit {
-	out := contract.RemoteUnit{
-		Name: u.name, URL: shownURL(u.url), Status: contract.UnitRemote, Attrs: hideAttrs(u.attrs),
+	if v, ok := partView(u); ok {
+		return v
 	}
+
+	out := contract.RemoteUnit{
+		Name: u.name, URL: shownURL(u.url), Status: contract.UnitRemote, Attrs: hideAttrs(u.attrs), Pick: u.picked,
+	}
+	if u.label != "" {
+		out.Source = u.label
+	}
+
 	if u.ready == "" {
 		return out
 	}
@@ -652,7 +749,13 @@ func (c *Core) remoteStates(
 func (c *Core) waitRemotes(ctx context.Context, ru *run, deps []string) (string, error) {
 	for _, dep := range deps {
 		u, away := ru.l.remotes[dep]
-		if !away || u.ready == "" {
+		if away {
+			if err := linkedReady(u); err != nil {
+				return dep, err
+			}
+		}
+
+		if !away || u.ready == "" || u.link != nil {
 			continue
 		}
 

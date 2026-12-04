@@ -130,7 +130,7 @@ func TestRestartAndStopReadSoUntilTheySettle(t *testing.T) {
 
 	seen = nil
 
-	if _, err = c.Down(t.Context(), "shop-a", nil); err != nil {
+	if _, err = c.Down(t.Context(), "shop-a", nil, false); err != nil {
 		t.Fatal(err)
 	}
 

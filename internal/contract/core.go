@@ -41,8 +41,9 @@ type Core interface {
 	// StartNeed is what Up of r would take on average and what the machine has free, changing nothing, for the user
 	// to confirm a start the machine looks short for.
 	StartNeed(ctx context.Context, r UpRequest) (StartNeed, error)
-	// Down stops a workspace's units, all or the named services, and removes nothing.
-	Down(ctx context.Context, name string, services []string) (Workspace, error)
+	// Down stops a workspace's units, all or the named services, and removes nothing. It refuses while a running
+	// service of another workspace reaches one of them through an external part, unless force.
+	Down(ctx context.Context, name string, services []string, force bool) (Workspace, error)
 	// Restart stops and starts again r.Services of workspace r.Name, every unit when none are named, holding the
 	// workspace throughout; the units it stops read restarting until they are ready again or fail.
 	Restart(ctx context.Context, r UpRequest) (UpResult, error)

@@ -141,6 +141,10 @@ func (c *Core) New(ctx context.Context, r contract.NewRequest) (contract.Workspa
 		return contract.Workspace{}, err
 	}
 
+	if err = c.checkPins(ctx, r.Name, placed); err != nil {
+		return contract.Workspace{}, err
+	}
+
 	if err = checkIgnored(placed, r.Env, r.Isolation); err != nil {
 		return contract.Workspace{}, err
 	}
@@ -712,6 +716,7 @@ func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, 
 		urls = c.rowAddresses(ctx, row, t, units)
 		// A workspace on a remote its template no longer lists shows without it; lo up says why it cannot run.
 		uses, _ = readRemoteUses(ctx, q, row.ID, t)
+		c.linkParts(ctx, row, sources, t, uses)
 	}
 
 	// What a unit that runs elsewhere kept in state is not shown; the remote is, below.
@@ -749,6 +754,8 @@ func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, 
 	ws.Resources = sortedByName(append(ws.Resources, awayResources...),
 		func(r contract.ResourceState) string { return r.Name })
 	ws.External = append([]contract.RemoteUnit{}, topRemotes...)
+	c.markRestarts(ctx, row, uses, &ws)
+	c.addUsers(ctx, row, &ws)
 
 	shared, sharedRes, err := c.sharedStates(ctx, row)
 	if err != nil {
@@ -822,6 +829,10 @@ func (c *Core) Remove(ctx context.Context, name string, force bool) (contract.Re
 
 	if !force {
 		if err = c.checkUnsaved(ctx, row.ID, "workspace "+name); err != nil {
+			return contract.Removal{}, err
+		}
+
+		if err = c.checkUsers(ctx, row, nil); err != nil {
 			return contract.Removal{}, err
 		}
 	}

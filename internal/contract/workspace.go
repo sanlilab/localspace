@@ -48,22 +48,34 @@ const (
 	// UnitReachable and UnitUnreachable are a remote with a ready check, by what the check says.
 	UnitReachable   = "reachable"
 	UnitUnreachable = "unreachable"
+	// UnitUnresolved is an external part none of whose sources is available; its Problem says why.
+	UnitUnresolved = "unresolved"
 )
 
 // RemoteUnit is a service, a resource or a thing of the template that runs elsewhere. localspace never starts, stops or
-// removes it; references read its URL and attributes.
+// removes it; references read its URL and attributes. An external part may instead reach a service of another
+// workspace on this machine, which its Workspace and Service name.
 type RemoteUnit struct {
 	// Name is the remote of the template that the workspace uses; empty for a URL entered for the workspace. For
 	// a remote that has no local counterpart it is the remote's own name.
 	Name string `json:"name,omitempty"`
-	// URL is where it answers, with secrets masked.
+	// URL is where it answers, with secrets masked; for a service of another workspace, its address on this host.
 	URL string `json:"url"`
-	// Status is UnitReachable or UnitUnreachable when the remote has a ready check, else UnitRemote.
+	// Status is UnitReachable or UnitUnreachable when the remote has a ready check, else UnitRemote. For a service
+	// of another workspace it is the status of that service; UnitUnresolved when no source is available.
 	Status string `json:"status"`
-	// Problem says why an unreachable remote does not answer.
+	// Problem says why an unreachable remote does not answer, or why no source of an external part is available.
 	Problem string `json:"problem,omitempty"`
 	// Attrs are the attributes the remote lists for this workspace, with secrets masked.
 	Attrs map[string]string `json:"attrs,omitempty"`
+	// Workspace and Service are the service of another workspace that an external part reaches.
+	Workspace string `json:"workspace,omitempty"`
+	Service   string `json:"service,omitempty"`
+	// Source is the source of an external part that won: workspace:<name>, remote:<name> or a URL.
+	Source string `json:"source,omitempty"`
+	// Pick is what the workspace set an external part to, the same forms as Source; empty when the order of its
+	// sources decides.
+	Pick string `json:"pick,omitempty"`
 }
 
 // Label is how a remote unit reads next to the name of what it replaces: remote:staging, or its URL when entered.
@@ -108,6 +120,20 @@ type ServiceState struct {
 	Refers []ServiceUse `json:"refers,omitempty"`
 	// Remote is set when the service runs elsewhere in this workspace; it then has no unit, port or source.
 	Remote *RemoteUnit `json:"remote,omitempty"`
+	// RestartFor are the external parts the running service reads that resolve to another source than when it
+	// started: a restart gives it the new one.
+	RestartFor []string `json:"restartFor,omitempty"`
+	// Users are the services of other workspaces that reached it through an external part when they last started.
+	Users []ExternalUser `json:"users,omitempty"`
+}
+
+// ExternalUser is a service of a different workspace that reaches a service through its external part Part.
+type ExternalUser struct {
+	Workspace string `json:"workspace"`
+	Service   string `json:"service"`
+	Part      string `json:"part"`
+	// Running says the user runs now, which keeps lo down of the service from stopping it without force.
+	Running bool `json:"running"`
 }
 
 // ServiceUse is how one service refers to another service of its workspace, which a shared instance may run.

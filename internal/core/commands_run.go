@@ -186,7 +186,10 @@ func workspaceArg(cmd *cobra.Command, c contract.Core, args []string, create boo
 }
 
 func downCommand(i do.Injector) *cobra.Command {
-	var services []string
+	var (
+		services []string
+		force    bool
+	)
 
 	cmd := &cobra.Command{
 		Use:               "down [<workspace>]",
@@ -200,13 +203,15 @@ func downCommand(i do.Injector) *cobra.Command {
 					return contract.Workspace{}, err
 				}
 
-				return c.Down(cmd.Context(), name, services)
+				return c.Down(cmd.Context(), name, services, force)
 			}),
 			writeWorkspace,
 		),
 	}
 
 	cmd.Flags().StringSliceVar(&services, "service", nil, "stop only these `service`s")
+	cmd.Flags().BoolVar(&force, "force", false,
+		"stop it although a running service of a different workspace reaches it through an external part")
 
 	return cmd
 }
@@ -465,10 +470,12 @@ func setCommand(i do.Injector) *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		Use:               "set <workspace> [service=ref|repo=ref|service=<path>|service=remote:<name>|service=<url> ...]",
+		Use: "set <workspace> " +
+			"[service=ref|repo=ref|service=<path>|service=remote:<name>|service=<url>|part=workspace:<name>|part=auto ...]",
 		ValidArgsFunction: completeArgs(i),
-		Short:             "Switch the sources of a workspace's repos, or where a service or resource runs, and keep the data",
-		Args:              cobra.MinimumNArgs(1),
+		Short: "Switch the sources of a workspace's repos, or where a service, resource or external part runs, and " +
+			"keep the data",
+		Args: cobra.MinimumNArgs(1),
 		RunE: kernel.Handle(
 			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (contract.SetResult, error) {
 				req.Name = args[0]

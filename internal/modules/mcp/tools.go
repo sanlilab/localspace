@@ -51,6 +51,12 @@ type upArg struct {
 	Anyway bool `json:"anyway,omitempty" jsonschema:"start although this machine has less free memory or disk than the workspace uses on average; only after the user agreed"`
 }
 
+type downArg struct {
+	servicesArg
+
+	Force bool `json:"force,omitempty" jsonschema:"stop it although a running service of another workspace uses it; only after the user agreed"`
+}
+
 type serviceArg struct {
 	Workspace string `json:"workspace" jsonschema:"the workspace's name"`
 	Service   string `json:"service"   jsonschema:"the service's name"`
@@ -63,14 +69,14 @@ type templateArg struct {
 type newArg struct {
 	Name     string            `json:"name"            jsonschema:"the new workspace's name"`
 	Template string            `json:"template"        jsonschema:"the template it comes from"`
-	Picks    map[string]string `json:"picks,omitempty" jsonschema:"a branch or a checkout path per service or repository, or remote:<name> or a URL for a service or resource that runs elsewhere; the template's default for the rest"`
+	Picks    map[string]string `json:"picks,omitempty" jsonschema:"a branch or a checkout path per service or repository, or remote:<name> or a URL for a service or resource that runs elsewhere; for an external part also workspace:<name> or auto; the template's default for the rest"`
 	// Attrs are attributes of the remotes that picks choose, by service or resource.
 	Attrs map[string]map[string]string `json:"attrs,omitempty" jsonschema:"attributes for the remote of a service or resource, by name: {booking: {api_key: ...}}; a value can be \"${secret:path}\""`
 }
 
 type setArg struct {
 	Workspace string            `json:"workspace"       jsonschema:"the workspace's name"`
-	Picks     map[string]string `json:"picks,omitempty" jsonschema:"a branch or a checkout path per service or repository to switch, or remote:<name> or a URL to run a service or resource on a remote"`
+	Picks     map[string]string `json:"picks,omitempty" jsonschema:"a branch or a checkout path per service or repository to switch, or remote:<name> or a URL to run a service or resource on a remote; for an external part also workspace:<name>, or auto to go back to the order of its sources"`
 	// Attrs are attributes of the remotes that picks choose, by service or resource.
 	Attrs map[string]map[string]string `json:"attrs,omitempty" jsonschema:"attributes for the remote of a service or resource, by name: {booking: {api_key: ...}}; a value can be \"${secret:path}\""`
 }
@@ -280,9 +286,9 @@ func askUserDomains(err error) error {
 		d.Template, list, strings.Join(d.Domains, " "))
 }
 
-func down(ctx context.Context, c contract.Core, a servicesArg) (contract.Workspace, error) {
+func down(ctx context.Context, c contract.Core, a downArg) (contract.Workspace, error) {
 	return atWorkspace(ctx, c, a.findArg, false, func(ctx context.Context, name string) (contract.Workspace, error) {
-		return c.Down(ctx, name, a.Services)
+		return c.Down(ctx, name, a.Services, a.Force)
 	})
 }
 

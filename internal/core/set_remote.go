@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/internal/core/remote"
 	"github.com/sanlilab/localspace/internal/core/state/db"
 	"github.com/sanlilab/localspace/internal/core/template"
 )
@@ -113,7 +114,7 @@ func (c *Core) checkMoves(l *loaded, m remoteMoves) error {
 		return err
 	}
 
-	if err = checkAttrs(uses, m.attrs); err != nil {
+	if err = checkAttrs(l.base, uses, m.attrs); err != nil {
 		return err
 	}
 
@@ -201,8 +202,13 @@ func (c *Core) applyMoves(ctx context.Context, l *loaded, m remoteMoves) error {
 	return c.refresh(ctx, l)
 }
 
-// chosenLabel is how a choice reads in an event: the remote's name, or the entered URL without its secrets.
+// chosenLabel is how a choice reads in an event: the remote's name, the workspace, or the entered URL without its
+// secrets.
 func chosenLabel(ch remoteChoice) string {
+	if ch.workspace != "" {
+		return remote.WorkspacePrefix + ch.workspace
+	}
+
 	if ch.name != "" {
 		return "remote:" + ch.name
 	}

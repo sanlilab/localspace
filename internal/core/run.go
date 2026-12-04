@@ -153,6 +153,8 @@ func (c *Core) refresh(ctx context.Context, l *loaded) error {
 		return err
 	}
 
+	c.linkParts(ctx, l.row, l.sources, l.base, l.remotes)
+
 	for name := range l.remotes {
 		if l.away(name) {
 			delete(l.units, name)
@@ -284,6 +286,12 @@ func (c *Core) targets(ctx context.Context, l *loaded) (map[string]env.Target, e
 	out := map[string]env.Target{}
 
 	for name, u := range l.remotes {
+		if u.own {
+			out[name] = linkTarget(name, u)
+
+			continue
+		}
+
 		out[name] = env.Target{Kind: env.KindService, Remote: u.env()}
 	}
 

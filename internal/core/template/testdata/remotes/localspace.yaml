@@ -32,6 +32,8 @@ services:
       BOOKING_DB_NAME: ${booking-db.name}
       STRIPE_KEY: ${stripe.key}
       STRIPE_URL: ${stripe.url}
+      SEARCH_URL: ${search.internal_url}
+      SEARCH_TOKEN: ${search.token}
 
 resources:
   booking-db:
@@ -45,3 +47,14 @@ external:
     url: https://api.stripe.com
     attrs:
       key: ${secret:stripe/test_key}
+  search:
+    from:
+      - workspace: {template: search-template, ref: same, repo: payment-service}
+      - workspace: {template: search-template, ref: main}
+      - name: staging
+        url: https://search.staging.acme.com
+        attrs: {token: "${secret:search/staging_token}"}
+    service: search
+    start: true
+    create: true
+    attrs: {token: dev-token}
