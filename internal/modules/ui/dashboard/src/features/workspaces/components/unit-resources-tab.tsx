@@ -1,7 +1,7 @@
 import type * as c from "@/types/api"
 import { EmptyState } from "@/components/empty-state"
 import { ResourcesTab } from "@/features/workspaces/components/resources-tab"
-import { UsersTable } from "@/features/workspaces/components/users-table"
+import { ExternalUsersTable, UsersTable } from "@/features/workspaces/components/users-table"
 
 /**
  * UsesTab is what a service stores its data in: the workspace's resources tables narrowed to the resources its env
@@ -57,7 +57,10 @@ export function DependsOnTab({ workspace, service }: { workspace: c.Workspace; s
   )
 }
 
-/** ServiceUsedByTab is the other side of DependsOnTab: the services of the workspace that refer to a service. */
+/**
+ * ServiceUsedByTab is the other side of DependsOnTab: the services of the workspace that refer to a service, and the
+ * services of other workspaces that reach it through an external part.
+ */
 export function ServiceUsedByTab({ workspace, name }: { workspace: c.Workspace; name: string }) {
   const users = workspace.services.flatMap((s) => {
     const r = s.refers?.find((x) => x.service === name)
@@ -65,15 +68,22 @@ export function ServiceUsedByTab({ workspace, name }: { workspace: c.Workspace; 
     return r ? [{ name: s.name, service: s, use: { resource: name, vars: r.vars }, dependsOn: r.dependsOn }] : []
   })
 
-  if (users.length === 0) {
+  const external = workspace.services.find((s) => s.name === name)?.users ?? []
+
+  if (users.length === 0 && external.length === 0) {
     return (
       <EmptyState title="No services">
-        No other service refers to {name} in its env or lists it in depends_on.
+        No other service refers to {name} in its env or lists it in depends_on, and no workspace reaches it.
       </EmptyState>
     )
   }
 
-  return <UsersTable workspace={workspace} users={users} />
+  return (
+    <>
+      {users.length > 0 && <UsersTable workspace={workspace} users={users} />}
+      {external.length > 0 && <ExternalUsersTable users={external} />}
+    </>
+  )
 }
 
 /** ResourceUsedByTab is the other side of UsesTab: the services that reach a resource, through what, and how each is doing. */

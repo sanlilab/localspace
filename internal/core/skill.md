@@ -35,9 +35,23 @@ Each command takes `--json`. Read stdout as JSON. If lo refuses a command, it ex
   not start or stop it. A service or a resource with a `remote` in `lo ls --json` has no process on this machine. Do
   not run `lo exec` or `lo logs` for it. To use one, add `<service>=remote:<name>` or `<service>=<url>` to `lo new` or
   `lo set`.
-- Each part in `external` is a remote that the template lists at the top level. It has no service or resource. It has
-  a `url` and a `status`. The status is `reachable` or `unreachable` if the remote has a check, if not `remote`. A part
-  with the status `unreachable` has a `problem`. Tell the user.
+- A part in `external` is a part that the services use and that has no service or resource in the template. It has a
+  `status`. If it is a remote, it has a `url`. The status is `reachable` or `unreachable` if the remote has a check,
+  if not `remote`.
+- A part can also reach a service of a workspace of a different template on this machine. It then has `workspace` and
+  `service`, and its status is the status of that service. `source` is the source that won: `workspace:<name>`,
+  `remote:<name>` or a URL. `pick` is the choice that someone made for the workspace. It is empty if the part follows
+  the order of the template.
+- A part with the status `unreachable` or `unresolved` has a `problem`. Tell the user.
+- To select the source of a part, run `lo set <ws> <part>=workspace:<name>`, `<part>=remote:<name>` or `<part>=<url>`.
+  Run `lo set <ws> <part>=auto` to follow the order of the template again. lo restarts the services that read the part.
+- `lo up` starts the linked workspace if the part has `start: true`. It makes the workspace if the part has
+  `create: true`. If that workspace does not start, `lo up` reports the part as failed, and the services that have
+  it in `depends_on` do not start.
+- A service with `restartFor` in `lo ls --json` reads a part that now resolves to a different source. Run
+  `lo restart <ws> --service <name>` to use the new source. The output of `lo up` shows `(restart for <part>)`.
+- A service with `users` is in use. Each user has `workspace`, `service`, `part` and `running`. These are services
+  of other workspaces that reach it.
 
 ## Run, read, test
 
@@ -61,6 +75,9 @@ Each command takes `--json`. Read stdout as JSON. If lo refuses a command, it ex
 - `lo db reset <ws> <resource> --yes` makes a database again from its seed. Use it when your migrations must start
   from a clean state.
 - `lo down <ws>` stops all units. It keeps the worktrees and the data.
+- `lo down <ws>` and `lo rm <ws>` refuse with `conflict` while a running service of a different workspace uses
+  `<ws>`. The message names those services. Stop those workspaces first. Do not run `lo down <ws> --force` unless the
+  user agrees. The services that use `<ws>` fail when it stops.
 
 ## Clean up safely
 

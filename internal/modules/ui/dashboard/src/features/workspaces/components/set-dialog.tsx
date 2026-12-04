@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react"
 import { toast } from "sonner"
 
 import { useTemplates } from "@/api/templates"
+import { ExternalChoice } from "@/components/external-choice"
 import { RemoteChoice } from "@/components/remote-choice"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -20,7 +21,7 @@ import { BusyIcon } from "@/components/ui/spinner"
 import { useSet } from "@/features/workspaces/api/sources"
 import { ApiError } from "@/lib/api-client"
 import type * as c from "@/types/api"
-import { currentChoice, remoteRequest, type UnitChoice } from "@/utils/remote-pick"
+import { currentChoice, currentExternalChoice, hasSources, remoteRequest, type UnitChoice } from "@/utils/remote-pick"
 
 interface SetDialogProps {
   workspace: c.Workspace
@@ -33,6 +34,8 @@ interface SetDialogProps {
   source?: c.Source
   /** units are the services and resources whose place the dialog changes: here, on a remote, or at a URL. */
   units?: string[]
+  /** parts are the external parts whose source the dialog changes: the order of their sources, a workspace, a remote or a URL. */
+  parts?: string[]
 }
 
 const noUnits: string[] = []
@@ -46,7 +49,15 @@ function remoteOf(w: c.Workspace, unit: string) {
  * SetDialog is `lo set`: a repo's branch or checkout, and for each service or resource where it runs, which are the
  * choices `lo new` offers. When a worktree holds unsaved work it offers --force.
  */
-export function SetDialog({ workspace, title, description, trigger, source, units = noUnits }: SetDialogProps) {
+export function SetDialog({
+  workspace,
+  title,
+  description,
+  trigger,
+  source,
+  units = noUnits,
+  parts = noUnits,
+}: SetDialogProps) {
   const [open, setOpen] = useState(false)
   const [ref, setRef] = useState(source?.ref ?? "")
   const [choices, setChoices] = useState<Record<string, UnitChoice>>({})
@@ -54,7 +65,11 @@ export function SetDialog({ workspace, title, description, trigger, source, unit
   const set = useSet(workspace.name)
   const template = (useTemplates().data ?? []).find((t) => t.name === workspace.template)
   const known = [...(template?.services ?? []), ...(template?.resources ?? [])].filter((u) => units.includes(u.name))
-  const now = (unit: string) => currentChoice(remoteOf(workspace, unit))
+  const externals = (template?.external ?? []).filter((e) => parts.includes(e.name) && hasSources(e))
+  const now = (unit: string) =>
+    parts.includes(unit)
+      ? currentExternalChoice(workspace.external?.find((x) => x.name === unit))
+      : currentChoice(remoteOf(workspace, unit))
   const { picks, attrs } = remoteRequest(choices, now)
 
   if (source !== undefined) {
@@ -114,31 +129,32 @@ export function SetDialog({ workspace, title, description, trigger, source, unit
               </Field>
             )}
             {known.map((u) => (
-              <Field key={u.name}>
-                <FieldLabel htmlFor={`set-${u.name}`}>Where {u.name} runs</FieldLabel>
-                <RemoteChoice
-                  id={`set-${u.name}`}
-                  unit={u.name}
-                  remotes={u.remotes ?? []}
-                  declared={"attrs" in u ? u.attrs : undefined}
-                  current={remoteOf(workspace, u.name)}
-                  localLabel={source === undefined ? "Local" : `Local, on ${ref}`}
-                  value={choices[u.name] ?? now(u.name)}
-                  onChange={(v) => {
-                    setChoices({ ...choices, [u.name]: v })
-                    setRefusal(null)
-                  }}
-                  className="w-full"
-                />
-              </Field>
+              <UnitField
+                key={u.name}
+                workspace={workspace}
+                unit={u}
+                localLabel={source === undefined ? "Local" : `Local, on ${ref}`}
+                value={choices[u.name] ?? now(u.name)}
+                onChange={(v) => {
+                  setChoices({ ...choices, [u.name]: v })
+                  setRefusal(null)
+                }}
+              />
+            ))}
+            {externals.map((e) => (
+              <PartField
+                key={e.name}
+                workspace={workspace.name}
+                part={e}
+                value={choices[e.name] ?? now(e.name)}
+                onChange={(v) => {
+                  setChoices({ ...choices, [e.name]: v })
+                  setRefusal(null)
+                }}
+              />
             ))}
           </FieldGroup>
-          {set.error && (
-            <Alert variant="destructive">
-              <AlertTitle>{refusal === null ? "Could not change it" : "Unsaved work"}</AlertTitle>
-              <AlertDescription>{set.error.message}</AlertDescription>
-            </Alert>
-          )}
+          {set.error && <Refused error={set.error} unsaved={refusal !== null} />}
           <DialogFooter>
             <Button
               type="submit"
@@ -152,5 +168,68 @@ export function SetDialog({ workspace, title, description, trigger, source, unit
         </form>
       </DialogContent>
     </Dialog>
+  )
+}
+
+interface PartFieldProps {
+  workspace: string
+  part: c.TemplateExternal
+  value: UnitChoice
+  onChange: (value: UnitChoice) => void
+}
+
+/** PartField is the choice of what one external part of the workspace reaches. */
+function PartField({ workspace, part, value, onChange }: PartFieldProps) {
+  return (
+    <Field>
+      <FieldLabel htmlFor={`set-${part.name}`}>Source of {part.name}</FieldLabel>
+      <ExternalChoice
+        id={`set-${part.name}`}
+        part={part.name}
+        sources={part.sources ?? []}
+        exclude={workspace}
+        value={value}
+        onChange={onChange}
+        className="w-full"
+      />
+    </Field>
+  )
+}
+
+interface UnitFieldProps {
+  workspace: c.Workspace
+  unit: c.TemplateService | c.TemplateResource
+  localLabel: string
+  value: UnitChoice
+  onChange: (value: UnitChoice) => void
+}
+
+/** UnitField is the choice of where one service or resource of the workspace runs. */
+function UnitField({ workspace, unit: u, localLabel, value, onChange }: UnitFieldProps) {
+  return (
+    <Field>
+      <FieldLabel htmlFor={`set-${u.name}`}>Where {u.name} runs</FieldLabel>
+      <RemoteChoice
+        id={`set-${u.name}`}
+        unit={u.name}
+        remotes={u.remotes ?? []}
+        declared={"attrs" in u ? u.attrs : undefined}
+        current={remoteOf(workspace, u.name)}
+        localLabel={localLabel}
+        value={value}
+        onChange={onChange}
+        className="w-full"
+      />
+    </Field>
+  )
+}
+
+/** Refused says why a change did not go through; unsaved marks the refusal that Apply anyway overrides. */
+function Refused({ error, unsaved }: { error: Error; unsaved: boolean }) {
+  return (
+    <Alert variant="destructive">
+      <AlertTitle>{unsaved ? "Unsaved work" : "Could not change it"}</AlertTitle>
+      <AlertDescription>{error.message}</AlertDescription>
+    </Alert>
   )
 }

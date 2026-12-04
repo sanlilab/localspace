@@ -146,6 +146,8 @@ function GroupBox({ data }: NodeProps<Node<GroupData>>) {
 function UnitCard({ data }: NodeProps<Node<UnitData>>) {
   const { node, group } = data
   const { remote } = node
+  // A part that reaches another workspace's service names it above, so its address here is only where it answers.
+  const address = remote?.workspace ? remote.url : node.address
 
   return (
     <div
@@ -165,8 +167,8 @@ function UnitCard({ data }: NodeProps<Node<UnitData>>) {
           </div>
         )}
         {/* A unit that does not answer says so in words too, not only by its dot's color. */}
-        <div className="truncate font-mono text-[11px] text-muted-foreground" title={node.address}>
-          {live(node.status) || remote ? node.address : [node.status, node.address].filter(Boolean).join(" · ")}
+        <div className="truncate font-mono text-[11px] text-muted-foreground" title={address}>
+          {live(node.status) || remote ? address : [node.status, address].filter(Boolean).join(" · ")}
         </div>
       </div>
       {group.kind === "workspace" && (

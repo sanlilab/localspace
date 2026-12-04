@@ -1,8 +1,10 @@
 import { CloudIcon } from "lucide-react"
 
+import { useTemplates } from "@/api/templates"
 import { Button } from "@/components/ui/button"
 import { SetDialog } from "@/features/workspaces/components/set-dialog"
 import type * as c from "@/types/api"
+import { hasSources } from "@/utils/remote-pick"
 
 /** WhereButton opens the choice of where a service or resource runs: here, on a remote, or at a URL. */
 export function WhereButton({ workspace, unit }: { workspace: c.Workspace; unit: string }) {
@@ -16,6 +18,34 @@ export function WhereButton({ workspace, unit }: { workspace: c.Workspace; unit:
         <Button variant="outline">
           <CloudIcon data-icon="inline-start" />
           Where it runs
+        </Button>
+      }
+    />
+  )
+}
+
+/**
+ * SourceButton opens the choice of which source an external part reaches: the order of its sources, a workspace, a
+ * remote or a URL. A part with a single URL has no choice, so it shows nothing.
+ */
+export function SourceButton({ workspace, part }: { workspace: c.Workspace; part: string }) {
+  const template = (useTemplates().data ?? []).find((t) => t.name === workspace.template)
+  const known = template?.external?.find((e) => e.name === part)
+
+  if (known === undefined || !hasSources(known)) {
+    return null
+  }
+
+  return (
+    <SetDialog
+      workspace={workspace}
+      parts={[part]}
+      title={`Source of ${part}`}
+      description={`Choose what ${part} reaches: the first source of the template that is available, a workspace on this machine, a remote of the template, or a URL. A service that reads it takes the new source when it restarts.`}
+      trigger={
+        <Button variant="outline">
+          <CloudIcon data-icon="inline-start" />
+          Change source
         </Button>
       }
     />

@@ -1,17 +1,9 @@
 import { CloudIcon, HomeIcon, LinkIcon } from "lucide-react"
 
-import { FieldError } from "@/components/ui/field"
+import { ChoiceSelect, EnteredURL } from "@/components/choice-fields"
 import { Input } from "@/components/ui/input"
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import {
-  attrRows,
-  enteredWhere,
-  isEnteredURL,
-  localWhere,
-  remoteName,
-  remoteWhere,
-  type UnitChoice,
-} from "@/utils/remote-pick"
+import { SelectItem } from "@/components/ui/select"
+import { attrRows, enteredWhere, localWhere, remoteName, remoteWhere, type UnitChoice } from "@/utils/remote-pick"
 import type * as c from "@/types/api"
 import { cn } from "cn"
 
@@ -59,42 +51,33 @@ export function RemoteChoice({
         : undefined
       : remotes.find((r) => r.name === name)?.attrs
   const rows = value.where === localWhere ? [] : attrRows(value, declared, given)
-  const url = value.url.trim()
 
   return (
     <div className={cn("flex w-72 flex-col gap-2", className)}>
-      {/* Radix puts a hidden native select after the trigger; pinned to the top, it adds no scrollbar to the table. */}
-      <div className="relative [&>select]:top-0">
-        <Select
-          value={value.where}
-          onValueChange={(where) => {
-            // Typed values belong to the remote they were typed for.
-            onChange({ where, url: value.url, attrs: {} })
-          }}
-        >
-          <SelectTrigger id={id} aria-label={`Where ${unit} runs`} className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              <SelectItem value={localWhere}>
-                <HomeIcon />
-                {localLabel}
-              </SelectItem>
-              {remotes.map((r) => (
-                <SelectItem key={r.name} value={remoteWhere(r.name)}>
-                  <CloudIcon />
-                  Remote: {r.name}
-                </SelectItem>
-              ))}
-              <SelectItem value={enteredWhere}>
-                <LinkIcon />
-                Remote URL
-              </SelectItem>
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-      </div>
+      <ChoiceSelect
+        id={id}
+        label={`Where ${unit} runs`}
+        value={value.where}
+        // Typed values belong to the remote they were typed for.
+        onChange={(where) => {
+          onChange({ where, url: value.url, attrs: {} })
+        }}
+      >
+        <SelectItem value={localWhere}>
+          <HomeIcon />
+          {localLabel}
+        </SelectItem>
+        {remotes.map((r) => (
+          <SelectItem key={r.name} value={remoteWhere(r.name)}>
+            <CloudIcon />
+            Remote: {r.name}
+          </SelectItem>
+        ))}
+        <SelectItem value={enteredWhere}>
+          <LinkIcon />
+          Remote URL
+        </SelectItem>
+      </ChoiceSelect>
       {name !== undefined && (
         <p
           className="truncate font-mono text-xs text-muted-foreground"
@@ -104,21 +87,14 @@ export function RemoteChoice({
         </p>
       )}
       {value.where === enteredWhere && (
-        <>
-          <Input
-            id={`${id}-url`}
-            aria-label={`Remote URL of ${unit}`}
-            aria-invalid={url !== "" && !isEnteredURL(url)}
-            placeholder="https://host or ${secret:path}"
-            value={value.url}
-            onChange={(e) => {
-              onChange({ ...value, url: e.target.value })
-            }}
-          />
-          {url !== "" && !isEnteredURL(url) && (
-            <FieldError>A URL with a scheme, such as https://host, or one {"${secret:path}"}.</FieldError>
-          )}
-        </>
+        <EnteredURL
+          id={`${id}-url`}
+          label={`Remote URL of ${unit}`}
+          value={value.url}
+          onChange={(u) => {
+            onChange({ ...value, url: u })
+          }}
+        />
       )}
       {rows.map((row) => (
         <label key={row.name} className="flex flex-col gap-1 text-xs">

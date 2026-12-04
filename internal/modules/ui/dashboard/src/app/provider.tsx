@@ -3,6 +3,7 @@ import { ThemeProvider } from "next-themes"
 import { StrictMode, type ReactNode } from "react"
 
 import { DomainsGuard } from "@/components/domains-guard"
+import { DownGuard } from "@/components/down-guard"
 import { StartGuard } from "@/components/start-guard"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
@@ -16,7 +17,7 @@ const queries = new QueryClient({
 })
 seedQueries(queries)
 
-/** AppProvider is what every page runs in: the theme, the query cache, the warning before a start, tooltips and toasts. */
+/** AppProvider is what every page runs in: the theme, the query cache, the warnings before a start and a stop, tooltips and toasts. */
 export function AppProvider({ children }: { children: ReactNode }) {
   return (
     <StrictMode>
@@ -24,7 +25,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         <QueryClientProvider client={queries}>
           <TooltipProvider>
             <StartGuard>
-              <DomainsGuard>{children}</DomainsGuard>
+              <DomainsGuard>
+                <DownGuard>{children}</DownGuard>
+              </DomainsGuard>
             </StartGuard>
             <Toaster />
           </TooltipProvider>

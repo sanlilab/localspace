@@ -25,7 +25,7 @@ There is no escape for `${`. A `${` without a `}` is an error.
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `${<service>.<attribute>}`  | An attribute of a service. See [service attributes](#service-attributes).                                                             |
 | `${<resource>.<attribute>}` | An attribute of a resource. See [resource attributes](#resource-attributes).                                                          |
-| `${<remote>.<attribute>}`   | An attribute of a remote of the template. See [remote attributes](#remote-attributes).                                                |
+| `${<remote>.<attribute>}`   | An attribute of an external part of the template. See [remote attributes](#remote-attributes) and [linked parts](#linked-parts).      |
 | `${workspace.name}`         | The name of the workspace.                                                                                                            |
 | `${workspace.slug}`         | The slug of the workspace: the name in lowercase, with `.` and `_` changed to `-`. It is the form that host names and file names use. |
 | `${secret:<path>}`          | A secret from the secret store. See [secrets](#secrets).                                                                              |
@@ -114,9 +114,28 @@ A service or a resource can run on a remote in a workspace. The reference does n
 
 A value in `attrs` takes the place of an attribute that the URL gives. A container and a process get the same value, because a remote is not on the network of the workspace.
 
-A part of `external` in the template gives the same attributes. For example, `${stripe.key}` reads the attribute `key` of `external.stripe`.
+A part of `external` that is one remote, or that resolved to a remote source, gives the same attributes. For example, `${stripe.key}` reads the attribute `key` of `external.stripe`.
 
 A variable that gets a secret from a remote is secret, and `lo env` shows `********` for it.
+
+## Linked parts
+
+A part of `external` can resolve to a service of a different workspace on this machine. The reference does not change. It reads that service. See [connect workspaces of different templates](/localspace/guides/linked-workspaces/).
+
+The consumer reaches the linked service through the host. The linked service can run as a process or as a container in its workspace. The consumer always uses its host port.
+
+| Attribute               | Value                                                                                                                 |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `internal_url`, `url`   | `http://<host>:<host port>` of the linked service.                                                                    |
+| `internal_host`, `host` | `127.0.0.1` for a consumer that is a process. The host alias of the engine for a consumer that is a container.        |
+| `port`                  | The host port of the linked service.                                                                                  |
+| `public_url`            | The public URL of the linked service in the workspace of that service. It works when that service has `expose: true`. |
+| `public_port`           | The port in that public URL.                                                                                          |
+| An attribute in `attrs` | The value in the `attrs` of the linked service. If the service has no such value, the `attrs` of the part.            |
+
+`--attr <part>.<name>=<value>` replaces the value of an attribute for one workspace.
+
+If the part is unresolved, or the linked workspace has not started the service, a reference to the part fails with the reason. The service of the consumer does not start.
 
 ## Secrets
 

@@ -26,10 +26,10 @@ There are two modes. The mode decides the file name.
 | `repos` | Template mode only. Names of git repositories on this machine. A value is a path, or a mapping with `path` and `ref`. |
 | `services` | The processes and containers. Fields include `repo`, `port`, `expose`, `host`, `command`, `install`, `setup`, `ready`, `env`, `depends_on`, `image`, `attrs`, `remotes` and `default`. |
 | `resources` | The stateful dependencies. `kind` is `postgres`, `mongo`, `redis`, `s3` or `volume`. Fields include `version`, `seed` and `remotes`. |
-| `external` | The parts that the services use and that are external to the workspace. Each part has a `url` and `attrs`. Today each part is a remote. |
+| `external` | The parts that the services use and that are external to the workspace. A part is one remote, with a `url` and `attrs`. It can also have a list of sources in `from`, with `service`, `start` and `create`. A source is a service of a different workspace on this machine, or a remote. |
 | `domains` | The domains of the `host` names of the services. |
 
-A remote is a deployment off this machine, given by a URL. A service or a resource lists its remotes in `remotes`. A workspace selects one with `lo new` or `lo set`. The top-level `external` lists parts that have no service or resource of the template, such as the sandbox API of a third party.
+A remote is a deployment off this machine, given by a URL. A service or a resource lists its remotes in `remotes`. A workspace selects one with `lo new` or `lo set`. The top-level `external` lists parts that have no service or resource of the template, such as the sandbox API of a third party. A part with `from` can reach a service of a workspace of a different template. See the example "A part that reaches a service of a different workspace".
 
 The name of a service, a resource and a part of `external` must be different from each other. It has lowercase letters, digits and dashes only.
 
@@ -222,6 +222,41 @@ external:
     attrs:
       key: ${secret:stripe/test_key}
 ```
+
+### A part that reaches a service of a different workspace
+
+The frontend uses the `api` of a workspace of the template `backend`. The first source that is available wins: the backend on the branch of this workspace, then the backend on `main`, then a remote.
+
+```yaml title="localspace.yaml"
+defaults:
+  ref: main
+
+repos:
+  frontend: ~/code/frontend
+
+external:
+  api:
+    from:
+      - workspace: { template: backend, ref: same }
+      - workspace: { template: backend, ref: main }
+      - { name: staging, url: "https://api.staging.acme.com", ready: /health }
+    service: api
+    start: true
+
+services:
+  web:
+    repo: frontend
+    port: 3000
+    env:
+      API_URL: ${api.internal_url}
+```
+
+- A workspace source finds a workspace by its template and the ref of the repository that its `service` runs from. It does not use the name of the workspace.
+- `ref: same` is the branch of this workspace. If the template has more than one repo, add `repo: <name>`. In worktree mode, do not use `repo`. The template of a worktree is the name of the directory of its repository.
+- A workspace source is available when its service runs, or when the part has `start: true`. A remote source is available when it has no `ready`, or when its `ready` answers.
+- If more than one workspace matches, the part is unresolved. Select one with `lo set <workspace> api=workspace:<name>`. `api=remote:staging`, a URL and `api=auto` also work.
+- `create: true` makes the workspace of the first workspace source that finds none, and starts it. Do not set it unless the user wants new workspaces.
+- A reference gives the host and the host port of the linked service. `${api.public_url}` gives its public URL.
 
 ### A public name in a domain that you select
 

@@ -1,7 +1,7 @@
 import { z } from "zod"
 
 import type * as c from "@/types/api"
-import { localWhere, remoteRequest, templateChoice, type UnitChoice } from "@/utils/remote-pick"
+import { autoChoice, hasSources, localWhere, remoteRequest, templateChoice, type UnitChoice } from "@/utils/remote-pick"
 
 /** The template's own isolation choice, sent as no override. */
 export const byTemplate = "template"
@@ -29,6 +29,8 @@ export const schema = z.object({
   // Where each service and resource runs, by name; one the user never touched has no entry and runs as the template
   // says.
   remote: z.record(z.string(), unitChoice.optional()),
+  // What each external part with sources reaches, by part name; one the user never touched is left to its sources.
+  external: z.record(z.string(), unitChoice.optional()),
   env: z.string().refine((v) => lines(v).every((l) => envLine.test(l)), "One service.KEY=value per line"),
   start: z.boolean(),
 })
@@ -74,6 +76,15 @@ export function request(form: Form, template: c.TemplateSummary, offered: string
     (unit) => templateChoice(defaults[unit])
   )
   Object.assign(picks, remote.picks)
+
+  const parts = new Set((template.external ?? []).filter((e) => hasSources(e)).map((e) => e.name))
+  Object.assign(
+    picks,
+    remoteRequest(
+      Object.fromEntries(Object.entries(form.external).filter(([part]) => parts.has(part))),
+      () => autoChoice
+    ).picks
+  )
 
   const isolation: Record<string, c.Isolation> = {}
   for (const r of template.resources) {

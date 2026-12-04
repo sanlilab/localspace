@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 
 import { useAct } from "@/hooks/use-act"
+import { useGuardedDown } from "@/hooks/use-guarded-down"
 import { useGuardedUp } from "@/hooks/use-guarded-start"
 import { api, keys } from "@/lib/api-client"
 import { withWarnings } from "@/utils/warnings"
@@ -16,9 +17,10 @@ export function useDataSizes(name: string) {
 }
 
 /** useWorkspaceActions are lo up, lo down and lo restart of one workspace, each reporting its outcome; up asks first when the
- * machine looks short of memory or disk for it. */
+ * machine looks short of memory or disk for it, and down when other workspaces still use what it stops. */
 export function useWorkspaceActions(name: string) {
   const up = useGuardedUp()
+  const down = useGuardedDown()
 
   return {
     up: useAct(
@@ -26,7 +28,7 @@ export function useWorkspaceActions(name: string) {
       (r) => withWarnings(r.failed.length > 0 ? `${name}: ${r.failed.join(", ")} failed` : `${name} is up`, r.warnings)
     ),
     down: useAct(
-      () => api.down(name),
+      () => down(name),
       () => `${name} is down`
     ),
     restart: useAct(

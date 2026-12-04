@@ -104,7 +104,7 @@ const partition = (row: number) => ({ layoutOptions: { "elk.partitioning.partiti
 export async function layout(graph: c.Graph, scale = 1): Promise<{ nodes: Node[]; edges: Edge[] }> {
   const specs = new Map<string, Spec>()
   const exposed = graph.links.some((l) => l.from === proxyID)
-  const links = oneWay(graph.links)
+  const links = oneWay([...graph.links, ...externalLinks(graph)])
 
   if (exposed) {
     specs.set(proxyID, { type: "proxy", data: { proxy: graph.proxy } satisfies ProxyData })
@@ -216,6 +216,22 @@ function place(n: ElkNode, parentId: string | undefined, specs: Map<string, Spec
     })
     place(child, child.id, specs, out)
   }
+}
+
+/**
+ * externalLinks joins each external part that reaches a service of another workspace to that service's card, when the
+ * graph holds both. A target the graph lacks leaves the part's card to name it.
+ */
+function externalLinks(graph: c.Graph): c.GraphLink[] {
+  const ids = new Set(graph.groups.flatMap((g) => g.nodes.map((n) => n.id)))
+
+  return graph.groups.flatMap((g) =>
+    g.nodes.flatMap((n) => {
+      const to = n.remote?.workspace ? `${n.remote.workspace}/${n.remote.service ?? ""}` : ""
+
+      return ids.has(to) ? [{ from: n.id, to }] : []
+    })
+  )
 }
 
 /**

@@ -52,6 +52,7 @@ export default defineConfig({
             "guides/fixed-ports",
             "guides/shared-services",
             "guides/remote-services",
+            "guides/linked-workspaces",
             "guides/secrets",
             "guides/debug",
             "guides/dashboard",

@@ -7,6 +7,7 @@ import { RemoteHost, commitURL } from "@/components/repo-source"
 import { ImageSource } from "@/components/image-source"
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
+import { RestartMark } from "@/features/workspaces/components/restart-mark"
 import { ResetResource } from "@/features/workspaces/components/reset-resource"
 import { ServiceActions } from "@/features/workspaces/components/service-actions"
 import { WhereButton } from "@/features/workspaces/components/where-button"
@@ -43,6 +44,7 @@ export function UnitHeader({
           <h1 className="font-heading text-2xl font-semibold">{s.name}</h1>
           <StatusBadge status={s.status} />
           {s.startedAt && <span className="text-sm text-muted-foreground">{formatSince(s.startedAt)}</span>}
+          {unit.kind === "service" && <RestartMark workspace={w.name} service={unit.state} />}
         </div>
         <p className="text-sm text-muted-foreground">
           {how}

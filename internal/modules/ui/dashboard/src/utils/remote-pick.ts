@@ -6,6 +6,10 @@ export const localWhere = "local"
 export const enteredWhere = "url"
 /** remote:<name> is a remote the template lists, as a pick spells it. */
 const remotePrefix = "remote:"
+/** workspace:<name> is a workspace an external part is pinned to, as a pick spells it. */
+const workspacePrefix = "workspace:"
+/** The pick that sends an external part back to the order of its sources. */
+export const autoWhere = "auto"
 
 /** UnitChoice is where one service or resource runs in a form: here, on a remote of the template, or at a URL. */
 export interface UnitChoice {
@@ -19,6 +23,28 @@ export interface UnitChoice {
 
 /** remoteWhere is the choice of a remote of the template. */
 export const remoteWhere = (name: string) => `${remotePrefix}${name}`
+
+/** workspaceWhere is the choice of a workspace for an external part. */
+export const workspaceWhere = (name: string) => `${workspacePrefix}${name}`
+
+/** hasSources says an external part lists sources to choose among, which a part with one URL does not. */
+export const hasSources = (e: c.TemplateExternal) => (e.sources?.length ?? 0) > 0
+
+/** autoChoice leaves an external part to the order of its sources. */
+export const autoChoice: UnitChoice = { where: autoWhere, url: "", attrs: {} }
+
+/** currentExternalChoice is what a workspace set an external part to: auto, a workspace, a remote, or a URL. */
+export function currentExternalChoice(part: c.RemoteUnit | undefined): UnitChoice {
+  const pick = part?.pick ?? ""
+
+  if (pick === "") {
+    return autoChoice
+  }
+
+  return pick.startsWith(workspacePrefix) || pick.startsWith(remotePrefix)
+    ? { where: pick, url: "", attrs: {} }
+    : { where: enteredWhere, url: pick, attrs: {} }
+}
 
 /** remoteName is the template's remote a choice names, or undefined for another choice. */
 export function remoteName(where: string) {

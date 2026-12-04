@@ -1,11 +1,11 @@
 import { ServiceLogo, remoteLogo } from "@/components/framework-logo"
-import { RemoteLink, remoteLabel } from "@/components/remote"
+import { LinkedService, RemoteLink, pickText, remoteLabel, sourceNote } from "@/components/remote"
 import { StatusBadge } from "@/components/status-badge"
 import { TabCard } from "@/components/tab-card"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { WhereButton } from "@/features/workspaces/components/where-button"
+import { SourceButton, WhereButton } from "@/features/workspaces/components/where-button"
 import { ResourceUsedByTab, ServiceUsedByTab } from "@/features/workspaces/components/unit-resources-tab"
 import type * as c from "@/types/api"
 
@@ -39,18 +39,23 @@ export function RemoteHeader({ workspace, target }: { workspace: c.Workspace; ta
             {stands ? `${stands} · ` : ""}
             {remoteLabel(remote)}
           </p>
-          <RemoteLink remote={remote} className="max-w-none text-sm" />
+          {remote.workspace && <LinkedService remote={remote} className="max-w-none text-sm" />}
+          {remote.url && <RemoteLink remote={remote} className="max-w-none text-sm" />}
+          {target.kind === "remote" && <p className="text-xs text-muted-foreground">{sourceNote(remote)}</p>}
         </div>
-        {target.kind !== "remote" && (
-          <div className="ml-auto">
+        <div className="ml-auto">
+          {target.kind === "remote" ? (
+            <SourceButton workspace={workspace} part={target.name} />
+          ) : (
             <WhereButton workspace={workspace} unit={target.name} />
-          </div>
-        )}
+          )}
+        </div>
       </div>
       <Alert>
         <AlertDescription>
-          {target.name} runs elsewhere. localspace never starts, stops or removes it, and keeps no logs, terminal or
-          commits for it.
+          {remote.workspace
+            ? `${target.name} reaches ${remote.workspace}/${remote.service ?? ""}, a service of another workspace. Start and stop it in that workspace.`
+            : `${target.name} runs elsewhere. localspace never starts, stops or removes it, and keeps no logs, terminal or commits for it.`}
         </AlertDescription>
       </Alert>
       {remote.problem && (
@@ -111,12 +116,34 @@ function Attributes({ remote }: { remote: c.RemoteUnit }) {
         </TableRow>
       </TableHeader>
       <TableBody>
-        <TableRow>
-          <TableCell className="font-mono text-xs">url</TableCell>
-          <TableCell>
-            <RemoteLink remote={remote} className="max-w-none" />
-          </TableCell>
-        </TableRow>
+        {remote.workspace && (
+          <TableRow>
+            <TableCell className="font-mono text-xs">service</TableCell>
+            <TableCell>
+              <LinkedService remote={remote} className="max-w-none" />
+            </TableCell>
+          </TableRow>
+        )}
+        {remote.source !== undefined && (
+          <>
+            <TableRow>
+              <TableCell className="font-mono text-xs">source</TableCell>
+              <TableCell className="font-mono text-xs">{remote.source}</TableCell>
+            </TableRow>
+            <TableRow>
+              <TableCell className="font-mono text-xs">set to</TableCell>
+              <TableCell className="font-mono text-xs">{pickText(remote)}</TableCell>
+            </TableRow>
+          </>
+        )}
+        {remote.url && (
+          <TableRow>
+            <TableCell className="font-mono text-xs">url</TableCell>
+            <TableCell>
+              <RemoteLink remote={remote} className="max-w-none" />
+            </TableCell>
+          </TableRow>
+        )}
         {attrs.map(([name, value]) => (
           <TableRow key={name}>
             <TableCell className="font-mono text-xs">{name}</TableCell>

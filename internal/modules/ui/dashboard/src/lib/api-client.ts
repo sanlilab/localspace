@@ -65,7 +65,9 @@ export const api = {
       "GET",
       `${ws(name)}/need?${new URLSearchParams(services.map((s) => ["service", s])).toString()}`
     ),
-  down: (name: string, services: string[] = []) => request<c.Workspace>("POST", `${ws(name)}/down`, { services }),
+  /** down stops a workspace's services, all when none are named; force stops them although another workspace reads them. */
+  down: (name: string, services: string[] = [], force = false) =>
+    request<c.Workspace>("POST", `${ws(name)}/down`, { services, force }),
   set: (name: string, picks: Record<string, string>, force: boolean, attrs?: c.SetRequest["attrs"]) =>
     request<c.SetResult>("POST", `${ws(name)}/set`, { picks, attrs, force }),
   checkout: (name: string) => request<c.CheckoutResult>("POST", `${ws(name)}/checkout`),

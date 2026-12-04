@@ -3,7 +3,7 @@ import { PlayIcon, RotateCwIcon, ScrollTextIcon, SquareIcon } from "lucide-react
 import { useOwnerId } from "@/api/workspaces"
 import { DataTable, type ColumnSpec, type FacetSpec } from "@/components/data-table/data-table"
 import { RowAction, tone } from "@/components/row-action"
-import { NoUsageCells, RemoteLink } from "@/components/remote"
+import { ExternalCell, NoUsageCells, RemoteLink } from "@/components/remote"
 import { StatusBadge } from "@/components/status-badge"
 import { BusyIcon } from "@/components/ui/spinner"
 import { TableCell, TableRow } from "@/components/ui/table"
@@ -11,6 +11,7 @@ import { UnitCell } from "@/components/unit-cell"
 import { EnvDialog } from "@/features/workspaces/components/env-dialog"
 import { OpenIn } from "@/features/workspaces/components/open-in"
 import { PublicURL } from "@/features/workspaces/components/public-url"
+import { RestartMark } from "@/features/workspaces/components/restart-mark"
 import { UsageCells, usageColumns, usageOf, type UsageRow } from "@/features/workspaces/components/usage-cell"
 import { useServiceActions } from "@/features/workspaces/api/services"
 import { useOpenUnit } from "@/features/workspaces/hooks/use-open-unit"
@@ -95,11 +96,14 @@ export function ServicesTab({ workspace }: { workspace: c.Workspace }) {
               )}
             </TableCell>
             <TableCell>
-              <StatusBadge status={r.status} />
+              <div className="flex flex-col items-start gap-1">
+                <StatusBadge status={r.status} />
+                {s && !r.remote && <RestartMark workspace={name} service={s} />}
+              </div>
             </TableCell>
             {r.remote ? <NoUsageCells /> : <UsageCells row={r.usage} />}
             <TableCell onClick={stopRowClick}>
-              {r.remote && <RemoteLink remote={r.remote} />}
+              {r.remote && (s ? <RemoteLink remote={r.remote} /> : <ExternalCell remote={r.remote} />)}
               {s?.publicUrl && !r.remote && <PublicURL url={s.publicUrl} next={s.nextUrl} className="max-w-72" />}
             </TableCell>
             <TableCell onClick={stopRowClick}>

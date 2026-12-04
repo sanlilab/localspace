@@ -9,6 +9,7 @@ import { FieldError } from "@/components/ui/field"
 import { Switch } from "@/components/ui/switch"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { ExternalParts } from "@/features/new-workspace/components/external-parts"
 import { UnitRemote } from "@/features/new-workspace/components/unit-remote"
 import { runsHere, type Form } from "@/features/new-workspace/utils/form"
 import { shareNotice, shareSummary, type Sharable } from "@/features/new-workspace/utils/sharing"
@@ -31,74 +32,77 @@ export function ServicesStep({ template, branches, loading, sharable, control }:
   const remote = useWatch({ control, name: "remote" })
 
   return (
-    <Table className="w-auto">
-      <TableHeader>
-        <TableRow>
-          <TableHead className="pr-10">Source</TableHead>
-          <TableHead>Branch</TableHead>
-          <TableHead className="pl-10">Sharing</TableHead>
-          <TableHead>Runs</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {template.repos.map((name) => {
-          const repo = branches.find((b) => b.repo === name)
-          const services = template.services.filter((s) => s.repo === name)
+    <div className="flex flex-col gap-8">
+      <Table className="w-auto">
+        <TableHeader>
+          <TableRow>
+            <TableHead className="pr-10">Source</TableHead>
+            <TableHead>Branch</TableHead>
+            <TableHead className="pl-10">Sharing</TableHead>
+            <TableHead>Runs</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {template.repos.map((name) => {
+            const repo = branches.find((b) => b.repo === name)
+            const services = template.services.filter((s) => s.repo === name)
 
-          return (
-            <TableRow key={name} className="hover:bg-transparent">
-              <TableCell className="pr-10">
-                <label htmlFor={`pick-${name}`} className="flex items-center gap-2">
-                  <Skeleton loading={loading} label={`Loading ${name}`}>
-                    <RepoAvatar remote={repo?.remote} name={name} />
-                  </Skeleton>
-                  <span className="text-sm font-medium">{name}</span>
-                </label>
-              </TableCell>
-              <TableCell className="w-80">
-                <Skeleton loading={loading} label={`Loading the branches of ${name}`}>
-                  <Controller
-                    control={control}
-                    name={`picks.${name}`}
-                    render={({ field }) => (
-                      <BranchPicker
-                        id={`pick-${name}`}
-                        value={field.value ?? ""}
-                        onChange={field.onChange}
-                        branches={repo?.branches ?? []}
-                        fallback={repo === undefined || repo.default === "" ? template.defaultRef : repo.default}
-                      />
-                    )}
-                  />
-                </Skeleton>
-                {repo?.problem && <FieldError>{repo.problem}</FieldError>}
-              </TableCell>
-              <TableCell className="w-96 pl-10">
-                <div className="flex flex-col gap-2">
-                  {services.map((s) => (
-                    <ShareCell
-                      key={s.name}
-                      service={s}
-                      named={services.length > 1}
-                      offer={sharable.find((o) => o.service.name === s.name)}
+            return (
+              <TableRow key={name} className="hover:bg-transparent">
+                <TableCell className="pr-10">
+                  <label htmlFor={`pick-${name}`} className="flex items-center gap-2">
+                    <Skeleton loading={loading} label={`Loading ${name}`}>
+                      <RepoAvatar remote={repo?.remote} name={name} />
+                    </Skeleton>
+                    <span className="text-sm font-medium">{name}</span>
+                  </label>
+                </TableCell>
+                <TableCell className="w-80">
+                  <Skeleton loading={loading} label={`Loading the branches of ${name}`}>
+                    <Controller
                       control={control}
-                      elsewhere={!runsHere({ remote }, s.name, s.defaultRemote)}
+                      name={`picks.${name}`}
+                      render={({ field }) => (
+                        <BranchPicker
+                          id={`pick-${name}`}
+                          value={field.value ?? ""}
+                          onChange={field.onChange}
+                          branches={repo?.branches ?? []}
+                          fallback={repo === undefined || repo.default === "" ? template.defaultRef : repo.default}
+                        />
+                      )}
                     />
-                  ))}
-                </div>
-              </TableCell>
-              <TableCell className="align-top">
-                <div className="flex flex-col gap-3">
-                  {services.map((s) => (
-                    <UnitRemote key={s.name} control={control} unit={s} declared={s.attrs} labeled />
-                  ))}
-                </div>
-              </TableCell>
-            </TableRow>
-          )
-        })}
-      </TableBody>
-    </Table>
+                  </Skeleton>
+                  {repo?.problem && <FieldError>{repo.problem}</FieldError>}
+                </TableCell>
+                <TableCell className="w-96 pl-10">
+                  <div className="flex flex-col gap-2">
+                    {services.map((s) => (
+                      <ShareCell
+                        key={s.name}
+                        service={s}
+                        named={services.length > 1}
+                        offer={sharable.find((o) => o.service.name === s.name)}
+                        control={control}
+                        elsewhere={!runsHere({ remote }, s.name, s.defaultRemote)}
+                      />
+                    ))}
+                  </div>
+                </TableCell>
+                <TableCell className="align-top">
+                  <div className="flex flex-col gap-3">
+                    {services.map((s) => (
+                      <UnitRemote key={s.name} control={control} unit={s} declared={s.attrs} labeled />
+                    ))}
+                  </div>
+                </TableCell>
+              </TableRow>
+            )
+          })}
+        </TableBody>
+      </Table>
+      <ExternalParts template={template} control={control} />
+    </div>
   )
 }
 

@@ -28,14 +28,17 @@ This page gives the terms of localspace. Each term has one meaning in all the do
 
 ## Wiring
 
-| Term            | Meaning                                                                                                                                                                                                                           |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Reference       | A `${...}` placeholder in a template. localspace resolves it for each workspace, for example `${orders.internal_url}`.                                                                                                            |
-| Internal URL    | The address that one service uses to reach a different service. Containers use the name of the service. Host processes use `127.0.0.1:<port>`.                                                                                    |
-| Public URL      | The address that a browser uses to reach an exposed service. It is a host name of the proxy, such as `storefront.shop-a.lo`. In IP mode, it is an address and the host port of the service.                                       |
-| Canonical ports | The ports that the services of a template use when only one copy runs, for example 3000 and 5432. `lo checkout` binds them to one workspace.                                                                                      |
-| Remote          | A deployment of a service or a resource that runs off this machine. A URL gives it, and the service or resource lists it in `remotes`. localspace does not start or stop it. Each workspace selects the local copy or one remote. |
-| External        | A part that the services use and that is external to the workspace, with no service or resource in the template. It goes in the top-level `external` field. Today each external part is a remote.                                 |
+| Term             | Meaning                                                                                                                                                                                                                           |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Reference        | A `${...}` placeholder in a template. localspace resolves it for each workspace, for example `${orders.internal_url}`.                                                                                                            |
+| Internal URL     | The address that one service uses to reach a different service. Containers use the name of the service. Host processes use `127.0.0.1:<port>`.                                                                                    |
+| Public URL       | The address that a browser uses to reach an exposed service. It is a host name of the proxy, such as `storefront.shop-a.lo`. In IP mode, it is an address and the host port of the service.                                       |
+| Canonical ports  | The ports that the services of a template use when only one copy runs, for example 3000 and 5432. `lo checkout` binds them to one workspace.                                                                                      |
+| Remote           | A deployment of a service or a resource that runs off this machine. A URL gives it, and the service or resource lists it in `remotes`. localspace does not start or stop it. Each workspace selects the local copy or one remote. |
+| External         | A part that the services use and that is external to the workspace, with no service or resource in the template. It goes in the top-level `external` field. It is one remote, or a list of sources.                               |
+| Source of a part | One place where an external part can come from. It is a workspace source, which is a service of a different workspace on this machine, or a remote source. The first source that is available wins.                               |
+| Linked part      | An external part that resolved to a service of a different workspace. The workspace of the service stays separate. localspace starts it when the part has `start: true`.                                                          |
+| Pin              | The choice of one workspace for an external part, with `lo set <workspace> <part>=workspace:<name>`. The choice `auto` removes it.                                                                                                |
 
 ## Resources
 

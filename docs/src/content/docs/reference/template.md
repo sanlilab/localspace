@@ -28,15 +28,15 @@ Relative paths in the file, such as a seed file, start at the directory of the t
 
 ## Top-level fields
 
-| Field       | Type                        | Default                                                                  | Meaning                                                                                                                             |
-| ----------- | --------------------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `defaults`  | mapping                     | none                                                                     | Values that apply to all services. See [defaults](#defaults).                                                                       |
-| `repos`     | mapping of name to repo     | none                                                                     | The git repositories of the template. Template mode only. See [repos](#repos).                                                      |
-| `https`     | boolean                     | The machine setting [`proxy.https`](/localspace/reference/config/#proxy) | Set to `true` or `false` to select the scheme of the public URLs of the workspaces of this template.                                |
-| `domains`   | list of strings             | none                                                                     | The domains of the `host` names of the services. See [domains](#domains).                                                           |
-| `services`  | mapping of name to service  | none                                                                     | The processes and containers of the system. See [services](#services).                                                              |
-| `resources` | mapping of name to resource | none                                                                     | The stateful dependencies of the system. See [resources](#resources).                                                               |
-| `external`  | mapping of name to remote   | none                                                                     | The parts that the services use and that are external to the workspace, with no local service or resource. See [remotes](#remotes). |
+| Field       | Type                             | Default                                                                  | Meaning                                                                                                                                                                                       |
+| ----------- | -------------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `defaults`  | mapping                          | none                                                                     | Values that apply to all services. See [defaults](#defaults).                                                                                                                                 |
+| `repos`     | mapping of name to repo          | none                                                                     | The git repositories of the template. Template mode only. See [repos](#repos).                                                                                                                |
+| `https`     | boolean                          | The machine setting [`proxy.https`](/localspace/reference/config/#proxy) | Set to `true` or `false` to select the scheme of the public URLs of the workspaces of this template.                                                                                          |
+| `domains`   | list of strings                  | none                                                                     | The domains of the `host` names of the services. See [domains](#domains).                                                                                                                     |
+| `services`  | mapping of name to service       | none                                                                     | The processes and containers of the system. See [services](#services).                                                                                                                        |
+| `resources` | mapping of name to resource      | none                                                                     | The stateful dependencies of the system. See [resources](#resources).                                                                                                                         |
+| `external`  | mapping of name to external part | none                                                                     | The parts that the services use and that are external to the workspace, with no local service or resource. Each part is a remote or a list of sources. See [external parts](#external-parts). |
 
 An empty file is a problem. A service, a resource and a part of `external` must not have the same name, because a reference to it is then ambiguous.
 
@@ -295,7 +295,7 @@ A remote is a mapping with these fields:
 | `ready` | string                      | none    | A path such as `/health`, or a shell command. See [ready](#ready-of-a-remote).                                              |
 | `attrs` | mapping of string to string | none    | The attributes that references read from the remote, besides those that its URL gives. The values can be secrets.           |
 
-A service or a resource lists its remotes in `remotes`. The top-level `external` lists the parts that the services use, that are external to the workspace and that have no local service or resource. Today each part of `external` is a remote. A reference reads it with its name, for example `${stripe.key}`.
+A service or a resource lists its remotes in `remotes`. The top-level `external` lists the parts that the services use, that are external to the workspace and that have no local service or resource. A part of `external` is one remote, as in the example below. It can also have a list of sources, which can be a service of a different workspace. See [external parts](#external-parts). A reference reads a part with its name, for example `${stripe.key}`.
 
 ```yaml
 services:
@@ -338,6 +338,108 @@ With `ready`, the status of the remote is `reachable` or `unreachable`. localspa
 - The name of a remote must have lowercase letters, digits and dashes only.
 - A value in `url` or `attrs` can use `${secret:...}` and `${env:...}`. Other references are a problem.
 - A reference to an attribute that the service and its remotes do not give is a problem.
+
+## External parts
+
+An external part is a part that the services use and that is external to the workspace. It has no service and no resource in the template. A reference reads it with its name, as for a service. See [connect workspaces of different templates](/localspace/guides/linked-workspaces/).
+
+A part has one of two forms:
+
+- A remote. Give `url`, and `ready` and `attrs` if necessary. See [remotes](#remotes).
+- A list of sources in `from`. localspace tries the sources in order, and the first source that is available wins. A source is a service of a different workspace on this machine, or a remote.
+
+```yaml
+external:
+  stripe:
+    url: https://api.stripe.com
+  api:
+    from:
+      - workspace: { template: backend, ref: same }
+      - workspace: { template: backend, ref: main }
+      - { name: staging, url: "https://api.staging.acme.com", ready: /health }
+    service: api
+    start: true
+    attrs: { api_key: dev-key }
+```
+
+### Fields of a part
+
+| Field     | Type                        | Default | Meaning                                                                                                                                              |
+| --------- | --------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `url`     | string                      | none    | The URL of a part that is one remote. Do not use it with `from`. Put the URL on a source of `from`.                                                  |
+| `ready`   | string                      | none    | The check of a part that is one remote. Do not use it with `from`.                                                                                   |
+| `from`    | list of sources             | none    | The sources, in the order to try. See [sources](#sources).                                                                                           |
+| `service` | string                      | none    | The service that a workspace source reaches. Necessary when `from` has a workspace source. It is a problem without one.                              |
+| `start`   | boolean                     | `false` | If `true`, `lo up` starts the service of a workspace source that is stopped. The workspace source is then available. It is a problem without `from`. |
+| `create`  | boolean                     | `false` | If `true`, `lo up` makes the workspace of a workspace source that localspace does not find, from its template on its ref, and starts it.             |
+| `attrs`   | mapping of string to string | none    | The attributes that references read from the part. All the sources get them. An `attrs` of a source replaces the value of the same name.             |
+
+### Sources
+
+A source is a mapping. It has a `workspace` field or a `url` field. It does not have the two.
+
+#### Workspace source
+
+A workspace source finds a workspace by its template and its ref, and not by its name. The ref is the ref of the repository that the `service` runs from. The field `workspace` is a mapping with these fields:
+
+| Field      | Type   | Default | Meaning                                                                                                                                                  |
+| ---------- | ------ | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `template` | string | none    | The name of the template of the workspace. In worktree mode, the name of the template is the name of the directory of the repository. Necessary.         |
+| `ref`      | string | none    | `same`, or a branch such as `main`. Necessary. `same` is the branch that the workspace of the consumer runs.                                             |
+| `repo`     | string | none    | The repository of the consumer. `ref: same` reads the branch of this repository. Use it in template mode when the template has more than one repository. |
+
+These rules apply:
+
+- A workspace source does not match the workspace of the consumer.
+- If more than one workspace matches, the part is unresolved. The message tells you to select one with `workspace:<name>`.
+- A workspace source is available when its service runs. It is also available when the part has `start: true`.
+- With `create: true`, the first workspace source that finds no workspace makes one. localspace does not try the next sources. The workspace has the name of the ref, or `<template>--<ref>` when a workspace has that name.
+- `repo` is a problem with a `ref` other than `same`. `repo` is also a problem in worktree mode, where `ref: same` reads the branch of the worktree.
+
+#### Remote source
+
+A remote source is a remote of the part. It has these fields:
+
+| Field   | Type                        | Default | Meaning                                                                                                                            |
+| ------- | --------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `url`   | string                      | none    | Where the remote answers. Necessary. It can have `${secret:...}` and `${env:...}`.                                                 |
+| `name`  | string                      | none    | The name that a workspace uses in the choice `remote:<name>`. Give it to a source that a workspace must be able to select by name. |
+| `ready` | string                      | none    | A path such as `/health`, or a shell command. See [ready](#ready-of-a-remote).                                                     |
+| `attrs` | mapping of string to string | none    | The attributes of this source. They replace the `attrs` of the part.                                                               |
+
+A remote source is available when it has no `ready`, or when its `ready` check answers.
+
+### Values of a reference
+
+A reference to a part that resolved to a workspace source reads the service of that workspace. See [references](/localspace/reference/references/#linked-parts). A reference to a remote source reads the remote, as in [remote attributes](/localspace/reference/references/#remote-attributes).
+
+### Choices of a workspace
+
+The `from` list gives the default order. Each workspace can select a different source with `lo new`, `lo set` or the MCP tools:
+
+| Choice               | Meaning                                                                                          |
+| -------------------- | ------------------------------------------------------------------------------------------------ |
+| `api=workspace:<ws>` | The `service` of the workspace `<ws>`. The template and the ref of that workspace do not matter. |
+| `api=remote:<name>`  | The remote source with that `name`.                                                              |
+| `api=<url>`          | A URL that you enter. The template does not list it.                                             |
+| `api=auto`           | The order of `from` again.                                                                       |
+
+`--attr api.<name>=<value>` gives an attribute to the choice of one workspace. It wins over all the `attrs` of the template. `--attr` refuses a built-in attribute such as `url`, `host` or `port`. Set `api=<url>` in its place.
+
+### Problems in an external part
+
+- A part must not have the name of a service or a resource.
+- A part with `from` must not have `url` or `ready` at its top level. Put them on a source.
+- A source with `workspace` must not have `url`, `ready`, `name` or `attrs`.
+- A workspace source must have `template` and `ref`.
+- `ref: same` in a template with more than one repository must have `repo`. `repo` must name a repository of the template.
+- Two remote sources of a part must not have the same `name`.
+- A part with a workspace source must have `service`.
+- A part without a workspace source must not have `service`, `start` or `create`.
+- A reference to an attribute that a part with only remote sources does not give is a problem. Each source must give the attribute in its `attrs`, or the part must give it.
+- The rules for a remote also apply to each remote source. See [problems in a remote](#problems-in-a-remote).
+
+At `lo up`, a part can be unresolved. This is not a problem of the file. It is the state of the workspace. The part has the status `unresolved` and a message. For example: `no source of api is available: no workspace of backend on feature-1234; no workspace of backend on main`. A service that reads an unresolved part does not start.
 
 ## Full example
 

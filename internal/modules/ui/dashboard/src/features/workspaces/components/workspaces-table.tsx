@@ -18,6 +18,8 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { TableCell, TableRow } from "@/components/ui/table"
 import { useWorkspaceActions } from "@/features/workspaces/api/workspaces"
+import { Tag } from "@/components/tone-tag"
+import { restartParts } from "@/features/workspaces/components/restart-mark"
 import { RemoveWorkspace } from "@/features/workspaces/components/remove-workspace-dialog"
 import { UsageCells, usageColumns, usageOf, type UsageRow } from "@/features/workspaces/components/usage-cell"
 import { useUsage } from "@/lib/usage"
@@ -107,6 +109,7 @@ export function WorkspaceTable({
               <div className="max-w-64 truncate text-xs text-muted-foreground">
                 {w.template} · {refs(w)}
               </div>
+              <StaleServices workspace={w} />
             </TableCell>
             <TableCell>
               <ServiceLogos workspace={w} />
@@ -123,6 +126,17 @@ export function WorkspaceTable({
       }}
     />
   )
+}
+
+/** StaleServices marks the services that read external parts which now resolve elsewhere; a restart fixes them. */
+function StaleServices({ workspace: w }: { workspace: c.Workspace }) {
+  const stale = w.services.filter((s) => restartParts(s).length > 0).map((s) => s.name)
+
+  return stale.length > 0 ? (
+    <div className="mt-1">
+      <Tag tone="amber">restart required: {stale.join(", ")}</Tag>
+    </div>
+  ) : null
 }
 
 /**

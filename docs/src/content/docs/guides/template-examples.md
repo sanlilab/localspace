@@ -419,7 +419,7 @@ external:
 
 `url` gives `${stripe.url}`. Each name in `attrs` gives an attribute, such as `${stripe.key}`. A variable that has a secret shows as `********` in `lo env`.
 
-Today each external part is a remote, so it has a URL. The name of a part must not be the name of a service or a resource.
+Each part in this example is one remote, so it has a URL. The name of a part must not be the name of a service or a resource.
 
 ```sh
 printf '%s' '<key>' | lo secret set stripe/test_key
@@ -428,6 +428,69 @@ lo up checkout-a
 ```
 
 See [remotes and external parts](/localspace/guides/remote-services/#remotes-and-external-parts).
+
+## Two templates that are linked
+
+A backend and a frontend have separate templates. A frontend workspace uses the backend workspace that runs the same branch, and uses the backend on `main` if there is none. `start: true` starts a backend workspace that is stopped.
+
+```yaml title="~/.config/localspace/templates/backend/localspace.yaml"
+defaults:
+  ref: main
+
+repos:
+  backend: ~/code/backend
+
+services:
+  api:
+    repo: backend
+    port: 8080
+    expose: true
+    attrs:
+      api_key: dev-key
+    env:
+      DATABASE_URL: ${db.url}
+
+resources:
+  db:
+    kind: postgres
+```
+
+```yaml title="~/.config/localspace/templates/frontend/localspace.yaml"
+defaults:
+  ref: main
+
+repos:
+  frontend: ~/code/frontend
+
+external:
+  api:
+    from:
+      - workspace: { template: backend, ref: same }
+      - workspace: { template: backend, ref: main }
+    service: api
+    start: true
+
+services:
+  web:
+    repo: frontend
+    port: 3000
+    expose: true
+    env:
+      API_URL: ${api.internal_url}
+      API_KEY: ${api.api_key}
+      PUBLIC_API_URL: ${api.public_url}
+```
+
+`web` reads `api` as it reads a service of the same template. `API_URL` is the host and the host port of the backend service. `PUBLIC_API_URL` is the public URL of that service for a browser. `API_KEY` is the value in the `attrs` of `api`.
+
+```sh
+lo new backend-main --template backend
+lo new backend-x --template backend --match feature-x
+lo new frontend-x --template frontend --match feature-x
+lo up frontend-x
+```
+
+`lo up frontend-x` starts `api` in `backend-x`, then starts `web`. If there is no `backend-x`, it starts `api` in `backend-main`. See [connect workspaces of different templates](/localspace/guides/linked-workspaces/).
 
 ## Custom host names
 
@@ -536,3 +599,4 @@ lo new shop-c --template shop-refs web=feature/other
 - [Template reference](/localspace/reference/template/) gives each field.
 - [References](/localspace/reference/references/) gives each `${...}` form.
 - [Use services that run elsewhere](/localspace/guides/remote-services/) tells how remotes and external parts work.
+- [Connect workspaces of different templates](/localspace/guides/linked-workspaces/) tells how an external part reaches a service of a different workspace.

@@ -17,8 +17,17 @@ agents.
   localspace does not start or stop it, and `exec` and `logs` do not work for it. The unit has a `remote` in the JSON
   of the workspace. To use one, give `remote:<name>` or a URL in `picks` of `new_workspace` or `set`.
 - The workspace JSON has `external` if the template lists parts that are external to the workspace and that have no
-  service or resource. Each part is a remote with a `url` and a `status`. A status of `unreachable` has a `problem`.
-  Show it to the user.
+  service or resource. Each part has a `status`. A remote has a `url`. A part can also reach a service of a workspace
+  of a different template: it has `workspace`, `service` and `source`. A status of `unreachable` or `unresolved` has a
+  `problem`. Show it to the user.
+- To select the source of a part, give `workspace:<name>`, `remote:<name>` or a URL in `picks` of `new_workspace` or
+  `set`. Give `auto` to follow the order of the template again.
+- A service with `restartFor` reads a part that now resolves to a different source. Call `restart` to use it. A
+  service with `users` is in use by services of other workspaces.
+- `up` starts the workspace that a part reaches if the part has `start: true`. It makes the workspace if the part has
+  `create: true`.
+- `down` and `remove_workspace` refuse with `conflict` while a running service of a different workspace uses the
+  workspace. Show the message to the user. Call `down` with `force: true` only if the user agrees.
 - To write or change a template, or the `.localspace.yaml` of a repository, read the guide that the command
   `lo skill template` prints. Check a template with `validate_template`. It lists problems with a line and a column.
 - Run tests with `exec` in the service. The command has the env and the directory of the service, or it runs in the

@@ -20,7 +20,9 @@ services:
         url: https://booking.staging.acme.com
 ```
 
-An external part is a part that the services use and that is external to the workspace. It has no service and no resource in the template, so it has no local copy and there is nothing to select. It goes in the top-level `external:` field. Today each external part is a remote.
+An external part is a part that the services use and that is external to the workspace. It goes in the top-level `external:` field. It has no service and no resource in the template, so it has no local copy. A part with one URL has nothing to select. A part with a list of sources lets each workspace select one source.
+
+A source can be a service of a different workspace. See [connect workspaces of different templates](/localspace/guides/linked-workspaces/).
 
 ```yaml
 external:
@@ -31,7 +33,7 @@ external:
 | Term          | Where it goes in the template                     | Local copy | Selected for each workspace |
 | ------------- | ------------------------------------------------- | ---------- | --------------------------- |
 | Remote        | In `remotes:` of a service or of a resource       | Yes        | Yes                         |
-| External part | In the top-level `external:`, next to `services:` | No         | No                          |
+| External part | In the top-level `external:`, next to `services:` | No         | Only with `from`            |
 
 References read the two with the same form. `${booking.internal_url}` reads the remote when the workspace selects it. `${stripe.url}` reads the external part. See [template examples](/localspace/guides/template-examples/) for complete templates.
 
@@ -72,13 +74,13 @@ external:
       key: ${secret:stripe/test_key}
 ```
 
-| Field      | Meaning                                                                                                                                                                                                          |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `url`      | Where the remote answers. It can have `${secret:...}` and `${env:...}`.                                                                                                                                          |
-| `ready`    | A check that tells if the remote answers. See [check a remote](#check-a-remote).                                                                                                                                 |
-| `attrs`    | The attributes that references read from the remote, besides those that its URL gives.                                                                                                                           |
-| `default`  | On a service or a resource: the remote that a workspace uses when it selects nothing.                                                                                                                            |
-| `external` | At the top level: the parts that the services use and that are external to the workspace, with no service or resource of the template. Today an external part is a remote, such as the sandbox of a third party. |
+| Field      | Meaning                                                                                                                                                                                                                                                                        |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `url`      | Where the remote answers. It can have `${secret:...}` and `${env:...}`.                                                                                                                                                                                                        |
+| `ready`    | A check that tells if the remote answers. See [check a remote](#check-a-remote).                                                                                                                                                                                               |
+| `attrs`    | The attributes that references read from the remote, besides those that its URL gives.                                                                                                                                                                                         |
+| `default`  | On a service or a resource: the remote that a workspace uses when it selects nothing.                                                                                                                                                                                          |
+| `external` | At the top level: the parts that the services use and that are external to the workspace, with no service or resource of the template. An external part is a remote, such as the sandbox of a third party. It can also reach a service of a workspace of a different template. |
 
 A URL such as `url: ${env:BOOKING_STAGING_URL}` keeps the address out of the template. Each developer sets the variable on their machine.
 
@@ -178,5 +180,6 @@ A remote has a cloud icon in the tables, on the flow page and on the page of the
 
 - [Template file](/localspace/reference/template/#remotes) gives the fields.
 - [References](/localspace/reference/references/#remote-attributes) tells the value that a reference reads from a remote.
+- [Connect workspaces of different templates](/localspace/guides/linked-workspaces/) tells how an external part reaches a service of a different workspace.
 - [Select branches](/localspace/guides/branches/) tells the forms of a pair.
 - [Secrets](/localspace/guides/secrets/) tells how to store the values that a remote uses.

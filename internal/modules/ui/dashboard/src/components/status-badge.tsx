@@ -19,6 +19,7 @@ const signals: Partial<Record<string, Signal>> = {
   [c.UnitMissing]: "bad",
   [c.UnitReachable]: "ok",
   [c.UnitUnreachable]: "bad",
+  [c.UnitUnresolved]: "bad",
 }
 
 /**
