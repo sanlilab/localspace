@@ -1,6 +1,10 @@
 package contract
 
-import "context"
+import (
+	"context"
+	"net"
+	"strconv"
+)
 
 // Secret is a secret store behind ${secret:path}.
 type Secret interface {
@@ -21,6 +25,27 @@ type Route struct {
 type ProxyPorts struct {
 	HTTP  int `json:"http"`
 	HTTPS int `json:"https"`
+}
+
+// Default ports of the two schemes, which a URL leaves out.
+const (
+	defaultHTTPPort  = 80
+	defaultHTTPSPort = 443
+)
+
+// URL is the address of host through a proxy on ports: https on the HTTPS port when tls, else http on the HTTP
+// port, with the port left out when it is the scheme's default, so 443 gives https://host.
+func (p ProxyPorts) URL(host string, tls bool) string {
+	scheme, port, def := "http", p.HTTP, defaultHTTPPort
+	if tls {
+		scheme, port, def = "https", p.HTTPS, defaultHTTPSPort
+	}
+
+	if port == def {
+		return scheme + "://" + host
+	}
+
+	return scheme + "://" + net.JoinHostPort(host, strconv.Itoa(port))
 }
 
 // ProxyStatus is what a proxy is doing now.

@@ -201,12 +201,5 @@ func (c *Core) example(ctx context.Context, set config.ProxySettings) string {
 		return c.urlOf(ctx, set, "", false, hostPort)
 	}
 
-	ports := c.proxyPorts(ctx)
-	host := hostName(set, service, "shop-a")
-
-	if set.HTTPS {
-		return "https://" + net.JoinHostPort(host, strconv.Itoa(ports.HTTPS))
-	}
-
-	return "http://" + net.JoinHostPort(host, strconv.Itoa(ports.HTTP))
+	return c.proxyPorts(ctx).URL(hostName(set, service, "shop-a"), set.HTTPS)
 }

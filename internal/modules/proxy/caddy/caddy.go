@@ -87,11 +87,7 @@ type exportedCA struct {
 
 // URL implements [contract.Proxy].
 func (p *Proxy) URL(host string, tls bool, ports contract.ProxyPorts) string {
-	if tls {
-		return "https://" + net.JoinHostPort(host, strconv.Itoa(ports.HTTPS))
-	}
-
-	return "http://" + net.JoinHostPort(host, strconv.Itoa(ports.HTTP))
+	return ports.URL(host, tls)
 }
 
 // Upstream implements [contract.Proxy]: on Linux Caddy shares the host's network and dials the loopback address
