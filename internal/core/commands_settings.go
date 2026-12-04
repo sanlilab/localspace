@@ -1,12 +1,15 @@
 package core
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"os/exec"
+	"slices"
 	"strings"
 
 	"github.com/samber/do/v2"
+	"github.com/samber/lo"
 	"github.com/spf13/cobra"
 
 	"github.com/sanlilab/localspace/internal/contract"
@@ -70,7 +73,7 @@ func writeAbout(w io.Writer, a contract.About) error {
 func dnsCommand(i do.Injector) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "dns",
-		Short: "Show if names in the domain reach this machine, and how to set that up",
+		Short: "Show if names in the domains reach this machine, and how to set that up",
 		Args:  cobra.NoArgs,
 		RunE: kernel.Handle(
 			withCore(i, func(cmd *cobra.Command, c contract.Core, _ []string) (contract.DNSStatus, error) {
@@ -79,18 +82,139 @@ func dnsCommand(i do.Injector) *cobra.Command {
 			writeDNSStatus,
 		),
 	}
-	cmd.AddCommand(dnsSetupCmd(i))
+	cmd.AddCommand(dnsSetupCmd(i), dnsAddCmd(i), dnsRmCmd(i), dnsLsCmd(i))
 
 	return cmd
 }
 
-// dnsSetupCmd points the system's resolver at localspace's DNS server, once. Writing the resolver file takes an
+func dnsAddCmd(i do.Injector) *cobra.Command {
+	return &cobra.Command{
+		Use:   "add <domain>...",
+		Short: "Make localspace's DNS server answer the names that workspaces use in a domain",
+		Long: "Add domains to the settings. The DNS server answers only the names that workspaces use in them, " +
+			"such as front.shop-a.acme.com, and sends each other name on. " +
+			"Run lo proxy dns setup one time after this, to send the domains to the server.",
+		Args:              cobra.MinimumNArgs(1),
+		ValidArgsFunction: cobra.NoFileCompletions,
+		RunE: runCore(i, func(cmd *cobra.Command, c contract.Core, args []string) error {
+			for _, d := range args {
+				if _, err := c.AddDNSDomain(cmd.Context(), d); err != nil {
+					return err
+				}
+
+				if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Added %s.\n", d); err != nil {
+					return err
+				}
+			}
+
+			_, err := fmt.Fprintf(
+				cmd.OutOrStdout(),
+				"Run %s one time to send the names to the DNS server.\n",
+				dnsSetupCommand,
+			)
+
+			return err
+		}),
+	}
+}
+
+// dnsRmCmd removes a domain from the settings and deletes its resolver file. Deleting the file takes an
+// administrator, so it runs with sudo in this terminal first: a domain whose file stays would send its names to a
+// server that no longer answers them.
+func dnsRmCmd(i do.Injector) *cobra.Command {
+	return &cobra.Command{
+		Use:               "rm <domain>",
+		Short:             "Stop answering the names in a domain, and delete its resolver file with sudo and a password prompt",
+		Args:              cobra.ExactArgs(1),
+		ValidArgsFunction: cobra.NoFileCompletions,
+		RunE: runCore(i, func(cmd *cobra.Command, c contract.Core, args []string) error {
+			st, err := c.DNS(cmd.Context())
+			if err != nil {
+				return err
+			}
+
+			domain := args[0]
+
+			i := slices.IndexFunc(st.Domains, func(d contract.DNSDomain) bool { return d.Name == domain && !d.Default })
+			if i < 0 {
+				return contract.Errorf(
+					contract.NotFound,
+					"the DNS server does not answer %s; lo proxy dns ls lists them",
+					domain,
+				)
+			}
+
+			if row := st.Domains[i]; row.Remove != "" {
+				if err = runSudo(
+					cmd,
+					fmt.Sprintf("Deleting the resolver file of %s with sudo:", domain),
+					row.Remove,
+				); err != nil {
+					return contract.Errorf(contract.Unavailable, "deleting the resolver file did not finish: %w", err)
+				}
+			}
+
+			if _, err = c.RemoveDNSDomain(cmd.Context(), domain); err != nil {
+				return err
+			}
+
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Removed %s.\n", domain)
+
+			return err
+		}),
+	}
+}
+
+func dnsLsCmd(i do.Injector) *cobra.Command {
+	return &cobra.Command{
+		Use:   "ls",
+		Short: "List the domains that the DNS server answers, the template that has each domain, and the names it answers",
+		Args:  cobra.NoArgs,
+		RunE: kernel.Handle(
+			withCore(i, func(cmd *cobra.Command, c contract.Core, _ []string) ([]contract.DNSDomain, error) {
+				st, err := c.DNS(cmd.Context())
+
+				return st.Domains, err
+			}),
+			writeDNSDomains,
+		),
+	}
+}
+
+func writeDNSDomains(w io.Writer, domains []contract.DNSDomain) error {
+	if len(domains) == 0 {
+		_, err := fmt.Fprintln(w, "No domain needs the DNS server.")
+
+		return err
+	}
+
+	tw := kernel.Table(w)
+	_, _ = fmt.Fprintln(tw, "DOMAIN\tTEMPLATE\tRESOLVER\tNAMES")
+
+	for _, d := range domains {
+		names := strings.Join(d.Names, ", ")
+		if d.Default {
+			names = "every name"
+		}
+
+		resolver := "not set up"
+		if d.Resolver {
+			resolver = "set up"
+		}
+
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", d.Name, cmp.Or(d.Template, "-"), resolver, cmp.Or(names, "-"))
+	}
+
+	return tw.Flush()
+}
+
+// dnsSetupCmd points the system's resolver at localspace's DNS server, once. Writing the resolver files takes an
 // administrator, so it runs the command DNSStatus.Runs names with sudo, which asks for the password in this terminal
 // (or the settings page's, which runs this command); it shows that command first.
 func dnsSetupCmd(i do.Injector) *cobra.Command {
 	return &cobra.Command{
 		Use:   "setup",
-		Short: "Send the domain's names to localspace's DNS server one time, with sudo and a password prompt",
+		Short: "Send the domains' names to localspace's DNS server one time, with sudo and a password prompt",
 		Args:  cobra.NoArgs,
 		RunE: runCore(i, func(cmd *cobra.Command, c contract.Core, _ []string) error {
 			st, err := c.DNS(cmd.Context())
@@ -104,25 +228,23 @@ func dnsSetupCmd(i do.Injector) *cobra.Command {
 			case !st.Needed:
 				_, err = fmt.Fprintln(
 					out,
-					"Nothing to set up: the domain is localhost or public URLs use IP addresses.",
+					"Nothing to set up: the domain is localhost and no domain is added, or public URLs use IP addresses.",
 				)
 
 				return err
 			case st.Resolver:
-				_, err = fmt.Fprintf(out, "Already set up: names under .%s reach localspace's DNS server.\n", st.Domain)
+				_, err = fmt.Fprintln(out, "Already set up: names in the domains reach localspace's DNS server.")
 
 				return err
 			case st.Runs == "":
-				return contract.Errorf(contract.Unavailable,
-					"localspace does not know how to set up the resolver on this system; send .%s to 127.0.0.1",
-					st.Domain)
+				return contract.Errorf(
+					contract.Unavailable,
+					"localspace does not know how to set up the resolver on this system; send the domains %s to 127.0.0.1",
+					strings.Join(lo.Map(st.Domains, func(d contract.DNSDomain, _ int) string { return d.Name }), ", "),
+				)
 			}
 
-			if err = runSudo(
-				cmd,
-				fmt.Sprintf("Writing the resolver file for .%s with sudo:", st.Domain),
-				st.Runs,
-			); err != nil {
+			if err = runSudo(cmd, "Writing the resolver files with sudo:", st.Runs); err != nil {
 				return contract.Errorf(contract.Unavailable, "the resolver setup did not finish: %w", err)
 			}
 
@@ -133,11 +255,11 @@ func dnsSetupCmd(i do.Injector) *cobra.Command {
 			if !st.Resolver {
 				return contract.Errorf(
 					contract.Unavailable,
-					"the resolver file was written but does not point at the DNS server",
+					"the resolver files were written but do not point at the DNS server",
 				)
 			}
 
-			_, err = fmt.Fprintf(out, "Done: names under .%s now reach localspace's DNS server.\n", st.Domain)
+			_, err = fmt.Fprintln(out, "Done: names in the domains now reach localspace's DNS server.")
 
 			return err
 		}),
@@ -292,8 +414,23 @@ usage     %s
 }
 
 func writeDNSStatus(w io.Writer, d contract.DNSStatus) error {
+	if err := writeDNSServer(w, d); err != nil {
+		return err
+	}
+
+	for _, n := range d.Notes {
+		if _, err := fmt.Fprintf(w, "note      %s\n", n); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func writeDNSServer(w io.Writer, d contract.DNSStatus) error {
 	if !d.Needed {
-		_, err := fmt.Fprintln(w, "dns       not needed: the domain is localhost or public URLs use IP addresses")
+		_, err := fmt.Fprintln(w,
+			"dns       not needed: the domain is localhost and no domain is added, or public URLs use IP addresses")
 
 		return err
 	}
@@ -310,12 +447,23 @@ func writeDNSStatus(w io.Writer, d contract.DNSStatus) error {
 
 	if _, err := fmt.Fprintf(
 		w,
-		"dns       *.%s: server %s, system resolver %s\n",
-		d.Domain,
+		"dns       server %s on port %d, system resolver %s; other names go to the system's resolver\n",
 		running,
+		d.Port,
 		resolver,
 	); err != nil {
 		return err
+	}
+
+	for _, dom := range d.Domains {
+		what := "answers " + cmp.Or(strings.Join(dom.Names, ", "), "no names yet")
+		if dom.Default {
+			what = "answers every name"
+		}
+
+		if _, err := fmt.Fprintf(w, "          %s: %s\n", dom.Name, what); err != nil {
+			return err
+		}
 	}
 
 	if d.Setup != "" {

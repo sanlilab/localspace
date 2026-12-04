@@ -90,6 +90,11 @@ func (c *Core) validateProxy(next config.ProxySettings) error {
 		return err
 	}
 
+	// The domains added are checked against the proxy's, so a save never writes a file the next lo refuses.
+	if err := c.dnsSettings().Validate(next); err != nil {
+		return err
+	}
+
 	if !slices.Contains(c.installed("proxy."), next.Provider) {
 		return contract.Errorf(contract.Invalid, "provider %q is not installed; installed: %s",
 			next.Provider, strings.Join(c.installed("proxy."), ", "))

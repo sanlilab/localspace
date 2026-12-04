@@ -51,7 +51,7 @@ The proxy gives public URLs to the services with `expose: true`. See the [public
 | ------------------ | ------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `proxy.provider`   | string              | `caddy`                 | The proxy to use. It must be installed.                                                                                                                   |
 | `proxy.address`    | `domain` or `ip`    | `domain`                | How a public URL reaches a service. `domain` uses a host name through the proxy. `ip` uses an IP address and the host port of the service, with no proxy. |
-| `proxy.domain`     | string              | `lo`                    | The suffix of the host names in `domain` mode. It is one DNS label: lowercase letters, digits and dashes.                                                 |
+| `proxy.domain`     | string              | `lo`                    | The suffix of the host names in `domain` mode. It is one or more DNS labels with dots between them, such as `lo` or `acme.lo`. See below.                 |
 | `proxy.host`       | string              | `{service}.{workspace}` | The order of the service and the workspace in a host name. The values are `{service}.{workspace}` and `{workspace}.{service}`.                            |
 | `proxy.https`      | boolean             | `true`                  | The scheme of the public URLs. `true` gives `https`. A template can replace this with its field `https`.                                                  |
 | `proxy.http_port`  | integer             | `7080`                  | The port of the proxy for HTTP.                                                                                                                           |
@@ -61,7 +61,31 @@ The proxy gives public URLs to the services with `expose: true`. See the [public
 
 The three ports must be different from each other and between 1 and 65535. When a configured port is busy, localspace takes a free port from the range in [`ports`](#ports) and keeps it. The domain `localhost` and the `ip` mode do not use the DNS server of localspace. For other domains, run `lo proxy dns setup` one time. For `https`, run `lo proxy trust` one time. See [`lo proxy dns setup`](/localspace/reference/cli/lo-proxy-dns-setup/) and [`lo proxy trust`](/localspace/reference/cli/lo-proxy-trust/).
 
+Each label of `proxy.domain` has lowercase letters, digits and dashes only, and 63 characters or fewer. The domain has no dot at the end. The longest host name, which is a service label and a workspace label of 63 characters before the domain, must have 253 characters or fewer. A domain that has more than 125 characters is invalid.
+
 When you change the proxy settings in the dashboard, localspace applies them. A running service keeps the URL that it started with until it restarts.
+
+## DNS
+
+`dns.domains` lists the extra domains that the DNS server of localspace answers on this machine. Each entry is a domain, or a mapping of `name` and `template`. `template` is the template that has the domain. It is empty when you add the domain by hand.
+
+```yaml title="~/.config/localspace/config.yaml"
+dns:
+  domains:
+    - acme.com
+    - name: foo.bar.com
+      template: shop
+```
+
+| Key           | Type | Default | Meaning                                                                               |
+| ------------- | ---- | ------- | ------------------------------------------------------------------------------------- |
+| `dns.domains` | list | none    | The domains in which the DNS server answers the names that workspaces use. See below. |
+
+The DNS server answers each name of `proxy.domain`. For a domain of `dns.domains`, it answers only the names that workspaces use there, such as `front.shop-a.acme.com`. It sends each other name to the resolvers of your network, so the real `acme.com` and `www.acme.com` continue to work.
+
+An entry has the same rules as the `domains` of a template. It must not be the same as `proxy.domain`, and it must not be in the list two times. A public suffix, such as `com` or `co.uk`, is invalid.
+
+A template adds its domains here only when you agree. Add a domain by hand with `lo proxy dns add`. Run `lo proxy dns setup` one time for each new domain, to write its resolver file. See [`lo proxy dns add`](/localspace/reference/cli/lo-proxy-dns-add/) and the [public URLs guide](/localspace/guides/public-urls/#a-name-in-a-domain-that-you-select).
 
 ## Templates
 

@@ -7,6 +7,9 @@ export const hosts = [
   { value: "{workspace}.{service}", label: "Workspace first" },
 ]
 
+/** maxDomain is the longest domain that leaves room for a service and a workspace label of 63 characters. */
+const maxDomain = 125
+
 const port = z.number().int().min(1, "1 to 65535").max(65_535, "1 to 65535")
 export const schema = z.object({
   provider: z.string(),
@@ -15,7 +18,15 @@ export const schema = z.object({
   domain: z
     .string()
     .transform((d) => d.trim().replace(/^\.+/u, "").toLowerCase())
-    .pipe(z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u, "One label such as lo or test, without dots")),
+    .pipe(
+      z
+        .string()
+        .regex(
+          /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/u,
+          "Lowercase labels with dots between them, such as lo or acme.lo"
+        )
+        .max(maxDomain, `At most ${String(maxDomain)} characters, so the longest host names fit in 253`)
+    ),
   host: z.string(),
   https: z.boolean(),
   ip: z.string(),

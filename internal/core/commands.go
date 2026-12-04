@@ -1,6 +1,7 @@
 package core
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -242,6 +243,7 @@ func newCommand(i do.Injector) *cobra.Command {
 		req       contract.NewRequest
 		isolation []string
 		env       []string
+		yes       bool
 	)
 
 	cmd := &cobra.Command{
@@ -266,7 +268,20 @@ func newCommand(i do.Injector) *cobra.Command {
 					return contract.Workspace{}, err
 				}
 
-				return c.New(cmd.Context(), req)
+				req.AllowDomains = yes
+
+				ws, err := c.New(cmd.Context(), req)
+				if _, refused := errors.AsType[*contract.DomainsError](err); refused {
+					if err = askDomains(cmd, err); err != nil {
+						return ws, err
+					}
+
+					req.AllowDomains = true
+
+					return c.New(cmd.Context(), req)
+				}
+
+				return ws, err
 			}),
 			writeWorkspace,
 		),
@@ -279,6 +294,8 @@ func newCommand(i do.Injector) *cobra.Command {
 	cmd.Flags().StringSliceVar(&req.Share, "share", nil, "services that use a shared instance")
 	cmd.Flags().StringSliceVar(&req.Own, "own", nil, "services that the template shares but this workspace runs itself")
 	cmd.Flags().StringArrayVar(&env, "env", nil, "service.KEY=value that replaces the template's value, repeatable")
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false,
+		"add the domains of the template that this machine does not answer, with no prompt")
 	_ = cmd.MarkFlagRequired("template")
 
 	return cmd

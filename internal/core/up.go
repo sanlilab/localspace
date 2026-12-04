@@ -107,7 +107,17 @@ func (c *Core) upHeld(
 		return contract.UpResult{}, err
 	}
 
-	// A restart starts again what it stopped, which takes nothing more.
+	// A restart starts again what it stopped, which asks nothing new of this machine.
+	if restarting == nil {
+		if err = c.approveDomains(row.Template, l.base, r.AllowDomains); err != nil {
+			return contract.UpResult{}, err
+		}
+	}
+
+	if err = c.checkHostsFree(ctx, l, ownServices(l, services)); err != nil {
+		return contract.UpResult{}, err
+	}
+
 	if restarting == nil && !r.Anyway {
 		need, needErr := c.startNeed(ctx, l, r.Services, services, resources)
 		if needErr != nil {

@@ -17,7 +17,8 @@ type Core interface {
 	// TemplateBranches lists each repository's branches for the named template and what an empty choice takes with
 	// match; it reads git as it is, without fetching.
 	TemplateBranches(ctx context.Context, name, match string) ([]RepoBranches, error)
-	// New resolves a workspace's sources and resources and records it, starting nothing.
+	// New resolves a workspace's sources and resources and records it, starting nothing. Unless r.AllowDomains is
+	// set, it refuses with a [DomainsError] when the template has domains this machine has not approved.
 	New(ctx context.Context, r NewRequest) (Workspace, error)
 	// List returns every workspace.
 	List(ctx context.Context) ([]Workspace, error)
@@ -34,7 +35,8 @@ type Core interface {
 	Secrets(ctx context.Context) ([]string, error)
 	// Up materializes sources, allocates ports, provisions resources and starts services until they are ready.
 	// Units that fail are listed in the result; the others keep running. Unless r.Anyway is set, it refuses with a
-	// [ShortError], starting nothing, when StartNeed says the machine is short.
+	// [ShortError], starting nothing, when StartNeed says the machine is short. Unless r.AllowDomains is set, it
+	// refuses with a [DomainsError] when the template has domains this machine has not approved.
 	Up(ctx context.Context, r UpRequest) (UpResult, error)
 	// StartNeed is what Up of r would take on average and what the machine has free, changing nothing, for the user
 	// to confirm a start the machine looks short for.
@@ -79,8 +81,13 @@ type Core interface {
 	// RestartProxy removes the proxy's and the DNS server's containers and starts them again on the same ports, with
 	// the routes of everything running now; with nothing exposed and no DNS server wanted, neither starts again.
 	RestartProxy(ctx context.Context) (ProxyRestart, error)
-	// DNS says whether names under the domain reach this machine, and the command that makes them.
+	// DNS says whether names under the domains reach this machine, and the command that makes them.
 	DNS(ctx context.Context) (DNSStatus, error)
+	// AddDNSDomain adds a domain to the settings, for the DNS server to answer the names workspaces use under it. A
+	// domain already there stays as it is. It writes no resolver file, which `lo proxy dns setup` does with sudo.
+	AddDNSDomain(ctx context.Context, name string) (Settings, error)
+	// RemoveDNSDomain takes a domain out of the settings; the resolver file, which only sudo removes, stays.
+	RemoveDNSDomain(ctx context.Context, name string) (Settings, error)
 	// About is this binary's version and where localspace keeps things; with check, it also asks for the newest
 	// published release.
 	About(ctx context.Context, check bool) (About, error)
@@ -214,6 +221,9 @@ type NewRequest struct {
 	Own       []string             `json:"own"`
 	// Env maps a service to variables that override the template's.
 	Env map[string]map[string]string `json:"env"`
+	// AllowDomains adds the template's domains that this machine has not approved to the settings; without it New
+	// refuses with a [DomainsError].
+	AllowDomains bool `json:"allowDomains"`
 }
 
 // UpRequest is `lo up`.
@@ -227,6 +237,9 @@ type UpRequest struct {
 	Progress func(Event) `json:"-"`
 	// Anyway starts even when the machine has less memory or disk free than the start takes on average.
 	Anyway bool `json:"anyway"`
+	// AllowDomains adds the template's domains that this machine has not approved to the settings; without it Up
+	// refuses with a [DomainsError].
+	AllowDomains bool `json:"allowDomains"`
 }
 
 // UpResult is the workspace after `lo up` and the units that failed to start, with warnings such as a service that

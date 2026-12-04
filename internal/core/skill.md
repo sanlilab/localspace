@@ -32,6 +32,8 @@ Each command takes `--json`. Read stdout as JSON. If lo refuses a command, it ex
   `lo up` exits with 1 and lists the unit in `failed`.
 - If this machine has less free memory or disk than the workspace used on average, `lo up` refuses with `conflict`
   and tells which is short. Tell the user. Run `lo up <ws> --yes` only if the user agrees to start it anyway.
+- If the template has domains that this machine does not answer, `lo new` and `lo up` refuse with `conflict` and name
+  them. Tell the user. Run again with `--yes` only if the user agrees to add the domains.
 - `lo env <ws> <service> --json` prints the resolved env of a service. It masks secrets.
 - `lo logs <ws> [service ...] -f --json` streams log lines, one JSON object for each line.
 - `lo stats <ws> --json` shows the CPU and memory that each service and resource uses now.

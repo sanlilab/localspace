@@ -46,7 +46,10 @@ type Template struct {
 	Defaults Defaults        `yaml:"defaults"`
 	Repos    map[string]Repo `yaml:"repos"`
 	// HTTPS is nil when the template does not say, which leaves the scheme to the machine settings.
-	HTTPS     *bool               `yaml:"https"`
+	HTTPS *bool `yaml:"https"`
+	// Domains are the domains the names of the services' host live under. The machine's owner approves them before
+	// a workspace of the template runs.
+	Domains   []string            `yaml:"domains"`
 	Services  map[string]Service  `yaml:"services"`
 	Resources map[string]Resource `yaml:"resources"`
 }
@@ -74,15 +77,18 @@ type Defaults struct {
 // Service is one process or container of the system.
 type Service struct {
 	// Image runs a prebuilt container image, such as chrislusf/seaweedfs:4.55, instead of code from a repo.
-	Image     string            `yaml:"image"`
-	Repo      string            `yaml:"repo"`
-	Dir       string            `yaml:"dir"`
-	Run       string            `yaml:"run"`
-	Command   string            `yaml:"command"`
-	Setup     string            `yaml:"setup"`
-	Install   Install           `yaml:"install"`
-	Port      int               `yaml:"port"`
-	Expose    bool              `yaml:"expose"`
+	Image   string  `yaml:"image"`
+	Repo    string  `yaml:"repo"`
+	Dir     string  `yaml:"dir"`
+	Run     string  `yaml:"run"`
+	Command string  `yaml:"command"`
+	Setup   string  `yaml:"setup"`
+	Install Install `yaml:"install"`
+	Port    int     `yaml:"port"`
+	Expose  bool    `yaml:"expose"`
+	// Host is the public host name of an exposed service, with {workspace} and {service} replaced, in place of the
+	// machine's pattern.
+	Host      string            `yaml:"host"`
 	Env       map[string]string `yaml:"env"`
 	Ready     string            `yaml:"ready"`
 	OnSwitch  string            `yaml:"on_switch"`
@@ -356,7 +362,9 @@ func (c *checker) parse(src []byte) {
 		}
 	}
 
+	c.checkDomains()
 	c.checkServices()
+	c.checkHosts()
 	c.checkResources()
 }
 

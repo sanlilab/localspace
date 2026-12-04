@@ -84,12 +84,58 @@ func TestLoToolsAnswerAsAgentsReadThem(t *testing.T) {
 	}
 }
 
+// A template's domains change how names resolve on this machine, so only its owner approves them: the agent reads
+// the refusal as one it must pass to the user, and no argument of the tools lets it approve.
+func TestAgentCannotApproveTemplateDomains(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	turnOn(t, true)
+
+	session := startMCP(t, coreModule{})
+
+	for tool, args := range map[string]map[string]any{
+		"new_workspace": {"name": "shop-a", "template": "shop"},
+		"up":            {"workspace": "shop-a"},
+	} {
+		text, failed := call(t, session, tool, args)
+		if !failed || !strings.Contains(text, `"code":"conflict"`) || !strings.Contains(text, "acme.com") ||
+			!strings.Contains(text, "Ask the user") {
+			t.Errorf("%s: %s (error %v), want a conflict that tells the agent to ask the user", tool, text, failed)
+		}
+
+		args["allowDomains"] = true
+
+		if text, failed = call(t, session, tool, args); !failed || !strings.Contains(text, `"code":"invalid"`) {
+			t.Errorf("%s with allowDomains: %s (error %v), want the argument refused", tool, text, failed)
+		}
+	}
+}
+
 // fakeCore is a core with no workspaces; the tests call nothing else.
 type fakeCore struct{ contract.Core }
 
 func (fakeCore) List(context.Context) ([]contract.Workspace, error) { return nil, nil }
 
 func (fakeCore) RecordUsage(context.Context) error { return nil }
+
+// New and Up refuse a template with a domain this machine does not answer, as the core does, and approve it when
+// asked to: a tool that passed AllowDomains would make these calls succeed.
+func (fakeCore) New(_ context.Context, r contract.NewRequest) (contract.Workspace, error) {
+	if r.AllowDomains {
+		return contract.Workspace{Name: r.Name}, nil
+	}
+
+	return contract.Workspace{}, contract.Errorf(contract.Conflict, "%w",
+		&contract.DomainsError{Template: r.Template, Domains: []string{"acme.com"}})
+}
+
+func (fakeCore) Up(_ context.Context, r contract.UpRequest) (contract.UpResult, error) {
+	if r.AllowDomains {
+		return contract.UpResult{}, nil
+	}
+
+	return contract.UpResult{}, contract.Errorf(contract.Conflict, "%w",
+		&contract.DomainsError{Template: "shop", Domains: []string{"acme.com"}})
+}
 
 func (fakeCore) Get(_ context.Context, name string) (contract.Workspace, error) {
 	return contract.Workspace{}, contract.Errorf(contract.NotFound, "no workspace %s", name)

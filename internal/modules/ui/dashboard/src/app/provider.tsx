@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { ThemeProvider } from "next-themes"
 import { StrictMode, type ReactNode } from "react"
 
+import { DomainsGuard } from "@/components/domains-guard"
 import { StartGuard } from "@/components/start-guard"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
@@ -22,7 +23,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
         <QueryClientProvider client={queries}>
           <TooltipProvider>
-            <StartGuard>{children}</StartGuard>
+            <StartGuard>
+              <DomainsGuard>{children}</DomainsGuard>
+            </StartGuard>
             <Toaster />
           </TooltipProvider>
         </QueryClientProvider>

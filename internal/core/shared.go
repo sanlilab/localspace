@@ -43,7 +43,7 @@ func sharedHost(set config.ProxySettings, service, ref string) string {
 	return hostName(set, service+"-"+refSlug(ref), reservedSlug)
 }
 
-// hostOf is the proxy host of service name as l sees it.
+// hostOf is the proxy host of service name as l sees it: the service's own host when its template gives one.
 func hostOf(set config.ProxySettings, l *loaded, name string) string {
 	if p, ok := l.shared[name]; ok {
 		return sharedHost(set, name, p.instance.Ref)
@@ -51,6 +51,10 @@ func hostOf(set config.ProxySettings, l *loaded, name string) string {
 
 	if l.instance != nil {
 		return sharedHost(set, name, l.instance.Ref)
+	}
+
+	if h := l.t.Services[name].HostFor(name, l.row.Slug); h != "" {
+		return h
 	}
 
 	return hostName(set, name, l.row.Slug)
@@ -119,6 +123,11 @@ func checkShareable(t template.Template, shared []string) error {
 
 	for _, name := range shared {
 		s := t.Services[name]
+
+		if s.Host != "" {
+			return contract.Errorf(contract.Invalid,
+				"%s cannot be shared: it has its own host, and a shared instance has one name for all workspaces", name)
+		}
 
 		for _, key := range slices.Sorted(maps.Keys(s.Env)) {
 			refs, _ := ref.Scan(s.Env[key])

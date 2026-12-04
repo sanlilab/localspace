@@ -108,7 +108,13 @@ export function NewWorkspacePage({ template: preselected }: { template?: string 
                 start: f.start,
               },
               {
-                onSuccess: ({ workspace: w, started }) => {
+                onSuccess: (created) => {
+                  // Declining the template's domains creates nothing.
+                  if (created === null) {
+                    return
+                  }
+
+                  const { workspace: w, started } = created
                   toast.success(
                     started
                       ? `${w.name} is up`

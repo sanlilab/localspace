@@ -149,7 +149,7 @@ export const sampleSettings: c.Settings = {
     ip: "loopback",
     dnsPort: 7053,
   },
-  dns: { needed: true, domain: "lo", running: true, resolver: true, setup: "" },
+  dns: { needed: true, domain: "lo", port: 7053, running: true, resolver: true, setup: "", domains: [] },
   example: "http://booking.shop-a.lo:7080",
   usage: { record: true },
 }

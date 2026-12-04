@@ -99,9 +99,8 @@ func (p ProxySettings) Validate() error {
 		return contract.Errorf(contract.Invalid, "ip %q must be %s or %s", p.IP, IPLoopback, IPLAN)
 	}
 
-	if !dnsLabel.MatchString(p.Domain) {
-		return contract.Errorf(contract.Invalid,
-			"domain %q must be one DNS label: lowercase letters, digits and dashes, such as lo or test", p.Domain)
+	if err := ValidateSuffix(p.Domain); err != nil {
+		return contract.Errorf(contract.Invalid, "%w", err)
 	}
 
 	if p.Host != HostServiceFirst && p.Host != HostWorkspaceFirst {
@@ -138,7 +137,7 @@ func (p ProxySettings) Validate() error {
 }
 
 // NeedsDNS reports whether names under the domain need a DNS server localspace runs: not for localhost, which the
-// system resolves, and not in ip mode, which uses no names.
+// system resolves, and not in ip mode, which uses no names. Extra domains are in [DNSSettings].
 func (p ProxySettings) NeedsDNS() bool {
 	return p.Address == AddressDomain && p.Domain != DomainLocalhost
 }
@@ -164,6 +163,9 @@ func SaveProxy(p ProxySettings) error { return saveSection("proxy", p) }
 
 // SaveMCP writes m as the mcp section of the settings file and keeps every other section, with its comments.
 func SaveMCP(m MCPSettings) error { return saveSection("mcp", m) }
+
+// SaveDNS writes d as the dns section of the settings file and keeps every other section, with its comments.
+func SaveDNS(d DNSSettings) error { return saveSection("dns", d) }
 
 // SaveUsage writes u as the usage section of the settings file and keeps every other section, with its comments.
 func SaveUsage(u UsageSettings) error { return saveSection("usage", u) }

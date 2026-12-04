@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 
 import { useWorkspaceChange } from "@/api/workspaces"
-import { StartDeclined, useGuardedUp } from "@/hooks/use-guarded-start"
+import { StartDeclined, useApproval, useGuardedUp } from "@/hooks/use-guarded-start"
 import { api, keys } from "@/lib/api-client"
 import type * as c from "@/types/api"
 
@@ -16,29 +16,48 @@ export function useBranches(template: string | undefined, match: string) {
   })
 }
 
+/** Created is what lo new made, and whether lo up started it. */
+interface Created {
+  workspace: c.Workspace
+  started: boolean
+}
+
 /**
- * useCreateWorkspace is lo new, then lo up when start is set. It asks first when the machine looks short of memory or
- * disk for the start; declined, the workspace stays created and started says so.
+ * useCreateWorkspace is lo new, then lo up when start is set. It asks first when the template has domains this
+ * machine does not answer, and when the machine looks short of memory or disk for the start. Declined, a start leaves
+ * the workspace created and started says so, and a domain leaves nothing created: the result is null.
  */
 export function useCreateWorkspace() {
   const up = useGuardedUp()
+  const approve = useApproval()
 
   return useWorkspaceChange(async ({ request, start }: { request: c.NewRequest; start: boolean }) => {
-    const workspace = await api.create(request)
+    let workspace: c.Workspace
+
+    try {
+      workspace = await approve((allowDomains) => api.create({ ...request, allowDomains }))
+    } catch (error) {
+      if (error instanceof StartDeclined) {
+        return null
+      }
+
+      throw error
+    }
+
     if (!start) {
-      return { workspace, started: false }
+      return { workspace, started: false } satisfies Created
     }
 
     try {
       await up(workspace.name)
     } catch (error) {
       if (error instanceof StartDeclined) {
-        return { workspace, started: false }
+        return { workspace, started: false } satisfies Created
       }
 
       throw error
     }
 
-    return { workspace, started: true }
+    return { workspace, started: true } satisfies Created
   })
 }

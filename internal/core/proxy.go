@@ -47,7 +47,7 @@ func stampOf(path string) fileStamp {
 	return fileStamp{modNanos: info.ModTime().UnixNano(), size: info.Size()}
 }
 
-// watchConfig makes the core read the proxy settings from file again whenever it changes: a long-running core (lo ui
+// watchConfig makes the core read the proxy and DNS settings from file again whenever it changes: a long-running core (lo ui
 // serve, lo mcp) then shows settings edited by hand or by another lo without a restart.
 func (c *Core) watchConfig(file string) {
 	c.proxyMu.Lock()
@@ -56,7 +56,7 @@ func (c *Core) watchConfig(file string) {
 	c.configFile, c.configStamp = file, stampOf(file)
 }
 
-// reloadProxySettings reads the proxy settings again when the watched config.yaml changed. A file that does not load,
+// reloadProxySettings reads the proxy and DNS settings again when the watched config.yaml changed. A file that does not load,
 // such as one saved halfway through an edit, keeps the settings in force.
 func (c *Core) reloadProxySettings() {
 	c.proxyMu.RLock()
@@ -79,7 +79,7 @@ func (c *Core) reloadProxySettings() {
 
 	c.configStamp = now
 	if err == nil {
-		c.settings.Proxy = s.Proxy
+		c.settings.Proxy, c.settings.DNS = s.Proxy, s.DNS
 	}
 }
 
@@ -88,6 +88,23 @@ func (c *Core) setProxySettings(p config.ProxySettings) {
 	defer c.proxyMu.Unlock()
 
 	c.settings.Proxy = p
+}
+
+// dnsSettings are the DNS part of the machine settings as they are now, read again like the proxy's.
+func (c *Core) dnsSettings() config.DNSSettings {
+	c.reloadProxySettings()
+
+	c.proxyMu.RLock()
+	defer c.proxyMu.RUnlock()
+
+	return config.DNSSettings{Domains: slices.Clone(c.settings.DNS.Domains)}
+}
+
+func (c *Core) setDNSSettings(d config.DNSSettings) {
+	c.proxyMu.Lock()
+	defer c.proxyMu.Unlock()
+
+	c.settings.DNS = d
 }
 
 // proxy returns the proxy the machine settings name.

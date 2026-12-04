@@ -1,5 +1,10 @@
 package contract
 
+import (
+	"fmt"
+	"strings"
+)
+
 // MaxPort is the highest TCP port number.
 const MaxPort = 65535
 
@@ -21,20 +26,69 @@ type ProxyConfig struct {
 	DNSPort int    `json:"dnsPort"`
 }
 
-// DNSStatus says whether names under the domain reach this machine.
+// DNSStatus says whether names under the domains reach this machine.
 type DNSStatus struct {
-	// Needed is false for the domain localhost and for ip mode.
-	Needed bool   `json:"needed"`
+	// Needed is false when no domain needs the DNS server: the domain is localhost, no domain is added, or ip mode
+	// uses no names.
+	Needed bool `json:"needed"`
+	// Domain is the proxy's domain, whose every name is this machine.
 	Domain string `json:"domain"`
+	// Port is where the DNS server listens on 127.0.0.1, or will.
+	Port int `json:"port"`
 	// Running says the DNS container runs.
 	Running bool `json:"running"`
-	// Resolver says the operating system sends the domain's queries to it.
+	// Resolver says the operating system sends every domain's queries to it.
 	Resolver bool `json:"resolver"`
-	// Setup is the one-time command that sets the resolver up, `lo proxy dns setup`; empty when not needed or done.
+	// Setup is the one-time command that sets the resolvers up, `lo proxy dns setup`; empty when not needed or done.
 	Setup string `json:"setup"`
-	// Runs is what Setup runs with sudo to write the resolver file, shown so nobody types their password blind.
+	// Runs is what Setup runs with sudo to write the missing resolver files, shown so nobody types their password
+	// blind.
 	Runs  string `json:"runs,omitempty"`
 	LANIP string `json:"lanIp,omitempty"`
+	// Domains are the proxy's domain first, when it needs the DNS server, then each domain added to the settings.
+	Domains []DNSDomain `json:"domains"`
+	// Notes warn about settings that work but surprise: a registrable domain, a domain browsers force HTTPS for.
+	Notes []string `json:"notes,omitempty"`
+}
+
+// DNSDomain is one domain the DNS server answers.
+type DNSDomain struct {
+	Name string `json:"name"`
+	// Default is the proxy's domain: every name under it is this machine. Another domain answers only Names.
+	Default bool `json:"default,omitempty"`
+	// Template is the template that asked for the domain; empty for the proxy's and for one added by hand.
+	Template string `json:"template,omitempty"`
+	// Names are the host names workspaces use under the domain now, and the DNS server answers.
+	Names []string `json:"names"`
+	// Resolver says the operating system sends the domain's queries to the DNS server.
+	Resolver bool `json:"resolver"`
+	// Remove is what `lo proxy dns rm` runs with sudo to delete the resolver file; empty when there is none.
+	Remove string `json:"remove,omitempty"`
+}
+
+// DomainsError is the refusal to use a template whose domains this machine has not approved: [NewRequest].AllowDomains
+// and [UpRequest].AllowDomains approve them. Only the person who owns the machine approves, as a template comes from a
+// repository and must not change name resolution on its own.
+type DomainsError struct {
+	Template string   `json:"template"`
+	Domains  []string `json:"domains"`
+}
+
+func (e *DomainsError) Error() string {
+	list := strings.Join(e.Domains, " and ")
+	it := "it"
+
+	if len(e.Domains) > 1 {
+		it = "them"
+	}
+
+	return fmt.Sprintf(
+		"template %s wants localspace to answer %s on this machine; add %s with --yes, or lo proxy dns add %s",
+		e.Template,
+		list,
+		it,
+		strings.Join(e.Domains, " "),
+	)
 }
 
 // Settings is what the settings page shows.

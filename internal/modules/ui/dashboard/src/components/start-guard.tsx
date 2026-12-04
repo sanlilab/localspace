@@ -1,18 +1,10 @@
-import { createContext, use, useCallback, useRef, useState, type ReactNode } from "react"
+import { createContext, use, type ReactNode } from "react"
 
 import type * as c from "@/types/api"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
+import { QuestionDialog } from "@/components/question-dialog"
 import { signalText } from "@/components/tone-tag"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { useQuestion } from "@/hooks/use-question"
 import { formatBytes } from "@/lib/usage"
 import { cn } from "cn"
 
@@ -31,59 +23,23 @@ export function useAskToStart() {
  * says so to whoever asked: they wait for "Start anyway" or "Cancel".
  */
 export function StartGuard({ children }: { children: ReactNode }) {
-  const [need, setNeed] = useState<c.StartNeed | null>(null)
-  const [open, setOpen] = useState(false)
-  const settle = useRef<((anyway: boolean) => void) | null>(null)
-
-  const ask = useCallback<Ask>(
-    (n) =>
-      new Promise((resolve) => {
-        // A second question while one is open declines the first.
-        settle.current?.(false)
-        settle.current = resolve
-        setNeed(n)
-        setOpen(true)
-      }),
-    []
-  )
-
-  const answer = (anyway: boolean) => {
-    settle.current?.(anyway)
-    settle.current = null
-    setOpen(false)
-  }
+  const { ask, question: need, open, answer, onOpenChange } = useQuestion<c.StartNeed>()
 
   return (
     <AskContext value={ask}>
       {children}
-      <AlertDialog
+      <QuestionDialog
         open={open}
-        onOpenChange={(o) => {
-          if (!o) {
-            answer(false)
-          }
+        onOpenChange={onOpenChange}
+        title={need ? `${need.workspace} may not fit on this machine` : ""}
+        description={need ? `Workspaces of ${need.template} used more on average than this machine has free now.` : ""}
+        action="Start anyway"
+        onAgree={() => {
+          answer(true)
         }}
       >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{need ? `${need.workspace} may not fit on this machine` : ""}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {need ? `Workspaces of ${need.template} used more on average than this machine has free now.` : ""}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          {need && <Needs need={need} />}
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                answer(true)
-              }}
-            >
-              Start anyway
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        {need && <Needs need={need} />}
+      </QuestionDialog>
     </AskContext>
   )
 }

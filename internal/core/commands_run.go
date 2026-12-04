@@ -69,7 +69,7 @@ func upCommand(i do.Injector) *cobra.Command {
 				}
 
 				r := contract.UpRequest{
-					Name: name, Services: services, Env: flags, Anyway: yes,
+					Name: name, Services: services, Env: flags, Anyway: yes, AllowDomains: yes,
 					Progress: func(ev contract.Event) {
 						_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s %s %s\n", ev.Type, ev.Unit, ev.Message)
 					},
@@ -77,26 +77,16 @@ func upCommand(i do.Injector) *cobra.Command {
 
 				res, err := c.Up(cmd.Context(), r)
 
-				short, isShort := errors.AsType[*contract.ShortError](err)
-				if !isShort {
-					return res, err
+				// Each answer lifts one refusal, so the loop ends after at most two.
+				for err != nil {
+					if err = proceed(cmd, err, &r); err != nil {
+						return res, err
+					}
+
+					res, err = c.Up(cmd.Context(), r)
 				}
 
-				if _, ok := terminal(cmd); !ok {
-					return res, contract.Errorf(
-						contract.Conflict,
-						"%s; lo up --yes starts it anyway",
-						short.Need.Reason,
-					)
-				}
-
-				if err = confirm(cmd, false, short.Need.Reason+". Start anyway? [y/N] "); err != nil {
-					return res, err
-				}
-
-				r.Anyway = true
-
-				return c.Up(cmd.Context(), r)
+				return res, nil
 			}),
 			func(w io.Writer, r contract.UpResult) error {
 				writeWarnings(w, r.Warnings)
@@ -118,9 +108,66 @@ func upCommand(i do.Injector) *cobra.Command {
 		"start only these `service`s, the services in their depends_on, and the resources that they use")
 	cmd.Flags().StringArrayVar(&envFlags, "env", nil, "service.KEY=value for this run, repeatable")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false,
-		"skip the prompt when this machine has less free memory or disk than the workspace uses on average")
+		"skip the prompts. Start when this machine has less free memory or disk than the workspace uses on average. "+
+			"Add the domains of the template that this machine does not answer")
 
 	return cmd
+}
+
+// proceed answers a refusal of lo up by asking the person at the terminal, and sets the flag of r that lifts it: the
+// template has domains this machine does not answer, or the machine looks short for the start. It returns nil when
+// r is ready to try again, else the error to report.
+func proceed(cmd *cobra.Command, err error, r *contract.UpRequest) error {
+	if _, ok := errors.AsType[*contract.DomainsError](err); ok && !r.AllowDomains {
+		if err = askDomains(cmd, err); err == nil {
+			r.AllowDomains = true
+		}
+
+		return err
+	}
+
+	short, ok := errors.AsType[*contract.ShortError](err)
+	if !ok || r.Anyway {
+		return err
+	}
+
+	if _, ok = terminal(cmd); !ok {
+		return contract.Errorf(contract.Conflict, "%s; lo up --yes starts it anyway", short.Need.Reason)
+	}
+
+	if err = confirm(cmd, false, short.Need.Reason+". Start anyway? [y/N] "); err != nil {
+		return err
+	}
+
+	r.Anyway = true
+
+	return nil
+}
+
+// askDomains asks the person at the terminal whether to add the domains of a [contract.DomainsError] to this
+// machine's DNS settings. It returns nil when they agree; else the error, which without a terminal says to use --yes.
+func askDomains(cmd *cobra.Command, err error) error {
+	refusal, ok := errors.AsType[*contract.DomainsError](err)
+	if !ok {
+		return err
+	}
+
+	if _, ok = terminal(cmd); !ok {
+		return err
+	}
+
+	list := strings.Join(refusal.Domains, " and ")
+
+	return confirm(
+		cmd,
+		false,
+		fmt.Sprintf(
+			"Template %s wants localspace to answer %s on this machine.\nAdd %s? [y/N] ",
+			refusal.Template,
+			list,
+			list,
+		),
+	)
 }
 
 // workspaceArg is the workspace a command names or, without a name, the worktree-mode workspace of the current

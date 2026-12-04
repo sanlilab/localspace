@@ -33,6 +33,7 @@ Relative paths in the file, such as a seed file, start at the directory of the t
 | `defaults`  | mapping                     | none                                                                     | Values that apply to all services. See [defaults](#defaults).                                        |
 | `repos`     | mapping of name to repo     | none                                                                     | The git repositories of the template. Template mode only. See [repos](#repos).                       |
 | `https`     | boolean                     | The machine setting [`proxy.https`](/localspace/reference/config/#proxy) | Set to `true` or `false` to select the scheme of the public URLs of the workspaces of this template. |
+| `domains`   | list of strings             | none                                                                     | The domains of the `host` names of the services. See [domains](#domains).                            |
 | `services`  | mapping of name to service  | none                                                                     | The processes and containers of the system. See [services](#services).                               |
 | `resources` | mapping of name to resource | none                                                                     | The stateful dependencies of the system. See [resources](#resources).                                |
 
@@ -89,6 +90,14 @@ In this example, `api` uses `develop` and `frontend` uses `release/next`.
 
 In worktree mode, `repos` must not be present. Each service runs from the worktree that holds `.localspace.yaml`.
 
+### Domains
+
+`domains` lists the domains of the `host` names of the services, for example `domains: [acme.com]`. The names are only for this machine. Nothing changes in the public DNS.
+
+Each entry is one or more DNS labels with dots between them. It has lowercase letters, digits and dashes only, and it has no dot at the end. It is not a public suffix, such as `com` or `co.uk`, from the [public suffix list](https://publicsuffix.org).
+
+A template comes from a repository, so it cannot change the name resolution of your machine alone. `lo new` and `lo up` stop with the code `conflict` when a domain is not in the machine setting [`dns.domains`](/localspace/reference/config/#dns). You add the domain with `--yes`, with `lo proxy dns add`, or in the dashboard. See [a name in a domain that you select](/localspace/guides/public-urls/#a-name-in-a-domain-that-you-select).
+
 ## Services
 
 A service is one process or one container. The key in `services` is the name of the service.
@@ -109,6 +118,7 @@ A service runs in one of two ways:
 | `install`    | string or `false`                | The install command that discovery finds                     | The install step of a process. A string replaces the install step. `false` removes it. See [command and setup](#command-and-setup). Invalid with `image` and with `run: container`. |
 | `port`       | integer, 0 to 65535              | `0` (no port)                                                | The port on which the service listens. localspace also gives it to the service in the variable `PORT`.                                                                              |
 | `expose`     | boolean                          | `false`                                                      | Give the service a public URL. The service must have a `port`.                                                                                                                      |
+| `host`       | string                           | The machine pattern, such as `<service>.<workspace>.lo`      | The host name of the public URL of the service. It replaces `{workspace}` and `{service}`. It is in a domain of `domains`. See [host](#host).                                       |
 | `env`        | mapping of string to string      | none                                                         | The environment variables of the service. The values can have [references](/localspace/reference/references/).                                                                      |
 | `ready`      | string                           | A connection to the `port`                                   | How localspace tells that the service is ready. See [ready](#ready).                                                                                                                |
 | `on_switch`  | `restart`, `rebuild` or `none`   | `restart`                                                    | The action that `lo set` takes to a running service when the code changes. Invalid with `image`.                                                                                    |
@@ -188,6 +198,20 @@ Each item is the name of a service or a resource of the template. An item that i
 
 An entry of `rebuild_on` is a path pattern, such as `package-lock.json` or `db/*.sql`. An entry that ends with `/` matches each path in that directory. With `on_switch: none`, a running service does not change. See [`lo set`](/localspace/reference/cli/lo-set/).
 
+### Host
+
+`host` gives one exposed service a name that is not the machine pattern, for example `front.{workspace}.acme.com`. `${front.public_url}` and the route of the proxy use this name. A service without `host` keeps the name of the machine settings.
+
+`{workspace}` is the workspace name as it is in host names. `{service}` is the name of the service. The name must have these properties:
+
+- It is lowercase and it has valid DNS labels.
+- It is in one of the `domains` of the template.
+- It has 253 characters or fewer, also for a workspace name that has 63 characters.
+
+With `{workspace}`, each workspace has a separate name, and the workspaces run side by side. Without `{workspace}`, such as `front.acme.com`, the name is the same for all workspaces. One workspace holds it at a time. `lo up` stops with the code `conflict` and names the workspace that holds it. Run `lo down` for that workspace, then run `lo up` again.
+
+A service that you share between workspaces cannot have a `host`. A shared instance has one name for all the workspaces that use it.
+
 ### Mounts
 
 The key is the name of a resource of the kind `volume`. The value is an absolute path in the container. A key that is not a volume resource is a problem. A relative path is a problem. `mounts` is invalid when `run` is `process`.
@@ -196,6 +220,9 @@ The key is the name of a resource of the kind `volume`. The value is an absolute
 
 - A source service in template mode must have a `repo`, and the repo must be in `repos`.
 - `expose: true` is invalid without a `port`.
+- `host` is invalid without `expose: true`. It is valid for an image service that has `expose: true`.
+- `host` must be a valid host name, in lowercase, in one of the `domains`. It must have only the replacements `{workspace}` and `{service}`.
+- Two services must not have the same name in `host`.
 - A reference in `env` must name a service or a resource of the template. The attribute must be one that the service or the resource has. See [references](/localspace/reference/references/).
 - An item in `depends_on` must name a service or a resource of the template, and `depends_on` must not make a cycle.
 - `install` is invalid with `image` and with `run: container`.

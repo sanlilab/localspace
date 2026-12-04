@@ -10,43 +10,6 @@ import { Button } from "@/components/ui/button"
 import { cn } from "cn"
 import { Section } from "@/features/settings/components/section"
 
-/** DNSSection says whether names under the domain reach this machine, and how to set the system up once. */
-export function DNSSection({ dns }: { dns: c.DNSStatus }) {
-  if (!dns.needed) {
-    return (
-      <Section title="DNS" description="Names reach this machine without a DNS server of localspace's.">
-        <p className="text-sm text-muted-foreground">
-          .localhost resolves to this machine by itself, and IP and port needs no names. Pick another domain under
-          Public URLs to use localspace&apos;s DNS server.
-        </p>
-      </Section>
-    )
-  }
-
-  return (
-    <Section
-      title={`DNS for .${dns.domain}`}
-      description={`Names under .${dns.domain} reach this machine only when localspace's DNS server answers them and your system asks it.`}
-    >
-      <div className="flex flex-col gap-4">
-        <ul className="flex flex-col gap-2 text-sm">
-          <Check ok={dns.running} label="localspace's DNS server runs" />
-          <Check ok={dns.resolver} label={`Your system sends .${dns.domain} to it`} />
-        </ul>
-        {!dns.running && <p className="text-sm text-muted-foreground">It starts with the proxy, at the next lo up.</p>}
-        {!dns.resolver && dns.setup !== "" && (
-          <OneTimeSetup
-            setup={dns.setup}
-            runs={dns.runs}
-            path="/api/settings/dns/setup"
-            why={`Your system needs to send .${dns.domain} to localspace's DNS server. Writing that takes your password.`}
-          />
-        )}
-      </div>
-    </Section>
-  )
-}
-
 /** HTTPSSection says whether browsers accept the proxy's HTTPS certificates, and how to trust its CA once. */
 export function HTTPSSection({ ca }: { ca: c.CAStatus | undefined }) {
   if (ca === undefined) {
@@ -127,7 +90,7 @@ function OneTimeSetup({ setup, runs, path, why }: OneTimeSetupProps) {
   )
 }
 
-function Check({ ok, label }: { ok: boolean; label: string }) {
+export function Check({ ok, label }: { ok: boolean; label: string }) {
   return (
     <li className="flex items-center gap-2">
       <span

@@ -118,6 +118,10 @@ func (c *Core) New(ctx context.Context, r contract.NewRequest) (contract.Workspa
 		return contract.Workspace{}, err
 	}
 
+	if err = c.approveDomains(r.Template, t, r.AllowDomains); err != nil {
+		return contract.Workspace{}, err
+	}
+
 	if err = checkOverrides(t, r.Isolation, r.Env); err != nil {
 		return contract.Workspace{}, err
 	}
@@ -132,10 +136,25 @@ func (c *Core) New(ctx context.Context, r contract.NewRequest) (contract.Workspa
 		return contract.Workspace{}, err
 	}
 
-	return c.create(ctx, creation{
+	ws, err := c.create(ctx, creation{
 		name: r.Name, slug: slug, template: r.Template, dir: dir, file: file, mode: contract.ModeTemplate,
 		t: t, sources: sources, isolation: r.Isolation, env: r.Env, shared: shared,
 	})
+	if err != nil {
+		return ws, err
+	}
+
+	// A running DNS server learns the workspace's host names now, not at its first start.
+	if err = c.refreshDNSNames(ctx); err != nil {
+		return ws, contract.Errorf(
+			contract.Unavailable,
+			"workspace %s is created, but its DNS names are not: %w",
+			ws.Name,
+			err,
+		)
+	}
+
+	return ws, nil
 }
 
 func checkOverrides(

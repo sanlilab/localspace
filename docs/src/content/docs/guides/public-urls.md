@@ -71,6 +71,62 @@ The proxy makes its CA when it first serves an HTTPS URL. If the CA is not there
 
 If a browser warns about the certificate, restart the browser. Firefox has a separate trust store and does not use the trust store of the system.
 
+## A name in a domain that you select
+
+By default, each public URL has the name `<service>.<workspace>.<domain>`. Some systems must have a service with a name in a specific domain. Examples are a redirect address for OAuth, a cookie, or a CORS rule that is for a domain. You give one service such a name in the template. The other services keep the standard name.
+
+```yaml title="localspace.yaml"
+domains: [acme.com]
+
+services:
+  api:
+    expose: true
+    port: 8000
+  front:
+    expose: true
+    port: 3000
+    host: front.{workspace}.acme.com
+```
+
+In the workspace `shop-a`, `api` has the URL `https://api.shop-a.lo:7443`. `front` has the URL `https://front.shop-a.acme.com:7443`. `${front.public_url}` is the second URL.
+
+The proxy makes a certificate for each name. The CA of the proxy signs it. The names are only for this machine. Nothing changes in the public DNS.
+
+Without `{workspace}` in `host`, the name is the same for all workspaces. One workspace holds it at a time. `lo up` for a second workspace stops with the code `conflict`.
+
+### Approve the domain
+
+A template comes from a repository. It must not change the name resolution of your machine alone. When the template has a domain that your machine does not answer, `lo new` and `lo up` stop and show a prompt:
+
+```text
+Template shop wants localspace to answer acme.com on this machine.
+Add acme.com? [y/N]
+```
+
+Use one of these ways to agree:
+
+- Enter `y` in the terminal, or use `--yes`.
+- Run `lo proxy dns add acme.com`.
+- Select **Add** in the dialog of the dashboard.
+
+localspace adds the domain to [`dns.domains`](/localspace/reference/config/#dns) and records the template that has the domain. A coding agent that uses `lo mcp` cannot agree. It gets the code `conflict` and tells you.
+
+Then write the resolver file of the domain, one time. `lo proxy dns setup` writes the files that are missing, with one `sudo` prompt. `lo proxy dns ls` shows each domain, its template, and the names that localspace answers. `lo proxy dns rm acme.com` removes the domain and its resolver file.
+
+### The answers of the DNS server
+
+For `proxy.domain`, the DNS server answers each name with `127.0.0.1`. For a domain that you add, it answers only the names that workspaces use, such as `front.shop-a.acme.com`. It sends each other name, such as `www.acme.com`, to the resolvers of your network.
+
+localspace writes the list of names again when a workspace with a `host` is made, started, or removed. The DNS server reads the new list without a restart.
+
+:::caution
+A cookie that the real site sets for `.acme.com` also reaches the local services in that domain. A browser sends it to `front.shop-a.acme.com`. To prevent this, use a subdomain that you do not use for real work, such as `dev.acme.com`.
+:::
+
+A registrable domain, such as `acme.com`, hides the real name of the same depth when a workspace uses that name. `lo settings` and the dashboard show a note for this. A subdomain such as `dev.acme.com` hides none of the real names.
+
+A browser refuses plain HTTP for names in a top-level domain that is on the HSTS preload list, such as `.dev` and `.app`. With `https: false` for these domains, the URLs do not open. `lo settings` shows a note. Use `https: true`.
+
 ## Restart the proxy
 
 If the proxy does not answer, run `lo proxy restart`. The command removes the container of the proxy and the container of the DNS server. Then it starts them again on the same ports. The CA stays, because it is in a volume.
@@ -93,7 +149,7 @@ proxy:
 
 | Key                       | Default                 | Meaning                                                                                                                     |
 | ------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `domain`                  | `lo`                    | The domain of the host names. It is one DNS label, for example `lo` or `test`.                                              |
+| `domain`                  | `lo`                    | The domain of the host names. It is one or more DNS labels with dots between them, for example `lo`, `test` or `acme.lo`.   |
 | `https`                   | `true`                  | The scheme of the URLs. A template can set `https: true` or `https: false` to override this value for its workspaces.       |
 | `host`                    | `{service}.{workspace}` | The order of the names. The other value is `{workspace}.{service}`.                                                         |
 | `address`                 | `domain`                | `domain` gives a host name through the proxy. `ip` gives an IP address and the host port of the service, and uses no proxy. |

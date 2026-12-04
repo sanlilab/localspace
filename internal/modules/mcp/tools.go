@@ -132,7 +132,9 @@ func builtins(i do.Injector) []contract.Tool {
 		tool(i, "new_workspace", contract.ToolChanges,
 			"Create a workspace from a template, with a branch or checkout per service; starts nothing (call up).",
 			func(ctx context.Context, c contract.Core, a newArg) (contract.Workspace, error) {
-				return c.New(ctx, contract.NewRequest{Name: a.Name, Template: a.Template, Picks: a.Picks})
+				ws, err := c.New(ctx, contract.NewRequest{Name: a.Name, Template: a.Template, Picks: a.Picks})
+
+				return ws, askUserDomains(err)
 			}),
 		tool(i, "up", contract.ToolChanges,
 			"Start a workspace, or some of its services, and wait until each is ready. A git worktree's workspace "+
@@ -251,7 +253,23 @@ func up(ctx context.Context, c contract.Core, a upArg) (contract.UpResult, error
 			short.Need.Reason)
 	}
 
-	return res, err
+	return res, askUserDomains(err)
+}
+
+// askUserDomains turns the refusal of a template's unapproved domains into one that tells the agent to ask the user.
+// No tool approves a domain: it changes how names resolve on this machine, which is the user's to decide.
+func askUserDomains(err error) error {
+	d, ok := errors.AsType[*contract.DomainsError](err)
+	if !ok {
+		return err
+	}
+
+	list := strings.Join(d.Domains, " and ")
+
+	return contract.Errorf(contract.Conflict,
+		"template %s wants localspace to answer %s on this machine. Ask the user whether to add it. "+
+			"Do not add it yourself: the user adds it with lo proxy dns add %s, or in the dashboard, and then you call again",
+		d.Template, list, strings.Join(d.Domains, " "))
 }
 
 func down(ctx context.Context, c contract.Core, a servicesArg) (contract.Workspace, error) {

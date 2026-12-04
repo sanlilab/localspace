@@ -6,6 +6,7 @@ package ui
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"io/fs"
 	"net"
 	"net/http"
@@ -295,6 +296,9 @@ func writeJSON(w http.ResponseWriter, v any) {
 
 type errorBody struct {
 	Error *contract.Error `json:"error"`
+	// Domains is set when the refusal is a template's domains that this machine has not approved: the page asks
+	// the user and sends the request again with allowDomains.
+	Domains *contract.DomainsError `json:"domains,omitempty"`
 }
 
 // statusOf maps an error's code to its HTTP status.
@@ -313,11 +317,13 @@ func statusOf(err error) int {
 	}
 }
 
-// writeError writes {"error": {"code", "message"}}, the body the CLI prints with --json.
+// writeError writes {"error": {"code", "message"}}, the body the CLI prints with --json, and the domains a refusal
+// asks to approve.
 func writeError(w http.ResponseWriter, err error, status int) {
 	e := asContractError(err)
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.MarshalWrite(w, errorBody{Error: e})
+	domains, _ := errors.AsType[*contract.DomainsError](err)
+	_ = json.MarshalWrite(w, errorBody{Error: e, Domains: domains})
 }

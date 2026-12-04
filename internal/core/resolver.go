@@ -41,22 +41,65 @@ func resolverContent(goos, domain string, port int) string {
 	return "[Resolve]\nDNS=127.0.0.1:" + p + "\nDomains=~" + domain + "\n"
 }
 
-// resolverSetup is the command that writes the resolver file; empty where localspace cannot tell.
-func resolverSetup(goos, domain string, port int) string {
+// resolverSetup is the one command that writes the resolver files of domains; empty where localspace cannot tell. On
+// Linux one restart of systemd-resolved at the end applies them all.
+func resolverSetup(goos string, domains []string, port int) string {
+	var steps []string
+
+	made := map[string]bool{}
+
+	for _, d := range domains {
+		path := resolverPath(goos, d)
+		if path == "" {
+			return ""
+		}
+
+		dir := path[:strings.LastIndex(path, "/")]
+		if !made[dir] {
+			made[dir] = true
+			steps = append(steps, "sudo mkdir -p "+dir)
+		}
+
+		steps = append(steps, fmt.Sprintf("printf '%s' | sudo tee %s >/dev/null",
+			strings.ReplaceAll(resolverContent(goos, d, port), "\n", `\n`), path))
+	}
+
+	if len(steps) == 0 {
+		return ""
+	}
+
+	if goos == goosLinux {
+		steps = append(steps, "sudo systemctl restart systemd-resolved")
+	}
+
+	return strings.Join(steps, " && ")
+}
+
+// resolverRemove is the command that deletes the resolver file of domain; empty where localspace cannot tell.
+func resolverRemove(goos, domain string) string {
 	path := resolverPath(goos, domain)
 	if path == "" {
 		return ""
 	}
 
-	dir := path[:strings.LastIndex(path, "/")]
-	write := fmt.Sprintf("sudo mkdir -p %s && printf '%s' | sudo tee %s >/dev/null", dir,
-		strings.ReplaceAll(resolverContent(goos, domain, port), "\n", `\n`), path)
-
+	rm := "sudo rm -f " + path
 	if goos == goosLinux {
-		write += " && sudo systemctl restart systemd-resolved"
+		rm += " && sudo systemctl restart systemd-resolved"
 	}
 
-	return write
+	return rm
+}
+
+// resolverExists reports whether the resolver file of domain is there, whatever it says.
+func resolverExists(goos, domain string) bool {
+	path := resolverPath(goos, domain)
+	if path == "" {
+		return false
+	}
+
+	_, err := os.Stat(path)
+
+	return err == nil
 }
 
 // resolverMatches reports whether the content of a resolver file sends domain's queries to 127.0.0.1:port: every

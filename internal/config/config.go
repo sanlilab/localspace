@@ -22,6 +22,7 @@ import (
 type Settings struct {
 	Engines   Engines                     `yaml:"engines"`
 	Proxy     ProxySettings               `yaml:"proxy"`
+	DNS       DNSSettings                 `yaml:"dns"`
 	UI        UISettings                  `yaml:"ui"`
 	MCP       MCPSettings                 `yaml:"mcp"`
 	Logs      LogSettings                 `yaml:"logs"`
@@ -199,6 +200,10 @@ func LoadFile(file string) (Settings, error) {
 	s.Proxy = s.Proxy.WithDefaults()
 
 	if err = s.Proxy.Validate(); err != nil {
+		return Settings{}, contract.Errorf(contract.Invalid, "%s: %w", file, err)
+	}
+
+	if err = s.DNS.Validate(s.Proxy); err != nil {
 		return Settings{}, contract.Errorf(contract.Invalid, "%s: %w", file, err)
 	}
 

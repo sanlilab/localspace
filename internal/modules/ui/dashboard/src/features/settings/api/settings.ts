@@ -34,6 +34,11 @@ export function useSetUsage() {
   return useSaveSettings((u: c.UsageConfig) => api.setUsage(u), [keys.templates])
 }
 
+/** useAddDomain makes the DNS server answer the names of workspaces under a domain; their hosts list as they come. */
+export function useAddDomain() {
+  return useSaveSettings((name: string) => api.addDomain(name), [keys.workspaces])
+}
+
 /** useRestartProxy is lo proxy restart: the proxy and the DNS server run again in new containers. */
 export function useRestartProxy() {
   const client = useQueryClient()

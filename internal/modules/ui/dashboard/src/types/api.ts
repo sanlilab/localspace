@@ -178,6 +178,11 @@ export interface NewRequest {
    * Env maps a service to variables that override the template's.
    */
   env: { [key: string]: { [key: string]: string}};
+  /**
+   * AllowDomains adds the template's domains that this machine has not approved to the settings; without it New
+   * refuses with a [DomainsError].
+   */
+  allowDomains: boolean;
 }
 /**
  * UpRequest is `lo up`.
@@ -196,6 +201,11 @@ export interface UpRequest {
    * Anyway starts even when the machine has less memory or disk free than the start takes on average.
    */
   anyway: boolean;
+  /**
+   * AllowDomains adds the template's domains that this machine has not approved to the settings; without it Up
+   * refuses with a [DomainsError].
+   */
+  allowDomains: boolean;
 }
 /**
  * UpResult is the workspace after `lo up` and the units that failed to start, with warnings such as a service that
@@ -931,31 +941,83 @@ export interface ProxyConfig {
   dnsPort: number /* int */;
 }
 /**
- * DNSStatus says whether names under the domain reach this machine.
+ * DNSStatus says whether names under the domains reach this machine.
  */
 export interface DNSStatus {
   /**
-   * Needed is false for the domain localhost and for ip mode.
+   * Needed is false when no domain needs the DNS server: the domain is localhost, no domain is added, or ip mode
+   * uses no names.
    */
   needed: boolean;
+  /**
+   * Domain is the proxy's domain, whose every name is this machine.
+   */
   domain: string;
+  /**
+   * Port is where the DNS server listens on 127.0.0.1, or will.
+   */
+  port: number /* int */;
   /**
    * Running says the DNS container runs.
    */
   running: boolean;
   /**
-   * Resolver says the operating system sends the domain's queries to it.
+   * Resolver says the operating system sends every domain's queries to it.
    */
   resolver: boolean;
   /**
-   * Setup is the one-time command that sets the resolver up, `lo proxy dns setup`; empty when not needed or done.
+   * Setup is the one-time command that sets the resolvers up, `lo proxy dns setup`; empty when not needed or done.
    */
   setup: string;
   /**
-   * Runs is what Setup runs with sudo to write the resolver file, shown so nobody types their password blind.
+   * Runs is what Setup runs with sudo to write the missing resolver files, shown so nobody types their password
+   * blind.
    */
   runs?: string;
   lanIp?: string;
+  /**
+   * Domains are the proxy's domain first, when it needs the DNS server, then each domain added to the settings.
+   */
+  domains: DNSDomain[];
+  /**
+   * Notes warn about settings that work but surprise: a registrable domain, a domain browsers force HTTPS for.
+   */
+  notes?: string[];
+}
+/**
+ * DNSDomain is one domain the DNS server answers.
+ */
+export interface DNSDomain {
+  name: string;
+  /**
+   * Default is the proxy's domain: every name under it is this machine. Another domain answers only Names.
+   */
+  default?: boolean;
+  /**
+   * Template is the template that asked for the domain; empty for the proxy's and for one added by hand.
+   */
+  template?: string;
+  /**
+   * Names are the host names workspaces use under the domain now, and the DNS server answers.
+   */
+  names: string[];
+  /**
+   * Resolver says the operating system sends the domain's queries to the DNS server.
+   */
+  resolver: boolean;
+  /**
+   * Remove is what `lo proxy dns rm` runs with sudo to delete the resolver file; empty when there is none.
+   */
+  remove?: string;
+}
+/**
+ * DomainsError is the refusal to use a template whose domains this machine has not approved: [NewRequest].AllowDomains
+ * and [UpRequest].AllowDomains approve them. Only the person who owns the machine approves, as a template comes from a
+ * repository and must not change name resolution on its own.
+ */
+export interface DomainsError {
+  template: string;
+  domains: string[];
 }
 /**
  * Settings is what the settings page shows.

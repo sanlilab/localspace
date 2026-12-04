@@ -46,6 +46,7 @@ func (a *api) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/workspaces/{ws}/up", handleBody(func(r *http.Request, req upRequest) (any, error) {
 		return core.Up(detached(r), contract.UpRequest{
 			Name: r.PathValue("ws"), Services: req.Services, Env: req.Env, Anyway: req.Anyway,
+			AllowDomains: req.AllowDomains,
 		})
 	}))
 
@@ -171,6 +172,13 @@ func (a *api) machineRoutes(mux *http.ServeMux) {
 		return core.RestartProxy(detached(r))
 	}))
 
+	// A domain the DNS server answers is added with PUT, which needs no sudo; removing one is a WebSocket to
+	// `lo proxy dns rm`, which does.
+	mux.HandleFunc("PUT /api/settings/dns/domains/{domain}", handle(func(r *http.Request) (any, error) {
+		return core.AddDNSDomain(detached(r), r.PathValue("domain"))
+	}))
+	mux.HandleFunc("GET /api/settings/dns/domains/{domain}/remove", a.dnsRemove)
+
 	// The terminal routes are WebSockets to `lo proxy dns setup`, `lo proxy trust` and `lo setup`.
 	mux.HandleFunc("GET /api/settings/dns/setup", a.dnsSetup)
 	mux.HandleFunc("GET /api/settings/ca/trust", a.caTrust)
@@ -267,6 +275,8 @@ type upRequest struct {
 	Env      map[string]map[string]string `json:"env"`
 	// Anyway starts although the machine looks short for it, once the user agreed.
 	Anyway bool `json:"anyway"`
+	// AllowDomains adds the template's domains that this machine does not answer yet, once the user agreed.
+	AllowDomains bool `json:"allowDomains"`
 }
 
 // downRequest is the body of POST .../down.

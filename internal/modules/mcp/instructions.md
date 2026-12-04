@@ -11,6 +11,8 @@ agents.
 - `up` refuses and starts nothing if this machine has less free memory or disk than the workspace used on average.
   Show the message to the user and tell the user to decide if the workspace must start anyway. Call `up` again with
   `anyway: true` only if the user agrees.
+- `new_workspace` and `up` refuse if the template wants localspace to answer a domain that this machine does not answer.
+  Show the message to the user. Do not add the domain yourself. Call again after the user adds it.
 - Run tests with `exec` in the service. The command has the env and the directory of the service, or it runs in the
   container of the service.
 - If a call fails, it returns {"error": {"code", "message"}}. These are the codes:

@@ -6,12 +6,15 @@ import { decode } from "@/lib/decode"
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
+  /** domains is set when the refusal is a template's domains that this machine has not approved. */
+  readonly domains: c.DomainsError | undefined
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, domains?: c.DomainsError) {
     super(message)
     this.name = "ApiError"
     this.status = status
     this.code = code
+    this.domains = domains
   }
 
   /** conflict is a refusal that force overrides, such as unsaved work. */
@@ -28,13 +31,13 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   })
 
   if (!res.ok) {
-    let parsed: { error?: c.Error } | null = null
+    let parsed: { error?: c.Error; domains?: c.DomainsError } | null = null
     try {
       parsed = decode(await res.text())
     } catch {
       // Not the API's error body, such as a page from something else on the port; the status text says enough.
     }
-    throw new ApiError(res.status, parsed?.error?.code ?? "", parsed?.error?.message ?? res.statusText)
+    throw new ApiError(res.status, parsed?.error?.code ?? "", parsed?.error?.message ?? res.statusText, parsed?.domains)
   }
 
   return decode<T>(await res.text())
@@ -50,9 +53,12 @@ export const api = {
   workspace: (name: string) => request<c.Workspace>("GET", ws(name)),
   create: (r: c.NewRequest) => request<c.Workspace>("POST", "/api/workspaces", r),
   remove: (name: string, force: boolean) => request<c.Removal>("DELETE", `${ws(name)}?force=${String(force)}`),
-  /** up starts a workspace; without anyway, a start the machine looks short of memory or disk for is refused. */
-  up: (name: string, services: string[] = [], anyway = false) =>
-    request<c.UpResult>("POST", `${ws(name)}/up`, { services, anyway }),
+  /**
+   * up starts a workspace; without anyway, a start the machine looks short of memory or disk for is refused, and
+   * without allowDomains, one whose template has domains this machine does not answer.
+   */
+  up: (name: string, services: string[] = [], anyway = false, allowDomains = false) =>
+    request<c.UpResult>("POST", `${ws(name)}/up`, { services, anyway, allowDomains }),
   /** need is what starting these services, or the whole workspace, takes on average against what this machine has free. */
   need: (name: string, services: string[] = []) =>
     request<c.StartNeed>(
@@ -111,6 +117,8 @@ export const api = {
   graph: () => request<c.Graph>("GET", "/api/graph"),
   settings: () => request<c.Settings>("GET", "/api/settings"),
   saveProxy: (p: c.ProxyConfig) => request<c.Settings>("PUT", "/api/settings/proxy", p),
+  /** addDomain makes the DNS server answer the names workspaces use under a domain; the resolver is set up apart. */
+  addDomain: (name: string) => request<c.Settings>("PUT", `/api/settings/dns/domains/${enc(name)}`),
   setUsage: (u: c.UsageConfig) => request<c.Settings>("PUT", "/api/settings/usage", u),
   restartProxy: () => request<c.ProxyRestart>("POST", "/api/settings/proxy/restart"),
   about: (check: boolean) => request<c.About>("GET", `/api/about${check ? "?check=true" : ""}`),

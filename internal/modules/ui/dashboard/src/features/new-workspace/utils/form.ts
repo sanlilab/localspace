@@ -70,5 +70,15 @@ export function request(form: Form, template: c.TemplateSummary, offered: string
     }
   }
 
-  return { name: form.name, template: form.template, match: form.match.trim(), picks, isolation, share, own, env }
+  return {
+    name: form.name,
+    template: form.template,
+    match: form.match.trim(),
+    picks,
+    isolation,
+    share,
+    own,
+    env,
+    allowDomains: false,
+  }
 }

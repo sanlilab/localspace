@@ -12,7 +12,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 function pending(s: c.Settings) {
   const left: string[] = []
   if (s.dns.needed && !s.dns.resolver) {
-    left.push(`names under .${s.dns.domain}`)
+    const missing = s.dns.domains.filter((d) => !d.resolver).map((d) => (d.default === true ? `.${d.name}` : d.name))
+    left.push(`names in ${missing.length > 0 ? missing.join(", ") : `.${s.dns.domain}`}`)
   }
 
   if (s.ca !== undefined && s.ca.needed && !s.ca.trusted) {

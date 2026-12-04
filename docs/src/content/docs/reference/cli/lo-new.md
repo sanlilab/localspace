@@ -25,6 +25,7 @@ lo new <workspace> --template <template> [service=ref|repo=ref|service=<path> ..
 | `--own strings` | Services that the template shares but this workspace runs itself. |
 | `--share strings` | Services that use a shared instance. |
 | `--template string` | The template the workspace copies. |
+| `-y, --yes` | Add the domains of the template that this machine does not answer, with no prompt. |
 
 ## See also
 

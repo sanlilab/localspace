@@ -51,13 +51,26 @@ func (a *api) shell(w http.ResponseWriter, r *http.Request) {
 // dnsSetup is GET /api/settings/dns/setup: a WebSocket to `lo proxy dns setup` on a pseudo-terminal, so the settings
 // page can run the one-time resolver setup and sudo asks for the password in the page's terminal.
 func (a *api) dnsSetup(w http.ResponseWriter, r *http.Request) {
-	a.serveTerminal(w, r, []string{"proxy", "dns", "setup"})
+	a.serveTerminal(w, r, dnsArgs("setup"))
 }
+
+// dnsRemove is GET /api/settings/dns/domains/{domain}/remove: a WebSocket to `lo proxy dns rm` on a pseudo-terminal,
+// where sudo asks for the password that deletes the domain's resolver file.
+func (a *api) dnsRemove(w http.ResponseWriter, r *http.Request) {
+	// The -- keeps a domain that starts with a dash from reaching lo as a flag.
+	a.serveTerminal(w, r, dnsArgs("rm", "--", r.PathValue("domain")))
+}
+
+// proxyArg is the lo command the terminals of the DNS and the CA settings run under.
+const proxyArg = "proxy"
+
+// dnsArgs is the argument list of `lo proxy dns <args>`.
+func dnsArgs(args ...string) []string { return append([]string{proxyArg, "dns"}, args...) }
 
 // caTrust is GET /api/settings/ca/trust: a WebSocket to `lo proxy trust` on a pseudo-terminal, where sudo asks for the
 // password that adds the proxy's local CA to the system's trust store.
 func (a *api) caTrust(w http.ResponseWriter, r *http.Request) {
-	a.serveTerminal(w, r, []string{"proxy", "trust"})
+	a.serveTerminal(w, r, []string{proxyArg, "trust"})
 }
 
 // setup is GET /api/settings/setup: a WebSocket to `lo setup` on a pseudo-terminal, the machine's one-time setup with
