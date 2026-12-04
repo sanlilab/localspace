@@ -55,12 +55,12 @@ export function WorkspacePage({ name, tab, unit, onTab }: WorkspacePageProps) {
           <TabsTrigger value="activity">Activity</TabsTrigger>
         </TabsList>
         <TabsContent value="services">
-          <TabCard>
+          <TabCard flush>
             <ServicesTab workspace={w} />
           </TabCard>
         </TabsContent>
         <TabsContent value="resources">
-          <TabCard>
+          <TabCard flush>
             <ResourcesTab workspace={w} />
           </TabCard>
         </TabsContent>
@@ -81,7 +81,7 @@ export function WorkspacePage({ name, tab, unit, onTab }: WorkspacePageProps) {
           </TabCard>
         </TabsContent>
         <TabsContent value="activity">
-          <TabCard>
+          <TabCard flush>
             <ActivityTab workspace={w} />
           </TabCard>
         </TabsContent>

@@ -1,10 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { z } from "zod"
 
+import { tableSearch } from "@/components/data-table/search"
 import { UnitPage } from "@/features/workspaces/components/unit-page"
 
 export const Route = createFileRoute("/workspaces/$name/units/$unit")({
-  validateSearch: z.object({ tab: z.string().optional() }),
+  validateSearch: z.object({ tab: z.string().optional(), ...tableSearch, status: z.string().optional() }),
   component: Unit,
 })
 

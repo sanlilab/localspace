@@ -13,11 +13,11 @@ export function TemplateWorkspaces({ template }: { template: string }) {
         <CardTitle>Workspaces</CardTitle>
         <CardDescription>Copies of the template on this machine, with what they use now.</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="card-flush">
         {users.length === 0 ? (
-          <p className="text-sm text-muted-foreground">None yet.</p>
+          <p className="px-(--card-spacing) text-sm text-muted-foreground">None yet.</p>
         ) : (
-          <WorkspaceTable workspaces={users} />
+          <WorkspaceTable workspaces={users} showTemplate={false} />
         )}
       </CardContent>
     </Card>

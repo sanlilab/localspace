@@ -2,17 +2,33 @@ import { useNavigate } from "@tanstack/react-router"
 import { Trash2Icon } from "lucide-react"
 
 import { sharedName } from "@/api/workspaces"
+import { DataTable, type ColumnSpec } from "@/components/data-table/data-table"
 import { Confirm } from "@/components/confirm-dialog"
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { TableCell, TableRow } from "@/components/ui/table"
 import { UnitCell } from "@/components/unit-cell"
-import { UsageCells } from "@/features/workspaces/components/usage-cell"
+import { UsageCells, usageColumns, usageOf, type UsageRow } from "@/features/workspaces/components/usage-cell"
 import { removeSharedInstance } from "@/features/workspaces/api/workspaces"
 import { useUsage } from "@/lib/usage"
 import type * as c from "@/types/api"
 import { stopRowClick } from "@/utils/rows"
+
+interface SharedRow {
+  usage: UsageRow
+  instance: c.SharedInstance
+  name: string
+}
+
+const columns: ColumnSpec<SharedRow>[] = [
+  { id: "name", header: "Instance", sort: { by: "name", value: (r) => r.name } },
+  { id: "users", header: "Used by", sort: { by: "number", value: (r) => r.instance.users.length } },
+  { id: "status", header: "Status", sort: { by: "status", value: (r) => r.instance.status } },
+  ...usageColumns<SharedRow>((r) => r.usage),
+]
+
+const search = { placeholder: "Search instances", text: (r: SharedRow) => r.name }
 
 /**
  * SharedCard lists the shared instances: each with its logo, who uses it, its status and usage, and Remove; a row opens
@@ -28,66 +44,65 @@ export function SharedCard({ instances }: { instances: c.SharedInstance[] }) {
         <CardTitle>Shared instances</CardTitle>
         <CardDescription>Services that several workspaces use at the same ref.</CardDescription>
       </CardHeader>
-      <CardContent>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Instance</TableHead>
-              <TableHead>Used by</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>CPU</TableHead>
-              <TableHead>Memory</TableHead>
-              <TableHead className="w-0" />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {instances.map((s) => {
-              const name = sharedName(s)
-              // An instance has no page of its own: it opens as the service of the first workspace that uses it.
-              const user = s.users.at(0)
+      <CardContent className="card-flush">
+        <DataTable
+          data={instances.map((instance) => ({
+            instance,
+            name: sharedName(instance),
+            usage: usageOf((metric) => usage.owners([instance.id], metric)),
+          }))}
+          columns={columns}
+          search={search}
+          rowId={(r) => r.instance.id}
+          defaultSort={{ id: "name", desc: false }}
+          noun="instances"
+          prefix="shared"
+          actions
+          renderRow={(r) => {
+            const s = r.instance
+            // An instance has no page of its own: it opens as the service of the first workspace that uses it.
+            const user = s.users.at(0)
 
-              return (
-                <TableRow
-                  key={s.id}
-                  className={user === undefined ? undefined : "cursor-pointer"}
-                  onClick={() => {
-                    if (user !== undefined) {
-                      void navigate({ to: "/workspaces/$name/units/$unit", params: { name: user, unit: s.service } })
+            return (
+              <TableRow
+                className={user === undefined ? undefined : "cursor-pointer"}
+                onClick={() => {
+                  if (user !== undefined) {
+                    void navigate({ to: "/workspaces/$name/units/$unit", params: { name: user, unit: s.service } })
+                  }
+                }}
+              >
+                <TableCell>
+                  <UnitCell framework={s.framework} run={s.run} name={s.service} details={[s.ref]} />
+                </TableCell>
+                <TableCell className={s.users.length === 0 ? "text-muted-foreground" : undefined}>
+                  {s.users.join(", ") || "nobody"}
+                </TableCell>
+                <TableCell>
+                  <StatusBadge status={s.status} />
+                </TableCell>
+                <UsageCells row={r.usage} />
+                <TableCell onClick={stopRowClick}>
+                  <Confirm
+                    title={`Remove ${r.name}?`}
+                    description="It stops the instance, drops its resources and removes the worktrees it owns."
+                    action="Remove"
+                    run={async (force) => {
+                      await removeSharedInstance(r.name, force)
+
+                      return `${r.name} removed`
+                    }}
+                    trigger={
+                      <Button variant="ghost" size="icon-sm" aria-label={`Remove ${r.name}`}>
+                        <Trash2Icon />
+                      </Button>
                     }
-                  }}
-                >
-                  <TableCell>
-                    <UnitCell framework={s.framework} run={s.run} name={s.service} details={[s.ref]} />
-                  </TableCell>
-                  <TableCell className={s.users.length === 0 ? "text-muted-foreground" : undefined}>
-                    {s.users.join(", ") || "nobody"}
-                  </TableCell>
-                  <TableCell>
-                    <StatusBadge status={s.status} />
-                  </TableCell>
-                  <UsageCells series={(metric) => usage.owners([s.id], metric)} />
-                  <TableCell onClick={stopRowClick}>
-                    <Confirm
-                      title={`Remove ${name}?`}
-                      description="It stops the instance, drops its resources and removes the worktrees it owns."
-                      action="Remove"
-                      run={async (force) => {
-                        await removeSharedInstance(name, force)
-
-                        return `${name} removed`
-                      }}
-                      trigger={
-                        <Button variant="ghost" size="icon-sm" aria-label={`Remove ${name}`}>
-                          <Trash2Icon />
-                        </Button>
-                      }
-                    />
-                  </TableCell>
-                </TableRow>
-              )
-            })}
-          </TableBody>
-        </Table>
+                  />
+                </TableCell>
+              </TableRow>
+            )
+          }}
+        />
       </CardContent>
     </Card>
   )

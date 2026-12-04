@@ -1,21 +1,40 @@
 import { PlayIcon, RotateCwIcon, ScrollTextIcon, SquareIcon } from "lucide-react"
 
 import { useOwnerId } from "@/api/workspaces"
+import { DataTable, type ColumnSpec, type FacetSpec } from "@/components/data-table/data-table"
 import { RowAction, tone } from "@/components/row-action"
 import { StatusBadge } from "@/components/status-badge"
 import { BusyIcon } from "@/components/ui/spinner"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { TableCell, TableRow } from "@/components/ui/table"
 import { UnitCell } from "@/components/unit-cell"
 import { EnvDialog } from "@/features/workspaces/components/env-dialog"
 import { OpenIn } from "@/features/workspaces/components/open-in"
 import { PublicURL } from "@/features/workspaces/components/public-url"
-import { UsageCells } from "@/features/workspaces/components/usage-cell"
+import { UsageCells, usageColumns, usageOf, type UsageRow } from "@/features/workspaces/components/usage-cell"
 import { useServiceActions } from "@/features/workspaces/api/services"
 import { useOpenUnit } from "@/features/workspaces/hooks/use-open-unit"
 import { useUsage } from "@/lib/usage"
 import type * as c from "@/types/api"
 import { stopRowClick } from "@/utils/rows"
 import { moving } from "@/utils/status"
+
+interface ServiceRow {
+  usage: UsageRow
+  service: c.ServiceState
+}
+
+const columns: ColumnSpec<ServiceRow>[] = [
+  { id: "name", header: "Service", sort: { by: "name", value: (r) => r.service.name } },
+  { id: "status", header: "Status", sort: { by: "status", value: (r) => r.service.status } },
+  ...usageColumns<ServiceRow>((r) => r.usage),
+  { id: "url", header: "URL" },
+]
+
+const facets: FacetSpec<ServiceRow>[] = [
+  { id: "status", label: "Status", all: "All statuses", value: (r) => r.service.status, status: true },
+]
+
+const search = { placeholder: "Search services", text: (r: ServiceRow) => r.service.name }
 
 /** ServicesTab is a workspace's services: how each runs, where its code comes from, status, usage and actions. */
 export function ServicesTab({ workspace }: { workspace: c.Workspace }) {
@@ -26,21 +45,23 @@ export function ServicesTab({ workspace }: { workspace: c.Workspace }) {
   const open = useOpenUnit(name)
 
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Service</TableHead>
-          <TableHead>Status</TableHead>
-          <TableHead>CPU</TableHead>
-          <TableHead>Memory</TableHead>
-          <TableHead>URL</TableHead>
-          <TableHead className="w-0" />
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {workspace.services.map((s) => (
+    <DataTable
+      data={workspace.services.map((service) => ({
+        service,
+        usage: usageOf((metric) => usage.unit(ownerOf(service.shared), service.name, metric)),
+      }))}
+      columns={columns}
+      search={search}
+      facets={facets}
+      rowId={(r) => r.service.name}
+      defaultSort={{ id: "name", desc: false }}
+      noun="services"
+      actions
+      renderRow={(r) => {
+        const s = r.service
+
+        return (
           <TableRow
-            key={s.name}
             className="cursor-pointer"
             onClick={() => {
               open(s.name)
@@ -52,7 +73,7 @@ export function ServicesTab({ workspace }: { workspace: c.Workspace }) {
             <TableCell>
               <StatusBadge status={s.status} />
             </TableCell>
-            <UsageCells series={(metric) => usage.unit(ownerOf(s.shared), s.name, metric)} />
+            <UsageCells row={r.usage} />
             <TableCell onClick={stopRowClick}>
               {s.publicUrl && <PublicURL url={s.publicUrl} next={s.nextUrl} className="max-w-72" />}
             </TableCell>
@@ -66,9 +87,9 @@ export function ServicesTab({ workspace }: { workspace: c.Workspace }) {
               />
             </TableCell>
           </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+        )
+      }}
+    />
   )
 }
 

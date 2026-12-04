@@ -1,10 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { z } from "zod"
 
+import { tableSearch } from "@/components/data-table/search"
 import { WorkspacePage } from "@/features/workspaces/components/workspace-page"
 
 export const Route = createFileRoute("/workspaces/$name/")({
-  validateSearch: z.object({ tab: z.string().optional(), unit: z.string().optional() }),
+  // tab and unit pick what the page shows; the services, resources and activity tables keep their sort and filters, with
+  // status for services and resources, and event and unit for activity.
+  validateSearch: z.object({
+    tab: z.string().optional(),
+    unit: z.string().optional(),
+    ...tableSearch,
+    status: z.string().optional(),
+    event: z.string().optional(),
+  }),
   component: Workspace,
 })
 

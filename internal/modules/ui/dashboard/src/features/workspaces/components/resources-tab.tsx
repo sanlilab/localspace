@@ -1,15 +1,16 @@
 import { useState } from "react"
 
 import { useOwnerId } from "@/api/workspaces"
+import { DataTable, type ColumnSpec, type FacetSpec } from "@/components/data-table/data-table"
 import { useDataSizes } from "@/features/workspaces/api/workspaces"
 import type * as c from "@/types/api"
 import { useUsage } from "@/lib/usage"
 import { StatusBadge } from "@/components/status-badge"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { TableCell, TableRow } from "@/components/ui/table"
 import { ResourceActions, ResourceName } from "@/features/workspaces/components/resource-actions"
 import { DataSize } from "@/features/workspaces/components/data-size"
 import { ResetResource } from "@/features/workspaces/components/reset-resource"
-import { UsageCells } from "@/features/workspaces/components/usage-cell"
+import { UsageCells, usageColumns, usageOf, type UsageRow } from "@/features/workspaces/components/usage-cell"
 import { Through } from "@/features/workspaces/components/resource-through"
 import { VolumesTable } from "@/features/workspaces/components/volumes-table"
 import { useOpenUnit } from "@/features/workspaces/hooks/use-open-unit"
@@ -23,6 +24,34 @@ function isolationLabel(r: c.ResourceState) {
 
   return r.isolation === "database" ? "database on a shared server" : "own container"
 }
+
+interface ResourceRow {
+  usage: UsageRow
+  resource: c.ResourceState
+  /** bytes is what the resource's volumes hold, once measured, and nothing for one that has none to measure. */
+  bytes: number | undefined
+}
+
+const nameColumn: ColumnSpec<ResourceRow> = {
+  id: "name",
+  header: "Resource",
+  sort: { by: "name", value: (r) => r.resource.name },
+}
+const throughColumn: ColumnSpec<ResourceRow> = { id: "through", header: "Through" }
+const restColumns: ColumnSpec<ResourceRow>[] = [
+  { id: "isolation", header: "Isolation" },
+  { id: "status", header: "Status", sort: { by: "status", value: (r) => r.resource.status } },
+  ...usageColumns<ResourceRow>((r) => r.usage),
+  { id: "data", header: "Data", sort: { by: "number", value: (r) => r.bytes } },
+]
+const columns = [nameColumn, ...restColumns]
+const columnsWithUses = [nameColumn, throughColumn, ...restColumns]
+
+const facets: FacetSpec<ResourceRow>[] = [
+  { id: "status", label: "Status", all: "All statuses", value: (r) => r.resource.status, status: true },
+]
+
+const search = { placeholder: "Search resources", text: (r: ResourceRow) => r.resource.name }
 
 interface ResourcesTabProps {
   workspace: c.Workspace
@@ -49,23 +78,24 @@ export function ResourcesTab({ workspace, resources = workspace.resources, uses 
   return (
     <>
       {(servers.length > 0 || volumes.length === 0) && (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Resource</TableHead>
-              {uses && <TableHead>Through</TableHead>}
-              <TableHead>Isolation</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>CPU</TableHead>
-              <TableHead>Memory</TableHead>
-              <TableHead>Data</TableHead>
-              <TableHead className="w-0" />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {servers.map((r) => (
+        <DataTable
+          data={servers.map((resource) => ({
+            resource,
+            bytes: sizes.data?.find((d) => d.resource === resource.name)?.bytes,
+            usage: usageOf((metric) => usage.unit(ownerOf(resource.shared), resource.name, metric)),
+          }))}
+          columns={uses ? columnsWithUses : columns}
+          search={search}
+          facets={facets}
+          rowId={(r) => r.resource.name}
+          defaultSort={{ id: "name", desc: false }}
+          noun="resources"
+          actions
+          renderRow={(row) => {
+            const r = row.resource
+
+            return (
               <TableRow
-                key={r.name}
                 className="cursor-pointer"
                 onClick={() => {
                   open(r.name)
@@ -84,7 +114,7 @@ export function ResourcesTab({ workspace, resources = workspace.resources, uses 
                 <TableCell>
                   <StatusBadge status={r.status} />
                 </TableCell>
-                <UsageCells series={(metric) => usage.unit(ownerOf(r.shared), r.name, metric)} />
+                <UsageCells row={row.usage} />
                 <TableCell>
                   <DataSize resource={r} sizes={sizes.data} loading={sizes.isPending} />
                 </TableCell>
@@ -100,9 +130,9 @@ export function ResourcesTab({ workspace, resources = workspace.resources, uses 
                   />
                 </TableCell>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            )
+          }}
+        />
       )}
       {volumes.length > 0 && <VolumesTable workspace={workspace.name} volumes={volumes} onReset={setResetting} />}
       <ResetResource

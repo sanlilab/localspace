@@ -38,6 +38,8 @@ export interface Series {
   metric: UsageMetric
   values: number[]
   latest: number
+  /** sampled says whether the latest sample has any of the units: a stopped unit has none, and reads 0 only for want of one. */
+  sampled: boolean
   /** total is the most the units may use: every core of the host, or their memory limit, else the host's memory. */
   total: number
 }
@@ -52,7 +54,7 @@ export function useUsage() {
   const sum = (pick: (u: c.UnitUsage) => boolean, metric: UsageMetric, total: number): Series => {
     const values = samples.map((s) => s.units.filter(pick).reduce((acc, u) => acc + u[metric], 0))
 
-    return { metric, values, latest: values.at(-1) ?? 0, total }
+    return { metric, values, latest: values.at(-1) ?? 0, sampled: latest?.units.some(pick) ?? false, total }
   }
   const limit = (owner: string, name: string) =>
     latest?.units.find((u) => u.owner === owner && u.unit === name)?.memoryLimit
@@ -71,6 +73,11 @@ export function useUsage() {
     /** limit is the most one unit may use, as its engine reports it. */
     limit,
   }
+}
+
+/** reading is what a series measured last, or nothing for units the latest sample does not have. */
+export function reading(s: Series) {
+  return s.sampled ? s.latest : undefined
 }
 
 /** formatUsage writes a value of a metric: a CPU share or a size. */

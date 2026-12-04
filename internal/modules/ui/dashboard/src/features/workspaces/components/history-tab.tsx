@@ -2,16 +2,27 @@ import { HistoryIcon } from "lucide-react"
 import { useState } from "react"
 import { Skeleton } from "skullet/react"
 
+import { DataTable, type ColumnSpec } from "@/components/data-table/data-table"
 import { useRuns } from "@/features/workspaces/api/runs"
 import { sampleRuns } from "@/lib/samples"
 import type * as c from "@/types/api"
 import { formatBytes } from "@/lib/usage"
 import { EmptyState } from "@/components/empty-state"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { TableCell, TableRow } from "@/components/ui/table"
 import { DeleteAllRuns, RunActions } from "@/features/workspaces/components/run-actions"
 import { RunDialog } from "@/features/workspaces/components/run-dialog"
 import { stopRowClick } from "@/utils/rows"
 import { formatDuration } from "@/utils/time"
+
+const columns: ColumnSpec<c.LogRun>[] = [
+  { id: "started", header: "Started", sort: { by: "number", value: (r) => Date.parse(r.startedAt) } },
+  {
+    id: "duration",
+    header: "Ran for",
+    sort: { by: "number", value: (r) => Date.parse(r.endedAt) - Date.parse(r.startedAt) },
+  },
+  { id: "size", header: "Size", sort: { by: "number", value: (r) => r.size } },
+]
 
 /**
  * HistoryTab lists the logs a unit's earlier runs left: each start keeps the previous run's log (logs.history in
@@ -41,43 +52,38 @@ export function HistoryTab({ workspace, unit }: { workspace: string; unit: strin
           </span>
           <DeleteAllRuns workspace={workspace} unit={unit} />
         </div>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Started</TableHead>
-              <TableHead>Ran for</TableHead>
-              <TableHead>Size</TableHead>
-              <TableHead className="w-0" />
+        <DataTable
+          data={list}
+          columns={columns}
+          rowId={(r) => r.id}
+          defaultSort={{ id: "started", desc: true }}
+          noun="runs"
+          actions
+          renderRow={(r) => (
+            <TableRow
+              className="cursor-pointer"
+              onClick={() => {
+                setViewing(r)
+              }}
+            >
+              <TableCell className="tabular-nums">{new Date(r.startedAt).toLocaleString()}</TableCell>
+              <TableCell className="text-muted-foreground tabular-nums">
+                {formatDuration(r.startedAt, r.endedAt)}
+              </TableCell>
+              <TableCell className="text-muted-foreground tabular-nums">{formatBytes(r.size)}</TableCell>
+              <TableCell onClick={stopRowClick}>
+                <RunActions
+                  workspace={workspace}
+                  unit={unit}
+                  run={r}
+                  onRead={() => {
+                    setViewing(r)
+                  }}
+                />
+              </TableCell>
             </TableRow>
-          </TableHeader>
-          <TableBody>
-            {list.map((r) => (
-              <TableRow
-                key={r.id}
-                className="cursor-pointer"
-                onClick={() => {
-                  setViewing(r)
-                }}
-              >
-                <TableCell className="tabular-nums">{new Date(r.startedAt).toLocaleString()}</TableCell>
-                <TableCell className="text-muted-foreground tabular-nums">
-                  {formatDuration(r.startedAt, r.endedAt)}
-                </TableCell>
-                <TableCell className="text-muted-foreground tabular-nums">{formatBytes(r.size)}</TableCell>
-                <TableCell onClick={stopRowClick}>
-                  <RunActions
-                    workspace={workspace}
-                    unit={unit}
-                    run={r}
-                    onRead={() => {
-                      setViewing(r)
-                    }}
-                  />
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+          )}
+        />
         <RunDialog
           workspace={workspace}
           unit={unit}

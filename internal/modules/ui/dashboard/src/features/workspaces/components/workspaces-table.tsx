@@ -2,6 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router"
 import { EllipsisIcon, PlayIcon, SquareIcon, Trash2Icon } from "lucide-react"
 import { useState } from "react"
 
+import { DataTable, type ColumnSpec, type FacetSpec } from "@/components/data-table/data-table"
 import { frameworkLabel } from "@/components/framework-logo"
 import { UnitLogos } from "@/components/unit-logos"
 import { StatusBadge } from "@/components/status-badge"
@@ -14,10 +15,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { TableCell, TableRow } from "@/components/ui/table"
 import { useWorkspaceActions } from "@/features/workspaces/api/workspaces"
 import { RemoveWorkspace } from "@/features/workspaces/components/remove-workspace-dialog"
-import { UsageCells } from "@/features/workspaces/components/usage-cell"
+import { UsageCells, usageColumns, usageOf, type UsageRow } from "@/features/workspaces/components/usage-cell"
 import { useUsage } from "@/lib/usage"
 import type * as c from "@/types/api"
 import { stopRowClick } from "@/utils/rows"
@@ -29,27 +30,67 @@ function refs(w: c.Workspace) {
   return chosen.size > 0 ? [...chosen].join(", ") : (w.sources[0]?.ref ?? "no sources")
 }
 
-/** WorkspaceTable is the table of workspaces with their services, status and usage, wherever they are listed. */
-export function WorkspaceTable({ workspaces }: { workspaces: c.Workspace[] }) {
+interface WorkspaceRow {
+  usage: UsageRow
+  workspace: c.Workspace
+}
+
+const columns: ColumnSpec<WorkspaceRow>[] = [
+  { id: "name", header: "Name", sort: { by: "name", value: (r) => r.workspace.name } },
+  { id: "services", header: "Services", sort: { by: "number", value: (r) => r.workspace.services.length } },
+  { id: "status", header: "Status", sort: { by: "status", value: (r) => r.workspace.status } },
+  ...usageColumns<WorkspaceRow>((r) => r.usage),
+]
+
+const statusFacet: FacetSpec<WorkspaceRow> = {
+  id: "status",
+  label: "Status",
+  all: "All statuses",
+  value: (r) => r.workspace.status,
+  status: true,
+}
+
+const templateFacet: FacetSpec<WorkspaceRow> = {
+  id: "template",
+  label: "Template",
+  all: "All templates",
+  value: (r) => r.workspace.template,
+}
+
+const search = { placeholder: "Search workspaces", text: (r: WorkspaceRow) => r.workspace.name }
+
+/**
+ * WorkspaceTable is the table of workspaces with their services, status and usage, wherever they are listed. Where
+ * all of them are from one template, showTemplate is false and there is no menu to choose one.
+ */
+export function WorkspaceTable({
+  workspaces,
+  showTemplate = true,
+}: {
+  workspaces: c.Workspace[]
+  showTemplate?: boolean
+}) {
   const usage = useUsage()
   const navigate = useNavigate()
 
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Name</TableHead>
-          <TableHead>Services</TableHead>
-          <TableHead>Status</TableHead>
-          <TableHead>CPU</TableHead>
-          <TableHead>Memory</TableHead>
-          <TableHead className="w-0" />
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {workspaces.map((w) => (
+    <DataTable
+      data={workspaces.map((workspace) => ({
+        workspace,
+        usage: usageOf((metric) => usage.owners([workspace.id], metric)),
+      }))}
+      columns={columns}
+      search={search}
+      facets={showTemplate ? [statusFacet, templateFacet] : [statusFacet]}
+      rowId={(r) => r.workspace.id}
+      defaultSort={{ id: "name", desc: false }}
+      noun="workspaces"
+      actions
+      renderRow={(r) => {
+        const w = r.workspace
+
+        return (
           <TableRow
-            key={w.id}
             className="cursor-pointer"
             onClick={() => {
               void navigate({
@@ -72,14 +113,14 @@ export function WorkspaceTable({ workspaces }: { workspaces: c.Workspace[] }) {
             <TableCell>
               <StatusBadge status={w.status} />
             </TableCell>
-            <UsageCells series={(metric) => usage.owners([w.id], metric)} />
+            <UsageCells row={r.usage} />
             <TableCell onClick={stopRowClick}>
               <WorkspaceMenu workspace={w} />
             </TableCell>
           </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+        )
+      }}
+    />
   )
 }
 
