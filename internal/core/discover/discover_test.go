@@ -1,6 +1,7 @@
 package discover_test
 
 import (
+	"slices"
 	"testing"
 	"testing/fstest"
 
@@ -83,6 +84,68 @@ func TestDetectFindsHowToRunAService(t *testing.T) {
 
 			if got := discover.Detect(c.files); got != c.want {
 				t.Fatalf("got %+v, want %+v", got, c.want)
+			}
+		})
+	}
+}
+
+// What a process service needs on the host: its runtime at the lowest version its project files allow, and its
+// package manager. A wrong version makes `lo up` refuse a machine that is fine.
+func TestNeedsAreTheRuntimeAndPackageManagerWithTheVersionTheFilesAsk(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name  string
+		files fstest.MapFS
+		want  []discover.Need
+	}{
+		{
+			name: "node from engines, with pnpm",
+			files: fstest.MapFS{
+				"package.json":   {Data: []byte(`{"engines": {"node": ">=18.17 <23"}, "scripts": {"dev": "x"}}`)},
+				"pnpm-lock.yaml": {},
+			},
+			want: []discover.Need{{Bin: "node", Version: ">=18.17"}, {Bin: "pnpm"}},
+		},
+		{
+			name: "node from nvmrc, whose version wins over engines",
+			files: fstest.MapFS{
+				"package.json": {Data: []byte(`{"engines": {"node": ">=16"}}`)},
+				".nvmrc":       {Data: []byte("v20.11.0\n")},
+			},
+			want: []discover.Need{{Bin: "node", Version: ">=20.11.0"}, {Bin: "npm"}},
+		},
+		{
+			name: "go from go.mod",
+			files: fstest.MapFS{
+				"go.mod": {Data: []byte("module x\n\ngo 1.25.0\n")},
+			},
+			want: []discover.Need{{Bin: "go", Version: ">=1.25.0"}},
+		},
+		{
+			name: "python from requires-python, with uv",
+			files: fstest.MapFS{
+				"pyproject.toml": {Data: []byte("[project]\nrequires-python = \">=3.11,<4\"\n")},
+				"uv.lock":        {},
+			},
+			want: []discover.Need{{Bin: "python3", Version: ">=3.11"}, {Bin: "uv"}},
+		},
+		{
+			name: "python that no file gives a version",
+			files: fstest.MapFS{
+				"requirements.txt": {Data: []byte("flask\n")},
+			},
+			want: []discover.Need{{Bin: "python3"}},
+		},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := discover.Needs(c.files, discover.Detect(c.files))
+			if !slices.Equal(got, c.want) {
+				t.Errorf("Needs = %+v, want %+v", got, c.want)
 			}
 		})
 	}

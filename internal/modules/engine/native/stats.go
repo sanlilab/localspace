@@ -35,3 +35,9 @@ func (Engine) Stats(ctx context.Context, _ string, handles []contract.Handle) (m
 func (Engine) Capacity(context.Context, string) (contract.Capacity, error) {
 	return contract.Capacity{}, nil
 }
+
+// Limits implements [contract.Limiter]: nothing on the host holds a process to a memory limit, so the supervisor
+// watches it, and a CPU limit has no effect.
+func (Engine) Limits(contract.RunKind) contract.LimitSupport {
+	return contract.LimitSupport{Memory: contract.LimitWatched, CPU: contract.LimitNone}
+}

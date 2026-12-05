@@ -16,6 +16,9 @@ agents.
   `healthReason` gives the reason. `restarts` is how many times localspace started the service again after it
   exited. A service that keeps exiting gets the status `failed`. Something must run `lo ui`, `lo supervise` or `lo mcp`
   for this to work.
+- `up` refuses and starts nothing if a process service must have a program, a library or a version that this machine
+  does not have. The message lists each missing item with a hint. Show it to the user. Do not install system programs
+  yourself.
 - `up` refuses and starts nothing if this machine has less free memory or disk than the workspace used on average.
   Show the message to the user and tell the user to decide if the workspace must start anyway. Call `up` again with
   `anyway: true` only if the user agrees.

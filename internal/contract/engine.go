@@ -83,6 +83,36 @@ type Unit struct {
 	Platform   string   `json:"platform,omitempty"`
 	WorkingDir string   `json:"workingDir,omitempty"`
 	CapAdd     []string `json:"capAdd,omitempty"`
+	// MemoryBytes is the most memory the unit may use, and CPUs the most cores; 0 for no limit. An engine that
+	// reports [LimitEnforced] for a limit applies it; for [LimitWatched] the supervisor does.
+	MemoryBytes uint64  `json:"memoryBytes,omitzero"`
+	CPUs        float64 `json:"cpus,omitzero"`
+}
+
+// Limits are the most a service may use, as a view shows them; 0 is no limit.
+type Limits struct {
+	// Memory is in bytes and CPUs in cores.
+	Memory uint64  `json:"memory,omitzero"`
+	CPUs   float64 `json:"cpus,omitzero"`
+}
+
+// LimitMode is what an engine does with one limit of a unit.
+type LimitMode string
+
+// Limit modes.
+const (
+	// LimitEnforced means the engine holds the unit to the limit, as docker does with cgroups.
+	LimitEnforced LimitMode = "enforced"
+	// LimitWatched means the engine cannot, and the supervisor stops a unit that goes over the limit.
+	LimitWatched LimitMode = "watched"
+	// LimitNone means nothing holds the unit to the limit.
+	LimitNone LimitMode = "none"
+)
+
+// LimitSupport is what an engine does with the limits of units that run as a kind.
+type LimitSupport struct {
+	Memory LimitMode `json:"memory"`
+	CPU    LimitMode `json:"cpu"`
 }
 
 // Handle is what an engine returned when it started a unit; it identifies the live entry for later checks.
@@ -149,4 +179,10 @@ type Engine interface {
 type VolumeSizer interface {
 	// VolumeSizes returns the bytes each volume of endpoint holds, by volume name.
 	VolumeSizes(ctx context.Context, endpoint string) (map[string]int64, error)
+}
+
+// Limiter is an engine that tells how it holds units to their limits. An engine that is not one holds them to none.
+type Limiter interface {
+	// Limits is what the engine does with the limits of units that run as kind.
+	Limits(kind RunKind) LimitSupport
 }

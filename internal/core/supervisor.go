@@ -110,7 +110,7 @@ func (c *Core) warnUnwatched(ru *run, started []string) {
 
 // watched reports whether the template of svc asks the supervisor to do anything for it.
 func watched(svc template.Service) bool {
-	return svc.RestartRules().OnFailure || svc.Health != nil
+	return svc.RestartRules().OnFailure || svc.Health != nil || watchesMemory(svc)
 }
 
 // watch is what the supervisor remembers of one unit between its looks.
@@ -122,6 +122,8 @@ type watch struct {
 	// fails is how many health checks in a row failed, and probed when the last one ran.
 	fails  int
 	probed time.Time
+	// measured is when the memory of the unit was last measured, against its limit.
+	measured time.Time
 }
 
 // supervisor looks at the workspaces of a machine every [superviseEvery].
@@ -252,6 +254,10 @@ func (s *supervisor) watchUnit(ctx context.Context, l *loaded, u db.Unit, svc te
 	rules := svc.RestartRules()
 	health, hasHealth := svc.HealthRules()
 
+	if u.Status == contract.UnitRunning && s.overMemory(ctx, l.row, u, svc, w, rules) {
+		return
+	}
+
 	switch {
 	case (u.Status == contract.UnitExited || u.Status == contract.UnitMissing) && rules.OnFailure:
 		why := u.Name + " exited"
@@ -269,7 +275,7 @@ func (s *supervisor) watchUnit(ctx context.Context, l *loaded, u db.Unit, svc te
 
 		s.restart(ctx, l.row, u, w, rules, u.Name+" is unhealthy", true)
 	default:
-		*w = watch{restarts: w.restarts}
+		*w = watch{restarts: w.restarts, measured: w.measured}
 	}
 }
 

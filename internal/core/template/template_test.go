@@ -252,8 +252,9 @@ func TestContainerMistakesAreReportedAtTheirLines(t *testing.T) {
 	}
 }
 
-// Restart and health values that cannot work are reported at their lines: an unknown policy, durations that are not
-// positive, counts under 1, a oneshot, and a health check with no port to ask.
+// Restart, health, requires and limits values that cannot work are reported at their lines: an unknown policy,
+// durations that are not positive, counts under 1, a oneshot, a health check with no port to ask, a requirement
+// that is not exactly one thing or has a version that is no constraint, and limits that are no size or no CPUs.
 func TestSupervisionMistakesAreReportedAtTheirLines(t *testing.T) {
 	t.Parallel()
 
@@ -276,6 +277,11 @@ func TestSupervisionMistakesAreReportedAtTheirLines(t *testing.T) {
 		{15, `health needs a port to check`},
 		{19, `restart is for a service that keeps running`},
 		{20, `health is for a service that keeps running`},
+		{31, `exactly one of them`},
+		{32, `version goes with a bin or a lib`},
+		{33, `version "soon" is not a constraint`},
+		{34, `memory "lots" is not a size`},
+		{34, `cpus must be more than zero`},
 	}
 
 	if len(report.Problems) != len(want) {

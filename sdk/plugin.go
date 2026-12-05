@@ -57,6 +57,12 @@ type Stater interface {
 	Capacity(ctx context.Context, endpoint string) (Capacity, error)
 }
 
+// Limiter is an engine that tells how it holds units to their limits; see localspace's Limiter contract. An engine
+// that is not one holds them to none, and localspace warns that the limits have no effect.
+type Limiter interface {
+	Limits(run RunKind) LimitSupport
+}
+
 // Stdio connects a command an engine's Exec runs. In is an [*os.File], so a command can read it directly and an
 // [exec.Cmd] does not wait for stdin to end once the command exits.
 type Stdio struct {
@@ -334,6 +340,13 @@ func engineCall(ctx context.Context, e Engine, method string, a Args) (any, erro
 		return nil, e.RemoveOwner(ctx, a.Endpoint, a.Owner)
 	case "Stats", "Capacity":
 		return staterCall(ctx, e, method, a)
+	case "Limits":
+		l, ok := e.(Limiter)
+		if !ok {
+			return nil, Errorf(Unavailable, "the engine does not tell its limits")
+		}
+
+		return l.Limits(a.Run), nil
 	default:
 		return nil, unknown(PointEngine, "", method)
 	}

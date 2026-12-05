@@ -25,7 +25,7 @@ There are two modes. The mode decides the file name.
 | --- | --- |
 | `defaults.ref` | The branch that a repo uses when nothing else selects one. |
 | `repos` | Template mode only. Names of git repositories on this machine. A value is a path, or a mapping with `path` and `ref`. |
-| `services` | The processes and containers. Fields include `repo`, `port`, `expose`, `host`, `aliases` (fixed host names that `lo checkout` points to one workspace), `command`, `install`, `setup`, `ready`, `restart`, `health`, `env`, `depends_on`, `image`, `attrs`, `remotes` and `default`. A container also takes `platform`, `entrypoint`, `args`, `working_dir`, `publish`, `volumes`, `cap_add` and `oneshot` (a job such as a migration that runs to completion before the services that list it in `depends_on`). |
+| `services` | The processes and containers. Fields include `repo`, `port`, `expose`, `host`, `aliases` (fixed host names that `lo checkout` points to one workspace), `command`, `install`, `setup`, `ready`, `restart`, `health`, `requires`, `limits`, `env`, `depends_on`, `image`, `attrs`, `remotes` and `default`. A container also takes `platform`, `entrypoint`, `args`, `working_dir`, `publish`, `volumes`, `cap_add` and `oneshot` (a job such as a migration that runs to completion before the services that list it in `depends_on`). |
 | `resources` | The stateful dependencies. `kind` is `postgres`, `mongo`, `redis`, `s3` or `volume`. Fields include `version`, `seed`, `image` (for example `pgvector/pgvector:pg16`) and `remotes`. |
 | `external` | The parts that the services use and that are external to the workspace. A part is one remote, with a `url` and `attrs`. It can also have a list of sources in `from`, with `service`, `start` and `create`. A source is a service of a different workspace on this machine, or a remote. |
 | `domains` | The domains of the `host` names of the services. |
@@ -39,6 +39,10 @@ It gives the port to the service in the variable `$PORT`. For a process, `$PORT`
 `ready` is how lo tests that a service is ready. If you omit it, lo opens a TCP connection to the port. Set `ready: /health` for an HTTP check. A service with no `port` is ready when it starts.
 
 `restart: on-failure` starts a service again when it exits. A service that you stopped stays stopped. `health: /health` checks a running service each 30 seconds with the rules of `ready`. `health: {check: /health, restart: true}` restarts it when it is unhealthy. For the two fields, a supervisor must run: `lo ui`, `lo supervise` or `lo mcp` starts one.
+
+`requires` lists the things that a service that runs as a process must find on this machine: `{bin: python3, version: ">=3.11"}`, `{lib: libpq}` or `{check: "pg_config --version", hint: "brew install libpq"}`. Each item can have a `hint`. Discovery adds the runtime and the package manager of the service. `lo up` and `lo restart` stop with a list of the missing items before they start a service. `lo up --check` makes the check and starts nothing.
+
+`limits: {memory: 512m, cpus: 1.5}` sets the most memory and CPUs that a service can use. Docker holds a container to the two limits. For a process, the supervisor stops the service when it uses more memory than the limit, and the cpus limit has no effect. `lo up` shows a warning for a limit that has no effect.
 
 `depends_on` is optional, also for an external part. Without it, a service starts after the services that it references. `lo up` also starts a linked workspace that a reference reaches, if the part has `start: true`. With `depends_on`, the service also does not start when the item fails or is not available.
 

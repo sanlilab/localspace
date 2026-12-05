@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/docker/go-units"
@@ -572,7 +573,26 @@ func serviceCells(s contract.ServiceState) (string, string) {
 		addr += " (restart for " + strings.Join(s.RestartFor, ", ") + ")"
 	}
 
-	return string(s.Run), addr
+	return string(s.Run) + limitsText(s.Limits), addr
+}
+
+// limitsText is the limits of a service as its run cell adds them: " (512MiB max, 1.5 CPUs max)".
+func limitsText(l *contract.Limits) string {
+	if l == nil {
+		return ""
+	}
+
+	var parts []string
+
+	if l.Memory > 0 {
+		parts = append(parts, bytesSize(l.Memory)+" max")
+	}
+
+	if l.CPUs > 0 {
+		parts = append(parts, strconv.FormatFloat(l.CPUs, 'f', -1, 64)+" CPUs max")
+	}
+
+	return " (" + strings.Join(parts, ", ") + ")"
 }
 
 // describeRemote is a remote as a table cell shows it: the remote of the template or the URL entered, the URL, and why

@@ -800,7 +800,7 @@ func serviceState(t template.Template, u db.Unit) contract.ServiceState {
 		Name: u.Name, Image: t.Services[u.Name].Image, Run: contract.RunKind(u.Run), Engine: u.Engine,
 		Status: u.Status, HostPort: int(u.HostPort.Int64), Framework: u.Framework, Command: u.Command, Setup: u.Setup,
 		StartedAt: startedAt(u), Uses: resourceUses(t, u.Name), Refers: serviceRefers(t, u.Name),
-		Restarts: int(u.Restarts),
+		Restarts: int(u.Restarts), Limits: limitsOf(t.Services[u.Name]),
 	}
 	if u.Status == contract.UnitRunning {
 		s.Health, s.HealthReason = u.Health, u.HealthReason

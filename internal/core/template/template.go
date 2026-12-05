@@ -24,6 +24,7 @@ import (
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/ref"
 	"github.com/sanlilab/localspace/internal/core/remote"
+	"github.com/sanlilab/localspace/internal/core/require"
 )
 
 // FileName is the template file inside a template's directory.
@@ -101,8 +102,13 @@ type Service struct {
 	Env     map[string]string `yaml:"env"`
 	Ready   string            `yaml:"ready"`
 	// Restart and Health supervise the running service; nil when the template sets none.
-	Restart   *Restart `yaml:"restart"`
-	Health    *Health  `yaml:"health"`
+	Restart *Restart `yaml:"restart"`
+	Health  *Health  `yaml:"health"`
+	// Requires are what a service that runs on the host needs this machine to have: programs, libraries and checks.
+	// Up refuses to start it while one is missing.
+	Requires []require.Spec `yaml:"requires"`
+	// Limits cap what the service may use.
+	Limits    *Limits  `yaml:"limits"`
 	OnSwitch  string   `yaml:"on_switch"`
 	RebuildOn []string `yaml:"rebuild_on"`
 	// Shareable lets workspaces share one instance of the service; the template's author asserts it depends on
@@ -483,6 +489,8 @@ func (c *checker) checkServices() {
 		c.checkRun(at, s)
 		c.checkContainer(at, s)
 		c.checkSupervision(at, s)
+		c.checkRequires(at, s)
+		c.checkLimits(at, s)
 		c.checkMounts(at, s)
 		c.checkServiceRemotes(at, name, s)
 		c.checkDependsOn(at, name, s)

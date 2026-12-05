@@ -79,6 +79,12 @@ func notOurs(u sdk.Unit, e *entry) error {
 // Runs implements [sdk.Engine].
 func (Engine) Runs() []sdk.RunKind { return []sdk.RunKind{sdk.RunProcess} }
 
+// Limits implements [sdk.Limiter]: localspace's supervisor holds an app to a memory limit, measuring its whole
+// process group as the native engine does, and a CPU limit has no effect.
+func (Engine) Limits(sdk.RunKind) sdk.LimitSupport {
+	return sdk.LimitSupport{Memory: sdk.LimitWatched, CPU: sdk.LimitNone}
+}
+
 // Endpoint implements [sdk.Engine]: the PM2_HOME pm2 uses, ~/.pm2 unless the environment says otherwise.
 func (Engine) Endpoint(context.Context) (string, error) {
 	if _, err := exec.LookPath("pm2"); err != nil {

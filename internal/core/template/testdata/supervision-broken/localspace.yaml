@@ -23,3 +23,12 @@ services:
     run: process
     health: {check: ./heartbeat.sh, retries: 2}
     restart: {delay: 2s}
+  tools:
+    repo: app
+    run: process
+    requires:
+      - {bin: python3, version: ">=3.11", hint: brew install python}
+      - {bin: node, lib: libpq}
+      - {check: ./x.sh, version: ">=1"}
+      - {bin: go, version: soon}
+    limits: {memory: lots, cpus: 0}

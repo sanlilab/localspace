@@ -49,6 +49,7 @@ func upCommand(i do.Injector) *cobra.Command {
 		services []string
 		envFlags []string
 		yes      bool
+		check    bool
 	)
 
 	cmd := &cobra.Command{
@@ -69,7 +70,7 @@ func upCommand(i do.Injector) *cobra.Command {
 				}
 
 				r := contract.UpRequest{
-					Name: name, Services: services, Env: flags, Anyway: yes, AllowDomains: yes,
+					Name: name, Services: services, Env: flags, Anyway: yes, AllowDomains: yes, Check: check,
 					Progress: func(ev contract.Event) {
 						_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s %s %s\n", ev.Type, ev.Unit, ev.Message)
 					},
@@ -91,6 +92,10 @@ func upCommand(i do.Injector) *cobra.Command {
 			func(w io.Writer, r contract.UpResult) error {
 				writeWarnings(w, r.Warnings)
 
+				if check {
+					_, _ = fmt.Fprintln(w, "this machine has what the services need; nothing started")
+				}
+
 				if err := writeWorkspace(w, r.Workspace); err != nil {
 					return err
 				}
@@ -107,6 +112,8 @@ func upCommand(i do.Injector) *cobra.Command {
 	cmd.Flags().StringSliceVar(&services, "service", nil,
 		"start only these `service`s, the services in their depends_on, and the resources that they use")
 	cmd.Flags().StringArrayVar(&envFlags, "env", nil, "service.KEY=value for this run, repeatable")
+	cmd.Flags().BoolVar(&check, "check", false,
+		"check that this machine has the programs and libraries that the services must have, and start nothing")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false,
 		"skip the prompts. Start when this machine has less free memory or disk than the workspace uses on average. "+
 			"Add the domains of the template that this machine does not answer")

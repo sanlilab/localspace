@@ -145,6 +145,10 @@ func (c *Core) upHeld(
 		return contract.UpResult{}, err
 	}
 
+	if done, checked, checkErr := c.checkStart(ctx, l, ownServices(l, services), r.Check, restarting != nil); done {
+		return checked, checkErr
+	}
+
 	if err = c.upShared(ctx, l, ru, services); err != nil {
 		return contract.UpResult{}, err
 	}
@@ -166,6 +170,7 @@ func (c *Core) upHeld(
 	}
 
 	c.warnUnwatched(ru, ownServices(l, services))
+	c.warnLimits(ru, ownServices(l, services))
 
 	ws, err := c.settle(ctx, l)
 
@@ -188,6 +193,11 @@ func (c *Core) Restart(ctx context.Context, r contract.UpRequest) (contract.UpRe
 
 // restartHeld is [Core.Restart] for a caller that holds the workspace.
 func (c *Core) restartHeld(ctx context.Context, row db.Workspace, r contract.UpRequest) (contract.UpResult, error) {
+	// Before anything stops: a restart that cannot start again leaves the service running.
+	if err := c.checkRestart(ctx, row, r.Services); err != nil {
+		return contract.UpResult{}, err
+	}
+
 	restarting, err := c.markRestarting(ctx, row, r.Services, r.Progress)
 	// However the restart ends, no unit is left reading restarting; it reads what its engine says.
 	defer c.settleRestarting(context.WithoutCancel(ctx), row)
@@ -740,6 +750,8 @@ func (c *Core) unitOf(ru *run, name string, vars []contract.EnvVar) contract.Uni
 		Command: s.Command, Env: withColor(env.Map(vars)), Port: s.Port, HostPort: int(unit.HostPort.Int64),
 		LogFile: c.logFile(l.row.Slug, name),
 	}
+	u.MemoryBytes, u.CPUs = s.LimitValues()
+
 	if s.FromSource() {
 		u.Dir = filepath.Join(ru.paths[repo], s.Dir)
 	}

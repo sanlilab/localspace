@@ -88,6 +88,26 @@ type Unit struct {
 	Platform    string            `json:"platform,omitempty"`
 	WorkingDir  string            `json:"workingDir,omitempty"`
 	CapAdd      []string          `json:"capAdd,omitempty"`
+	// MemoryBytes is the most memory the unit may use, and CPUs the most cores; 0 for no limit.
+	MemoryBytes uint64  `json:"memoryBytes,omitzero"`
+	CPUs        float64 `json:"cpus,omitzero"`
+}
+
+// LimitMode is what an engine does with one limit of a unit: it holds the unit to it, or localspace's supervisor
+// watches the unit and stops it when it goes over, or nothing holds it.
+type LimitMode string
+
+// Limit modes.
+const (
+	LimitEnforced LimitMode = "enforced"
+	LimitWatched  LimitMode = "watched"
+	LimitNone     LimitMode = "none"
+)
+
+// LimitSupport is what an engine does with the limits of units that run as a kind.
+type LimitSupport struct {
+	Memory LimitMode `json:"memory"`
+	CPU    LimitMode `json:"cpu"`
 }
 
 // Handle identifies a unit an engine started.
@@ -208,6 +228,8 @@ type Args struct {
 	Address   *Address          `json:"address,omitempty"`
 	// Handles are the units an engine measures.
 	Handles []Handle `json:"handles,omitempty"`
+	// Run is the run kind an engine tells its limit support for.
+	Run RunKind `json:"run,omitempty"`
 	// Argv is the command an engine's Exec runs.
 	Argv []string `json:"argv,omitempty"`
 	// CommandArgs are a command's arguments.

@@ -74,6 +74,15 @@ func supervised(t *testing.T, services string) (*core.Core, *crashEngine, func(c
 	t.Helper()
 
 	engine := &crashEngine{up: map[string]bool{}, starts: map[string]int{}}
+	c, tick := supervisedOn(t, engine, services)
+
+	return c, engine, tick
+}
+
+// supervisedOn is [supervised] on engine.
+func supervisedOn(t *testing.T, engine contract.Engine, services string) (*core.Core, func(context.Context)) {
+	t.Helper()
+
 	i := do.New()
 	do.ProvideNamedValue[contract.Engine](i, "engine.native", engine)
 
@@ -91,7 +100,7 @@ services:
 		t.Fatal(err)
 	}
 
-	return c, engine, c.NewSupervisor()
+	return c, c.NewSupervisor()
 }
 
 // serviceOf is the state of service name of workspace shop-a.

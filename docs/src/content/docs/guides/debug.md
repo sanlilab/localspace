@@ -32,6 +32,8 @@ A supervisor does this work. One supervisor runs on a machine, and these start i
 
 If a supervisor stops, a different one takes over in 30 seconds. `lo up` and `lo restart` show a warning when a service has `restart` or `health` and no supervisor runs.
 
+A service can also use too much memory. Set `limits: {memory: 512m}` on the service. For a process, the supervisor stops the service when it goes over the limit. See [limits](/localspace/reference/template/#limits).
+
 `lo ls <workspace>` shows the result in the status of the service:
 
 ```text

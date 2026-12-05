@@ -111,6 +111,8 @@ type ServiceState struct {
 	HealthReason string `json:"healthReason,omitempty"`
 	// Restarts is how many times lo started the service again by itself since the user last started it.
 	Restarts int `json:"restarts,omitzero"`
+	// Limits are the most memory and CPUs the template lets the service use; nil when it sets none.
+	Limits *Limits `json:"limits,omitempty"`
 	// PublicURL is the address the service was started with while it runs, and the one it gets on its next start
 	// otherwise.
 	PublicURL string `json:"publicUrl,omitempty"`

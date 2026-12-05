@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -376,7 +377,7 @@ func runFlags(u contract.Unit, name string) []string {
 	return append(append(args, passFlags(u)...), containerFlags(u)...)
 }
 
-// containerFlags are the options of u's container: its platform, working directory, capabilities and entrypoint.
+// containerFlags are the options of u's container: its platform, working directory, capabilities, limits and entrypoint.
 func containerFlags(u contract.Unit) []string {
 	var args []string
 
@@ -390,6 +391,14 @@ func containerFlags(u contract.Unit) []string {
 
 	for _, c := range u.CapAdd {
 		args = append(args, "--cap-add", c)
+	}
+
+	if u.MemoryBytes > 0 {
+		args = append(args, "--memory", strconv.FormatUint(u.MemoryBytes, 10))
+	}
+
+	if u.CPUs > 0 {
+		args = append(args, "--cpus", strconv.FormatFloat(u.CPUs, 'f', -1, 64))
 	}
 
 	switch {

@@ -89,6 +89,20 @@ type TemplateService struct {
 	// Restart and Health are the template's rules with the defaults filled in; nil when it sets none.
 	Restart *TemplateRestart `json:"restart,omitempty"`
 	Health  *TemplateHealth  `json:"health,omitempty"`
+	// Requires are what the service needs this machine to have when it runs as a process.
+	Requires []TemplateRequirement `json:"requires,omitempty"`
+	// Limits are the most memory and CPUs the service may use; nil when the template sets none.
+	Limits *Limits `json:"limits,omitempty"`
+}
+
+// TemplateRequirement is one thing a service needs: a program (Bin), a system library (Lib) or a command that must
+// exit 0 (Check), with a Version constraint for the first two and a Hint that says how to get it.
+type TemplateRequirement struct {
+	Bin     string `json:"bin,omitempty"`
+	Lib     string `json:"lib,omitempty"`
+	Check   string `json:"check,omitempty"`
+	Version string `json:"version,omitempty"`
+	Hint    string `json:"hint,omitempty"`
 }
 
 // TemplateRestart is the restart rules of a service. Delay and Window are durations such as 1s and 10m.

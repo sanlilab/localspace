@@ -265,6 +265,11 @@ export interface UpRequest {
    * refuses with a [DomainsError].
    */
   allowDomains: boolean;
+  /**
+   * Check only checks what the services need on this machine, and starts nothing: a refusal lists what is
+   * missing.
+   */
+  check: boolean;
 }
 /**
  * UpResult is the workspace after `lo up` and the units that failed to start, with warnings such as a service that
@@ -434,6 +439,45 @@ export interface Unit {
   platform?: string;
   workingDir?: string;
   capAdd?: string[];
+  /**
+   * MemoryBytes is the most memory the unit may use, and CPUs the most cores; 0 for no limit. An engine that
+   * reports [LimitEnforced] for a limit applies it; for [LimitWatched] the supervisor does.
+   */
+  memoryBytes?: number /* uint64 */;
+  cpus?: number /* float64 */;
+}
+/**
+ * Limits are the most a service may use, as a view shows them; 0 is no limit.
+ */
+export interface Limits {
+  /**
+   * Memory is in bytes and CPUs in cores.
+   */
+  memory?: number /* uint64 */;
+  cpus?: number /* float64 */;
+}
+/**
+ * LimitMode is what an engine does with one limit of a unit.
+ */
+export type LimitMode = string;
+/**
+ * LimitEnforced means the engine holds the unit to the limit, as docker does with cgroups.
+ */
+export const LimitEnforced: LimitMode = "enforced";
+/**
+ * LimitWatched means the engine cannot, and the supervisor stops a unit that goes over the limit.
+ */
+export const LimitWatched: LimitMode = "watched";
+/**
+ * LimitNone means nothing holds the unit to the limit.
+ */
+export const LimitNone: LimitMode = "none";
+/**
+ * LimitSupport is what an engine does with the limits of units that run as a kind.
+ */
+export interface LimitSupport {
+  memory: LimitMode;
+  cpu: LimitMode;
 }
 /**
  * Handle is what an engine returned when it started a unit; it identifies the live entry for later checks.
@@ -478,6 +522,10 @@ export type Engine = any;
  * that cannot measure them, leaves resource data sizes unknown.
  */
 export type VolumeSizer = any;
+/**
+ * Limiter is an engine that tells how it holds units to their limits. An engine that is not one holds them to none.
+ */
+export type Limiter = any;
 
 //////////
 // source: error.go
@@ -1333,6 +1381,25 @@ export interface TemplateService {
    */
   restart?: TemplateRestart;
   health?: TemplateHealth;
+  /**
+   * Requires are what the service needs this machine to have when it runs as a process.
+   */
+  requires?: TemplateRequirement[];
+  /**
+   * Limits are the most memory and CPUs the service may use; nil when the template sets none.
+   */
+  limits?: Limits;
+}
+/**
+ * TemplateRequirement is one thing a service needs: a program (Bin), a system library (Lib) or a command that must
+ * exit 0 (Check), with a Version constraint for the first two and a Hint that says how to get it.
+ */
+export interface TemplateRequirement {
+  bin?: string;
+  lib?: string;
+  check?: string;
+  version?: string;
+  hint?: string;
 }
 /**
  * TemplateRestart is the restart rules of a service. Delay and Window are durations such as 1s and 10m.
@@ -1838,6 +1905,10 @@ export interface ServiceState {
    * Restarts is how many times lo started the service again by itself since the user last started it.
    */
   restarts?: number /* int */;
+  /**
+   * Limits are the most memory and CPUs the template lets the service use; nil when it sets none.
+   */
+  limits?: Limits;
   /**
    * PublicURL is the address the service was started with while it runs, and the one it gets on its next start
    * otherwise.

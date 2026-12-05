@@ -298,6 +298,9 @@ type UpRequest struct {
 	// AllowDomains adds the template's domains that this machine has not approved to the settings; without it Up
 	// refuses with a [DomainsError].
 	AllowDomains bool `json:"allowDomains"`
+	// Check only checks what the services need on this machine, and starts nothing: a refusal lists what is
+	// missing.
+	Check bool `json:"check"`
 }
 
 // UpResult is the workspace after `lo up` and the units that failed to start, with warnings such as a service that

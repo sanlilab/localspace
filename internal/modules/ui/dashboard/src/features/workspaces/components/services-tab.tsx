@@ -103,7 +103,7 @@ export function ServicesTab({ workspace }: { workspace: c.Workspace }) {
                 {s && !r.remote && <RestartMark workspace={name} service={s} />}
               </div>
             </TableCell>
-            {r.remote ? <NoUsageCells /> : <UsageCells row={r.usage} />}
+            {r.remote ? <NoUsageCells /> : <UsageCells row={r.usage} memoryLimit={s?.limits?.memory} />}
             <TableCell onClick={stopRowClick}>
               {r.remote && (s ? <RemoteLink remote={r.remote} /> : <ExternalCell remote={r.remote} />)}
               {s?.publicUrl && !r.remote && <PublicURL url={s.publicUrl} next={s.nextUrl} className="max-w-72" />}

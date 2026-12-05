@@ -125,6 +125,8 @@ A service runs in one of two ways:
 | `ready`                                                                                     | string                                      | A connection to the `port`                                   | How localspace tells that the service is ready. See [ready](#ready).                                                                                                                |
 | `restart`                                                                                   | `on-failure`, `no` or a mapping             | `no`                                                         | Start the service again when it exits. See [restart](#restart).                                                                                                                     |
 | `health`                                                                                    | string or mapping                           | none                                                         | Check the service while it runs. See [health](#health).                                                                                                                             |
+| `requires`                                                                                  | list of mappings                            | none                                                         | The programs, libraries and checks that a process service must find on your machine. See [prerequisites](#prerequisites).                                                           |
+| `limits`                                                                                    | mapping                                     | none                                                         | The most memory and CPUs that the service can use. See [limits](#limits).                                                                                                           |
 | `on_switch`                                                                                 | `restart`, `rebuild` or `none`              | `restart`                                                    | The action that `lo set` takes to a running service when the code changes. Invalid with `image`.                                                                                    |
 | `rebuild_on`                                                                                | list of strings                             | none                                                         | Paths that make `lo set` rebuild the service when they change. Invalid with `image`.                                                                                                |
 | `shareable`                                                                                 | boolean                                     | `false`                                                      | Let workspaces share one instance of the service.                                                                                                                                   |
@@ -241,6 +243,95 @@ These are problems:
 - A `health` with no `port` and with a `check` that is not a command.
 
 A service that a shared instance runs has no restart and no health checks.
+
+### Prerequisites
+
+`requires` lists the things that a service that runs as a process must find on your machine. `lo up` and `lo restart` check the list before they start a service. A service that runs as a container skips the check, because its image has these things. A service that moves from a container to a process gets the check.
+
+```yaml
+services:
+  api:
+    run: process
+    requires:
+      - bin: python3
+        version: ">=3.11"
+      - lib: libpq
+      - check: pg_config --version
+        hint: brew install libpq
+```
+
+Each item has one of `bin`, `lib` and `check`:
+
+| Field     | Type   | Meaning                                                                                                                                                                                       |
+| --------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bin`     | string | A program on `PATH`. With a `version`, localspace runs `<bin> --version` and reads the first version number in the output. For `go`, it runs `go version`. A run ends after 5 seconds.        |
+| `lib`     | string | A system library. localspace runs `pkg-config`. With a `version`, it compares the output of `pkg-config --modversion`. A machine without `pkg-config` gets a problem that names `pkg-config`. |
+| `check`   | string | A shell command that localspace runs in the directory of the service. The item is met when the command exits with 0.                                                                          |
+| `version` | string | A constraint for `bin` or `lib`.                                                                                                                                                              |
+| `hint`    | string | A text that tells how to meet the item. localspace shows it when the item fails. Each kind of item can have a `hint`.                                                                         |
+
+A `version` is an operator and a number, `x`, `x.y` or `x.y.z`. The operators are `>=`, `>`, `<=`, `<`, `=` and `~`, which holds the major and minor version. A number without an operator means `=`. A constraint compares only the parts that it writes, so `3.11.4` meets `>=3.11` and `=3.11`, and does not meet `>3.11`. Write the value in quotes, because `>` starts a block in YAML.
+
+Discovery adds the items that a process service must have, when it finds the language and the package manager in the source:
+
+| Discovery finds                                                 | Item        | Version of the item                                            |
+| --------------------------------------------------------------- | ----------- | -------------------------------------------------------------- |
+| A Node framework                                                | `node`      | `.nvmrc`, `.node-version`, or `engines.node` of `package.json` |
+| Go                                                              | `go`        | The `go` line of `go.mod`                                      |
+| Python, FastAPI, Django or Flask                                | `python3`   | `.python-version`, or `requires-python` of `pyproject.toml`    |
+| Ruby or Rails                                                   | `ruby`      | none                                                           |
+| PHP or Laravel                                                  | `php`       | none                                                           |
+| The package manager of the install step, such as `pnpm` or `uv` | The manager | none                                                           |
+
+The version is the lowest version that the files accept, written as `>=`. A `bin` in `requires` replaces the discovered item of the same name. An `install` in the template removes the discovered package manager.
+
+When an item is missing, `lo up` stops with the code `conflict`. The message lists each problem of each service, with its hint. Nothing starts. `lo up --check` makes the same check and starts nothing. When the supervisor cannot restart a service for the same reason, the event tells the problem.
+
+These are problems:
+
+- An item without one of `bin`, `lib` and `check`, or with more than one.
+- A `version` on a `check`.
+- A `version` that is not a constraint.
+
+### Limits
+
+`limits` sets the most memory and CPUs that a service can use.
+
+```yaml
+services:
+  api:
+    limits: { memory: 512m, cpus: 1.5 }
+```
+
+| Field    | Type           | Meaning                                                                                                               |
+| -------- | -------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `memory` | string         | A size with a unit: `k`, `m` or `g`, also written `kb`, `mb` or `gb`, in uppercase or lowercase. 1 `k` is 1024 bytes. |
+| `cpus`   | number above 0 | The number of cores. `1.5` is one core and a half.                                                                    |
+
+Each engine holds a service to a limit in a different way:
+
+| Engine                      | `memory`                                                                           | `cpus`                             |
+| --------------------------- | ---------------------------------------------------------------------------------- | ---------------------------------- |
+| `docker`, for a container   | Enforced. Docker applies `--memory`.                                               | Enforced. Docker applies `--cpus`. |
+| `native`, for a process     | Watched. The supervisor stops the service when it uses more memory than the limit. | No effect                          |
+| `pm2` plugin, for a process | Watched, as for `native`.                                                          | No effect                          |
+| A different plugin engine   | No effect, unless the plugin tells the core that it holds the limit.               | No effect                          |
+
+localspace does not use cgroups for a process on Linux. A user cannot rely on cgroups without administrator rights.
+
+`lo up` shows a warning for each limit that has no effect, for example `api: the cpus limit has no effect on a process service`. `lo template validate` does not know the engine, so it shows no warning.
+
+A watched memory limit works in this way. The supervisor measures the memory of the process group of the service each 10 seconds, as `lo stats` does. When the service uses more than the limit, the supervisor stops it. The status is `failed`, and the event tells the memory that the service used. With `restart: on-failure`, the service starts again with the rules of [restart](#restart), as after an exit.
+
+A supervisor must run. `lo up` shows a warning when none runs.
+
+`lo ls <workspace>` shows the limits in the run of the service, for example `process (512MiB max, 1.5 CPUs max)`. The dashboard shows the memory limit after the memory that the service uses.
+
+These are problems:
+
+- A `memory` that is not a size with a unit.
+- A `cpus` that is not more than zero.
+- A `limits` mapping with no `memory` and no `cpus`.
 
 ### Dependencies
 

@@ -99,3 +99,8 @@ func (e Engine) Capacity(ctx context.Context, endpoint string) (contract.Capacit
 
 	return c, nil
 }
+
+// Limits implements [contract.Limiter]: docker holds a container to both limits.
+func (Engine) Limits(contract.RunKind) contract.LimitSupport {
+	return contract.LimitSupport{Memory: contract.LimitEnforced, CPU: contract.LimitEnforced}
+}

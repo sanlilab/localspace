@@ -10,8 +10,11 @@ import (
 	"slices"
 	"time"
 
+	"github.com/samber/lo"
+
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/discover"
+	"github.com/sanlilab/localspace/internal/core/require"
 	"github.com/sanlilab/localspace/internal/core/state/db"
 	"github.com/sanlilab/localspace/internal/core/template"
 )
@@ -143,6 +146,7 @@ func (c *Core) summarize(
 			Setup: setup, Port: svc.Port, Expose: svc.Expose, Shared: svc.Shared, Shareable: svc.CanShare(),
 			Remotes: templateRemotes(svc.Remotes), DefaultRemote: svc.Default,
 			Attrs: slices.Sorted(maps.Keys(svc.Attrs)), Restart: templateRestart(svc), Health: templateHealth(svc),
+			Requires: templateRequires(svc), Limits: limitsOf(svc),
 		})
 	}
 
@@ -268,4 +272,21 @@ func templateHealth(svc template.Service) *contract.TemplateHealth {
 		Check: svc.Health.Check, Every: h.Every.String(), Timeout: h.Timeout.String(), Retries: h.Retries,
 		Restart: h.Restart,
 	}
+}
+
+// templateRequires are the requirements of svc as a view shows them.
+func templateRequires(svc template.Service) []contract.TemplateRequirement {
+	return lo.Map(svc.Requires, func(r require.Spec, _ int) contract.TemplateRequirement {
+		return contract.TemplateRequirement{Bin: r.Bin, Lib: r.Lib, Check: r.Check, Version: r.Version, Hint: r.Hint}
+	})
+}
+
+// limitsOf is the limits of svc as a view shows them; nil when the template sets none.
+func limitsOf(svc template.Service) *contract.Limits {
+	memory, cpus := svc.LimitValues()
+	if memory == 0 && cpus == 0 {
+		return nil
+	}
+
+	return &contract.Limits{Memory: memory, CPUs: cpus}
 }

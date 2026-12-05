@@ -123,6 +123,16 @@ func (e *remoteEngine) Capacity(ctx context.Context, endpoint string) (contract.
 	return out, err
 }
 
+// Limits implements [contract.Limiter]. A plugin's engine that does not tell holds units to none of their limits.
+func (e *remoteEngine) Limits(kind contract.RunKind) contract.LimitSupport {
+	var out contract.LimitSupport
+	if err := e.call(context.Background(), "Limits", sdk.Args{Run: sdk.RunKind(kind)}, &out); err != nil {
+		return contract.LimitSupport{Memory: contract.LimitNone, CPU: contract.LimitNone}
+	}
+
+	return out
+}
+
 func (e *remoteEngine) RunOnce(context.Context, contract.Unit, []string, io.Reader) (string, error) {
 	return "", contract.Errorf(contract.Unavailable, "engine %s is a plugin, which cannot run one-off containers",
 		e.name)

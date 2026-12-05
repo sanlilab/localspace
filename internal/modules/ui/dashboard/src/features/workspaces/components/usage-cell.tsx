@@ -33,30 +33,32 @@ export function usageColumns<T>(of: (row: T) => UsageRow): ColumnSpec<T>[] {
 
 /**
  * UsageCells are the CPU and memory cells of a table row: for each, a chart of the last samples and the latest value
- * in the metric's color, with the share of the total in its tooltip.
+ * in the metric's color, with the share of the total in its tooltip. A memoryLimit, the most the template lets the
+ * unit use, shows after the memory value.
  */
-export function UsageCells({ row }: { row: UsageRow }) {
+export function UsageCells({ row, memoryLimit }: { row: UsageRow; memoryLimit?: number }) {
   return (
     <>
       <TableCell>
         <UsageCell series={row.cpu} />
       </TableCell>
       <TableCell>
-        <UsageCell series={row.memory} />
+        <UsageCell series={row.memory} limit={memoryLimit} />
       </TableCell>
     </>
   )
 }
 
-function UsageCell({ series }: { series: Series }) {
+function UsageCell({ series, limit }: { series: Series; limit?: number }) {
   const share =
     series.total > 0 ? `${((series.latest / series.total) * 100).toFixed(1)}% of ${totalLabel(series)}` : undefined
 
   return (
     <div className="flex items-center gap-2" title={share}>
       <Sparkline values={series.values} floor={chartTop(series)} className={metrics[series.metric].text} />
-      <span className="w-14 text-xs text-muted-foreground tabular-nums">
+      <span className={`${limit === undefined ? "w-14" : "w-32"} text-xs text-muted-foreground tabular-nums`}>
         {formatUsage(series.metric, series.latest)}
+        {limit !== undefined && ` / ${formatBytes(limit)}`}
       </span>
     </div>
   )
