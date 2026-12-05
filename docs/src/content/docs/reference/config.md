@@ -54,8 +54,8 @@ The proxy gives public URLs to the services with `expose: true`. See the [public
 | `proxy.domain`     | string              | `lo`                    | The suffix of the host names in `domain` mode. It is one or more DNS labels with dots between them, such as `lo` or `acme.lo`. See below.                 |
 | `proxy.host`       | string              | `{service}.{workspace}` | The order of the service and the workspace in a host name. The values are `{service}.{workspace}` and `{workspace}.{service}`.                            |
 | `proxy.https`      | boolean             | `true`                  | The scheme of the public URLs. `true` gives `https`. A template can replace this with its field `https`.                                                  |
-| `proxy.http_port`  | integer             | `7080`                  | The port of the proxy for HTTP.                                                                                                                           |
-| `proxy.https_port` | integer             | `7443`                  | The port of the proxy for HTTPS.                                                                                                                          |
+| `proxy.http_port`  | integer             | `80`                    | The port of the proxy for HTTP. If it is busy, the proxy uses `7080`.                                                                                     |
+| `proxy.https_port` | integer             | `443`                   | The port of the proxy for HTTPS. If it is busy, the proxy uses `7443`.                                                                                    |
 | `proxy.ip`         | `loopback` or `lan` | `loopback`              | The IP address in `ip` mode. `loopback` is `127.0.0.1`. `lan` is the address of the machine in the local network.                                         |
 | `proxy.dns_port`   | integer             | `7053`                  | The port, on `127.0.0.1`, of the DNS server that answers the names in the domain.                                                                         |
 
@@ -155,8 +155,8 @@ proxy:
   domain: lo
   host: "{service}.{workspace}"
   https: true
-  http_port: 7080
-  https_port: 7443
+  http_port: 80
+  https_port: 443
   dns_port: 7053
 
 templates:

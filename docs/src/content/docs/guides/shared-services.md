@@ -44,7 +44,7 @@ A resource that only the shared service uses belongs to the shared instance. For
 2. Run `lo up shop-a`. `lo up` also starts the shared instance.
 3. Run `lo new shop-b --template shopping --share customer`, then `lo up shop-b`. The workspace `shop-b` uses the same instance as `shop-a`.
 
-The services of the workspace use the shared service with their usual references, for example `${customer.internal_url}`. If the service is exposed, its public URL has the reserved workspace name `shared`, for example `https://customer-main.shared.lo:7443`. The first part of the host name has the service and the ref.
+The services of the workspace use the shared service with their usual references, for example `${customer.internal_url}`. If the service is exposed, its public URL has the reserved workspace name `shared`, for example `https://customer-main.shared.lo`. The first part of the host name has the service and the ref.
 
 An instance has a template, a service and a ref. The ref is the branch or commit of the source that the service runs. For a service with an image, the image is the ref. Workspaces of one template that use the same service at the same ref use one instance. A workspace with a different ref makes a different instance.
 

@@ -284,15 +284,25 @@ func (c *Core) reserveProxyPorts(ctx context.Context, p contract.Proxy, move boo
 
 	var ports contract.ProxyPorts
 
-	if ports.HTTP, err = reserve(httpName, set.HTTPPort); err != nil {
+	if ports.HTTP, err = reserve(httpName, preferred(ctx, set.HTTPPort, config.FallbackHTTPPort)); err != nil {
 		return contract.ProxyPorts{}, err
 	}
 
-	if ports.HTTPS, err = reserve("https", set.HTTPSPort); err != nil {
+	if ports.HTTPS, err = reserve(httpsName, preferred(ctx, set.HTTPSPort, config.FallbackHTTPSPort)); err != nil {
 		return contract.ProxyPorts{}, err
 	}
 
 	return ports, nil
+}
+
+// preferred is the port the proxy tries first: the configured one, else, when another program holds it, the fallback
+// when that one is free, so a busy 443 gives 7443 rather than a port of the workspaces' range.
+func preferred(ctx context.Context, configured, fallback int) int {
+	if port.Free(ctx, configured) || !port.Free(ctx, fallback) {
+		return configured
+	}
+
+	return fallback
 }
 
 // reservePublicPorts settles the proxy's ports before a workspace with exposed services starts, so the public URLs
@@ -488,10 +498,49 @@ func (c *Core) applyProxy(ctx context.Context, move bool) (int, error) {
 	}
 
 	if err = p.Apply(ctx, routes, ports); err != nil {
-		return len(routes), contract.Errorf(contract.Unavailable, "proxy: %w%s", err, privilegedHint(ports))
+		// An engine that cannot publish a port below 1024, such as rootless Docker, gets the fallback ports.
+		fallback, moved := c.fallBackFromPrivileged(ctx, ports)
+		if !moved || p.Apply(ctx, routes, fallback) != nil {
+			return len(routes), contract.Errorf(contract.Unavailable, "proxy: %w%s", err, privilegedHint(ports))
+		}
 	}
 
 	return len(routes), nil
+}
+
+// fallBackFromPrivileged records the fallback ports in place of ports below 1024 that the proxy failed to start on,
+// and returns the ports to try again with; moved is false when no port was below 1024 or nothing could move.
+func (c *Core) fallBackFromPrivileged(ctx context.Context, ports contract.ProxyPorts) (contract.ProxyPorts, bool) {
+	lo, hi, err := port.ParseRange(c.settings.Ports)
+	if err != nil {
+		return ports, false
+	}
+
+	out, moved := ports, false
+
+	for _, p := range []struct {
+		name     string
+		got      *int
+		fallback int
+	}{{httpName, &out.HTTP, config.FallbackHTTPPort}, {httpsName, &out.HTTPS, config.FallbackHTTPSPort}} {
+		if *p.got >= lowestPort {
+			continue
+		}
+
+		if err = c.store.Q().DeletePort(ctx, db.DeletePortParams{Owner: proxyOwner, Name: p.name}); err != nil {
+			return ports, false
+		}
+
+		got, reserveErr := port.Reserve(ctx, c.store,
+			port.Want{Owner: proxyOwner, Name: p.name, Prefer: p.fallback, Recheck: true}, lo, hi)
+		if reserveErr != nil {
+			return ports, false
+		}
+
+		*p.got, moved = got, true
+	}
+
+	return out, moved
 }
 
 // lowestPort is the first port a process that is not root may bind on Linux by default.

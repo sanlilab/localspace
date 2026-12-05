@@ -56,7 +56,7 @@ The workspace is `feature-x`. Run `lo down` in the same worktree to stop it. See
 | -------------- | --------------------------------------------------------- |
 | `PORT`         | The host port of `web`.                                   |
 | `DATABASE_URL` | `postgres://postgres@127.0.0.1:<port>/db?sslmode=disable` |
-| `NEXTAUTH_URL` | `https://web.feature-x.lo:7443`                           |
+| `NEXTAUTH_URL` | `https://web.feature-x.lo`                                |
 
 ## Web, API and worker in three repositories
 
@@ -125,8 +125,8 @@ lo up shop-a
 | Variable              | Value in the workspace `shop-a` |
 | --------------------- | ------------------------------- |
 | `API_URL` of `web`    | `http://127.0.0.1:<api port>`   |
-| `NEXT_PUBLIC_API_URL` | `https://api.shop-a.lo:7443`    |
-| `CORS_ORIGIN`         | `https://web.shop-a.lo:7443`    |
+| `NEXT_PUBLIC_API_URL` | `https://api.shop-a.lo`         |
+| `CORS_ORIGIN`         | `https://web.shop-a.lo`         |
 | `REDIS_URL`           | `redis://127.0.0.1:<port>/0`    |
 
 ## A monorepo with pnpm and Turborepo
@@ -539,11 +539,11 @@ lo new shop-a --template shop-domain
 lo up shop-a
 ```
 
-| Variable        | Value in the workspace `shop-a`          |
-| --------------- | ---------------------------------------- |
-| `API_URL`       | `https://api.shop-a.dev.acme.com:7443`   |
-| `CORS_ORIGIN`   | `https://front.shop-a.dev.acme.com:7443` |
-| `COOKIE_DOMAIN` | `.shop-a.dev.acme.com`                   |
+| Variable        | Value in the workspace `shop-a`     |
+| --------------- | ----------------------------------- |
+| `API_URL`       | `https://api.shop-a.dev.acme.com`   |
+| `CORS_ORIGIN`   | `https://front.shop-a.dev.acme.com` |
+| `COOKIE_DOMAIN` | `.shop-a.dev.acme.com`              |
 
 The names are only for your machine. See [a name in a domain that you select](/localspace/guides/public-urls/#a-name-in-a-domain-that-you-select).
 

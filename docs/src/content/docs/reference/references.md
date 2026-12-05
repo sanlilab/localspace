@@ -54,10 +54,10 @@ Use the internal attributes when one service calls a different service. Use `pub
 
 The public URL is the same for all consumers. Its form changes with the machine setting [`proxy.address`](/localspace/reference/config/#proxy):
 
-| Mode     | Form                                                                                                                                                                                         | Example                          |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| `domain` | The scheme, the host name that the proxy serves, and the proxy port. The setting `proxy.host` gives the order of the service and the workspace. The setting `proxy.domain` gives the suffix. | `https://booking.shop-a.lo:7443` |
-| `ip`     | `http://<ip>:<host port of the service>`. The setting `proxy.ip` gives the IP address.                                                                                                       | `http://127.0.0.1:20004`         |
+| Mode     | Form                                                                                                                                                                                         | Example                     |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| `domain` | The scheme, the host name that the proxy serves, and the proxy port. The setting `proxy.host` gives the order of the service and the workspace. The setting `proxy.domain` gives the suffix. | `https://booking.shop-a.lo` |
+| `ip`     | `http://<ip>:<host port of the service>`. The setting `proxy.ip` gives the IP address.                                                                                                       | `http://127.0.0.1:20004`    |
 
 The scheme is `https` unless the setting `proxy.https` or the field `https` of the template says `false`. The `public_port` is the port of the proxy in `domain` mode. It is the host port of the service in `ip` mode. See [public URLs](/localspace/guides/public-urls/).
 

@@ -35,7 +35,7 @@ The file is named `localspace`, and `lo` is a link to it. The two names run the 
 
 ## Set up the machine
 
-Public URLs such as `https://storefront.shop-a.lo:7443` must work on your machine. For this, two settings are necessary. The names in the `.lo` domain must go to your machine. Your system must trust the certificates of the proxy. `lo setup` does the two tasks.
+Public URLs such as `https://storefront.shop-a.lo` must work on your machine. For this, two settings are necessary. The names in the `.lo` domain must go to your machine. Your system must trust the certificates of the proxy. `lo setup` does the two tasks.
 
 1. Run `lo setup`.
 2. Enter your password at the `sudo` prompt. `lo` shows the commands that `sudo` runs before it runs them.

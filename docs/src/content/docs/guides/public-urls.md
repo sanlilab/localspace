@@ -13,13 +13,13 @@ A public URL has this form:
 https://<service>.<workspace>.<domain>:<port>
 ```
 
-For example, the `storefront` service of the workspace `shop-a` has the URL `https://storefront.shop-a.lo:7443`. The default domain is `lo`. The default HTTPS port is `7443`. The default HTTP port is `7080`.
+For example, the `storefront` service of the workspace `shop-a` has the URL `https://storefront.shop-a.lo`. The default domain is `lo`. The proxy listens on the standard ports 443 and 80, so the URL has no port. If a different program uses one of them, the proxy uses 7443 or 7080, and the URL shows that port.
 
 A proxy gives these URLs. The proxy is Caddy in a container. It receives the request, finds the service from the host name, and sends the request to the host port of that service. The proxy has a local certificate authority (CA). The CA signs the HTTPS certificates of the URLs.
 
 ```mermaid
 flowchart LR
-  B[Browser] -->|storefront.shop-a.lo:7443| D[DNS server]
+  B[Browser] -->|storefront.shop-a.lo| D[DNS server]
   D -->|127.0.0.1| P[Caddy proxy]
   P --> S[storefront of shop-a]
   P --> T[storefront of shop-b]
@@ -88,7 +88,7 @@ services:
     host: front.{workspace}.acme.com
 ```
 
-In the workspace `shop-a`, `api` has the URL `https://api.shop-a.lo:7443`. `front` has the URL `https://front.shop-a.acme.com:7443`. `${front.public_url}` is the second URL.
+In the workspace `shop-a`, `api` has the URL `https://api.shop-a.lo`. `front` has the URL `https://front.shop-a.acme.com`. `${front.public_url}` is the second URL.
 
 The proxy makes a certificate for each name. The CA of the proxy signs it. The names are only for this machine. Nothing changes in the public DNS.
 
@@ -142,8 +142,8 @@ proxy:
   host: "{service}.{workspace}"
   address: domain
   ip: loopback
-  http_port: 7080
-  https_port: 7443
+  http_port: 80
+  https_port: 443
   dns_port: 7053
 ```
 
@@ -154,10 +154,10 @@ proxy:
 | `host`                    | `{service}.{workspace}` | The order of the names. The other value is `{workspace}.{service}`.                                                         |
 | `address`                 | `domain`                | `domain` gives a host name through the proxy. `ip` gives an IP address and the host port of the service, and uses no proxy. |
 | `ip`                      | `loopback`              | For `address: ip` only. `loopback` uses `127.0.0.1`. `lan` uses the address of this machine in your local network.          |
-| `http_port`, `https_port` | `7080`, `7443`          | The ports of the proxy.                                                                                                     |
+| `http_port`, `https_port` | `80`, `443`             | The ports of the proxy. If a port is busy, or the container engine cannot publish it, the proxy uses `7080` or `7443`.      |
 | `dns_port`                | `7053`                  | The port of the DNS server on `127.0.0.1`.                                                                                  |
 
-The three ports must be different. If a port is busy, localspace uses the first free port of its port range and remembers it, so the URLs stay the same. `lo settings` and the **Settings** page then show the port that the proxy uses, and the program that holds the configured port. When the configured port is free again, `lo proxy restart` moves the proxy to it.
+The three ports must be different. If a port and its fallback (`7080` or `7443`) are busy, localspace uses the first free port of its range. It remembers it, so the URLs stay the same. `lo settings` and the **Settings** page then show the port that the proxy uses, and the program that holds the configured port. When the configured port is free again, `lo proxy restart` moves the proxy to it.
 
 Use these facts when you select a value:
 

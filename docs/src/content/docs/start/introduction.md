@@ -42,7 +42,7 @@ You make any number of **workspaces** from one template. A workspace is a named 
 - Host ports that no other workspace uses.
 - A database or other resource for each resource of the template.
 - Environment variables that point to the services and resources of the same workspace.
-- Public URLs, for example `https://storefront.shop-a.lo:7443`.
+- Public URLs, for example `https://storefront.shop-a.lo`.
 
 ```mermaid
 flowchart LR

@@ -38,11 +38,15 @@ type ProxySettings struct {
 
 // Proxy settings and their defaults.
 const (
-	DefaultProxy     = "caddy"
-	DefaultHTTPPort  = 7080
-	DefaultHTTPSPort = 7443
-	DefaultDomain    = "lo"
-	DefaultDNSPort   = 7053
+	DefaultProxy = "caddy"
+	// DefaultHTTPPort and DefaultHTTPSPort are the standard ports, so public URLs carry none; the proxy takes
+	// FallbackHTTPPort and FallbackHTTPSPort when the standard ones are busy or the engine cannot publish them.
+	DefaultHTTPPort   = 80
+	DefaultHTTPSPort  = 443
+	FallbackHTTPPort  = 7080
+	FallbackHTTPSPort = 7443
+	DefaultDomain     = "lo"
+	DefaultDNSPort    = 7053
 	// DefaultHTTPS makes public URLs HTTPS: a domain other than localhost is a secure context only over HTTPS, so
 	// service workers, crypto.subtle and Secure cookies work only then.
 	DefaultHTTPS = true

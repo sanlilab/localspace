@@ -100,7 +100,7 @@ If your repositories are in other directories or use other ports, change the tem
    lo open shop-a storefront
    ```
 
-   The command opens the public URL of the storefront in your browser. The URL is similar to `https://storefront.shop-a.lo:7443`. The storefront gets the URL of the orders API of the same workspace in `ORDERS_URL`.
+   The command opens the public URL of the storefront in your browser. The URL is similar to `https://storefront.shop-a.lo`. The storefront gets the URL of the orders API of the same workspace in `ORDERS_URL`.
 
 7. Read the logs.
 

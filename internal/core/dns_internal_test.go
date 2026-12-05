@@ -129,7 +129,7 @@ func TestAServiceHostNamesItsPublicURLAndTheRestKeepThePattern(t *testing.T) {
 
 	t.Cleanup(func() { _ = store.Shutdown(context.WithoutCancel(t.Context())) })
 
-	c := New(config.Settings{Proxy: config.ProxySettings{HTTPS: true}}, t.TempDir(), store, i)
+	c := New(config.Settings{Proxy: config.ProxySettings{HTTPS: true, HTTPSPort: 7443}}, t.TempDir(), store, i)
 	l := &loaded{
 		row: db.Workspace{Slug: "shop-a"},
 		t: template.Template{Services: map[string]template.Service{

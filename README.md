@@ -38,7 +38,7 @@ localspace runs on your machine, for development, review and tests. It does not 
 - **Containers and processes.** A service with a Dockerfile runs as a container. All other services run as host processes.
 - **Resources for each workspace.** Postgres, Redis, MongoDB, S3 and volumes, with seeds.
 - **Wiring with references.** `${orders.internal_url}` and `${orders-db.url}` resolve for each workspace and each consumer.
-- **Public URLs with HTTPS.** Each exposed service gets a URL such as `https://storefront.shop-a.lo:7443`.
+- **Public URLs with HTTPS.** Each exposed service gets a URL such as `https://storefront.shop-a.lo`.
 - **A web dashboard.** `lo ui` shows all workspaces with logs, shells, CPU and memory.
 - **Built for coding agents.** `lo skill` prints a guide for agents, and `lo mcp` serves MCP tools.
 - **Plugins.** Engines, resource kinds, secret stores, proxies, commands and MCP tools, over gRPC.
