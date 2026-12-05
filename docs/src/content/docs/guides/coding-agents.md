@@ -30,7 +30,7 @@ An agent can also write or change a template, or the `.localspace.yaml` file of 
 
 The guide tells where templates live and which fields the file has. It gives the syntax of the references, and it has short examples. It tells the agent to check the file with `lo template validate <name>` and to read the [template reference](/localspace/reference/template/) for all fields. `lo skill template --json` prints the text in the `markdown` field. An unknown topic fails with the code `invalid`.
 
-An agent that uses MCP calls the tool `guide` with `topic` set to `template`. The tool `validate_template` checks a template with `template`, or the `.localspace.yaml` of a repository with `dir`. In the CLI, the agent runs `lo template validate <name>` or `lo template validate <path>`.
+An agent that uses MCP calls the tool `guide` with `topic` set to `template`. The tool `templates` checks a template with `template`, or the `.localspace.yaml` of a repository with `dir`. In the CLI, the agent runs `lo template validate <name>` or `lo template validate <path>`.
 
 ## Turn on the MCP server
 
@@ -87,16 +87,16 @@ If the repository has no `.localspace.yaml`, the agent makes a workspace from a 
 
 The agent uses these commands and tools in a work cycle:
 
-| Task                        | Command        | Tool         |
-| --------------------------- | -------------- | ------------ |
-| Read the guide              | `lo skill`     | `guide`      |
-| Find the workspace          | `lo ls --json` | `workspaces` |
-| Start it                    | `lo up`        | `up`         |
-| Read the logs               | `lo logs`      | `logs`       |
-| Find the reason for a crash | `lo runs`      | `log_runs`   |
-| Run the tests               | `lo exec`      | `exec`       |
-| Reset a database            | `lo db reset`  | `db_reset`   |
-| Stop it                     | `lo down`      | `down`       |
+| Task                        | Command        | Tool               |
+| --------------------------- | -------------- | ------------------ |
+| Read the guide              | `lo skill`     | `guide`            |
+| Find the workspace          | `lo ls --json` | `workspaces`       |
+| Start it                    | `lo up`        | `up`               |
+| Read the logs               | `lo logs`      | `logs`             |
+| Find the reason for a crash | `lo runs`      | `logs` with `runs` |
+| Run the tests               | `lo exec`      | `exec`             |
+| Reset a database            | `lo db reset`  | `db_reset`         |
+| Stop it                     | `lo down`      | `down`             |
 
 `up` waits until each service is ready. The result lists the units that did not start in `failed`. See [MCP tools](/localspace/reference/mcp/) for all tools.
 
@@ -136,7 +136,7 @@ The rules of localspace protect unsaved work. They apply to agents too.
 - Each `--force` deletes or breaks something. The guide tells the agent to run it only after you agree.
 - The only MCP tool with a force option is `down`. It stops a workspace that other workspaces use. `remove_workspace` and `set` have none.
 - A test run can leave untracked files in a checkout, such as `__pycache__`. `lo rm` counts them as unsaved work. The agent deletes them first.
-- `env` masks the values of secrets.
+- The tool `service` masks the values of secrets in the env that it gives.
 - Each tool has an effect: it reads, it changes, or it destroys. The client uses the effect to prompt you before it calls a tool that can lose data.
 
 :::caution

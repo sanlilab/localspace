@@ -63,7 +63,7 @@ An internal reference has a different value for each consumer. Use `public_url` 
 
 ## Check the template
 
-1. Run `lo template validate <name>`. In worktree mode, run `lo template validate <path>` with the path of the repository. It starts nothing. With MCP, call `validate_template` with `template`, or with `dir` for a repository.
+1. Run `lo template validate <name>`. In worktree mode, run `lo template validate <path>` with the path of the repository. It starts nothing. With MCP, call `templates` with `template`, or with `dir` for a repository.
 2. If the file is correct, the output is `<file>: template <name> is valid` and the exit code is 0.
 3. If the file has problems, lo prints one line for each problem, as `<file>:<line>:<column>: <message>`. The exit code is 1. With `--json`, the `problems` list has `line`, `column`, `path` and `message`.
 4. Correct each problem. Run the command again until it prints `is valid`.

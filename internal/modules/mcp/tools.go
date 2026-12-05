@@ -27,8 +27,6 @@ const (
 	outputLimit = 32 << 10
 )
 
-type none struct{}
-
 type workspaceArg struct {
 	Workspace string `json:"workspace" jsonschema:"the workspace's name"`
 }
@@ -58,15 +56,22 @@ type downArg struct {
 	Force bool `json:"force,omitempty" jsonschema:"stop it although a running service of another workspace uses it; only after the user agreed"`
 }
 
-type serviceArg struct {
-	Workspace string `json:"workspace" jsonschema:"the workspace's name"`
-	Service   string `json:"service"   jsonschema:"the service's name"`
+// validateArg names a template, or a directory with a repository's .localspace.yaml, to check; neither lists them.
+type validateArg struct {
+	Template string `json:"template,omitempty" jsonschema:"a template's name, to check it"`
+	Dir      string `json:"dir,omitempty"      jsonschema:"a git worktree of a repository with .localspace.yaml, or the file itself, to check it as lo up would there"`
 }
 
-// validateArg names a template, or a directory with a repository's .localspace.yaml.
-type validateArg struct {
-	Template string `json:"template,omitempty" jsonschema:"the template's name; omit it to give dir instead"`
-	Dir      string `json:"dir,omitempty"      jsonschema:"a git worktree of a repository with .localspace.yaml, or the file itself, checked as lo up would there"`
+type workspacesArg struct {
+	findArg
+
+	Stats bool `json:"stats,omitempty" jsonschema:"the CPU and memory the running units use now, of this workspace or all"`
+}
+
+type checkoutArg struct {
+	findArg
+
+	Release bool `json:"release,omitempty" jsonschema:"stop binding the template's ports to the workspace that has them; needs no workspace"`
 }
 
 // guideTopic is a topic of the guide: "" to use localspace, or one of [guide.Topics].
@@ -98,15 +103,10 @@ type setArg struct {
 
 type logsArg struct {
 	Workspace string   `json:"workspace"       jsonschema:"the workspace's name"`
-	Units     []string `json:"units,omitempty" jsonschema:"services and resources to read; all when empty"`
-	Tail      int      `json:"tail,omitempty"  jsonschema:"how many of each unit's last lines to return; 50 when 0"`
-}
-
-type runsArg struct {
-	Workspace string `json:"workspace"      jsonschema:"the workspace's name"`
-	Unit      string `json:"unit"           jsonschema:"the service or resource"`
-	Run       string `json:"run,omitempty"  jsonschema:"a run's ID to read its log; omit it to list the runs"`
-	Tail      int    `json:"tail,omitempty" jsonschema:"how many of the run's last lines to return; 200 when 0"`
+	Units     []string `json:"units,omitempty" jsonschema:"services and resources to read; all when empty; exactly one with runs or run"`
+	Tail      int      `json:"tail,omitempty"  jsonschema:"how many last lines to return; 50 per unit, 200 for a run, when 0"`
+	Runs      bool     `json:"runs,omitempty"  jsonschema:"list the unit's earlier runs instead"`
+	Run       string   `json:"run,omitempty"   jsonschema:"read the log of this earlier run of the unit"`
 }
 
 type execArg struct {
@@ -121,10 +121,6 @@ type execResult struct {
 	Stderr   string `json:"stderr"`
 }
 
-type statsArg struct {
-	Workspace string `json:"workspace,omitempty" jsonschema:"only this workspace's units; all when empty"`
-}
-
 type commitsArg struct {
 	Workspace string `json:"workspace"       jsonschema:"the workspace's name"`
 	Service   string `json:"service"         jsonschema:"the service's name"`
@@ -136,27 +132,23 @@ type resourceArg struct {
 	Resource  string `json:"resource"  jsonschema:"the resource's name, such as a database"`
 }
 
-// builtins are lo's own tools: what the agent skill (`lo skill`) does with the CLI.
+// builtins are lo's own tools: what the agent skill (`lo skill`) does with the CLI. Reads that return the same kind of
+// answer share a tool; a read never shares one with a change, so a client can let reads through unasked.
 func builtins(i do.Injector) []contract.Tool {
 	return []contract.Tool{
 		tool(i, "workspaces", contract.ToolReads,
 			"List every workspace: status, sources (each with the path it runs from), services (with hostPort and "+
-				"publicUrl), resources and external (what the services use outside the workspace).",
-			func(ctx context.Context, c contract.Core, _ none) ([]contract.Workspace, error) { return c.List(ctx) }),
-		tool(i, "workspace", contract.ToolReads, "Get one workspace, by name or by a directory of its git worktree.",
-			getWorkspace),
-		tool(i, "templates", contract.ToolReads, "List the templates workspaces are created from.",
-			func(ctx context.Context, c contract.Core, _ none) ([]contract.TemplateSummary, error) {
-				return c.Templates(ctx)
-			}),
+				"publicUrl), resources and external. With workspace or dir: that one workspace. With stats: the CPU "+
+				"(percent of one core) and memory (bytes) the running units use now.",
+			workspaces),
+		tool(i, "templates", contract.ToolReads,
+			"List the templates workspaces are created from. With template, or dir (a repository's "+
+				".localspace.yaml): check it without starting anything; problems are in the report.",
+			templates),
 		tool(i, "guide", contract.ToolReads,
 			"The guide to localspace for agents, in Markdown: read it before you use localspace, and the template "+
 				"topic before you write a template.",
 			readGuide),
-		tool(i, "validate_template", contract.ToolReads,
-			"Check a template, or the .localspace.yaml of a repository (dir), without starting anything; problems "+
-				"are in the report.",
-			validateTemplate),
 		tool(i, "new_workspace", contract.ToolChanges,
 			"Create a workspace from a template, with a branch or checkout per service, or a remote for a service or "+
 				"resource that runs elsewhere; starts nothing (call up).",
@@ -170,26 +162,6 @@ func builtins(i do.Injector) []contract.Tool {
 		tool(i, "down", contract.ToolChanges,
 			"Stop a workspace's services, all or some; keeps worktrees, data and ports.", down),
 		tool(i, "restart", contract.ToolChanges, "Stop and start a workspace's services again, all or some.", restart),
-		tool(i, "checkout_plan", contract.ToolReads,
-			"What checkout of a workspace would do, changing nothing: the ports it would take on this machine and "+
-				"from which workspace (from), those a program localspace did not start holds (busyBy, which refuse "+
-				"it), those skipped and those it would free. Show it to the user before checkout.",
-			func(ctx context.Context, c contract.Core, a findArg) (contract.CheckoutPlan, error) {
-				return atWorkspace(ctx, c, a, false, c.CheckoutPlan)
-			}),
-		tool(i, "checkout", contract.ToolChanges,
-			"Bind the template's own ports (such as 3000 or 5432) on this machine to a workspace, taking them from "+
-				"the workspace that had them, which stops reaching them: for apps with hard-coded ports or OAuth "+
-				"callback URLs. Call checkout_plan first. A port several of its units listen on is skipped.",
-			func(ctx context.Context, c contract.Core, a findArg) (contract.CheckoutResult, error) {
-				return atWorkspace(ctx, c, a, false, c.Checkout)
-			}),
-		tool(i, "release_checkout", contract.ToolChanges,
-			"Stop binding the template's own ports to the workspace checkout gave them to, which stops reaching "+
-				"them; returns what it freed.",
-			func(ctx context.Context, c contract.Core, _ none) ([]contract.HeldPort, error) {
-				return c.ReleaseCheckout(ctx)
-			}),
 		tool(i, "set", contract.ToolChanges,
 			"Switch services or repositories of a workspace to other branches or checkouts, or a service or resource "+
 				"to a remote, keeping its data, and restart what ran from them. Refuses while a worktree it would "+
@@ -203,34 +175,89 @@ func builtins(i do.Injector) []contract.Tool {
 			func(ctx context.Context, c contract.Core, a workspaceArg) (contract.Removal, error) {
 				return c.Remove(ctx, a.Workspace, false)
 			}),
-		tool(i, "env", contract.ToolReads, "A service's resolved environment variables; secret values are masked.",
-			func(ctx context.Context, c contract.Core, a serviceArg) ([]contract.EnvVar, error) {
-				return c.Env(ctx, a.Workspace, a.Service, false)
-			}),
+		tool(i, "service", contract.ToolReads,
+			"One service of a workspace: its resolved env (secret values masked) and its source (branch, checkout "+
+				"path, unsaved work and latest commits).",
+			serviceInfo),
 		tool(i, "logs", contract.ToolReads,
-			"The last lines of each of a workspace's services and resources, unit by unit.", logs),
-		tool(i, "log_runs", contract.ToolReads,
-			"A unit's logs of earlier runs, kept each time it started again: list them, or read one to see why it "+
+			"The last lines of each of a workspace's services and resources, unit by unit. With runs and one unit: "+
+				"the logs of its earlier runs, kept each time it started again; with run: one of them, to see why it "+
 				"crashed.",
-			logRuns),
+			logs),
 		// Any command can run in the service, deleting included.
 		tool(i, "exec", contract.ToolDestroys,
 			"Run a command in a service's directory with its env, or inside its container, such as its tests. "+
 				"Returns the exit code and the end of stdout and stderr.",
 			execTool),
-		tool(i, "stats", contract.ToolReads,
-			"The CPU (percent of one core) and memory (bytes) running units use now.", stats),
-		tool(i, "commits", contract.ToolReads,
-			"The branch, checkout path, unsaved work and latest commits of the source a service runs.",
-			func(ctx context.Context, c contract.Core, a commitsArg) (contract.SourceHistory, error) {
-				return c.ServiceSource(ctx, a.Workspace, a.Service, cmpOr(a.Limit, defaultCommits))
+		tool(i, "checkout_plan", contract.ToolReads,
+			"What checkout of a workspace would do, changing nothing: the ports it would take on this machine and "+
+				"from which workspace (from), those a program localspace did not start holds (busyBy, which refuse "+
+				"it), those skipped and those it would free. Show it to the user before checkout.",
+			func(ctx context.Context, c contract.Core, a findArg) (contract.CheckoutPlan, error) {
+				return atWorkspace(ctx, c, a, false, c.CheckoutPlan)
 			}),
+		tool(i, "checkout", contract.ToolChanges,
+			"Bind the template's own ports (such as 3000 or 5432) on this machine to a workspace, taking them from "+
+				"the workspace that had them, which stops reaching them: for apps with hard-coded ports or OAuth "+
+				"callback URLs. Call checkout_plan first. With release: stop binding them, and return what it freed.",
+			checkout),
 		tool(i, "db_reset", contract.ToolDestroys,
 			"Re-create a workspace's resource, such as a database, from its seed; its data is lost.",
 			func(ctx context.Context, c contract.Core, a resourceArg) (contract.ResourceState, error) {
 				return c.DBReset(ctx, a.Workspace, a.Resource)
 			}),
 	}
+}
+
+// workspaces lists every workspace, gets the one a names, or reports what running units use.
+func workspaces(ctx context.Context, c contract.Core, a workspacesArg) (any, error) {
+	switch {
+	case a.Stats:
+		return stats(ctx, c, a.findArg)
+	case a.Workspace == "" && a.Dir == "":
+		return c.List(ctx)
+	default:
+		return atWorkspace(ctx, c, a.findArg, false, c.Get)
+	}
+}
+
+// templates lists the templates, or checks the one a names.
+func templates(ctx context.Context, c contract.Core, a validateArg) (any, error) {
+	switch {
+	case a.Template != "" && a.Dir != "":
+		return nil, contract.Errorf(contract.Invalid, "give a template or a dir, not both")
+	case a.Dir != "":
+		return c.ValidateRepoFile(ctx, a.Dir)
+	case a.Template != "":
+		return c.ValidateTemplate(ctx, a.Template)
+	default:
+		return c.Templates(ctx)
+	}
+}
+
+// serviceResult is what `service` returns.
+type serviceResult struct {
+	Env    []contract.EnvVar      `json:"env"`
+	Source contract.SourceHistory `json:"source"`
+}
+
+func serviceInfo(ctx context.Context, c contract.Core, a commitsArg) (serviceResult, error) {
+	vars, err := c.Env(ctx, a.Workspace, a.Service, false)
+	if err != nil {
+		return serviceResult{}, err
+	}
+
+	src, err := c.ServiceSource(ctx, a.Workspace, a.Service, cmpOr(a.Limit, defaultCommits))
+
+	return serviceResult{Env: vars, Source: src}, err
+}
+
+func checkout(ctx context.Context, c contract.Core, a checkoutArg) (any, error) {
+	if a.Release {
+		return c.ReleaseCheckout(ctx)
+	}
+
+	return atWorkspace(ctx, c, a.findArg, false, c.Checkout)
 }
 
 // atWorkspace runs call on the workspace a names, or on the one of the git worktree a.Dir is in, recorded first
@@ -276,24 +303,6 @@ func newWorkspace(ctx context.Context, c contract.Core, a newArg) (contract.Work
 	})
 
 	return ws, askUserDomains(err)
-}
-
-func validateTemplate(ctx context.Context, c contract.Core, a validateArg) (contract.TemplateReport, error) {
-	switch {
-	case (a.Template == "") == (a.Dir == ""):
-		return contract.TemplateReport{}, contract.Errorf(
-			contract.Invalid,
-			"give a template or a dir, not both or none",
-		)
-	case a.Dir != "":
-		return c.ValidateRepoFile(ctx, a.Dir)
-	default:
-		return c.ValidateTemplate(ctx, a.Template)
-	}
-}
-
-func getWorkspace(ctx context.Context, c contract.Core, a findArg) (contract.Workspace, error) {
-	return atWorkspace(ctx, c, a, false, c.Get)
 }
 
 func up(ctx context.Context, c contract.Core, a upArg) (contract.UpResult, error) {
@@ -346,20 +355,24 @@ func upProgress(ctx context.Context) func(contract.Event) {
 	return func(ev contract.Event) { p(strings.Join([]string{ev.Type, ev.Unit, ev.Message}, " ")) }
 }
 
-func logs(ctx context.Context, c contract.Core, a logsArg) ([]contract.LogLine, error) {
-	t := newTail(cmpOr(a.Tail, defaultUnitTail))
-	err := c.Logs(ctx, a.Workspace, a.Units, false, t.add)
+func logs(ctx context.Context, c contract.Core, a logsArg) (any, error) {
+	if !a.Runs && a.Run == "" {
+		t := newTail(cmpOr(a.Tail, defaultUnitTail))
+		err := c.Logs(ctx, a.Workspace, a.Units, false, t.add)
 
-	return t.lines(), err
-}
+		return t.lines(), err
+	}
 
-func logRuns(ctx context.Context, c contract.Core, a runsArg) (any, error) {
+	if len(a.Units) != 1 {
+		return nil, contract.Errorf(contract.Invalid, "runs and run read one unit: give exactly one in units")
+	}
+
 	if a.Run == "" {
-		return c.LogRuns(ctx, a.Workspace, a.Unit)
+		return c.LogRuns(ctx, a.Workspace, a.Units[0])
 	}
 
 	t := newTail(cmpOr(a.Tail, defaultTail))
-	err := c.LogRun(ctx, a.Workspace, a.Unit, a.Run, t.add)
+	err := c.LogRun(ctx, a.Workspace, a.Units[0], a.Run, t.add)
 
 	return t.lines(), err
 }
@@ -378,13 +391,13 @@ func execTool(ctx context.Context, c contract.Core, a execArg) (execResult, erro
 	return execResult{ExitCode: code, Stdout: stdout.String(), Stderr: stderr.String()}, err
 }
 
-func stats(ctx context.Context, c contract.Core, a statsArg) (contract.Usage, error) {
+func stats(ctx context.Context, c contract.Core, a findArg) (contract.Usage, error) {
 	u, err := c.Usage(ctx)
-	if err != nil || a.Workspace == "" {
+	if err != nil || (a.Workspace == "" && a.Dir == "") {
 		return u, err
 	}
 
-	ws, err := c.Get(ctx, a.Workspace)
+	ws, err := atWorkspace(ctx, c, a, false, c.Get)
 	if err != nil {
 		return contract.Usage{}, err
 	}

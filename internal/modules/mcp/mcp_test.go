@@ -75,7 +75,7 @@ func TestLoToolsAnswerAsAgentsReadThem(t *testing.T) {
 		t.Errorf("workspaces with none: %s (error %v), want []", text, failed)
 	}
 
-	if text, failed := call(t, session, "workspace", map[string]any{"workspace": "nope"}); !failed ||
+	if text, failed := call(t, session, "workspaces", map[string]any{"workspace": "nope"}); !failed ||
 		!strings.Contains(text, `"code":"not_found"`) {
 		t.Errorf("an unknown workspace: %s (error %v), want not_found", text, failed)
 	}
@@ -125,16 +125,19 @@ func TestAgentUsesGuidesValidationAndNewOptions(t *testing.T) {
 		{map[string]any{"dir": "/work/repo"}, `"file":"/work/repo"`},
 		{map[string]any{"template": "shop"}, `"template":"shop"`},
 	} {
-		if text, failed := call(t, session, "validate_template", tc.args); failed || !strings.Contains(text, tc.want) {
-			t.Errorf("validate_template %v: %s (error %v), want %s", tc.args, text, failed, tc.want)
+		if text, failed := call(t, session, "templates", tc.args); failed || !strings.Contains(text, tc.want) {
+			t.Errorf("templates %v: %s (error %v), want %s", tc.args, text, failed, tc.want)
 		}
 	}
 
-	for _, args := range []map[string]any{{}, {"template": "shop", "dir": "/work/repo"}} {
-		if text, failed := call(t, session, "validate_template", args); !failed ||
-			!strings.Contains(text, `"code":"invalid"`) {
-			t.Errorf("validate_template %v: %s (error %v), want invalid", args, text, failed)
-		}
+	if text, failed := call(
+		t,
+		session,
+		"templates",
+		map[string]any{"template": "shop", "dir": "/work/repo"},
+	); !failed ||
+		!strings.Contains(text, `"code":"invalid"`) {
+		t.Errorf("templates with a template and a dir: %s (error %v), want invalid", text, failed)
 	}
 
 	// The fake core refuses the template's domains; the request it saw is what the test reads.

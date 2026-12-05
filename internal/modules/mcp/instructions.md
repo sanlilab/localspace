@@ -11,7 +11,7 @@ agents.
   templates. To select the branch of each repo with one word, give `match`. `new_workspace` also takes `env`, `share`,
   `own` and `isolation`.
 - `up` waits until each service is ready. A unit in `failed` did not start. Read its output with `logs`. If it crashed,
-  read `log_runs`. A oneshot service that completed has the status `done`.
+  call `logs` with `runs: true` and the unit. A oneshot service that completed has the status `done`.
 - `up` refuses and starts nothing if this machine has less free memory or disk than the workspace used on average.
   Show the message to the user and tell the user to decide if the workspace must start anyway. Call `up` again with
   `anyway: true` only if the user agrees.
@@ -32,7 +32,7 @@ agents.
   service with `users` is in use by services of other workspaces.
 - `down` and `remove_workspace` refuse with `conflict` while a running service of a different workspace uses the
   workspace. Show the message to the user. Call `down` with `force: true` only if the user agrees.
-- Check a template with `validate_template`. Give `template` for a template, or `dir` for a repository with
+- Check a template with `templates`. Give `template` for a template, or `dir` for a repository with
   `.localspace.yaml`. It lists problems with a line and a column.
 - Run tests with `exec` in the service. The command has the env and the directory of the service, or it runs in the
   container of the service. A test run can leave untracked files, such as `__pycache__`. `remove_workspace` counts them
