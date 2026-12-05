@@ -29,7 +29,7 @@ A reverse proxy listens on the network, gives the dashboard a host name and HTTP
 1. Start the reverse proxy. Examples follow this procedure.
 2. Add the host name of the proxy to `config.yaml`:
 
-   ```yaml title="~/.config/localspace/config.yaml"
+   ```yaml title="~/.localspace/config.yaml"
    ui:
      hosts: [devbox.example.ts.net]
    ```

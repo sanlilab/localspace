@@ -12,29 +12,29 @@ This guide shows how to write a template, and how localspace finds out how each 
 A template is a directory that holds one file with the name `localspace.yaml`. The name of the directory is the name of the template.
 
 ```text
-~/.config/localspace/templates/
+~/.localspace/templates/
   shop/
     localspace.yaml
     seeds/
       orders.sql.gz
 ```
 
-The `templates:` machine setting gives the list of template directories. The default is the `templates` directory next to `config.yaml`, that is `~/.config/localspace/templates`. localspace refuses a template name that it finds in more than one directory.
+The `templates:` machine setting gives the list of template directories. The default is the `templates` directory next to `config.yaml`, that is `~/.localspace/templates`. localspace refuses a template name that it finds in more than one directory.
 
-```yaml title="~/.config/localspace/config.yaml"
+```yaml title="~/.localspace/config.yaml"
 templates:
-  - ~/.config/localspace/templates
+  - ~/.localspace/templates
   - ~/work/templates
 ```
 
-Run `lo template ls` to list the templates in all the directories. For each template, it shows the number of services and resources, the number of problems, and the directory.
+Run `lo template ls` to list the templates in all the directories. For each template, it shows the number of services and resources, the number of problems, and the directory. If it finds no template, it prints the directories that it searched.
 
 ## Write a template
 
 1. Make the directory and the file:
 
    ```sh
-   mkdir -p ~/.config/localspace/templates/shop
+   mkdir -p ~/.localspace/templates/shop
    ```
 
 2. List the repositories in `repos:`. Each key is a name that the services use. Each value is the path of a git repository on this machine.
@@ -260,7 +260,7 @@ services:
 A value in the template always wins. If you set `command`, localspace does not use the command that discovery found. If discovery finds no command to start a process, `lo new` fails and tells you to set `command`.
 
 :::tip
-Run `lo template validate` after each change. It finds an unknown field, an incorrect reference or a missing seed file before you start a workspace.
+Run `lo template validate` after each change. It finds an unknown field, an incorrect reference or a missing seed file before you start a workspace. To check the `.localspace.yaml` of a repository, give the path of the repository: `lo template validate <path>`.
 :::
 
 ## Draft a template from your repositories

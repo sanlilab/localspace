@@ -4,13 +4,25 @@ import (
 	"context"
 	"encoding/json"
 	jsonv2 "encoding/json/v2"
+	"reflect"
 	"sync"
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/samber/do/v2"
 
 	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/internal/guide"
 )
+
+// enums are the schemas of the string types that take only some values, which a client then offers.
+func enums() map[reflect.Type]*jsonschema.Schema {
+	return map[reflect.Type]*jsonschema.Schema{
+		reflect.TypeFor[guideTopic](): {Type: "string", Enum: []any{"", guide.TopicTemplate}},
+		reflect.TypeFor[contract.Isolation](): {
+			Type: "string", Enum: []any{string(contract.Instance), string(contract.Database)},
+		},
+	}
+}
 
 // typed is one of lo's tools: its arguments decode into In, after they are checked against the schema inferred from
 // In, and its result Out is sent as JSON.
@@ -39,7 +51,7 @@ func tool[In, Out any](
 	return &typed[In, Out]{
 		i: i, name: name, effect: effect, description: description, run: run,
 		schema: sync.OnceValues(func() (schema, error) {
-			s, err := jsonschema.For[In](nil)
+			s, err := jsonschema.For[In](&jsonschema.ForOptions{TypeSchemas: enums()})
 			if err != nil {
 				return schema{}, err
 			}
@@ -98,9 +110,17 @@ func (t *typed[In, Out]) Call(
 		return nil, err
 	}
 
+	// A guide is read as it is written, not as a JSON string full of \n.
+	if text, ok := any(out).(markdown); ok {
+		return json.RawMessage(text), nil
+	}
+
 	// json/v2, as the dashboard's API: an empty list is [], not null.
 	return jsonv2.Marshal(out)
 }
+
+// markdown is a tool's result that is sent as it is: text, not JSON.
+type markdown string
 
 type progressKey struct{}
 

@@ -6,6 +6,7 @@ import (
 	"io"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -14,6 +15,7 @@ import (
 
 	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/internal/guide"
 	"github.com/sanlilab/localspace/internal/kernel"
 	lomcp "github.com/sanlilab/localspace/internal/modules/mcp"
 	"github.com/sanlilab/localspace/internal/modules/pluginhost"
@@ -61,7 +63,7 @@ func TestLoToolsAnswerAsAgentsReadThem(t *testing.T) {
 	session := startMCP(t, coreModule{})
 	marks := tools(t, session)
 
-	if a := marks["workspaces"]; a == nil || !a.ReadOnlyHint {
+	if a := marks["workspaces"]; a == nil || !a.ReadOnlyHint || !a.IdempotentHint {
 		t.Errorf("workspaces annotations %+v, want read only", a)
 	}
 
@@ -81,6 +83,86 @@ func TestLoToolsAnswerAsAgentsReadThem(t *testing.T) {
 	if text, failed := call(t, session, "logs", map[string]any{"workspace": "ws", "follow": true}); !failed ||
 		!strings.Contains(text, `"code":"invalid"`) {
 		t.Errorf("logs with an argument it does not take: %s (error %v), want invalid", text, failed)
+	}
+}
+
+// An agent reads the guides over MCP, as it has no shell for lo skill, validates the .localspace.yaml of a worktree
+// as well as a template, and gives lo new every option the CLI has.
+func TestAgentUsesGuidesValidationAndNewOptions(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	turnOn(t, true)
+
+	var created contract.NewRequest
+
+	session := startMCP(t, coreModule{created: &created})
+
+	for topic, args := range map[string]map[string]any{"use": {}, "template": {"topic": "template"}} {
+		want, err := guide.Get(strings.TrimPrefix(topic, "use"))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if text, failed := call(t, session, "guide", args); failed || text != want {
+			t.Errorf(
+				"guide %s: error %v, got %d bytes, want the %d bytes of the guide",
+				topic,
+				failed,
+				len(text),
+				len(want),
+			)
+		}
+	}
+
+	if text, failed := call(t, session, "guide", map[string]any{"topic": "nope"}); !failed ||
+		!strings.Contains(text, `"code":"invalid"`) {
+		t.Errorf("guide with an unknown topic: %s (error %v), want invalid", text, failed)
+	}
+
+	for _, tc := range []struct {
+		args map[string]any
+		want string
+	}{
+		{map[string]any{"dir": "/work/repo"}, `"file":"/work/repo"`},
+		{map[string]any{"template": "shop"}, `"template":"shop"`},
+	} {
+		if text, failed := call(t, session, "validate_template", tc.args); failed || !strings.Contains(text, tc.want) {
+			t.Errorf("validate_template %v: %s (error %v), want %s", tc.args, text, failed, tc.want)
+		}
+	}
+
+	for _, args := range []map[string]any{{}, {"template": "shop", "dir": "/work/repo"}} {
+		if text, failed := call(t, session, "validate_template", args); !failed ||
+			!strings.Contains(text, `"code":"invalid"`) {
+			t.Errorf("validate_template %v: %s (error %v), want invalid", args, text, failed)
+		}
+	}
+
+	// The fake core refuses the template's domains; the request it saw is what the test reads.
+	_, _ = call(t, session, "new_workspace", map[string]any{
+		"name": "shop-a", "template": "shop", "match": "feature", "own": []string{"api"}, "share": []string{"db"},
+		"env":       map[string]any{"web": map[string]any{"LOG_LEVEL": "debug"}},
+		"isolation": map[string]any{"pg": "database"},
+	})
+
+	want := contract.NewRequest{
+		Name:     "shop-a",
+		Template: "shop",
+		Match:    "feature",
+		Own:      []string{"api"},
+		Share:    []string{"db"},
+		Env: map[string]map[string]string{
+			"web": {"LOG_LEVEL": "debug"},
+		},
+		Isolation: map[string]contract.Isolation{"pg": "database"},
+	}
+	if !reflect.DeepEqual(created, want) {
+		t.Errorf("new_workspace gave the core %+v, want %+v", created, want)
+	}
+
+	if text, failed := call(t, session, "new_workspace", map[string]any{
+		"name": "x", "template": "shop", "isolation": map[string]any{"pg": "shared"},
+	}); !failed || !strings.Contains(text, `"code":"invalid"`) {
+		t.Errorf("new_workspace with an isolation that does not exist: %s (error %v), want invalid", text, failed)
 	}
 }
 
@@ -111,7 +193,12 @@ func TestAgentCannotApproveTemplateDomains(t *testing.T) {
 }
 
 // fakeCore is a core with no workspaces; the tests call nothing else.
-type fakeCore struct{ contract.Core }
+type fakeCore struct {
+	contract.Core
+
+	// created is the last request New got.
+	created *contract.NewRequest
+}
 
 func (fakeCore) List(context.Context) ([]contract.Workspace, error) { return nil, nil }
 
@@ -119,7 +206,9 @@ func (fakeCore) RecordUsage(context.Context) error { return nil }
 
 // New and Up refuse a template with a domain this machine does not answer, as the core does, and approve it when
 // asked to: a tool that passed AllowDomains would make these calls succeed.
-func (fakeCore) New(_ context.Context, r contract.NewRequest) (contract.Workspace, error) {
+func (f fakeCore) New(_ context.Context, r contract.NewRequest) (contract.Workspace, error) {
+	*f.created = r
+
 	if r.AllowDomains {
 		return contract.Workspace{Name: r.Name}, nil
 	}
@@ -141,13 +230,26 @@ func (fakeCore) Get(_ context.Context, name string) (contract.Workspace, error) 
 	return contract.Workspace{}, contract.Errorf(contract.NotFound, "no workspace %s", name)
 }
 
+func (fakeCore) ValidateTemplate(_ context.Context, name string) (contract.TemplateReport, error) {
+	return contract.TemplateReport{Template: name, File: "template", Problems: []contract.Problem{}}, nil
+}
+
+func (fakeCore) ValidateRepoFile(_ context.Context, path string) (contract.TemplateReport, error) {
+	return contract.TemplateReport{Template: "repo", File: path, Problems: []contract.Problem{}}, nil
+}
+
 // coreModule provides fakeCore where lo's tools invoke the core.
-type coreModule struct{}
+type coreModule struct{ created *contract.NewRequest }
 
 func (coreModule) Name() string { return contract.CoreService }
 
-func (coreModule) Register(r *kernel.Registrar) error {
-	do.ProvideNamedValue[contract.Core](r.Injector(), contract.CoreService, fakeCore{})
+func (m coreModule) Register(r *kernel.Registrar) error {
+	created := m.created
+	if created == nil {
+		created = &contract.NewRequest{}
+	}
+
+	do.ProvideNamedValue[contract.Core](r.Injector(), contract.CoreService, fakeCore{created: created})
 
 	return nil
 }

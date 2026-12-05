@@ -2,12 +2,16 @@ localspace runs isolated copies of a multi-repository system on this machine. Ea
 sources, ports, databases and env. Use a workspace to run and test your change. Your change does not collide with other
 agents.
 
+- Call `guide` one time before you use localspace. It returns the full guide for agents, with the rules of the
+  commands. Call `guide` with `topic` set to `template` before you write or change a template.
 - Find your workspace with `workspaces`.
 - If you work in a git worktree of a repository with `.localspace.yaml`, call `up` with `dir` set to the worktree. It
   makes and starts the workspace with the name of your branch, and it runs your worktree in place.
-- In all other cases, call `new_workspace` from a template with your branch, then call `up`.
+- In all other cases, call `new_workspace` from a template with your branch, then call `up`. `templates` lists the
+  templates. To select the branch of each repo with one word, give `match`. `new_workspace` also takes `env`, `share`,
+  `own` and `isolation`.
 - `up` waits until each service is ready. A unit in `failed` did not start. Read its output with `logs`. If it crashed,
-  read `log_runs`.
+  read `log_runs`. A oneshot service that completed has the status `done`.
 - `up` refuses and starts nothing if this machine has less free memory or disk than the workspace used on average.
   Show the message to the user and tell the user to decide if the workspace must start anyway. Call `up` again with
   `anyway: true` only if the user agrees.
@@ -22,16 +26,17 @@ agents.
   `problem`. Show it to the user.
 - To select the source of a part, give `workspace:<name>`, `remote:<name>` or a URL in `picks` of `new_workspace` or
   `set`. Give `auto` to follow the order of the template again.
+- `up` and `set` start the workspace that a part reaches if the part has `start: true`. After `auto`, that workspace
+  keeps running. If no service uses it, call `down` on it.
 - A service with `restartFor` reads a part that now resolves to a different source. Call `restart` to use it. A
   service with `users` is in use by services of other workspaces.
-- `up` starts the workspace that a part reaches if the part has `start: true`. It makes the workspace if the part has
-  `create: true`.
 - `down` and `remove_workspace` refuse with `conflict` while a running service of a different workspace uses the
   workspace. Show the message to the user. Call `down` with `force: true` only if the user agrees.
-- To write or change a template, or the `.localspace.yaml` of a repository, read the guide that the command
-  `lo skill template` prints. Check a template with `validate_template`. It lists problems with a line and a column.
+- Check a template with `validate_template`. Give `template` for a template, or `dir` for a repository with
+  `.localspace.yaml`. It lists problems with a line and a column.
 - Run tests with `exec` in the service. The command has the env and the directory of the service, or it runs in the
-  container of the service.
+  container of the service. A test run can leave untracked files, such as `__pycache__`. `remove_workspace` counts them
+  as unsaved work, so delete them first.
 - If a call fails, it returns {"error": {"code", "message"}}. These are the codes:
   - `invalid`: correct the arguments.
   - `not_found`: find the name with `workspaces`.
@@ -39,3 +44,4 @@ agents.
   - `unavailable`: Docker, a git remote or a plugin is down. Report it.
 - `remove_workspace` refuses if a worktree that it made holds uncommitted or unpushed work. Commit and push first. Do
   not delete a worktree that localspace did not make.
+- A force option deletes or breaks something. Use it only after the user agrees.

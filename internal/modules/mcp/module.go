@@ -130,7 +130,7 @@ func annotations(e contract.ToolEffect) *mcp.ToolAnnotations {
 
 	switch e {
 	case contract.ToolReads:
-		return &mcp.ToolAnnotations{ReadOnlyHint: true}
+		return &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true}
 	case contract.ToolChanges, contract.ToolDestroys:
 		return &mcp.ToolAnnotations{DestructiveHint: &destructive}
 	default:

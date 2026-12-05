@@ -3,7 +3,7 @@ title: Machine settings
 description: All keys of the machine settings file config.yaml, with the type, the default and the meaning of each key.
 ---
 
-The machine settings tell localspace how to run templates on this computer. They are in the file `config.yaml` in the [configuration directory](/localspace/reference/files/#configuration-directory), which is `~/.config/localspace/config.yaml` by default.
+The machine settings tell localspace how to run templates on this computer. They are in the file `config.yaml` in the [localspace home](/localspace/reference/files/#the-localspace-home), which is `~/.localspace/config.yaml` by default. If `XDG_CONFIG_HOME` has a value, the file is `$XDG_CONFIG_HOME/localspace/config.yaml`.
 
 The file is optional. When it is not present, localspace uses the default of each key. When a key is not in the file, localspace uses the default of that key.
 
@@ -13,18 +13,18 @@ The **Settings** page of the dashboard edits the same file. It edits the section
 
 ## Keys
 
-| Key         | Type                       | Default                                    | Meaning                                                             |
-| ----------- | -------------------------- | ------------------------------------------ | ------------------------------------------------------------------- |
-| `engines`   | mapping                    | `docker` and `native`                      | The engines that run services. See [engines](#engines).             |
-| `ports`     | string                     | `20000-29999`                              | The range of the host ports. See [ports](#ports).                   |
-| `proxy`     | mapping                    | See [proxy](#proxy)                        | The proxy that serves the public URLs.                              |
-| `templates` | list of paths              | `templates` in the configuration directory | The directories that hold templates. See [templates](#templates).   |
-| `secrets`   | string                     | `file`                                     | The secret store. See [secrets](#secrets).                          |
-| `resources` | mapping of kind to mapping | none                                       | How each kind of resource is isolated. See [resources](#resources). |
-| `logs`      | mapping                    | See [logs](#logs)                          | The history of the logs of units.                                   |
-| `usage`     | mapping                    | See [usage](#usage)                        | Records of the memory and the disk that workspaces use.             |
-| `mcp`       | mapping                    | See [mcp](#mcp)                            | The MCP server for coding agents.                                   |
-| `ui`        | mapping                    | See [ui](#ui)                              | The address of the dashboard.                                       |
+| Key         | Type                       | Default                           | Meaning                                                             |
+| ----------- | -------------------------- | --------------------------------- | ------------------------------------------------------------------- |
+| `engines`   | mapping                    | `docker` and `native`             | The engines that run services. See [engines](#engines).             |
+| `ports`     | string                     | `20000-29999`                     | The range of the host ports. See [ports](#ports).                   |
+| `proxy`     | mapping                    | See [proxy](#proxy)               | The proxy that serves the public URLs.                              |
+| `templates` | list of paths              | `templates` next to `config.yaml` | The directories that hold templates. See [templates](#templates).   |
+| `secrets`   | string                     | `file`                            | The secret store. See [secrets](#secrets).                          |
+| `resources` | mapping of kind to mapping | none                              | How each kind of resource is isolated. See [resources](#resources). |
+| `logs`      | mapping                    | See [logs](#logs)                 | The history of the logs of units.                                   |
+| `usage`     | mapping                    | See [usage](#usage)               | Records of the memory and the disk that workspaces use.             |
+| `mcp`       | mapping                    | See [mcp](#mcp)                   | The MCP server for coding agents.                                   |
+| `ui`        | mapping                    | See [ui](#ui)                     | The address of the dashboard.                                       |
 
 ## Engines
 
@@ -69,7 +69,7 @@ When you change the proxy settings in the dashboard, localspace applies them. A 
 
 `dns.domains` lists the extra domains that the DNS server of localspace answers on this machine. Each entry is a domain, or a mapping of `name` and `template`. `template` is the template that has the domain. It is empty when you add the domain by hand.
 
-```yaml title="~/.config/localspace/config.yaml"
+```yaml title="~/.localspace/config.yaml"
 dns:
   domains:
     - acme.com
@@ -91,7 +91,7 @@ A template adds its domains here only when you agree. Add a domain by hand with 
 
 `templates` is a list of directories. Each directory holds one subdirectory for each template, and each of these has a `localspace.yaml`. The name of the subdirectory is the name of the template.
 
-When `templates` is not set, localspace uses the directory `templates` in the configuration directory. A path that starts with `~/` is in your home directory. A directory that is not present is ignored. See the [template file](/localspace/reference/template/).
+When `templates` is not set, localspace uses the directory `templates` next to `config.yaml`. A path that starts with `~/` is in your home directory. A directory that is not present is ignored. See the [template file](/localspace/reference/template/).
 
 ## Secrets
 
@@ -142,7 +142,7 @@ The MCP server is off by default, because it lets an agent start and stop worksp
 
 ## Full example
 
-```yaml title="~/.config/localspace/config.yaml"
+```yaml title="~/.localspace/config.yaml"
 engines:
   container: docker
   process: native
@@ -160,7 +160,7 @@ proxy:
   dns_port: 7053
 
 templates:
-  - ~/.config/localspace/templates
+  - ~/.localspace/templates
   - ~/work/templates
 
 secrets: file

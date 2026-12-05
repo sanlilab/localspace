@@ -8,7 +8,7 @@ DASHBOARD := internal/modules/ui/dashboard
 # The documentation site: Starlight, deployed to GitHub Pages.
 DOCS := docs
 # The prose Vale checks against Simplified Technical English (.vale.ini).
-PROSE := README.md CONTRIBUTING.md $(DOCS)/src/content internal/core/skill.md internal/core/skill_template.md internal/modules/mcp/instructions.md
+PROSE := README.md CONTRIBUTING.md $(DOCS)/src/content internal/guide/use.md internal/guide/template.md internal/modules/mcp/instructions.md
 
 .PHONY: help build dashboard docs docs-dev docs-cli docs-lint check-docs types test test-integration lint dupes fmt check check-go check-dashboard vuln tidy generate proto hooks release
 

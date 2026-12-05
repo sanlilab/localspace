@@ -12,6 +12,7 @@ import (
 	"github.com/samber/do/v2"
 
 	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/internal/guide"
 )
 
 const (
@@ -62,8 +63,17 @@ type serviceArg struct {
 	Service   string `json:"service"   jsonschema:"the service's name"`
 }
 
-type templateArg struct {
-	Template string `json:"template" jsonschema:"the template's name"`
+// validateArg names a template, or a directory with a repository's .localspace.yaml.
+type validateArg struct {
+	Template string `json:"template,omitempty" jsonschema:"the template's name; omit it to give dir instead"`
+	Dir      string `json:"dir,omitempty"      jsonschema:"a git worktree of a repository with .localspace.yaml, or the file itself, checked as lo up would there"`
+}
+
+// guideTopic is a topic of the guide: "" to use localspace, or one of [guide.Topics].
+type guideTopic string
+
+type guideArg struct {
+	Topic guideTopic `json:"topic,omitempty" jsonschema:"template: how to write a template; omit it for how to use localspace"`
 }
 
 type newArg struct {
@@ -71,7 +81,12 @@ type newArg struct {
 	Template string            `json:"template"        jsonschema:"the template it comes from"`
 	Picks    map[string]string `json:"picks,omitempty" jsonschema:"a branch or a checkout path per service or repository, or remote:<name> or a URL for a service or resource that runs elsewhere; for an external part also workspace:<name> or auto; the template's default for the rest"`
 	// Attrs are attributes of the remotes that picks choose, by service or resource.
-	Attrs map[string]map[string]string `json:"attrs,omitempty" jsonschema:"attributes for the remote of a service or resource, by name: {booking: {api_key: ...}}; a value can be \"${secret:path}\""`
+	Attrs     map[string]map[string]string  `json:"attrs,omitempty"     jsonschema:"attributes for the remote of a service or resource, by name: {booking: {api_key: ...}}; a value can be \"${secret:path}\""`
+	Match     string                        `json:"match,omitempty"     jsonschema:"take the one branch of each repository that has this word in its name"`
+	Env       map[string]map[string]string  `json:"env,omitempty"       jsonschema:"variables per service that replace the template's: {web: {LOG_LEVEL: debug}}"`
+	Share     []string                      `json:"share,omitempty"     jsonschema:"services that use a shared instance"`
+	Own       []string                      `json:"own,omitempty"       jsonschema:"services that the template shares but this workspace runs itself"`
+	Isolation map[string]contract.Isolation `json:"isolation,omitempty" jsonschema:"per resource: instance (its own server) or database (its own database on a shared server)"`
 }
 
 type setArg struct {
@@ -134,21 +149,18 @@ func builtins(i do.Injector) []contract.Tool {
 			func(ctx context.Context, c contract.Core, _ none) ([]contract.TemplateSummary, error) {
 				return c.Templates(ctx)
 			}),
+		tool(i, "guide", contract.ToolReads,
+			"The guide to localspace for agents, in Markdown: read it before you use localspace, and the template "+
+				"topic before you write a template.",
+			readGuide),
 		tool(i, "validate_template", contract.ToolReads,
-			"Check a template without starting anything; problems are in the report.",
-			func(ctx context.Context, c contract.Core, a templateArg) (contract.TemplateReport, error) {
-				return c.ValidateTemplate(ctx, a.Template)
-			}),
+			"Check a template, or the .localspace.yaml of a repository (dir), without starting anything; problems "+
+				"are in the report.",
+			validateTemplate),
 		tool(i, "new_workspace", contract.ToolChanges,
 			"Create a workspace from a template, with a branch or checkout per service, or a remote for a service or "+
 				"resource that runs elsewhere; starts nothing (call up).",
-			func(ctx context.Context, c contract.Core, a newArg) (contract.Workspace, error) {
-				ws, err := c.New(ctx, contract.NewRequest{
-					Name: a.Name, Template: a.Template, Picks: a.Picks, Attrs: a.Attrs,
-				})
-
-				return ws, askUserDomains(err)
-			}),
+			newWorkspace),
 		tool(i, "up", contract.ToolChanges,
 			"Start a workspace, or some of its services, and wait until each is ready. A git worktree's workspace "+
 				"(dir) is created first when new. Units that failed are in failed; read their logs. When this "+
@@ -249,6 +261,35 @@ func atWorkspace[R any](
 	}
 
 	return call(ctx, name)
+}
+
+func readGuide(_ context.Context, _ contract.Core, a guideArg) (markdown, error) {
+	text, err := guide.Get(string(a.Topic))
+
+	return markdown(text), err
+}
+
+func newWorkspace(ctx context.Context, c contract.Core, a newArg) (contract.Workspace, error) {
+	ws, err := c.New(ctx, contract.NewRequest{
+		Name: a.Name, Template: a.Template, Picks: a.Picks, Attrs: a.Attrs, Match: a.Match, Env: a.Env,
+		Share: a.Share, Own: a.Own, Isolation: a.Isolation,
+	})
+
+	return ws, askUserDomains(err)
+}
+
+func validateTemplate(ctx context.Context, c contract.Core, a validateArg) (contract.TemplateReport, error) {
+	switch {
+	case (a.Template == "") == (a.Dir == ""):
+		return contract.TemplateReport{}, contract.Errorf(
+			contract.Invalid,
+			"give a template or a dir, not both or none",
+		)
+	case a.Dir != "":
+		return c.ValidateRepoFile(ctx, a.Dir)
+	default:
+		return c.ValidateTemplate(ctx, a.Template)
+	}
 }
 
 func getWorkspace(ctx context.Context, c contract.Core, a findArg) (contract.Workspace, error) {

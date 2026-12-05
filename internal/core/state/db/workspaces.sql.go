@@ -483,3 +483,18 @@ func (q *Queries) SetWorkspaceStatus(ctx context.Context, arg SetWorkspaceStatus
 	}
 	return result.RowsAffected()
 }
+
+const setWorkspaceTemplatePath = `-- name: SetWorkspaceTemplatePath :exec
+UPDATE workspaces SET template_dir = ?, template_file = ? WHERE id = ?
+`
+
+type SetWorkspaceTemplatePathParams struct {
+	TemplateDir  string
+	TemplateFile string
+	ID           string
+}
+
+func (q *Queries) SetWorkspaceTemplatePath(ctx context.Context, arg SetWorkspaceTemplatePathParams) error {
+	_, err := q.db.ExecContext(ctx, setWorkspaceTemplatePath, arg.TemplateDir, arg.TemplateFile, arg.ID)
+	return err
+}

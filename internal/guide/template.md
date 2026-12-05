@@ -13,7 +13,8 @@ There are two modes. The mode decides the file name.
 | Template | `<template directory>/<name>/localspace.yaml` | Each service names a `repo` from `repos`. |
 | Worktree | `.localspace.yaml` at the root of a git repository | Each service runs from the worktree that holds the file. |
 
-- `lo template ls --json` lists the templates and the directory of each. The default directory is `~/.config/localspace/templates`. The name of the directory is the name of the template.
+- `lo template ls --json` lists the templates and the directory of each. If it finds none, it prints the directory that it searched. The name of the directory is the name of the template.
+- The default directory is `templates` in the localspace home: `~/.localspace/templates`, or `$LOCALSPACE_HOME/templates`. To add a template, make the directory `~/.localspace/templates/<name>` and write `localspace.yaml` in it. The setting `templates` in `config.yaml` can name more directories. `lo about` shows the path of `config.yaml`.
 - In worktree mode, the file has no `repos` and no `repo` field. `lo up` in the worktree reads the file.
 - Paths in the file start at the directory of the file. A path that starts with `~/` is in the home directory.
 - Strict mode: an unknown field or a value of an incorrect type is a problem.
@@ -28,6 +29,16 @@ There are two modes. The mode decides the file name.
 | `resources` | The stateful dependencies. `kind` is `postgres`, `mongo`, `redis`, `s3` or `volume`. Fields include `version`, `seed` and `remotes`. |
 | `external` | The parts that the services use and that are external to the workspace. A part is one remote, with a `url` and `attrs`. It can also have a list of sources in `from`, with `service`, `start` and `create`. A source is a service of a different workspace on this machine, or a remote. |
 | `domains` | The domains of the `host` names of the services. |
+
+A service that has a `port` listens on it. localspace selects a host port for each workspace, so two workspaces do not collide.
+
+It gives the port to the service in the variable `$PORT`. For a process, `$PORT` is the host port, and the command must listen on it (`--port $PORT`). The number in `port` only says that the process listens, so any number works. For a container, `port` is the port that the process in the container listens on, and `$PORT` has the same number. Other services read the address with `${api.internal_url}`.
+
+`install` is the install step of a process. If you omit it, lo runs the install command that it finds, such as `npm ci`. Set `install` when that command fails or when the repository installs at its root (`install: false`, and do the work in `setup`).
+
+`ready` is how lo tests that a service is ready. If you omit it, lo opens a TCP connection to the port. Set `ready: /health` for an HTTP check. A service with no `port` is ready when it starts.
+
+`depends_on` is optional, also for an external part. Without it, a service starts after the services that it references. `lo up` also starts a linked workspace that a reference reaches, if the part has `start: true`. With `depends_on`, the service also does not start when the item fails or is not available.
 
 A remote is a deployment off this machine, given by a URL. A service or a resource lists its remotes in `remotes`. A workspace selects one with `lo new` or `lo set`. The top-level `external` lists parts that have no service or resource of the template, such as the sandbox API of a third party. A part with `from` can reach a service of a workspace of a different template. See the example "A part that reaches a service of a different workspace".
 
@@ -52,7 +63,7 @@ An internal reference has a different value for each consumer. Use `public_url` 
 
 ## Check the template
 
-1. Run `lo template validate <name>`. It starts nothing.
+1. Run `lo template validate <name>`. In worktree mode, run `lo template validate <path>` with the path of the repository. It starts nothing. With MCP, call `validate_template` with `template`, or with `dir` for a repository.
 2. If the file is correct, the output is `<file>: template <name> is valid` and the exit code is 0.
 3. If the file has problems, lo prints one line for each problem, as `<file>:<line>:<column>: <message>`. The exit code is 1. With `--json`, the `problems` list has `line`, `column`, `path` and `message`.
 4. Correct each problem. Run the command again until it prints `is valid`.
@@ -64,7 +75,7 @@ These are the problems that you will see:
 - `postgres resource "db" has no urll; use url, readonly_url, host, port, name`: a reference to an attribute that the resource does not have.
 - `unknown repo "web"; repos are listed under repos`: a service names a repo that `repos` does not have.
 
-`lo template ls` shows the number of problems of each template. A template that has a problem does not start. `lo template validate` does not read `.localspace.yaml`. In worktree mode, read the problems from `lo up`, which refuses to start a file that has problems.
+`lo template ls` shows the number of problems of each template. A template that has a problem does not start. `lo up` also refuses to start a file that has problems.
 
 ## Use the template
 

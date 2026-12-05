@@ -18,7 +18,7 @@ import (
 	"github.com/sanlilab/localspace/internal/contract"
 )
 
-// Settings are ~/.config/localspace/config.yaml.
+// Settings are ~/.localspace/config.yaml.
 type Settings struct {
 	Engines   Engines                     `yaml:"engines"`
 	Proxy     ProxySettings               `yaml:"proxy"`
@@ -110,12 +110,24 @@ const UsageRecordEvery = 5 * time.Minute
 
 const homeMode = 0o700
 
-// Dir is the configuration directory: $XDG_CONFIG_HOME/localspace, or ~/.config/localspace.
+// fileName is the settings file in [Dir]; templatesDir the directory of templates beside it.
+const (
+	fileName     = "config.yaml"
+	templatesDir = "templates"
+)
+
+// Dir is the configuration directory, which holds config.yaml and the templates: $XDG_CONFIG_HOME/localspace when
+// XDG_CONFIG_HOME is set, else [Home].
 func Dir() (string, error) {
 	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
 		return filepath.Join(xdg, "localspace"), nil
 	}
 
+	return Home()
+}
+
+// legacyDir is where the configuration lived before it moved into [Home]: ~/.config/localspace.
+func legacyDir() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", fmt.Errorf("find the home directory: %w", err)
@@ -212,7 +224,7 @@ func LoadFile(file string) (Settings, error) {
 	}
 
 	if len(s.Templates) == 0 {
-		s.Templates = []string{filepath.Join(dir, "templates")}
+		s.Templates = []string{filepath.Join(dir, templatesDir)}
 	}
 
 	for i, t := range s.Templates {

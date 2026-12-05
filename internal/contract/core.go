@@ -14,6 +14,9 @@ type Core interface {
 	// ValidateTemplate checks the named template statically, without starting anything. Problems in the template
 	// are data in the report; the error is for a template that cannot be found or read.
 	ValidateTemplate(ctx context.Context, name string) (TemplateReport, error)
+	// ValidateRepoFile is ValidateTemplate for a repository's .localspace.yaml, checked in worktree mode as lo up in
+	// that worktree would: path is the file, or a directory in a git worktree that holds it.
+	ValidateRepoFile(ctx context.Context, path string) (TemplateReport, error)
 	// TemplateBranches lists each repository's branches for the named template and what an empty choice takes with
 	// match; it reads git as it is, without fetching.
 	TemplateBranches(ctx context.Context, name, match string) ([]RepoBranches, error)

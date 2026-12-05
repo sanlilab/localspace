@@ -3,20 +3,20 @@ title: Files and environment
 description: The directories and files that localspace uses, the environment variables that lo reads, and the variables that localspace sets in services.
 ---
 
-localspace keeps its files in two directories. The configuration directory holds the files that you edit. The localspace home holds the files that localspace makes and manages. To see the two paths on your machine, run [`lo about`](/localspace/reference/cli/lo-about/).
+localspace keeps all its files in one directory, the localspace home. The files that you edit are in it too. To see the paths on your machine, run [`lo about`](/localspace/reference/cli/lo-about/).
 
-## Configuration directory
+## The localspace home
 
-The configuration directory is `$XDG_CONFIG_HOME/localspace`. When `XDG_CONFIG_HOME` is not set, it is `~/.config/localspace`.
+The localspace home is `$LOCALSPACE_HOME`. When `LOCALSPACE_HOME` is not set, it is `~/.localspace`. localspace makes the directory when it is necessary, and only your user can read it.
+
+The files that you edit are in the home:
 
 | Path          | Content                                                                                                                                                                             |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `config.yaml` | The [machine settings](/localspace/reference/config/). The file is optional.                                                                                                        |
 | `templates/`  | The templates. Each subdirectory that has a `localspace.yaml` is a template. The machine setting [`templates`](/localspace/reference/config/#templates) can name other directories. |
 
-## The localspace home
-
-The localspace home is `$LOCALSPACE_HOME`. When `LOCALSPACE_HOME` is not set, it is `~/.localspace`. localspace makes the directory when it is necessary, and only your user can read it.
+The files that localspace makes and manages are in the home too:
 
 | Path                                        | Content                                                                                                                                                                             |
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -41,12 +41,16 @@ Do not delete files in the localspace home while workspaces are present. The sta
 
 Docker objects that localspace makes have names that start with `ls-`. A localspace home that is not `~/.localspace` has a separate proxy, separate shared servers and separate networks. Their names have a suffix that comes from the path of the home. Two homes on one machine do not stop each other's containers.
 
+## Move from the previous location
+
+Earlier versions kept `config.yaml` and `templates/` in `~/.config/localspace`. When `lo` starts for the first time after the update, it moves that directory to `~/.localspace`. It changes the previous path in `config.yaml` and in the templates of the workspaces. It tells you about the move one time. The move does not happen when `LOCALSPACE_HOME` or `XDG_CONFIG_HOME` has a value.
+
 ## Environment variables that lo reads
 
 | Variable                   | Meaning                                                                                                                              |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `LOCALSPACE_HOME`          | The path of the localspace home. The default is `~/.localspace`.                                                                     |
-| `XDG_CONFIG_HOME`          | The base of the configuration directory. The default is `~/.config`.                                                                 |
+| `LOCALSPACE_HOME`          | The path of the localspace home. It moves `config.yaml`, `templates/` and all the state. The default is `~/.localspace`.             |
+| `XDG_CONFIG_HOME`          | Optional. When it has a value, `config.yaml` and `templates/` are in `$XDG_CONFIG_HOME/localspace`. The state stays in the home.     |
 | `HOME`                     | The home directory of the user. localspace uses it for `~/` in paths and for the default directories.                                |
 | `NO_COLOR`                 | When it has a value, `lo` writes plain text, and localspace does not set the color variables in services.                            |
 | `GITHUB_TOKEN`, `GH_TOKEN` | A token that `lo plugin install` sends to GitHub. `GITHUB_TOKEN` has priority. It is necessary to install from a private repository. |

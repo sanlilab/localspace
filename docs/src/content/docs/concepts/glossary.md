@@ -50,10 +50,10 @@ This page gives the terms of localspace. Each term has one meaning in all the do
 
 ## Machine
 
-| Term             | Meaning                                                                                                                                                                |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Machine settings | The `~/.config/localspace/config.yaml` file. It gives the engines, the proxy, the secret store and the port range of the user.                                         |
-| localspace home  | The directory where localspace keeps the files that it makes: worktrees, state, logs, plugins and secrets. It is `~/.localspace`, or `$LOCALSPACE_HOME` if you set it. |
+| Term             | Meaning                                                                                                                                                                               |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Machine settings | The `~/.localspace/config.yaml` file. It gives the engines, the proxy, the secret store and the port range of the user.                                                               |
+| localspace home  | The directory where localspace keeps its files: machine settings, templates, worktrees, state, logs, plugins and secrets. It is `~/.localspace`, or `$LOCALSPACE_HOME` if you set it. |
 
 ## Architecture
 

@@ -27,7 +27,7 @@ localspace has no separate Podman engine. A plugin can add an engine, see [write
 
 Set the engines in the machine settings. The two keys are optional.
 
-```yaml title="~/.config/localspace/config.yaml"
+```yaml title="~/.localspace/config.yaml"
 engines:
   container: docker
   process: native
@@ -52,7 +52,7 @@ The pm2 plugin adds an engine for `run: process`. pm2 restarts the processes whe
 2. Run `lo plugin install pm2`. This downloads the plugin from the release of your version of `lo` and checks its checksum.
 3. Set the engine in the machine settings:
 
-   ```yaml title="~/.config/localspace/config.yaml"
+   ```yaml title="~/.localspace/config.yaml"
    engines:
      process: pm2
    ```

@@ -60,3 +60,6 @@ SELECT seq, at, owner, type, unit, message FROM events WHERE seq > ? ORDER BY se
 
 -- name: ListRecentEvents :many
 SELECT seq, at, owner, type, unit, message FROM events ORDER BY seq DESC LIMIT ?;
+
+-- name: SetWorkspaceTemplatePath :exec
+UPDATE workspaces SET template_dir = ?, template_file = ? WHERE id = ?;

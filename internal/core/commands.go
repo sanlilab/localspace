@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
 
 	"github.com/docker/go-units"
@@ -11,7 +12,9 @@ import (
 	"github.com/samber/lo"
 	"github.com/spf13/cobra"
 
+	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/internal/core/template"
 	"github.com/sanlilab/localspace/internal/kernel"
 )
 
@@ -141,6 +144,9 @@ func secretCommand(i do.Injector) *cobra.Command {
 }
 
 func templateCommand(i do.Injector) *cobra.Command {
+	// searched is the template directories lo template ls looked in when it found no template.
+	var searched []string
+
 	parent := &cobra.Command{Use: "template", Short: "Work with templates"}
 	parent.AddCommand(&cobra.Command{
 		Use:   "ls",
@@ -148,9 +154,22 @@ func templateCommand(i do.Injector) *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: kernel.Handle(
 			withCore(i, func(cmd *cobra.Command, c contract.Core, _ []string) ([]contract.TemplateSummary, error) {
-				return c.Templates(cmd.Context())
+				list, err := c.Templates(cmd.Context())
+				if err != nil || len(list) > 0 {
+					return list, err
+				}
+
+				// The text output tells where to add one; the JSON stays the empty list.
+				settings, err := config.Load()
+				searched = settings.Templates
+
+				return list, err
 			}),
 			func(w io.Writer, list []contract.TemplateSummary) error {
+				if len(list) == 0 {
+					return writeNoTemplates(w, searched)
+				}
+
 				tw := kernel.Table(w)
 				_, _ = fmt.Fprintln(tw, "TEMPLATE\tSERVICES\tRESOURCES\tPROBLEMS\tAVG MEMORY\tAVG DISK\tDIRECTORY")
 
@@ -169,12 +188,19 @@ func templateCommand(i do.Injector) *cobra.Command {
 		),
 	})
 	parent.AddCommand(&cobra.Command{
-		Use:               "validate <template>",
+		Use:               "validate <template|path>",
 		ValidArgsFunction: completeTemplateArg(i),
-		Short:             "Check a template's fields, values and references without starting anything",
-		Args:              cobra.ExactArgs(1),
+		Short:             "Check a template, or a repository's .localspace.yaml, without starting anything",
+		Long: "Check a template's fields, values and references without starting anything. The argument is a " +
+			"template's name, or a path: the .localspace.yaml of a repository, or a directory of its git worktree. " +
+			"lo checks a path in worktree mode, the way lo up checks it in that worktree.",
+		Args: cobra.ExactArgs(1),
 		RunE: kernel.Handle(
 			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (contract.TemplateReport, error) {
+				if isPath(args[0]) {
+					return c.ValidateRepoFile(cmd.Context(), args[0])
+				}
+
 				return c.ValidateTemplate(cmd.Context(), args[0])
 			}),
 			writeTemplateReport,
@@ -219,6 +245,31 @@ func templateBranchesCommand(i do.Injector) *cobra.Command {
 	cmd.Flags().StringVar(&match, "match", "", "the `word` to give to lo new --match")
 
 	return cmd
+}
+
+// writeNoTemplates tells where a template goes when none is in the template directories dirs.
+func writeNoTemplates(w io.Writer, dirs []string) error {
+	if len(dirs) == 0 {
+		_, err := fmt.Fprintln(w, "no templates: settings list no template directory (templates: in config.yaml)")
+
+		return err
+	}
+
+	for _, dir := range dirs {
+		if _, err := fmt.Fprintf(w, "no templates in %s; add %s\n", dir,
+			filepath.Join(dir, "<name>", template.FileName)); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// isPath is whether arg names a file or a directory rather than a template: a template's name has no separator and
+// is not . or ..
+func isPath(arg string) bool {
+	return strings.ContainsAny(arg, `/\`) || arg == "." || arg == ".." || strings.HasSuffix(arg, ".yaml") ||
+		strings.HasSuffix(arg, ".yml")
 }
 
 // writeTemplateReport prints one problem per line as file:line:column: message, the form editors jump to.

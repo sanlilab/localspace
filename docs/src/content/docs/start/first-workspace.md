@@ -17,13 +17,13 @@ If your repositories are in other directories or use other ports, change the tem
 
 1. Write the template.
 
-   A template is a directory with a `localspace.yaml` file. localspace reads the templates from `~/.config/localspace/templates/`. Make the directory and the file:
+   A template is a directory with a `localspace.yaml` file. localspace reads the templates from `~/.localspace/templates/`. Make the directory and the file:
 
    ```sh
-   mkdir -p ~/.config/localspace/templates/shop
+   mkdir -p ~/.localspace/templates/shop
    ```
 
-   ```yaml title="~/.config/localspace/templates/shop/localspace.yaml"
+   ```yaml title="~/.localspace/templates/shop/localspace.yaml"
    defaults:
      ref: main # the branch of a service when you select no other branch
 

@@ -79,7 +79,7 @@ export const sampleWorkspaces: c.Workspace[] = [
 export const sampleTemplates: c.TemplateSummary[] = [
   {
     name: "template",
-    dir: "~/.config/localspace/templates/template",
+    dir: "~/.localspace/templates/template",
     defaultRef: "develop",
     repos: services.map((s) => s.repo),
     services: services.map((s) => ({
@@ -161,7 +161,7 @@ export const sampleLog = Array.from({ length: 24 }, (_, i) => `line ${String(i)}
 
 export const sampleReport: c.TemplateReport = {
   template: "template",
-  file: "~/.config/localspace/templates/template/localspace.yaml",
+  file: "~/.localspace/templates/template/localspace.yaml",
   problems: [1, 2].map((i) => ({
     line: 10 * i,
     column: 5,

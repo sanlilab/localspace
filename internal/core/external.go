@@ -583,7 +583,8 @@ func (c *Core) checkUsers(ctx context.Context, row db.Workspace, services []stri
 		return nil
 	}
 
-	return contract.Errorf(contract.Conflict, "%s is in use: %s; stop those first, or use --force", row.Name,
+	return contract.Errorf(contract.Conflict,
+		"%s is in use: %s; stop those first; --force stops it anyway, and they lose it", row.Name,
 		strings.Join(names, ", "))
 }
 

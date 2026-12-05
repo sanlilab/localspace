@@ -149,7 +149,7 @@ func Path() (string, error) {
 		return "", err
 	}
 
-	return filepath.Join(dir, "config.yaml"), nil
+	return filepath.Join(dir, fileName), nil
 }
 
 const (

@@ -2,7 +2,6 @@ package core
 
 import (
 	"bufio"
-	_ "embed"
 	"errors"
 	"fmt"
 	"io"
@@ -18,6 +17,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/internal/guide"
 	"github.com/sanlilab/localspace/internal/kernel"
 )
 
@@ -506,15 +506,6 @@ func setCommand(i do.Injector) *cobra.Command {
 	return cmd
 }
 
-//go:embed skill.md
-var skill string
-
-//go:embed skill_template.md
-var skillTemplate string
-
-// skillTopicTemplate is the topic of the guide to write a template.
-const skillTopicTemplate = "template"
-
 // skillDoc is what `lo skill` reports.
 type skillDoc struct {
 	Markdown string `json:"markdown"`
@@ -527,19 +518,17 @@ func skillCommand() *cobra.Command {
 		Long: "Print the guide that coding agents follow to use localspace. " +
 			"With the topic template, print the guide to write a template.",
 		Args:      cobra.MaximumNArgs(1),
-		ValidArgs: []cobra.Completion{skillTopicTemplate},
+		ValidArgs: guide.Topics(),
 		RunE: kernel.Handle(
 			func(_ *cobra.Command, args []string) (skillDoc, error) {
-				if len(args) == 0 {
-					return skillDoc{Markdown: skill}, nil
+				topic := ""
+				if len(args) > 0 {
+					topic = args[0]
 				}
 
-				if args[0] != skillTopicTemplate {
-					return skillDoc{}, contract.Errorf(contract.Invalid, "%q is not a skill topic, the topic is %s",
-						args[0], skillTopicTemplate)
-				}
+				md, err := guide.Get(topic)
 
-				return skillDoc{Markdown: skillTemplate}, nil
+				return skillDoc{Markdown: md}, err
 			},
 			func(w io.Writer, s skillDoc) error {
 				_, err := io.WriteString(w, s.Markdown)

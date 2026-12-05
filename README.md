@@ -60,10 +60,10 @@ Then run `lo setup` one time for each machine. It makes the names that end with 
 
 ## Quick start
 
-A template is a directory with a `localspace.yaml` file, in `~/.config/localspace/templates/`. This template runs a storefront and an orders API from two repositories, with a Postgres database:
+A template is a directory with a `localspace.yaml` file, in `~/.localspace/templates/`. This template runs a storefront and an orders API from two repositories, with a Postgres database:
 
 ```yaml
-# ~/.config/localspace/templates/shop/localspace.yaml
+# ~/.localspace/templates/shop/localspace.yaml
 defaults:
   ref: main
 

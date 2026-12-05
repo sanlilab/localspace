@@ -23,7 +23,7 @@ The service `web` of `workspace-3` must reach the service `api` of `workspace-2`
 
 The template `backend` has the service `api`. It has no part that is external to the workspace.
 
-```yaml title="~/.config/localspace/templates/backend/localspace.yaml"
+```yaml title="~/.localspace/templates/backend/localspace.yaml"
 defaults:
   ref: main
 
@@ -39,7 +39,7 @@ services:
 
 The template `frontend` lists `api` in `external`. The service `web` reads it as it reads a service of the same template.
 
-```yaml title="~/.config/localspace/templates/frontend/localspace.yaml"
+```yaml title="~/.localspace/templates/frontend/localspace.yaml"
 defaults:
   ref: main
 
@@ -181,7 +181,7 @@ lo restart workspace-3 --service web
 
 A part can make the workspace that it does not find. Add `create: true` and keep only the source that must have the same branch:
 
-```yaml title="~/.config/localspace/templates/frontend/localspace.yaml"
+```yaml title="~/.localspace/templates/frontend/localspace.yaml"
 external:
   api:
     from:

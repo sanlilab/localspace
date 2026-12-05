@@ -133,9 +133,9 @@ If the proxy does not answer, run `lo proxy restart`. The command removes the co
 
 ## Change the form of the URLs
 
-The machine settings in `~/.config/localspace/config.yaml` control the URLs. All keys are optional.
+The machine settings in `~/.localspace/config.yaml` control the URLs. All keys are optional.
 
-```yaml title="~/.config/localspace/config.yaml"
+```yaml title="~/.localspace/config.yaml"
 proxy:
   domain: lo
   https: true

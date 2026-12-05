@@ -21,7 +21,7 @@ lo template
 | --- | --- |
 | [lo template branches](/localspace/reference/cli/lo-template-branches/) | List the branches of each repo and the branch that lo new takes. |
 | [lo template ls](/localspace/reference/cli/lo-template-ls/) | List the templates in all template directories. |
-| [lo template validate](/localspace/reference/cli/lo-template-validate/) | Check a template's fields, values and references without starting anything. |
+| [lo template validate](/localspace/reference/cli/lo-template-validate/) | Check a template, or a repository's .localspace.yaml, without starting anything. |
 
 ## See also
 

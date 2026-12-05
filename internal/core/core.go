@@ -20,6 +20,7 @@ import (
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/source"
 	"github.com/sanlilab/localspace/internal/core/state"
+	"github.com/sanlilab/localspace/internal/core/state/db"
 	"github.com/sanlilab/localspace/internal/core/template"
 	"github.com/sanlilab/localspace/internal/kernel"
 )
@@ -58,6 +59,10 @@ func (Module) Register(r *kernel.Registrar) error {
 
 		c := New(settings, home, store, i)
 		c.watchConfig(file)
+
+		if err = c.followMovedTemplates(context.Background()); err != nil {
+			return nil, err
+		}
 
 		return c, nil
 	})
@@ -128,6 +133,40 @@ func (c *Core) ValidateTemplate(_ context.Context, name string) (contract.Templa
 	return template.Validate(dir, c.kinds())
 }
 
+// ValidateRepoFile implements [contract.Core].
+func (c *Core) ValidateRepoFile(ctx context.Context, path string) (contract.TemplateReport, error) {
+	path, err := filepath.Abs(config.ExpandHome(path))
+	if err != nil {
+		return contract.TemplateReport{}, fmt.Errorf("resolve %s: %w", path, err)
+	}
+
+	info, err := os.Stat(path)
+	if err != nil {
+		return contract.TemplateReport{}, contract.Errorf(contract.NotFound, "no file or directory %s", path)
+	}
+
+	file := path
+
+	if info.IsDir() {
+		file = filepath.Join(path, template.RepoFileName)
+
+		if !exists(file) {
+			// A directory inside the worktree: the file is at the top of the git checkout.
+			co, coErr := source.CheckoutOf(ctx, path)
+			if coErr != nil || !exists(filepath.Join(co.Top, template.RepoFileName)) {
+				return contract.TemplateReport{}, contract.Errorf(contract.NotFound,
+					"no %s in %s or the git worktree it is in", template.RepoFileName, path)
+			}
+
+			file = filepath.Join(co.Top, template.RepoFileName)
+		}
+	}
+
+	_, report, err := template.Load(filepath.Dir(file), file, template.WorktreeMode, c.kinds())
+
+	return report, err
+}
+
 // TemplateBranches implements [contract.Core].
 func (c *Core) TemplateBranches(ctx context.Context, name, match string) ([]contract.RepoBranches, error) {
 	dir, err := c.findTemplate(name)
@@ -179,4 +218,36 @@ func (c *Core) findTemplate(name string) (string, error) {
 		return "", contract.Errorf(contract.Conflict, "template %q is in both %s; rename one",
 			name, strings.Join(found, " and "))
 	}
+}
+
+// followMovedTemplates points the workspaces made from a template under ~/.config/localspace/templates at the same
+// template under ~/.localspace/templates, once the configuration moved there.
+func (c *Core) followMovedTemplates(ctx context.Context) error {
+	from, to, moved := config.MovedTemplates()
+	if !moved {
+		return nil
+	}
+
+	rows, err := c.store.Q().ListWorkspaces(ctx)
+	if err != nil {
+		return fmt.Errorf("read workspaces: %w", err)
+	}
+
+	for _, row := range rows {
+		rest, under := strings.CutPrefix(row.TemplateDir, from+string(filepath.Separator))
+		if !under {
+			continue
+		}
+
+		dir := filepath.Join(to, rest)
+		file := filepath.Join(dir, strings.TrimPrefix(row.TemplateFile, row.TemplateDir+string(filepath.Separator)))
+
+		if err = c.store.Q().SetWorkspaceTemplatePath(ctx, db.SetWorkspaceTemplatePathParams{
+			TemplateDir: dir, TemplateFile: file, ID: row.ID,
+		}); err != nil {
+			return fmt.Errorf("point %s at %s: %w", row.Name, dir, err)
+		}
+	}
+
+	return nil
 }

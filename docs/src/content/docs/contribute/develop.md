@@ -94,7 +94,7 @@ After you change a type in `internal/contract`, run `make types`. The command wr
 
 ## Plugins
 
-By default, `lo` runs host processes with the native engine. To run them with pm2, install pm2 and the plugin, and set `engines: {process: pm2}` in `~/.config/localspace/config.yaml`.
+By default, `lo` runs host processes with the native engine. To run them with pm2, install pm2 and the plugin, and set `engines: {process: pm2}` in `~/.localspace/config.yaml`.
 
 ```sh
 go build -o bin/lo-plugin-pm2 ./cmd/lo-plugin-pm2

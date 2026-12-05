@@ -7,7 +7,7 @@ This page gives complete templates for common systems. Each example is correct, 
 
 ## Use an example
 
-1. Save the YAML as `localspace.yaml` in a directory with the name of the template, for example `~/.config/localspace/templates/shopping/localspace.yaml`.
+1. Save the YAML as `localspace.yaml` in a directory with the name of the template, for example `~/.localspace/templates/shopping/localspace.yaml`.
 2. Change each path in `repos:` to a git repository on your machine.
 3. Run `lo template validate <template>`. The command starts nothing.
 4. Make a workspace and start it:
@@ -433,7 +433,7 @@ See [remotes and external parts](/localspace/guides/remote-services/#remotes-and
 
 A backend and a frontend have separate templates. A frontend workspace uses the backend workspace that runs the same branch, and uses the backend on `main` if there is none. `start: true` starts a backend workspace that is stopped.
 
-```yaml title="~/.config/localspace/templates/backend/localspace.yaml"
+```yaml title="~/.localspace/templates/backend/localspace.yaml"
 defaults:
   ref: main
 
@@ -455,7 +455,7 @@ resources:
     kind: postgres
 ```
 
-```yaml title="~/.config/localspace/templates/frontend/localspace.yaml"
+```yaml title="~/.localspace/templates/frontend/localspace.yaml"
 defaults:
   ref: main
 

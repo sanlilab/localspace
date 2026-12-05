@@ -8,7 +8,7 @@ A coding agent can run and test its change in a workspace. The workspace has sep
 localspace gives an agent two ways to work:
 
 - `lo skill` prints a guide. The agent reads it and runs `lo` commands.
-- `lo mcp` is an MCP server. The agent calls the operations of localspace as tools, and each tool checks its arguments.
+- `lo mcp` is an MCP server. The agent calls the operations of localspace as tools, and each tool checks its arguments. The tool `guide` gives the same guide.
 
 You can use the two ways together.
 
@@ -17,7 +17,9 @@ You can use the two ways together.
 1. Run `lo skill` to read the guide.
 2. Tell the agent to run `lo skill` before it uses localspace.
 
-The guide tells the agent how to find its workspace and how to start it. It also tells how to read logs, how to run tests and how to clean up. `lo skill --json` prints the same text in the `markdown` field.
+The guide tells the agent how to find its workspace and how to start it. It also tells how to read logs, how to run tests and how to clean up. It shows where the templates are, how to select branches with `--match`, and the effect of each `--force`. `lo skill --json` prints the same text in the `markdown` field.
+
+An agent that uses MCP has no shell for this. The server tells it to call the tool `guide` before it uses localspace.
 
 ## Give the template guide to the agent
 
@@ -28,7 +30,7 @@ An agent can also write or change a template, or the `.localspace.yaml` file of 
 
 The guide tells where templates live and which fields the file has. It gives the syntax of the references, and it has short examples. It tells the agent to check the file with `lo template validate <name>` and to read the [template reference](/localspace/reference/template/) for all fields. `lo skill template --json` prints the text in the `markdown` field. An unknown topic fails with the code `invalid`.
 
-The MCP server does not print the guide. An agent that uses MCP runs `lo skill template` in a shell, and checks a template with the tool `validate_template`.
+An agent that uses MCP calls the tool `guide` with `topic` set to `template`. The tool `validate_template` checks a template with `template`, or the `.localspace.yaml` of a repository with `dir`. In the CLI, the agent runs `lo template validate <name>` or `lo template validate <path>`.
 
 ## Turn on the MCP server
 
@@ -39,7 +41,7 @@ Use one of these two ways:
 - Open the dashboard, go to **Settings** and **MCP**, and turn on **Serve coding agents**.
 - Add this to `config.yaml`:
 
-```yaml title="~/.config/localspace/config.yaml"
+```yaml title="~/.localspace/config.yaml"
 mcp:
   enabled: true
 ```
@@ -87,6 +89,7 @@ The agent uses these commands and tools in a work cycle:
 
 | Task                        | Command        | Tool         |
 | --------------------------- | -------------- | ------------ |
+| Read the guide              | `lo skill`     | `guide`      |
 | Find the workspace          | `lo ls --json` | `workspaces` |
 | Start it                    | `lo up`        | `up`         |
 | Read the logs               | `lo logs`      | `logs`       |
@@ -130,7 +133,9 @@ The rules of localspace protect unsaved work. They apply to agents too.
 
 - `remove_workspace` and `lo rm` refuse if a worktree that localspace made holds uncommitted or unpushed work. The agent must commit and push, and then call again.
 - localspace does not touch a worktree that it did not make. An agent must not remove such a worktree.
-- The MCP tools have no force option. The CLI has `lo rm --force`, and the guide tells the agent not to use it.
+- Each `--force` deletes or breaks something. The guide tells the agent to run it only after you agree.
+- The only MCP tool with a force option is `down`. It stops a workspace that other workspaces use. `remove_workspace` and `set` have none.
+- A test run can leave untracked files in a checkout, such as `__pycache__`. `lo rm` counts them as unsaved work. The agent deletes them first.
 - `env` masks the values of secrets.
 - Each tool has an effect: it reads, it changes, or it destroys. The client uses the effect to prompt you before it calls a tool that can lose data.
 

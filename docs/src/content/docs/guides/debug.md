@@ -46,7 +46,7 @@ When a service starts again, localspace keeps the log of the run that ended. A s
 
 localspace keeps up to 20 runs for each unit. Change this in the machine settings:
 
-```yaml title="~/.config/localspace/config.yaml"
+```yaml title="~/.localspace/config.yaml"
 logs:
   history: true
   keep: 20

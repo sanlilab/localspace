@@ -88,7 +88,7 @@ The masking applies to the output of localspace. The service itself gets the rea
 
 The `secrets:` machine setting gives the name of the store. The default is `file`.
 
-```yaml title="~/.config/localspace/config.yaml"
+```yaml title="~/.localspace/config.yaml"
 secrets: env
 ```
 

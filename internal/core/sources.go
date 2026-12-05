@@ -89,7 +89,7 @@ func (c *Core) checkUnsaved(ctx context.Context, owner, what string) error {
 
 	if len(problems) > 0 {
 		return contract.Errorf(contract.Conflict,
-			"%s has work that is not saved anywhere else; commit and push it, or use --force:\n%s",
+			"%s has work that is not saved anywhere else; commit and push it; --force deletes it:\n%s",
 			what, strings.Join(problems, "\n"))
 	}
 

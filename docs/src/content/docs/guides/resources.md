@@ -100,7 +100,7 @@ A `volume` is always an `instance`.
 
 Select the default isolation of a kind in the machine settings:
 
-```yaml title="~/.config/localspace/config.yaml"
+```yaml title="~/.localspace/config.yaml"
 resources:
   postgres:
     isolation: database
@@ -120,7 +120,7 @@ With `database` isolation, localspace runs one shared server for each kind and m
 
 If you want to use a server that you run yourself, set `server` in the machine settings. The value is a URL:
 
-```yaml title="~/.config/localspace/config.yaml"
+```yaml title="~/.localspace/config.yaml"
 resources:
   postgres:
     isolation: database
