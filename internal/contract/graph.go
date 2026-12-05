@@ -52,6 +52,10 @@ type GraphNode struct {
 	Framework string  `json:"framework,omitempty"`
 	Run       RunKind `json:"run,omitempty"`
 	Status    string  `json:"status"`
+	// Health, HealthReason and Restarts are those of the service.
+	Health       string `json:"health,omitempty"`
+	HealthReason string `json:"healthReason,omitempty"`
+	Restarts     int    `json:"restarts,omitzero"`
 	// Address is its public URL's host, else 127.0.0.1:<port>; empty when it has neither.
 	Address string `json:"address,omitempty"`
 	// NextAddress is the address a restart gives a running service when the settings changed since it started.

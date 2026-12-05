@@ -4,12 +4,12 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: ListUnits :many
 SELECT owner, name, kind, run, engine, endpoint, host_port, loopback, handle, status, shared_id, command, setup,
-  framework, started_at, public_url
+  framework, started_at, public_url, health, health_reason, health_at, restarts, restarted_at
 FROM units WHERE owner = ? ORDER BY kind DESC, name;
 
 -- name: GetUnit :one
 SELECT owner, name, kind, run, engine, endpoint, host_port, loopback, handle, status, shared_id, command, setup,
-  framework, started_at, public_url
+  framework, started_at, public_url, health, health_reason, health_at, restarts, restarted_at
 FROM units WHERE owner = ? AND name = ?;
 
 -- name: SetUnitRun :exec
@@ -27,14 +27,22 @@ UPDATE units SET framework = ? WHERE owner = ? AND name = ?;
 
 -- name: ListRunningUnits :many
 SELECT owner, name, kind, run, engine, endpoint, host_port, loopback, handle, status, shared_id, command, setup,
-  framework, started_at, public_url
+  framework, started_at, public_url, health, health_reason, health_at, restarts, restarted_at
 FROM units WHERE status = 'running' AND handle IS NOT NULL ORDER BY owner, name;
 
 -- name: SetUnitStatus :exec
 UPDATE units SET status = ? WHERE owner = ? AND name = ?;
 
 -- name: SetUnitStarted :exec
-UPDATE units SET status = ?, handle = ?, host_port = ?, loopback = ? WHERE owner = ? AND name = ?;
+UPDATE units SET status = ?, handle = ?, host_port = ?, loopback = ?, health = '', health_reason = '',
+  health_at = NULL, restarts = 0
+WHERE owner = ? AND name = ?;
+
+-- name: SetUnitHealth :exec
+UPDATE units SET health = ?, health_reason = ?, health_at = ? WHERE owner = ? AND name = ?;
+
+-- name: SetUnitRestarted :exec
+UPDATE units SET restarts = ?, restarted_at = ? WHERE owner = ? AND name = ?;
 
 -- name: SetUnitHandle :exec
 UPDATE units SET handle = ? WHERE owner = ? AND name = ?;

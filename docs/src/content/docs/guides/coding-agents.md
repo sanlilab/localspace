@@ -50,7 +50,7 @@ To turn the server off, use the same switch. Sessions that run at that time refu
 
 ## Register the server in the agent
 
-The agent starts `lo mcp` for each session, as a stdio server. Register the command one time.
+The agent starts `lo mcp` for each session, as a stdio server. Register the command one time. While a session runs, `lo mcp` also starts the [supervisor](/localspace/guides/debug/#keep-a-service-running), if no supervisor runs.
 
 1. Run the command for your agent:
 

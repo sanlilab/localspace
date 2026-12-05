@@ -86,6 +86,27 @@ type TemplateService struct {
 	// Attrs are the names of the attributes, besides the built-in ones, that the service has when it runs here.
 	// Every remote of the service gives each of them.
 	Attrs []string `json:"attrs,omitempty"`
+	// Restart and Health are the template's rules with the defaults filled in; nil when it sets none.
+	Restart *TemplateRestart `json:"restart,omitempty"`
+	Health  *TemplateHealth  `json:"health,omitempty"`
+}
+
+// TemplateRestart is the restart rules of a service. Delay and Window are durations such as 1s and 10m.
+type TemplateRestart struct {
+	Policy string `json:"policy"`
+	Delay  string `json:"delay"`
+	Max    int    `json:"max"`
+	Window string `json:"window"`
+}
+
+// TemplateHealth is the health rules of a service. Check is a path, a command, or empty for the service's ready
+// check; Every and Timeout are durations such as 30s.
+type TemplateHealth struct {
+	Check   string `json:"check,omitempty"`
+	Every   string `json:"every"`
+	Timeout string `json:"timeout"`
+	Retries int    `json:"retries"`
+	Restart bool   `json:"restart,omitempty"`
 }
 
 // TemplateExternal is an external part of a template: one remote, given by URL, or the sources it tries in order.

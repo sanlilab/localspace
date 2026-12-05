@@ -89,6 +89,12 @@ func (r RemoteUnit) Label() string {
 	return r.URL
 }
 
+// Health values of a running service.
+const (
+	HealthHealthy   = "healthy"
+	HealthUnhealthy = "unhealthy"
+)
+
 // ServiceState is one service of a workspace.
 type ServiceState struct {
 	Name string `json:"name"`
@@ -99,6 +105,12 @@ type ServiceState struct {
 	Engine   string  `json:"engine"`
 	Status   string  `json:"status"`
 	HostPort int     `json:"hostPort,omitzero"`
+	// Health is healthy or unhealthy while the service runs and its template says health; empty before its first
+	// check, and for a service with no check. HealthReason is why the last check failed.
+	Health       string `json:"health,omitempty"`
+	HealthReason string `json:"healthReason,omitempty"`
+	// Restarts is how many times lo started the service again by itself since the user last started it.
+	Restarts int `json:"restarts,omitzero"`
 	// PublicURL is the address the service was started with while it runs, and the one it gets on its next start
 	// otherwise.
 	PublicURL string `json:"publicUrl,omitempty"`
@@ -273,4 +285,8 @@ const (
 	EventWorkspaceStatus = "workspace.status"
 	// EventUnitExited is a unit its engine found stopped without lo stopping it.
 	EventUnitExited = "unit.exited"
+	// EventUnitRestarted is a unit lo started again by itself, because it exited or was unhealthy.
+	EventUnitRestarted = "unit.restarted"
+	// EventUnitHealth is a change of a unit's health.
+	EventUnitHealth = "unit.health"
 )

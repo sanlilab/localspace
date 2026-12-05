@@ -40,7 +40,7 @@ lo
 | [lo graph](/localspace/reference/cli/lo-graph/) | Show each workspace and shared instance with the references of its services. |
 | [lo init](/localspace/reference/cli/lo-init/) | Draft a template from the git repositories in the current directory and below it (experimental). |
 | [lo logs](/localspace/reference/cli/lo-logs/) | Print the logs of a workspace's services and resources. |
-| [lo ls](/localspace/reference/cli/lo-ls/) | List workspaces. |
+| [lo ls](/localspace/reference/cli/lo-ls/) | List workspaces, or show the sources, services and resources of one. |
 | [lo mcp](/localspace/reference/cli/lo-mcp/) | Serve lo's tools to a coding agent over MCP on stdin and stdout. |
 | [lo module](/localspace/reference/cli/lo-module/) | Inspect the modules built into lo. |
 | [lo new](/localspace/reference/cli/lo-new/) | Resolve a workspace's sources and resources and record it. |
@@ -57,6 +57,7 @@ lo
 | [lo shared](/localspace/reference/cli/lo-shared/) | Work with service instances that some workspaces share. |
 | [lo skill](/localspace/reference/cli/lo-skill/) | Print the guide coding agents follow to use localspace. |
 | [lo stats](/localspace/reference/cli/lo-stats/) | Show the CPU and memory that each running service and resource uses, or those of one workspace. |
+| [lo supervise](/localspace/reference/cli/lo-supervise/) | Start services again when they exit and check their health, until you stop it. |
 | [lo template](/localspace/reference/cli/lo-template/) | Work with templates. |
 | [lo ui](/localspace/reference/cli/lo-ui/) | Open the web dashboard, and start lo ui serve if it is not running. |
 | [lo up](/localspace/reference/cli/lo-up/) | Get the sources, set up the resources and start the services until they are ready. |

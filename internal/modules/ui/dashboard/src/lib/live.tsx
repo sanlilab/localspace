@@ -97,6 +97,12 @@ async function notify(client: QueryClient, event: c.Event) {
         description: event.message,
       })
       break
+    case c.EventUnitRestarted:
+      toast.info(`${what} started again`, { description: event.message })
+      break
+    case c.EventUnitHealth:
+      toast.warning(`${what} health changed`, { description: event.message })
+      break
     case c.EventWorkspaceBroken:
       toast.error(`${what} is broken`, { description: event.message })
       break

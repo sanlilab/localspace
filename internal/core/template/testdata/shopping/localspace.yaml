@@ -17,6 +17,8 @@ services:
     run: container           # container | process
     port: 8080               # the port the service listens on
     expose: true             # the frontend's browser code calls it (VITE_BOOKING_URL below)
+    restart: on-failure      # start it again when it exits; restart: {policy: on-failure, delay: 1s, max: 5, window: 10m}
+    health: {check: /health, every: 30s, retries: 3, restart: true}   # watch it while it runs
     env:
       DATABASE_URL: ${booking-db.url}
       PAYMENT_URL: ${payment.internal_url}

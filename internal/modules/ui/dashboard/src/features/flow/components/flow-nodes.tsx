@@ -12,6 +12,7 @@ import {
 
 import { UnitAvatar, remoteLogo } from "@/components/framework-logo"
 import { remoteLabel } from "@/components/remote"
+import { HealthBadge } from "@/components/health-badge"
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -160,7 +161,15 @@ function UnitCard({ data }: NodeProps<Node<UnitData>>) {
       <Handle type="target" position={Position.Top} className="opacity-0" />
       <UnitAvatar framework={remote ? remoteLogo : node.framework} run={node.run} status={node.status} />
       <div className="min-w-0 flex-1">
-        <div className="truncate text-sm font-medium">{node.name}</div>
+        <div className="flex items-center gap-1.5 text-sm font-medium">
+          <span className="truncate">{node.name}</span>
+          <HealthBadge
+            health={node.health}
+            reason={node.healthReason}
+            restarts={node.restarts}
+            className="h-4 px-1 text-[10px]"
+          />
+        </div>
         {remote && (
           <div className="truncate text-[11px] text-muted-foreground">
             {[remoteLabel(remote), remote.status === "remote" ? undefined : remote.status].filter(Boolean).join(" · ")}

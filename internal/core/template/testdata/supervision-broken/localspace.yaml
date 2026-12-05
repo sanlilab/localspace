@@ -1,0 +1,25 @@
+repos:
+  app: ~/code/app
+
+services:
+  api:
+    repo: app
+    run: process
+    port: 8080
+    restart: {policy: always, delay: soon, max: 0, window: -1m}
+    health: {check: /health, every: 0s, retries: 0, timeout: 2}
+  worker:
+    repo: app
+    run: process
+    restart: on-failure
+    health: /health
+  migrate:
+    image: migrate:1
+    oneshot: true
+    restart: on-failure
+    health: {restart: true}
+  jobs:
+    repo: app
+    run: process
+    health: {check: ./heartbeat.sh, retries: 2}
+    restart: {delay: 2s}

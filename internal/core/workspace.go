@@ -793,13 +793,20 @@ func resourceViewOf(t template.Template, r db.Resource, units map[string]db.Unit
 	return rs
 }
 
-// serviceState is the state of the service unit u runs; the caller adds its repository and URLs.
+// serviceState is the state of the service unit u runs; the caller adds its repository and URLs. A unit that does
+// not run has no health: what the last check found was about an earlier run.
 func serviceState(t template.Template, u db.Unit) contract.ServiceState {
-	return contract.ServiceState{
+	s := contract.ServiceState{
 		Name: u.Name, Image: t.Services[u.Name].Image, Run: contract.RunKind(u.Run), Engine: u.Engine,
 		Status: u.Status, HostPort: int(u.HostPort.Int64), Framework: u.Framework, Command: u.Command, Setup: u.Setup,
 		StartedAt: startedAt(u), Uses: resourceUses(t, u.Name), Refers: serviceRefers(t, u.Name),
+		Restarts: int(u.Restarts),
 	}
+	if u.Status == contract.UnitRunning {
+		s.Health, s.HealthReason = u.Health, u.HealthReason
+	}
+
+	return s
 }
 
 // resourceState is the state of resource r as recorded; the caller adds what its unit says.

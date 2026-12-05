@@ -124,6 +124,10 @@ type Core interface {
 	// worktrees and volumes now and then. Long-running commands call it periodically; with recording off it does
 	// nothing.
 	RecordUsage(ctx context.Context) error
+	// Supervise watches the running workspaces until ctx ends: it starts again a service whose template says
+	// restart, and checks the health of a service whose template says health. Only one supervisor runs on a
+	// machine: while another lo holds it, Supervise waits and takes over when that one stops.
+	Supervise(ctx context.Context) error
 	// SetUsage saves whether usage is recorded and returns the settings.
 	SetUsage(ctx context.Context, u UsageConfig) (Settings, error)
 	// LogRuns lists the kept logs of a unit's earlier runs, newest first.

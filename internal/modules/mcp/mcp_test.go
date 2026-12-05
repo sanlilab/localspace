@@ -242,6 +242,12 @@ func (fakeCore) List(context.Context) ([]contract.Workspace, error) { return nil
 
 func (fakeCore) RecordUsage(context.Context) error { return nil }
 
+func (fakeCore) Supervise(ctx context.Context) error {
+	<-ctx.Done()
+
+	return nil
+}
+
 // New and Up refuse a template with a domain this machine does not answer, as the core does, and approve it when
 // asked to: a tool that passed AllowDomains would make these calls succeed.
 func (f fakeCore) New(_ context.Context, r contract.NewRequest) (contract.Workspace, error) {

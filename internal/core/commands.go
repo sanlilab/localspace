@@ -25,7 +25,7 @@ func commands(i do.Injector) []*cobra.Command {
 		upCommand(i), downCommand(i), logsCommand(i), dbCommand(i), execCommand(i), openCommand(i),
 		proxyCommand(i), sharedCommand(i), setCommand(i), checkoutCommand(i), skillCommand(), statsCommand(i),
 		runsCommand(i), commitsCommand(i), commitCommand(i), restartCommand(i), editCommand(i), editorsCommand(i),
-		graphCommand(i),
+		graphCommand(i), superviseCommand(i),
 		settingsCommand(i), aboutCommand(i), setupCmd(i), initCommand(i),
 	}
 }
@@ -361,47 +361,79 @@ func newCommand(i do.Injector) *cobra.Command {
 }
 
 func lsCommand(i do.Injector) *cobra.Command {
+	// one is set when the command names a workspace, which it prints in full.
+	var one bool
+
 	return &cobra.Command{
-		Use:   "ls",
-		Short: "List workspaces",
-		Args:  cobra.NoArgs,
+		Use:               "ls [<workspace>]",
+		ValidArgsFunction: completeArgs(i),
+		Short:             "List workspaces, or show the sources, services and resources of one",
+		Args:              cobra.MaximumNArgs(1),
 		RunE: kernel.Handle(
-			withCore(i, func(cmd *cobra.Command, c contract.Core, _ []string) ([]contract.Workspace, error) {
-				return c.List(cmd.Context())
-			}),
-			func(w io.Writer, list []contract.Workspace) error {
-				tw := kernel.Table(w)
-				_, _ = fmt.Fprintln(tw, "NAME\tTEMPLATE\tSTATUS\tSERVICES")
-
-				for _, ws := range list {
-					running, remotes, restart := 0, 0, ""
-
-					for _, s := range ws.Services {
-						if s.Status == contract.UnitRunning {
-							running++
-						}
-
-						if s.Remote != nil {
-							remotes++
-						}
-
-						if s.NextURL != "" {
-							restart = " (restart for new URLs)"
-						}
-					}
-
-					if remotes > 0 {
-						restart = fmt.Sprintf(", %d remote", remotes) + restart
-					}
-
-					_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%d/%d running%s\n", ws.Name, ws.Template, ws.Status,
-						running, len(ws.Services)-remotes, restart)
+			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) ([]contract.Workspace, error) {
+				one = len(args) > 0
+				if !one {
+					return c.List(cmd.Context())
 				}
 
-				return tw.Flush()
+				ws, err := c.Get(cmd.Context(), args[0])
+
+				return []contract.Workspace{ws}, err
+			}),
+			func(w io.Writer, list []contract.Workspace) error {
+				if one {
+					return writeWorkspace(w, list[0])
+				}
+
+				return writeList(w, list)
 			},
 		),
 	}
+}
+
+// writeList prints the workspaces in a table, with how many of their services run and what needs attention.
+func writeList(w io.Writer, list []contract.Workspace) error {
+	tw := kernel.Table(w)
+	_, _ = fmt.Fprintln(tw, "NAME\tTEMPLATE\tSTATUS\tSERVICES")
+
+	for _, ws := range list {
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", ws.Name, ws.Template, ws.Status, servicesCell(ws))
+	}
+
+	return tw.Flush()
+}
+
+// servicesCell says how many services of ws run, and how many are unhealthy, remote or need a restart.
+func servicesCell(ws contract.Workspace) string {
+	running, remotes, unhealthy, restart := 0, 0, 0, ""
+
+	for _, s := range ws.Services {
+		if s.Status == contract.UnitRunning {
+			running++
+		}
+
+		if s.Health == contract.HealthUnhealthy {
+			unhealthy++
+		}
+
+		if s.Remote != nil {
+			remotes++
+		}
+
+		if s.NextURL != "" {
+			restart = " (restart for new URLs)"
+		}
+	}
+
+	if remotes > 0 {
+		restart = fmt.Sprintf(", %d remote", remotes) + restart
+	}
+
+	if unhealthy > 0 {
+		restart = fmt.Sprintf(", %d unhealthy", unhealthy) + restart
+	}
+
+	return fmt.Sprintf("%d/%d running%s", running, len(ws.Services)-remotes, restart)
 }
 
 func rmCommand(i do.Injector) *cobra.Command {
@@ -460,7 +492,7 @@ func writeWorkspace(w io.Writer, ws contract.Workspace) error {
 
 	for _, s := range ws.Services {
 		run, addr := serviceCells(s)
-		_, _ = fmt.Fprintf(tw, "  service %s\t%s\t%s\t%s\n", s.Name, run, s.Status, addr)
+		_, _ = fmt.Fprintf(tw, "  service %s\t%s\t%s\t%s\n", s.Name, run, statusCell(s), addr)
 	}
 
 	for _, r := range ws.Resources {
@@ -492,6 +524,24 @@ func writeWorkspace(w io.Writer, ws contract.Workspace) error {
 	}
 
 	return tw.Flush()
+}
+
+// statusCell is a service's status as a table cell shows it, with its health, and how often lo started it again.
+func statusCell(s contract.ServiceState) string {
+	out := s.Status
+
+	switch s.Health {
+	case contract.HealthHealthy:
+		out += " (healthy)"
+	case contract.HealthUnhealthy:
+		out += " (unhealthy: " + s.HealthReason + ")"
+	}
+
+	if s.Restarts > 0 {
+		out += fmt.Sprintf(", restarted %d×", s.Restarts)
+	}
+
+	return out
 }
 
 // serviceCells are how a service's run and address read in a table: its port or public URL, what a restart changes,

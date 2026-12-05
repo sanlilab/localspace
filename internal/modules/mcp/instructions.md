@@ -12,6 +12,10 @@ agents.
   `own` and `isolation`.
 - `up` waits until each service is ready. A unit in `failed` did not start. Read its output with `logs`. If it crashed,
   call `logs` with `runs: true` and the unit. A oneshot service that completed has the status `done`.
+- A service with `health` in its template has `health` in the JSON of the workspace: `healthy` or `unhealthy`, and
+  `healthReason` gives the reason. `restarts` is how many times localspace started the service again after it
+  exited. A service that keeps exiting gets the status `failed`. Something must run `lo ui`, `lo supervise` or `lo mcp`
+  for this to work.
 - `up` refuses and starts nothing if this machine has less free memory or disk than the workspace used on average.
   Show the message to the user and tell the user to decide if the workspace must start anyway. Call `up` again with
   `anyway: true` only if the user agrees.

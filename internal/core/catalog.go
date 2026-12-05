@@ -142,7 +142,7 @@ func (c *Core) summarize(
 			Name: n, Repo: svc.Repo, Remote: remote, Image: svc.Image, Run: run, Framework: found.Framework,
 			Setup: setup, Port: svc.Port, Expose: svc.Expose, Shared: svc.Shared, Shareable: svc.CanShare(),
 			Remotes: templateRemotes(svc.Remotes), DefaultRemote: svc.Default,
-			Attrs: slices.Sorted(maps.Keys(svc.Attrs)),
+			Attrs: slices.Sorted(maps.Keys(svc.Attrs)), Restart: templateRestart(svc), Health: templateHealth(svc),
 		})
 	}
 
@@ -237,4 +237,35 @@ func isolationOf(r template.Resource, def contract.Isolation) contract.Isolation
 	}
 
 	return def
+}
+
+// templateRestart is the restart rules of svc as a view shows them; nil when the template sets none.
+func templateRestart(svc template.Service) *contract.TemplateRestart {
+	if svc.Restart == nil {
+		return nil
+	}
+
+	r := svc.RestartRules()
+	policy := template.PolicyNo
+
+	if r.OnFailure {
+		policy = template.PolicyOnFailure
+	}
+
+	return &contract.TemplateRestart{
+		Policy: policy, Delay: r.Delay.String(), Max: r.Max, Window: r.Window.String(),
+	}
+}
+
+// templateHealth is the health rules of svc as a view shows them; nil when the template sets none.
+func templateHealth(svc template.Service) *contract.TemplateHealth {
+	h, ok := svc.HealthRules()
+	if !ok {
+		return nil
+	}
+
+	return &contract.TemplateHealth{
+		Check: svc.Health.Check, Every: h.Every.String(), Timeout: h.Timeout.String(), Retries: h.Retries,
+		Restart: h.Restart,
+	}
 }

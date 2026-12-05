@@ -32,7 +32,7 @@ The files that localspace makes and manages are in the home too:
 | `ca/root.crt`                               | The certificate of the local certificate authority of the proxy. It signs the HTTPS public URLs.                                                                                    |
 | `proxy/`                                    | The configuration files of the proxy.                                                                                                                                               |
 | `dns/`                                      | The files of the DNS server of localspace.                                                                                                                                          |
-| `locks/`                                    | The lock files that stop two commands from changing one workspace at the same time.                                                                                                 |
+| `locks/`                                    | The lock files that stop two commands from changing one workspace at the same time. One lock file shows that a supervisor runs.                                                     |
 | `workspaces/<id>/init/<resource>/`          | The initialization scripts of a `postgres` instance. `<id>` is the ID of the workspace in the state database.                                                                       |
 
 :::caution

@@ -4,6 +4,7 @@ import { useOwnerId } from "@/api/workspaces"
 import { DataTable, type ColumnSpec, type FacetSpec } from "@/components/data-table/data-table"
 import { RowAction, tone } from "@/components/row-action"
 import { ExternalCell, NoUsageCells, RemoteLink } from "@/components/remote"
+import { HealthBadge } from "@/components/health-badge"
 import { StatusBadge } from "@/components/status-badge"
 import { BusyIcon } from "@/components/ui/spinner"
 import { TableCell, TableRow } from "@/components/ui/table"
@@ -98,6 +99,7 @@ export function ServicesTab({ workspace }: { workspace: c.Workspace }) {
             <TableCell>
               <div className="flex flex-col items-start gap-1">
                 <StatusBadge status={r.status} />
+                {s && !r.remote && <HealthBadge health={s.health} reason={s.healthReason} restarts={s.restarts} />}
                 {s && !r.remote && <RestartMark workspace={name} service={s} />}
               </div>
             </TableCell>

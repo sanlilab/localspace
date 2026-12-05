@@ -109,22 +109,27 @@ type Source struct {
 }
 
 type Unit struct {
-	Owner     string
-	Name      string
-	Kind      string
-	Run       string
-	Engine    string
-	Endpoint  string
-	HostPort  sql.NullInt64
-	Loopback  sql.NullString
-	Handle    sql.NullString
-	Status    string
-	SharedID  sql.NullString
-	Command   string
-	Setup     string
-	Framework string
-	StartedAt string
-	PublicUrl string
+	Owner        string
+	Name         string
+	Kind         string
+	Run          string
+	Engine       string
+	Endpoint     string
+	HostPort     sql.NullInt64
+	Loopback     sql.NullString
+	Handle       sql.NullString
+	Status       string
+	SharedID     sql.NullString
+	Command      string
+	Setup        string
+	Framework    string
+	StartedAt    string
+	PublicUrl    string
+	Health       string
+	HealthReason string
+	HealthAt     sql.NullInt64
+	Restarts     int64
+	RestartedAt  sql.NullInt64
 }
 
 type UsageSample struct {

@@ -20,6 +20,26 @@ Each command takes `--json`, which prints the result as JSON. A coding agent can
 
 The services and resources of a workspace are its units. The names of the units are the names in the template.
 
+## Keep a service running
+
+A service can exit, or it can stay up and stop answering. Two fields of the template handle this. `restart: on-failure` starts a service again when it exits. `health: /health` checks a service while it runs. See [restart](/localspace/reference/template/#restart) and [health](/localspace/reference/template/#health).
+
+A supervisor does this work. One supervisor runs on a machine, and these start it:
+
+- `lo ui` starts it with the dashboard.
+- `lo mcp` starts it while a coding agent is connected, if no supervisor runs.
+- `lo supervise` runs it in a terminal. You can also run it from launchd or systemd.
+
+If a supervisor stops, a different one takes over in 30 seconds. `lo up` and `lo restart` show a warning when a service has `restart` or `health` and no supervisor runs.
+
+`lo ls <workspace>` shows the result in the status of the service:
+
+```text
+service api  process  running (unhealthy: GET http://127.0.0.1:20001/health: 503 Service Unavailable), restarted 2×
+```
+
+`lo ls` shows a workspace with an unhealthy service as `3/4 running, 1 unhealthy`. A service that exits too many times in the window gets the status `failed`. Read `lo logs` and `lo runs` to find the cause. A service that you stopped stays stopped.
+
 ## Read the logs
 
 Run `lo logs <workspace>` to print the logs of all the units of the workspace. Name one or more units to print only their logs.

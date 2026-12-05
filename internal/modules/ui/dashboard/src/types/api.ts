@@ -594,6 +594,12 @@ export interface GraphNode {
   run?: RunKind;
   status: string;
   /**
+   * Health, HealthReason and Restarts are those of the service.
+   */
+  health?: string;
+  healthReason?: string;
+  restarts?: number /* int */;
+  /**
    * Address is its public URL's host, else 127.0.0.1:<port>; empty when it has neither.
    */
   address?: string;
@@ -1322,6 +1328,31 @@ export interface TemplateService {
    * Every remote of the service gives each of them.
    */
   attrs?: string[];
+  /**
+   * Restart and Health are the template's rules with the defaults filled in; nil when it sets none.
+   */
+  restart?: TemplateRestart;
+  health?: TemplateHealth;
+}
+/**
+ * TemplateRestart is the restart rules of a service. Delay and Window are durations such as 1s and 10m.
+ */
+export interface TemplateRestart {
+  policy: string;
+  delay: string;
+  max: number /* int */;
+  window: string;
+}
+/**
+ * TemplateHealth is the health rules of a service. Check is a path, a command, or empty for the service's ready
+ * check; Every and Timeout are durations such as 30s.
+ */
+export interface TemplateHealth {
+  check?: string;
+  every: string;
+  timeout: string;
+  retries: number /* int */;
+  restart?: boolean;
 }
 /**
  * TemplateExternal is an external part of a template: one remote, given by URL, or the sources it tries in order.
@@ -1776,6 +1807,14 @@ export interface RemoteUnit {
   pick?: string;
 }
 /**
+ * Health values of a running service.
+ */
+export const HealthHealthy = "healthy";
+/**
+ * Health values of a running service.
+ */
+export const HealthUnhealthy = "unhealthy";
+/**
  * ServiceState is one service of a workspace.
  */
 export interface ServiceState {
@@ -1789,6 +1828,16 @@ export interface ServiceState {
   engine: string;
   status: string;
   hostPort?: number /* int */;
+  /**
+   * Health is healthy or unhealthy while the service runs and its template says health; empty before its first
+   * check, and for a service with no check. HealthReason is why the last check failed.
+   */
+  health?: string;
+  healthReason?: string;
+  /**
+   * Restarts is how many times lo started the service again by itself since the user last started it.
+   */
+  restarts?: number /* int */;
   /**
    * PublicURL is the address the service was started with while it runs, and the one it gets on its next start
    * otherwise.
@@ -2080,3 +2129,11 @@ export const EventWorkspaceStatus = "workspace.status";
  * EventUnitExited is a unit its engine found stopped without lo stopping it.
  */
 export const EventUnitExited = "unit.exited";
+/**
+ * EventUnitRestarted is a unit lo started again by itself, because it exited or was unhealthy.
+ */
+export const EventUnitRestarted = "unit.restarted";
+/**
+ * EventUnitHealth is a change of a unit's health.
+ */
+export const EventUnitHealth = "unit.health";

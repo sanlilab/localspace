@@ -115,6 +115,23 @@ func restartCommand(i do.Injector) *cobra.Command {
 	return cmd
 }
 
+// superviseCommand is `lo supervise`: the supervisor in the foreground, for a terminal or a service manager.
+func superviseCommand(i do.Injector) *cobra.Command {
+	return &cobra.Command{
+		Use:   "supervise",
+		Short: "Start services again when they exit and check their health, until you stop it",
+		Long: "Watch the running workspaces. A service with `restart: on-failure` that exits starts again. A service with\n" +
+			"`health` gets a check, and shows as healthy or unhealthy. A service that you stopped stays stopped.\n\n" +
+			"One supervisor runs on a machine. `lo ui` and `lo mcp` start one when none runs. Use this command to run\n" +
+			"it alone, in a terminal, or from launchd or systemd. When a different supervisor holds the machine, this one\n" +
+			"waits and takes over when that one stops.",
+		Args: cobra.NoArgs,
+		RunE: runCore(i, func(cmd *cobra.Command, c contract.Core, _ []string) error {
+			return c.Supervise(cmd.Context())
+		}),
+	}
+}
+
 // editCommand is `lo edit`: a service's directory opened in an editor, an IDE, the file manager or a terminal.
 func editCommand(i do.Injector) *cobra.Command {
 	var editor string

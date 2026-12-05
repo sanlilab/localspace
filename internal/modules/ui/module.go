@@ -211,8 +211,7 @@ func serve(cmd *cobra.Command, i do.Injector, flagPort int) error {
 		BaseContext: func(net.Listener) context.Context { return cmd.Context() },
 	}
 
-	go reconcile(cmd.Context(), o.Core)
-	go recordUsage(cmd.Context(), o.Core)
+	keepCurrent(cmd.Context(), o.Core)
 
 	_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dashboard on http://127.0.0.1:%d (lo ui opens it)\n", port)
 
@@ -256,6 +255,15 @@ func services(i do.Injector) (Options, error) {
 	}
 
 	return Options{Core: core, Plugins: plugins, MCP: mcp}, nil
+}
+
+// keepCurrent starts what keeps the machine and its records current while the dashboard runs: the reads that record
+// what stopped, the usage records, and the supervisor.
+func keepCurrent(ctx context.Context, core contract.Core) {
+	go reconcile(ctx, core)
+	go recordUsage(ctx, core)
+
+	go func() { _ = core.Supervise(ctx) }()
 }
 
 // reconcile keeps state current while the dashboard runs: listing reconciles every workspace, which records the

@@ -71,6 +71,7 @@ func (Module) Register(r *kernel.Registrar) error {
 			defer cancel()
 
 			go recordUsage(ctx, i)
+			go supervise(ctx, i)
 
 			return s.Run(ctx, &mcp.IOTransport{
 				Reader: io.NopCloser(cmd.InOrStdin()), Writer: nopWriteCloser{cmd.OutOrStdout()},
@@ -93,6 +94,16 @@ func recordUsage(ctx context.Context, i do.Injector) {
 
 	record()
 	kernel.Every(ctx, config.UsageRecordEvery, record)
+}
+
+// supervise supervises the running workspaces while an agent works, unless another lo already does.
+func supervise(ctx context.Context, i do.Injector) {
+	c, err := do.InvokeNamed[contract.Core](i, contract.CoreService)
+	if err != nil {
+		return
+	}
+
+	_ = c.Supervise(ctx)
 }
 
 // newServer offers every tool the injector holds now; a plugin installed later adds its tools to the next session.

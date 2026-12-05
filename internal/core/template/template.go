@@ -97,11 +97,14 @@ type Service struct {
 	Host string `yaml:"host"`
 	// Aliases are fixed host names, such as sso.acme.com, that one workspace of the template answers at a time: the
 	// one `lo checkout` points them at. The service keeps its own host in every workspace.
-	Aliases   []string          `yaml:"aliases"`
-	Env       map[string]string `yaml:"env"`
-	Ready     string            `yaml:"ready"`
-	OnSwitch  string            `yaml:"on_switch"`
-	RebuildOn []string          `yaml:"rebuild_on"`
+	Aliases []string          `yaml:"aliases"`
+	Env     map[string]string `yaml:"env"`
+	Ready   string            `yaml:"ready"`
+	// Restart and Health supervise the running service; nil when the template sets none.
+	Restart   *Restart `yaml:"restart"`
+	Health    *Health  `yaml:"health"`
+	OnSwitch  string   `yaml:"on_switch"`
+	RebuildOn []string `yaml:"rebuild_on"`
 	// Shareable lets workspaces share one instance of the service; the template's author asserts it depends on
 	// nothing a workspace owns. Shared shares it by default and implies Shareable.
 	Shareable bool              `yaml:"shareable"`
@@ -479,6 +482,7 @@ func (c *checker) checkServices() {
 		c.checkSource(at, name, s)
 		c.checkRun(at, s)
 		c.checkContainer(at, s)
+		c.checkSupervision(at, s)
 		c.checkMounts(at, s)
 		c.checkServiceRemotes(at, name, s)
 		c.checkDependsOn(at, name, s)

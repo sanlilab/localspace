@@ -44,7 +44,7 @@ func (q *Queries) DeleteUnits(ctx context.Context, owner string) error {
 
 const getUnit = `-- name: GetUnit :one
 SELECT owner, name, kind, run, engine, endpoint, host_port, loopback, handle, status, shared_id, command, setup,
-  framework, started_at, public_url
+  framework, started_at, public_url, health, health_reason, health_at, restarts, restarted_at
 FROM units WHERE owner = ? AND name = ?
 `
 
@@ -73,6 +73,11 @@ func (q *Queries) GetUnit(ctx context.Context, arg GetUnitParams) (Unit, error) 
 		&i.Framework,
 		&i.StartedAt,
 		&i.PublicUrl,
+		&i.Health,
+		&i.HealthReason,
+		&i.HealthAt,
+		&i.Restarts,
+		&i.RestartedAt,
 	)
 	return i, err
 }
@@ -271,7 +276,7 @@ func (q *Queries) ListResourcesOnServer(ctx context.Context, arg ListResourcesOn
 
 const listRunningUnits = `-- name: ListRunningUnits :many
 SELECT owner, name, kind, run, engine, endpoint, host_port, loopback, handle, status, shared_id, command, setup,
-  framework, started_at, public_url
+  framework, started_at, public_url, health, health_reason, health_at, restarts, restarted_at
 FROM units WHERE status = 'running' AND handle IS NOT NULL ORDER BY owner, name
 `
 
@@ -301,6 +306,11 @@ func (q *Queries) ListRunningUnits(ctx context.Context) ([]Unit, error) {
 			&i.Framework,
 			&i.StartedAt,
 			&i.PublicUrl,
+			&i.Health,
+			&i.HealthReason,
+			&i.HealthAt,
+			&i.Restarts,
+			&i.RestartedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -317,7 +327,7 @@ func (q *Queries) ListRunningUnits(ctx context.Context) ([]Unit, error) {
 
 const listUnits = `-- name: ListUnits :many
 SELECT owner, name, kind, run, engine, endpoint, host_port, loopback, handle, status, shared_id, command, setup,
-  framework, started_at, public_url
+  framework, started_at, public_url, health, health_reason, health_at, restarts, restarted_at
 FROM units WHERE owner = ? ORDER BY kind DESC, name
 `
 
@@ -347,6 +357,11 @@ func (q *Queries) ListUnits(ctx context.Context, owner string) ([]Unit, error) {
 			&i.Framework,
 			&i.StartedAt,
 			&i.PublicUrl,
+			&i.Health,
+			&i.HealthReason,
+			&i.HealthAt,
+			&i.Restarts,
+			&i.RestartedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -442,6 +457,29 @@ func (q *Queries) SetUnitHandle(ctx context.Context, arg SetUnitHandleParams) er
 	return err
 }
 
+const setUnitHealth = `-- name: SetUnitHealth :exec
+UPDATE units SET health = ?, health_reason = ?, health_at = ? WHERE owner = ? AND name = ?
+`
+
+type SetUnitHealthParams struct {
+	Health       string
+	HealthReason string
+	HealthAt     sql.NullInt64
+	Owner        string
+	Name         string
+}
+
+func (q *Queries) SetUnitHealth(ctx context.Context, arg SetUnitHealthParams) error {
+	_, err := q.db.ExecContext(ctx, setUnitHealth,
+		arg.Health,
+		arg.HealthReason,
+		arg.HealthAt,
+		arg.Owner,
+		arg.Name,
+	)
+	return err
+}
+
 const setUnitHostPort = `-- name: SetUnitHostPort :exec
 UPDATE units SET host_port = ? WHERE owner = ? AND name = ?
 `
@@ -469,6 +507,27 @@ type SetUnitPublicURLParams struct {
 
 func (q *Queries) SetUnitPublicURL(ctx context.Context, arg SetUnitPublicURLParams) error {
 	_, err := q.db.ExecContext(ctx, setUnitPublicURL, arg.PublicUrl, arg.Owner, arg.Name)
+	return err
+}
+
+const setUnitRestarted = `-- name: SetUnitRestarted :exec
+UPDATE units SET restarts = ?, restarted_at = ? WHERE owner = ? AND name = ?
+`
+
+type SetUnitRestartedParams struct {
+	Restarts    int64
+	RestartedAt sql.NullInt64
+	Owner       string
+	Name        string
+}
+
+func (q *Queries) SetUnitRestarted(ctx context.Context, arg SetUnitRestartedParams) error {
+	_, err := q.db.ExecContext(ctx, setUnitRestarted,
+		arg.Restarts,
+		arg.RestartedAt,
+		arg.Owner,
+		arg.Name,
+	)
 	return err
 }
 
@@ -503,7 +562,9 @@ func (q *Queries) SetUnitRun(ctx context.Context, arg SetUnitRunParams) error {
 }
 
 const setUnitStarted = `-- name: SetUnitStarted :exec
-UPDATE units SET status = ?, handle = ?, host_port = ?, loopback = ? WHERE owner = ? AND name = ?
+UPDATE units SET status = ?, handle = ?, host_port = ?, loopback = ?, health = '', health_reason = '',
+  health_at = NULL, restarts = 0
+WHERE owner = ? AND name = ?
 `
 
 type SetUnitStartedParams struct {

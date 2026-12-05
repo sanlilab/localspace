@@ -165,6 +165,8 @@ func (c *Core) upHeld(
 		c.fail(ctx, ru, "proxy", false, err)
 	}
 
+	c.warnUnwatched(ru, ownServices(l, services))
+
 	ws, err := c.settle(ctx, l)
 
 	return contract.UpResult{
@@ -181,6 +183,11 @@ func (c *Core) Restart(ctx context.Context, r contract.UpRequest) (contract.UpRe
 	}
 	defer unlock()
 
+	return c.restartHeld(ctx, row, r)
+}
+
+// restartHeld is [Core.Restart] for a caller that holds the workspace.
+func (c *Core) restartHeld(ctx context.Context, row db.Workspace, r contract.UpRequest) (contract.UpResult, error) {
 	restarting, err := c.markRestarting(ctx, row, r.Services, r.Progress)
 	// However the restart ends, no unit is left reading restarting; it reads what its engine says.
 	defer c.settleRestarting(context.WithoutCancel(ctx), row)

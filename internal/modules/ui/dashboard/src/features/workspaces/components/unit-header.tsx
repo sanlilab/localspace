@@ -5,6 +5,7 @@ import { FrameworkLogo, ServiceLogo, frameworkLabel } from "@/components/framewo
 import { RepoAvatar } from "@/components/repo-avatar"
 import { RemoteHost, commitURL } from "@/components/repo-source"
 import { ImageSource } from "@/components/image-source"
+import { HealthBadge } from "@/components/health-badge"
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import { RestartMark } from "@/features/workspaces/components/restart-mark"
@@ -43,6 +44,9 @@ export function UnitHeader({
         <div className="flex items-center gap-3">
           <h1 className="font-heading text-2xl font-semibold">{s.name}</h1>
           <StatusBadge status={s.status} />
+          {unit.kind === "service" && (
+            <HealthBadge health={unit.state.health} reason={unit.state.healthReason} restarts={unit.state.restarts} />
+          )}
           {s.startedAt && <span className="text-sm text-muted-foreground">{formatSince(s.startedAt)}</span>}
           {unit.kind === "service" && <RestartMark workspace={w.name} service={unit.state} />}
         </div>

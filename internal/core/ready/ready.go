@@ -39,9 +39,17 @@ type Check struct {
 	// Ready is the template's ready: "" for the port, "/path" for an HTTP GET, anything else a shell command.
 	Ready string
 	// Dir and Env are where a ready command runs.
-	Dir     string
-	Env     map[string]string
+	Dir string
+	Env map[string]string
+	// Timeout is how long Wait waits in all.
 	Timeout time.Duration
+	// Request is how long one HTTP request may take; a second when it is zero.
+	Request time.Duration
+}
+
+// IsCommand reports whether ready, the template's ready, is a shell command rather than an HTTP path or nothing.
+func IsCommand(ready string) bool {
+	return ready != "" && !strings.HasPrefix(ready, "/")
 }
 
 // Wait returns once c holds, with the loopback address the port answered on ("" when there is no port), or fails
@@ -80,7 +88,7 @@ func Probe(ctx context.Context, c Check) error {
 }
 
 func once(ctx context.Context, c Check) (string, error) {
-	if c.Ready != "" && !strings.HasPrefix(c.Ready, "/") {
+	if IsCommand(c.Ready) {
 		return "", command(ctx, c)
 	}
 
@@ -89,7 +97,7 @@ func once(ctx context.Context, c Check) (string, error) {
 			return "", nil
 		}
 
-		return "", get(ctx, strings.TrimRight(c.URL, "/")+c.Ready)
+		return "", get(ctx, strings.TrimRight(c.URL, "/")+c.Ready, c.Request)
 	}
 
 	if c.Port == 0 {
@@ -101,7 +109,7 @@ func once(ctx context.Context, c Check) (string, error) {
 		return loopback, err
 	}
 
-	return loopback, get(ctx, "http://"+net.JoinHostPort(loopback, strconv.Itoa(c.Port))+c.Ready)
+	return loopback, get(ctx, "http://"+net.JoinHostPort(loopback, strconv.Itoa(c.Port))+c.Ready, c.Request)
 }
 
 // Answering dials port on both loopback addresses at once and returns the first that answers. A connection that
@@ -166,14 +174,18 @@ func dial(ctx context.Context, addr string, port int) error {
 	return nil
 }
 
-func get(ctx context.Context, url string) error {
+func get(ctx context.Context, url string, request time.Duration) error {
+	if request == 0 {
+		request = poll * 4 //nolint:mnd // a slow ready endpoint still answers within a second
+	}
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return fmt.Errorf("ready %s: %w", url, err)
 	}
 
 	client := http.Client{
-		Timeout:       poll * 4, //nolint:mnd // a slow health endpoint still answers within a second
+		Timeout:       request,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 
@@ -198,7 +210,7 @@ func command(ctx context.Context, c Check) error {
 	cmd.Env = hostproc.Environ(c.Env)
 
 	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("ready %q: %w: %s", c.Ready, err, strings.TrimSpace(string(out)))
+		return fmt.Errorf("command %q: %w: %s", c.Ready, err, strings.TrimSpace(string(out)))
 	}
 
 	return nil

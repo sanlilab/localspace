@@ -112,11 +112,21 @@ The state is a record, and the machine is the truth. Before each read, the core 
 | Workspace | `created`, `starting`, `up`, `partial`, `down`, `broken`                                  |
 | Unit      | `starting`, `running`, `stopping`, `stopped`, `restarting`, `failed`, `exited`, `missing` |
 
+A service with `health` in its template also has a health: `healthy` or `unhealthy`. The state keeps it with the number of restarts that localspace made. See [the supervisor](#the-supervisor).
+
 ## Units
 
 A unit is a service or a resource server that an engine runs. The state has a handle for each unit that started. The handle is a small map that the engine gives. The engine uses it to find the container or the process again in a different command. The core treats it as opaque data.
 
 The workspace keeps the engine of each unit from `lo new`. If you change the engine in the machine settings, the change is only for new workspaces. A workspace uses the engine that it keeps until you remove it.
+
+## The supervisor
+
+The supervisor is a loop that watches the running workspaces each 2 seconds. It compares the records with the machine, as each read does. It then starts again each service that exited and has `restart: on-failure`. It checks the health of each service that has `health`.
+
+The supervisor takes the lock of the workspace for a restart. If `lo up`, `lo down` or a different command holds the lock, it waits for the next 2 seconds. It does not start a service that has the status `stopped`.
+
+One supervisor runs on a machine. It holds the lock file `locks/supervisor.lock`. `lo ui`, `lo mcp` and `lo supervise` try to take it, and the one that fails tries again each 30 seconds.
 
 ## The actions of lo down
 

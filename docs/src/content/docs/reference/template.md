@@ -123,6 +123,8 @@ A service runs in one of two ways:
 | `aliases`                                                                                   | list of strings                             | none                                                         | Fixed host names that one workspace answers at a time, and that `lo checkout` points to a workspace. Must have `expose: true`. See [aliases](#aliases).                             |
 | `env`                                                                                       | mapping of string to string                 | none                                                         | The environment variables of the service. The values can have [references](/localspace/reference/references/).                                                                      |
 | `ready`                                                                                     | string                                      | A connection to the `port`                                   | How localspace tells that the service is ready. See [ready](#ready).                                                                                                                |
+| `restart`                                                                                   | `on-failure`, `no` or a mapping             | `no`                                                         | Start the service again when it exits. See [restart](#restart).                                                                                                                     |
+| `health`                                                                                    | string or mapping                           | none                                                         | Check the service while it runs. See [health](#health).                                                                                                                             |
 | `on_switch`                                                                                 | `restart`, `rebuild` or `none`              | `restart`                                                    | The action that `lo set` takes to a running service when the code changes. Invalid with `image`.                                                                                    |
 | `rebuild_on`                                                                                | list of strings                             | none                                                         | Paths that make `lo set` rebuild the service when they change. Invalid with `image`.                                                                                                |
 | `shareable`                                                                                 | boolean                                     | `false`                                                      | Let workspaces share one instance of the service.                                                                                                                                   |
@@ -169,6 +171,76 @@ The service reads its port from the variable `PORT`. The value is the port in th
 | Any other string              | It runs the string as a shell command on the host, in the directory of the service and with the environment of the service. The service is ready when the exit code is 0. |
 
 localspace tests again each 250 milliseconds. The service fails when it is not ready after 120 seconds.
+
+### Restart
+
+`restart` starts a service again when it exits. Write it as a policy, or as a mapping of fields.
+
+```yaml
+services:
+  api:
+    restart: on-failure
+  worker:
+    restart: { policy: on-failure, delay: 2s, max: 3, window: 5m }
+```
+
+| Field    | Type                 | Default | Meaning                                                                                              |
+| -------- | -------------------- | ------- | ---------------------------------------------------------------------------------------------------- |
+| `policy` | `no` or `on-failure` | `no`    | `on-failure` starts the service again when it exits. `no` starts it only when `health` says so.      |
+| `delay`  | duration             | `1s`    | The wait before the first restart. Each next restart in the window doubles the wait, up to 1 minute. |
+| `max`    | integer, 1 or more   | `5`     | The number of restarts that localspace makes in the window.                                          |
+| `window` | duration             | `10m`   | The time in which localspace counts the restarts.                                                    |
+
+A duration is a number with a unit, such as `500ms`, `30s` or `10m`.
+
+With `on-failure`, a service starts again when its engine says that it is `exited` or `missing`, and the workspace expects it to run. A service that you stopped has the status `stopped`. It stays stopped. This is true after `lo down`, after `lo down --service` and after Stop in the dashboard.
+
+localspace starts the service again with the actions of `lo restart --service`. Each restart is an event, for example `api exited; restarted it (2 of 5 in 10m)`. `lo ls` shows the number as `restarted 2×`. A start that you make with `lo up` or `lo restart` sets the number to 0.
+
+When the service exits after `max` restarts in the window, localspace sets it to `failed`. The event tells you to read `lo logs` and `lo runs`. `lo up` starts the service again.
+
+A supervisor makes the restarts. See [the supervisor](/localspace/guides/debug/#keep-a-service-running). A restart is a problem on a oneshot.
+
+### Health
+
+`health` checks a service while it runs. Write it as a check, or as a mapping of fields.
+
+```yaml
+services:
+  api:
+    health: /health
+  worker:
+    health:
+      check: test $(( $(date +%s) - $(stat -f %m /tmp/worker.beat) )) -lt 60
+      every: 1m
+      restart: true
+```
+
+| Field     | Type               | Default           | Meaning                                                                                 |
+| --------- | ------------------ | ----------------- | --------------------------------------------------------------------------------------- |
+| `check`   | string             | The `ready` check | The test that localspace runs. It has the same three forms as [ready](#ready).          |
+| `every`   | duration           | `30s`             | The time between two checks.                                                            |
+| `timeout` | duration           | `5s`              | The time that one check has to answer. A check that does not answer in this time fails. |
+| `retries` | integer, 1 or more | `3`               | The number of failed checks in a row that make the service `unhealthy`.                 |
+| `restart` | boolean            | `false`           | Restart the service when it is `unhealthy`.                                             |
+
+An empty `check` is the `ready` check of the service: a connection to its port, or its `ready`. A path that starts with `/` is an HTTP GET request on the host port. Any other string is a shell command on the host, in the directory of the service and with its environment. The service is healthy when the status code is lower than 400, or when the command exits with 0.
+
+One check that passes makes the service `healthy` again. `lo ls` shows `healthy`, or `unhealthy` with the reason of the last failure. The dashboard shows the same in a badge. The status is empty until the first check. It is also empty when the service does not run.
+
+With `restart: true`, localspace restarts a service that is `unhealthy`. The restarts count in the limits of [restart](#restart). When the service has no `restart`, the defaults of `restart` apply: `delay: 1s`, `max: 5` and `window: 10m`. A service that stays unhealthy after `max` restarts is stopped and set to `failed`.
+
+A supervisor makes the checks. See [the supervisor](/localspace/guides/debug/#keep-a-service-running).
+
+These are problems:
+
+- A `restart` or a `health` on a oneshot.
+- A `policy` that is not `no` or `on-failure`.
+- A duration that is not a duration, or is not more than zero.
+- A `max` or a `retries` of less than 1.
+- A `health` with no `port` and with a `check` that is not a command.
+
+A service that a shared instance runs has no restart and no health checks.
 
 ### Dependencies
 

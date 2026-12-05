@@ -251,3 +251,40 @@ func TestContainerMistakesAreReportedAtTheirLines(t *testing.T) {
 		}
 	}
 }
+
+// Restart and health values that cannot work are reported at their lines: an unknown policy, durations that are not
+// positive, counts under 1, a oneshot, and a health check with no port to ask.
+func TestSupervisionMistakesAreReportedAtTheirLines(t *testing.T) {
+	t.Parallel()
+
+	report, err := template.Validate("testdata/supervision-broken", builtins())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []struct {
+		line int
+		msg  string
+	}{
+		{9, `unknown restart policy "always"`},
+		{9, `delay "soon" is not a duration`},
+		{9, `window must be more than zero`},
+		{9, `max must be 1 or more`},
+		{10, `every must be more than zero`},
+		{10, `timeout "2" is not a duration`},
+		{10, `retries must be 1 or more`},
+		{15, `health needs a port to check`},
+		{19, `restart is for a service that keeps running`},
+		{20, `health is for a service that keeps running`},
+	}
+
+	if len(report.Problems) != len(want) {
+		t.Fatalf("got %d problems, want %d: %+v", len(report.Problems), len(want), report.Problems)
+	}
+
+	for i, w := range want {
+		if p := report.Problems[i]; p.Line != w.line || !strings.Contains(p.Message, w.msg) {
+			t.Errorf("problem %d: got line %d %q, want line %d %q", i, p.Line, p.Message, w.line, w.msg)
+		}
+	}
+}
