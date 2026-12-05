@@ -212,7 +212,8 @@ func TestExternalMistakesAreReportedAtTheirLines(t *testing.T) {
 
 // Container options that cannot work are reported at their lines: on a process, an unknown platform, args beside
 // command, a relative working_dir, a published port twice or equal to the service's, a volume with both sources or a
-// relative target, a capability off the list, a oneshot with a port, and a reference to a port nothing publishes.
+// relative target, a capability off the list, a oneshot with a port, a reference to a port nothing publishes, and a
+// resource image on a volume or that is no image reference.
 func TestContainerMistakesAreReportedAtTheirLines(t *testing.T) {
 	t.Parallel()
 
@@ -236,6 +237,8 @@ func TestContainerMistakesAreReportedAtTheirLines(t *testing.T) {
 		{20, `cap_add "SYS_ADMIN" is not one of`},
 		{24, `a oneshot runs to completion and answers nothing; it takes no port`},
 		{26, `service "worker" does not publish 1234`},
+		{29, `a volume runs no server; image is for a resource that runs an instance`},
+		{30, `image "bad image" is not an image reference`},
 	}
 
 	if len(report.Problems) != len(want) {

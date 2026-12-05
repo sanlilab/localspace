@@ -139,3 +139,70 @@ func TestHostForReplacesPlaceholders(t *testing.T) {
 		t.Fatal("front.acme.com is one name for all workspaces")
 	}
 }
+
+// An alias is a fixed name that DNS must answer and one workspace holds: it must be a plain name under a domain, on an
+// exposed service, and no other name of the template.
+func TestAliasProblemsAreReported(t *testing.T) {
+	t.Parallel()
+
+	const head = "domains: [acme.com]\nservices:\n"
+
+	for _, tc := range []struct {
+		name, yaml, want string
+	}{
+		{"valid", head + "  web:\n    port: 80\n    expose: true\n    aliases: [sso.acme.com]\n", ""},
+		{"without expose", head + "  web:\n    port: 80\n    aliases: [sso.acme.com]\n", "add expose: true"},
+		{
+			"outside the domains",
+			head + "  web:\n    port: 80\n    expose: true\n    aliases: [sso.other.com]\n",
+			"must be under one of the domains",
+		},
+		{
+			"placeholder",
+			head + "  web:\n    port: 80\n    expose: true\n    aliases: ['{workspace}.acme.com']\n",
+			"one fixed name",
+		},
+		{
+			"uppercase", head + "  web:\n    port: 80\n    expose: true\n    aliases: [SSO.acme.com]\n",
+			"must be lowercase",
+		},
+		{
+			"not a name", head + "  web:\n    port: 80\n    expose: true\n    aliases: [sso_x.acme.com]\n",
+			"not a valid host name",
+		},
+		{
+			"twice", head + "  web:\n    port: 80\n    expose: true\n    aliases: [sso.acme.com, sso.acme.com]\n",
+			"listed twice",
+		},
+		{
+			"two services",
+			head + "  a:\n    port: 80\n    expose: true\n    aliases: [sso.acme.com]\n" +
+				"  b:\n    port: 81\n    expose: true\n    aliases: [sso.acme.com]\n",
+			"have the same alias",
+		},
+		{
+			"a host of a service",
+			head + "  a:\n    port: 80\n    expose: true\n    aliases: [sso.acme.com]\n" +
+				"  b:\n    port: 81\n    expose: true\n    host: sso.acme.com\n",
+			"is the host of a service",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			problems := problemsOf(t, tc.yaml)
+
+			if tc.want == "" {
+				if len(problems) != 0 {
+					t.Fatalf("problems: %v", problems)
+				}
+
+				return
+			}
+
+			if len(problems) != 1 || !strings.Contains(problems[0], tc.want) {
+				t.Fatalf("problems %q, want one with %q", problems, tc.want)
+			}
+		})
+	}
+}

@@ -120,6 +120,7 @@ A service runs in one of two ways:
 | `port`                                                                                      | integer, 0 to 65535                         | `0` (no port)                                                | The port on which the service listens. localspace also gives it to the service in the variable `PORT`.                                                                              |
 | `expose`                                                                                    | boolean                                     | `false`                                                      | Give the service a public URL. The service must have a `port`.                                                                                                                      |
 | `host`                                                                                      | string                                      | The machine pattern, such as `<service>.<workspace>.lo`      | The host name of the public URL of the service. It replaces `{workspace}` and `{service}`. It is in a domain of `domains`. See [host](#host).                                       |
+| `aliases`                                                                                   | list of strings                             | none                                                         | Fixed host names that one workspace answers at a time, and that `lo checkout` points to a workspace. Must have `expose: true`. See [aliases](#aliases).                             |
 | `env`                                                                                       | mapping of string to string                 | none                                                         | The environment variables of the service. The values can have [references](/localspace/reference/references/).                                                                      |
 | `ready`                                                                                     | string                                      | A connection to the `port`                                   | How localspace tells that the service is ready. See [ready](#ready).                                                                                                                |
 | `on_switch`                                                                                 | `restart`, `rebuild` or `none`              | `restart`                                                    | The action that `lo set` takes to a running service when the code changes. Invalid with `image`.                                                                                    |
@@ -223,6 +224,21 @@ With `{workspace}`, each workspace has a separate name, and the workspaces run s
 
 A service that you share between workspaces cannot have a `host`. A shared instance has one name for all the workspaces that use it.
 
+### Aliases
+
+`aliases` gives one exposed service fixed host names, for example `sso.acme.com`. An SSO provider can accept only one callback origin, but each workspace of the template has a separate URL. An alias is the same name for all workspaces, and one workspace answers it at a time.
+
+`lo checkout <workspace>` points each alias of the template to the service of that workspace. The workspace that had the alias keeps running at its normal URL. When no workspace holds an alias, the proxy has no route for it. See [fixed ports](/localspace/guides/fixed-ports/#fixed-host-names).
+
+An alias has these properties:
+
+- It is one fixed name. It has no `{workspace}` and no `{service}`.
+- It is lowercase and it has valid DNS labels.
+- It is in one of the `domains` of the template, so that the DNS server of localspace answers it.
+- It is not the same as an alias or the `host` of a different service.
+
+Aliases are for the proxy in domain mode. In IP mode, `lo checkout` does not move them.
+
 ### Mounts
 
 The key is the name of a resource of the kind `volume`. The value is an absolute path in the container. A key that is not a volume resource is a problem. A relative path is a problem. `mounts` is invalid when `run` is `process`.
@@ -294,6 +310,7 @@ services:
 - `host` is invalid without `expose: true`. It is valid for an image service that has `expose: true`.
 - `host` must be a valid host name, in lowercase, in one of the `domains`. It must have only the replacements `{workspace}` and `{service}`.
 - Two services must not have the same name in `host`.
+- `aliases` is invalid without `expose: true`. An alias must be a valid host name, in lowercase, with no replacements, in one of the `domains`. It must not be the same as an alias of a different service or a `host`.
 - A reference in `env` must name a service or a resource of the template. The attribute must be one that the service or the resource has. See [references](/localspace/reference/references/).
 - An item in `depends_on` must name a service or a resource of the template, and `depends_on` must not make a cycle.
 - `install` is invalid with `image` and with `run: container`.
@@ -303,14 +320,15 @@ services:
 
 A resource is a stateful dependency, such as a database. localspace makes it for each workspace. The key in `resources` is the name of the resource.
 
-| Field           | Type                      | Default                                               | Meaning                                                                                                       |
-| --------------- | ------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `kind`          | string                    | none                                                  | The kind of resource: `postgres`, `mongo`, `redis`, `s3` or `volume`. A plugin can add more kinds. Necessary. |
-| `version`       | integer                   | `16` for `postgres`, `8` for `mongo`, `7` for `redis` | The major version of the server image. `s3` and `volume` do not use it.                                       |
-| `seed`          | string or mapping         | none                                                  | The data to load when the resource is new. See [seed](#seed).                                                 |
-| `readonly_role` | boolean                   | `false`                                               | Make a read-only role in the database. It gives the attribute `readonly_url`. Only for `postgres`.            |
-| `remotes`       | mapping of name to remote | none                                                  | Deployments of the resource that run elsewhere. See [remotes](#remotes). A `volume` has none.                 |
-| `default`       | string                    | none                                                  | The remote of `remotes` that a workspace uses when it selects nothing.                                        |
+| Field           | Type                      | Default                                               | Meaning                                                                                                                                                      |
+| --------------- | ------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `kind`          | string                    | none                                                  | The kind of resource: `postgres`, `mongo`, `redis`, `s3` or `volume`. A plugin can add more kinds. Necessary.                                                |
+| `version`       | integer                   | `16` for `postgres`, `8` for `mongo`, `7` for `redis` | The major version of the server image. `s3` and `volume` do not use it.                                                                                      |
+| `seed`          | string or mapping         | none                                                  | The data to load when the resource is new. See [seed](#seed).                                                                                                |
+| `readonly_role` | boolean                   | `false`                                               | Make a read-only role in the database. It gives the attribute `readonly_url`. Only for `postgres`.                                                           |
+| `image`         | string                    | The official image of the kind                        | An image to run in place of the official image, for example `pgvector/pgvector:pg16`. The resource then runs in a separate instance. Invalid for a `volume`. |
+| `remotes`       | mapping of name to remote | none                                                  | Deployments of the resource that run elsewhere. See [remotes](#remotes). A `volume` has none.                                                                |
+| `default`       | string                    | none                                                  | The remote of `remotes` that a workspace uses when it selects nothing.                                                                                       |
 
 An unknown `kind` is a problem. The message lists the kinds that are installed.
 

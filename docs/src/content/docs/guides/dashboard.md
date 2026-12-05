@@ -48,18 +48,18 @@ The usage numbers update live. localspace samples CPU and memory each 2 seconds,
 
 Click a workspace in the list to open its page. The header shows the name, the status and these buttons:
 
-| Button             | Same as                                                                                                 |
-| ------------------ | ------------------------------------------------------------------------------------------------------- |
-| **Up**             | `lo up`                                                                                                 |
-| **Down**           | `lo down`                                                                                               |
-| **Restart**        | `lo restart`                                                                                            |
-| **Checkout ports** | `lo checkout`. The dialog first shows which ports it takes.                                             |
-| **Release ports**  | `lo checkout --release`. It shows only when the workspace holds the ports.                              |
-| **Remove**         | `lo rm`. If a worktree holds unsaved work, the dialog shows the reason and offers to force the removal. |
+| Button               | Same as                                                                                                 |
+| -------------------- | ------------------------------------------------------------------------------------------------------- |
+| **Up**               | `lo up`                                                                                                 |
+| **Down**             | `lo down`                                                                                               |
+| **Restart**          | `lo restart`                                                                                            |
+| **Checkout**         | `lo checkout`. The dialog first shows which ports and aliases it takes. It can move only the aliases.   |
+| **Release checkout** | `lo checkout --release`. It shows only when the workspace holds ports or aliases.                       |
+| **Remove**           | `lo rm`. If a worktree holds unsaved work, the dialog shows the reason and offers to force the removal. |
 
 The page has these tabs:
 
-- **Services** and **Resources**: the units, with status, usage and the URLs of the services.
+- **Services** and **Resources**: the units, with status, usage and the URLs of the services. A service shows the aliases that it holds after a checkout.
 - **Sources**: the branch and the checkout of each repository. You can switch a repository to a different branch, as `lo set` does.
 - **Logs**: the live logs of all units, or of one unit.
 - **Activity**: the events that `lo` recorded for the workspace, newest first.

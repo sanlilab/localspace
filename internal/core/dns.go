@@ -220,7 +220,8 @@ func hostUpstreams(goos string) []string {
 	return nil
 }
 
-// workspaceHosts are the host names the exposed services of every workspace that has a host of its own use.
+// workspaceHosts are the host names the exposed services of every workspace that has a host of its own use, and
+// their aliases, which DNS answers whichever workspace holds them.
 func (c *Core) workspaceHosts(ctx context.Context) ([]string, error) {
 	rows, err := c.store.Q().ListWorkspaces(ctx)
 	if err != nil {
@@ -240,6 +241,10 @@ func (c *Core) workspaceHosts(ctx context.Context) ([]string, error) {
 		for name, s := range l.t.Services {
 			if s.Expose && s.Host != "" {
 				hosts = append(hosts, hostOf(set, l, name))
+			}
+
+			if s.Expose {
+				hosts = append(hosts, s.Aliases...)
 			}
 		}
 	}

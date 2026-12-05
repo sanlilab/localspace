@@ -70,15 +70,15 @@ func (a *api) routes(mux *http.ServeMux) {
 		}),
 	)
 	mux.HandleFunc("POST /api/workspaces/{ws}/checkout", handle(func(r *http.Request) (any, error) {
-		return core.Checkout(detached(r), r.PathValue("ws"))
+		return core.Checkout(detached(r), r.PathValue("ws"), flag(r, "hosts"))
 	}))
 
-	// checkoutPlan is what POST would do, for the dialog that confirms it.
+	// checkoutPlan is what POST would do, for the dialog that confirms it. With ?hosts=true both move only aliases.
 	mux.HandleFunc("GET /api/workspaces/{ws}/checkout", handle(func(r *http.Request) (any, error) {
-		return core.CheckoutPlan(r.Context(), r.PathValue("ws"))
+		return core.CheckoutPlan(r.Context(), r.PathValue("ws"), flag(r, "hosts"))
 	}))
 
-	// checkouts are the canonical ports forwarded now; DELETE is `lo checkout --release`.
+	// checkouts are the canonical ports forwarded and the aliases pointed at a workspace now; DELETE is `lo checkout --release`.
 	mux.HandleFunc(
 		"GET /api/checkouts",
 		handle(func(r *http.Request) (any, error) { return core.Checkouts(r.Context()) }),

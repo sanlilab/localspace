@@ -1,6 +1,6 @@
 ---
 title: Fixed ports
-description: Bind the ports of the template, such as 3000 and 5432, to one workspace with lo checkout.
+description: Bind the ports of the template, such as 3000 and 5432, and its fixed host names to one workspace with lo checkout.
 ---
 
 Each workspace gets host ports that localspace selects, so the workspaces do not collide. Some applications cannot use these ports. An application can have a port in its code, or an OAuth provider can have a callback address such as `http://localhost:3000`. This guide tells how to give the ports of the template to one workspace.
@@ -39,11 +39,36 @@ The plan also shows these items:
 
 If a program that localspace did not start listens on a port of the template, `lo checkout` refuses and changes nothing. It gives the name and the process ID of the program, for example `postgres (pid 812)`. Stop that program, then run `lo checkout` again.
 
+## Fixed host names
+
+An SSO provider can accept only one callback address, for example `https://sso.acme.com`. Each workspace has a separate URL, so the address cannot be the URL of a workspace. Give the service an alias in the template:
+
+```yaml
+domains: [acme.com]
+services:
+  web:
+    port: 3000
+    expose: true
+    aliases: [sso.acme.com]
+```
+
+An alias is a fixed host name in one of the `domains` of the template. One workspace answers it at a time. Each workspace keeps its normal URL, for example `https://web.shop-a.lo`.
+
+1. Run `lo up` for each workspace.
+2. Run `lo checkout <workspace>`. The plan shows each alias, for example `sso.acme.com → shop-a/web`.
+3. Type `y` and press Enter.
+
+`https://sso.acme.com` then reaches the service `web` of `shop-a`. Run `lo checkout shop-b` to move it. The workspace `shop-a` keeps running at its normal URL. The plan shows `taken from` for an alias that a different workspace has now.
+
+Use `lo checkout <workspace> --hosts` to move only the aliases. The command does not forward the ports, and the unit does not have to run. An alias answers when the service of its workspace runs. If no workspace holds the alias, the proxy has no route for it.
+
+Aliases work only with the proxy in domain mode. The DNS server of localspace answers the names, because they are in the `domains` of the template. See [aliases](/localspace/reference/template/#aliases).
+
 ## Release the ports
 
-Run `lo checkout --release` to stop all the forwarders. The command works for the workspace that has the ports now. You do not give a workspace name. It shows the ports that stop reaching their workspace and waits for your answer. Use `--yes` to skip the question.
+Run `lo checkout --release` to stop all the forwarders and to free all the aliases. The command works for the workspace that has them now. You do not give a workspace name. It shows the items that stop reaching their workspace and waits for your answer. Use `--yes` to skip the question.
 
-`lo rm` of the workspace that has the ports also removes its forwarders. `lo down` does not remove them.
+`lo rm` of the workspace that has the ports also removes its forwarders and frees its aliases. `lo down` does not remove them.
 
 :::note
 A forwarder is a small container with the image `alpine/socat`. It runs on the container engine of your machine settings.

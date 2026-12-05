@@ -25,8 +25,8 @@ There are two modes. The mode decides the file name.
 | --- | --- |
 | `defaults.ref` | The branch that a repo uses when nothing else selects one. |
 | `repos` | Template mode only. Names of git repositories on this machine. A value is a path, or a mapping with `path` and `ref`. |
-| `services` | The processes and containers. Fields include `repo`, `port`, `expose`, `host`, `command`, `install`, `setup`, `ready`, `env`, `depends_on`, `image`, `attrs`, `remotes` and `default`. A container also takes `platform`, `entrypoint`, `args`, `working_dir`, `publish`, `volumes`, `cap_add` and `oneshot` (a job such as a migration that runs to completion before the services that list it in `depends_on`). |
-| `resources` | The stateful dependencies. `kind` is `postgres`, `mongo`, `redis`, `s3` or `volume`. Fields include `version`, `seed` and `remotes`. |
+| `services` | The processes and containers. Fields include `repo`, `port`, `expose`, `host`, `aliases` (fixed host names that `lo checkout` points to one workspace), `command`, `install`, `setup`, `ready`, `env`, `depends_on`, `image`, `attrs`, `remotes` and `default`. A container also takes `platform`, `entrypoint`, `args`, `working_dir`, `publish`, `volumes`, `cap_add` and `oneshot` (a job such as a migration that runs to completion before the services that list it in `depends_on`). |
+| `resources` | The stateful dependencies. `kind` is `postgres`, `mongo`, `redis`, `s3` or `volume`. Fields include `version`, `seed`, `image` (for example `pgvector/pgvector:pg16`) and `remotes`. |
 | `external` | The parts that the services use and that are external to the workspace. A part is one remote, with a `url` and `attrs`. It can also have a list of sources in `from`, with `service`, `start` and `create`. A source is a service of a different workspace on this machine, or a remote. |
 | `domains` | The domains of the `host` names of the services. |
 

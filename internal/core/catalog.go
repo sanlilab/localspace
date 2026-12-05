@@ -158,8 +158,9 @@ func (c *Core) summarize(
 			UsedBy:       users,
 			Seeded:       r.Seed.File != "" || r.Seed.Run != "",
 			ReadonlyRole: r.ReadonlyRole,
-			Isolation:    c.defaultIsolation(r.Kind),
-			Shareable:    c.canIsolate(r.Kind, contract.Database),
+			Isolation:    isolationOf(r, c.defaultIsolation(r.Kind)),
+			Shareable:    r.Image == "" && c.canIsolate(r.Kind, contract.Database),
+			Image:        r.Image,
 			Shared: len(users) > 0 &&
 				!slices.ContainsFunc(users, func(u string) bool { return !t.Services[u].Shared }),
 			Remotes:       templateRemotes(r.Remotes),
@@ -227,4 +228,13 @@ func templateExternal(parts map[string]template.External) []contract.TemplateExt
 	}
 
 	return out
+}
+
+// isolationOf is the isolation resource r gets when lo new names none: instance when it runs its own image, else def.
+func isolationOf(r template.Resource, def contract.Isolation) contract.Isolation {
+	if r.Image != "" {
+		return contract.Instance
+	}
+
+	return def
 }

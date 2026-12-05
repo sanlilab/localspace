@@ -23,6 +23,8 @@ type ResourceSpec struct {
 	ReadonlyRole bool      `json:"readonlyRole"`
 	Isolation    Isolation `json:"isolation"`
 	Template     string    `json:"template"`
+	// Image replaces the kind's official image for an instance, such as pgvector/pgvector:pg16; "" keeps it.
+	Image string `json:"image,omitempty"`
 }
 
 // Server is a resource's server as the localspace process reaches it.

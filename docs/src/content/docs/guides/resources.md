@@ -48,6 +48,20 @@ A resource is a stateful dependency of a system, such as a database. Each worksp
 
 A `postgres` resource can have `readonly_role: true`. The resource then has a role that can only read, and the attribute `readonly_url` gives its address.
 
+### An image with extensions
+
+Some applications use a database extension that the official image does not have, such as `pgvector`. Give the image in `image`:
+
+```yaml
+resources:
+  db:
+    kind: postgres
+    version: 16
+    image: pgvector/pgvector:pg16
+```
+
+The image must work as the official image of the kind does: the same variables and the same data directory. localspace continues to make the database, load the seed and make the read-only role. A resource with an `image` always runs in a separate instance, because a shared server runs the official image. `--isolation db=database` is refused for it.
+
 ### References to a resource
 
 A reference has the form `${resource.attribute}`. localspace gives each consumer the address that works for it. A container and a host process get different addresses.

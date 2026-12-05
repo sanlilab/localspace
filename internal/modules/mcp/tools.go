@@ -68,8 +68,15 @@ type workspacesArg struct {
 	Stats bool `json:"stats,omitempty" jsonschema:"the CPU and memory the running units use now, of this workspace or all"`
 }
 
-type checkoutArg struct {
+// hostsArg is findArg and whether a checkout moves only the aliases.
+type hostsArg struct {
 	findArg
+
+	Hosts bool `json:"hosts,omitempty" jsonschema:"move only the template's aliases (fixed host names), not its ports"`
+}
+
+type checkoutArg struct {
+	hostsArg
 
 	Release bool `json:"release,omitempty" jsonschema:"stop binding the template's ports to the workspace that has them; needs no workspace"`
 }
@@ -192,14 +199,27 @@ func builtins(i do.Injector) []contract.Tool {
 		tool(i, "checkout_plan", contract.ToolReads,
 			"What checkout of a workspace would do, changing nothing: the ports it would take on this machine and "+
 				"from which workspace (from), those a program localspace did not start holds (busyBy, which refuse "+
-				"it), those skipped and those it would free. Show it to the user before checkout.",
-			func(ctx context.Context, c contract.Core, a findArg) (contract.CheckoutPlan, error) {
-				return atWorkspace(ctx, c, a, false, c.CheckoutPlan)
+				"it), those skipped and those it would free, and the aliases (fixed host names) it would point at "+
+				"the workspace and take from which workspace. With hosts: the aliases only. Show it to the user "+
+				"before checkout.",
+			func(ctx context.Context, c contract.Core, a hostsArg) (contract.CheckoutPlan, error) {
+				return atWorkspace(
+					ctx,
+					c,
+					a.findArg,
+					false,
+					func(ctx context.Context, name string) (contract.CheckoutPlan, error) {
+						return c.CheckoutPlan(ctx, name, a.Hosts)
+					},
+				)
 			}),
 		tool(i, "checkout", contract.ToolChanges,
 			"Bind the template's own ports (such as 3000 or 5432) on this machine to a workspace, taking them from "+
 				"the workspace that had them, which stops reaching them: for apps with hard-coded ports or OAuth "+
-				"callback URLs. Call checkout_plan first. With release: stop binding them, and return what it freed.",
+				"callback URLs. Also point the template's aliases (fixed host names such as sso.acme.com) at the "+
+				"workspace's services, taking them from the workspace that had them, which keeps running. Call "+
+				"checkout_plan first. With hosts: move only the aliases. With release: stop binding the ports, free "+
+				"the aliases, and return what it freed.",
 			checkout),
 		tool(i, "db_reset", contract.ToolDestroys,
 			"Re-create a workspace's resource, such as a database, from its seed; its data is lost.",
@@ -257,7 +277,15 @@ func checkout(ctx context.Context, c contract.Core, a checkoutArg) (any, error) 
 		return c.ReleaseCheckout(ctx)
 	}
 
-	return atWorkspace(ctx, c, a.findArg, false, c.Checkout)
+	return atWorkspace(
+		ctx,
+		c,
+		a.findArg,
+		false,
+		func(ctx context.Context, name string) (contract.CheckoutResult, error) {
+			return c.Checkout(ctx, name, a.Hosts)
+		},
+	)
 }
 
 // atWorkspace runs call on the workspace a names, or on the one of the git worktree a.Dir is in, recorded first

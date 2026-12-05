@@ -41,8 +41,13 @@ type Container struct {
 
 // Instance is the container of r's own server, on its workspace's network.
 func (c Container) Instance(r contract.ResourceSpec) *contract.Unit {
+	image := c.Image
+	if r.Image != "" {
+		image = r.Image
+	}
+
 	return &contract.Unit{
-		Owner: r.Owner, Name: r.Name, Image: c.Image, Port: c.Port, Env: c.Env,
+		Owner: r.Owner, Name: r.Name, Image: image, Port: c.Port, Env: c.Env,
 		Mounts: []contract.Mount{{Source: contract.DataVolume(r.Owner, r.Name), Target: c.Data}},
 	}
 }

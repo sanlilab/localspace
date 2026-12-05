@@ -147,7 +147,7 @@ function UnitCard({ data }: NodeProps<Node<UnitData>>) {
   const { node, group } = data
   const { remote } = node
   // A part that reaches another workspace's service names it above, so its address here is only where it answers.
-  const address = remote?.workspace ? remote.url : node.address
+  const address = [remote?.workspace ? remote.url : node.address, ...(node.aliases ?? [])].filter(Boolean).join(" · ")
 
   return (
     <div

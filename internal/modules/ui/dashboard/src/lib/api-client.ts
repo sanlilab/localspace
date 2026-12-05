@@ -70,10 +70,13 @@ export const api = {
     request<c.Workspace>("POST", `${ws(name)}/down`, { services, force }),
   set: (name: string, picks: Record<string, string>, force: boolean, attrs?: c.SetRequest["attrs"]) =>
     request<c.SetResult>("POST", `${ws(name)}/set`, { picks, attrs, force }),
-  checkout: (name: string) => request<c.CheckoutResult>("POST", `${ws(name)}/checkout`),
-  checkoutPlan: (name: string) => request<c.CheckoutPlan>("GET", `${ws(name)}/checkout`),
-  checkouts: () => request<c.HeldPort[]>("GET", "/api/checkouts"),
-  releaseCheckout: () => request<c.HeldPort[]>("DELETE", "/api/checkouts"),
+  /** checkout forwards the template's ports and points its aliases to the workspace; hosts moves only the aliases. */
+  checkout: (name: string, hosts = false) =>
+    request<c.CheckoutResult>("POST", `${ws(name)}/checkout${hosts ? "?hosts=true" : ""}`),
+  checkoutPlan: (name: string, hosts = false) =>
+    request<c.CheckoutPlan>("GET", `${ws(name)}/checkout${hosts ? "?hosts=true" : ""}`),
+  checkouts: () => request<c.Held>("GET", "/api/checkouts"),
+  releaseCheckout: () => request<c.Held>("DELETE", "/api/checkouts"),
   reset: (name: string, resource: string) =>
     request<c.ResourceState>("POST", `${ws(name)}/resources/${enc(resource)}/reset`),
   dataSizes: (name: string) => request<c.DataSize[]>("GET", `${ws(name)}/data-sizes`),
@@ -173,7 +176,8 @@ export const keys = {
   plugins: ["plugins"] as const,
   // A plugin's tools join lo mcp's list, so installing or removing one refreshes it.
   mcp: ["mcp"] as const,
-  // The ports checkout forwards; a checkout or a release in this dashboard refreshes them.
+  // The ports checkout forwards and the aliases it points at a workspace; a checkout or a release in this dashboard
+  // refreshes them.
   checkouts: ["checkouts"] as const,
-  checkoutPlan: (name: string) => ["checkout-plan", name] as const,
+  checkoutPlan: (name: string, hosts: boolean) => ["checkout-plan", name, hosts] as const,
 }

@@ -350,7 +350,7 @@ func (c *Core) routes(ctx context.Context, p contract.Proxy) ([]contract.Route, 
 // routesOf are the routes of l's exposed services whose host is not in seen yet, and adds them to seen: the running
 // ones, or with planned every one that has a host port, for services about to start. A running service whose
 // recorded host is not the current one is routed from both, so the address it started with keeps working until it
-// restarts.
+// restarts. A service also answers the aliases l holds for it.
 func routesOf(
 	set config.ProxySettings,
 	l *loaded,
@@ -370,7 +370,12 @@ func routesOf(
 
 		loopback := cmp.Or(u.Loopback.String, loopback4)
 
-		for _, h := range routeHosts(set, l, name, u) {
+		hosts := routeHosts(set, l, name, u)
+		for _, alias := range aliasesOf(l.aliases, name) {
+			hosts = append(hosts, routeHost{host: alias, tls: l.t.TLS(set.HTTPS)})
+		}
+
+		for _, h := range hosts {
 			if seen[h.host] {
 				continue
 			}

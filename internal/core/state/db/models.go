@@ -8,6 +8,13 @@ import (
 	"database/sql"
 )
 
+type AliasHold struct {
+	Host        string
+	Template    string
+	WorkspaceID string
+	Service     string
+}
+
 type Checkout struct {
 	Port        int64
 	WorkspaceID string

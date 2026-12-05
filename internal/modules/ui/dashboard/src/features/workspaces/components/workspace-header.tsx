@@ -42,7 +42,12 @@ function WorkspaceActions({ name }: { name: string }) {
   const [checkingOut, setCheckingOut] = useState(false)
   const [releasing, setReleasing] = useState(false)
   const { up, down, restart } = useWorkspaceActions(name)
-  const held = useCheckouts().data?.filter((h) => h.workspace === name) ?? []
+  const all = useCheckouts().data
+  const held: c.Held = {
+    ports: all?.ports.filter((h) => h.workspace === name) ?? [],
+    aliases: all?.aliases.filter((h) => h.workspace === name) ?? [],
+  }
+  const heldNames = [...held.ports.map((h) => String(h.port)), ...held.aliases.map((h) => h.host)]
 
   return (
     <div className="ml-auto flex flex-wrap gap-2">
@@ -84,24 +89,24 @@ function WorkspaceActions({ name }: { name: string }) {
       </Button>
       <Button
         variant="outline"
-        title="Forward the template's own ports to this workspace, after showing what that takes"
+        title="Forward the template's own ports and point its aliases to this workspace, after showing what that takes"
         onClick={() => {
           setCheckingOut(true)
         }}
       >
         <ArrowRightLeftIcon data-icon="inline-start" />
-        Checkout ports
+        Checkout
       </Button>
-      {held.length > 0 && (
+      {heldNames.length > 0 && (
         <Button
           variant="outline"
-          title={`Stop forwarding ${held.map((h) => String(h.port)).join(", ")} to this workspace`}
+          title={`Stop forwarding ${heldNames.join(", ")} to this workspace`}
           onClick={() => {
             setReleasing(true)
           }}
         >
           <UnplugIcon data-icon="inline-start" />
-          Release ports
+          Release checkout
         </Button>
       )}
       <CheckoutDialog name={name} open={checkingOut} onOpenChange={setCheckingOut} />

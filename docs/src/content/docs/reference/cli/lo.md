@@ -27,7 +27,7 @@ lo
 | Command | Description |
 | --- | --- |
 | [lo about](/localspace/reference/cli/lo-about/) | Show the version of this localspace and where it keeps things, and look for a newer release with --check. |
-| [lo checkout](/localspace/reference/cli/lo-checkout/) | Forward the ports of the template (3000, 5432, ...) to this workspace, or stop forwarding them. |
+| [lo checkout](/localspace/reference/cli/lo-checkout/) | Forward the ports of the template (3000, 5432, ...) and point its aliases to this workspace, or stop. |
 | [lo commit](/localspace/reference/cli/lo-commit/) | Show one commit of a service's source: its message, the files it changed and its patch. |
 | [lo commits](/localspace/reference/cli/lo-commits/) | Show where a service's code comes from, work not saved elsewhere, and its latest commits. |
 | [lo db](/localspace/reference/cli/lo-db/) | Work with a workspace's resources. |

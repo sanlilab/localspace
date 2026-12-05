@@ -466,7 +466,14 @@ func (c *Core) planResource(
 		return err
 	}
 
-	if iso == "" {
+	switch {
+	case r.Image != "" && iso == contract.Database:
+		return contract.Errorf(contract.Invalid,
+			"resource %s runs the image %s, which a shared server does not have; it takes instance isolation only",
+			name, r.Image)
+	case r.Image != "":
+		iso = contract.Instance
+	case iso == "":
 		iso = c.defaultIsolation(r.Kind)
 	}
 
@@ -745,6 +752,8 @@ func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, 
 		ws.Resources = append(ws.Resources, resourceViewOf(t, r, unitByName))
 	}
 
+	c.showAliases(ctx, row, t, ws.Services)
+
 	awayServices, awayResources, topRemotes := c.remoteViews(ctx, row, t, uses)
 
 	ws.Services = sortedByName(
@@ -797,7 +806,7 @@ func serviceState(t template.Template, u db.Unit) contract.ServiceState {
 func resourceState(t template.Template, r db.Resource) contract.ResourceState {
 	return contract.ResourceState{
 		Name: r.Name, Kind: r.Kind, Isolation: contract.Isolation(r.Isolation), Status: r.Status,
-		Version: int(r.Version), Server: r.Server, MountedBy: mountsOf(t, r.Name),
+		Version: int(r.Version), Server: r.Server, MountedBy: mountsOf(t, r.Name), Image: t.Resources[r.Name].Image,
 	}
 }
 

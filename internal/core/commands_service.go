@@ -242,6 +242,10 @@ func nodeLine(n contract.GraphNode, label string, to []string) string {
 		line = fmt.Sprintf("  %s %s (%s)", cmp.Or(label, n.Name), n.Address, n.Status)
 	}
 
+	if len(n.Aliases) > 0 {
+		line += " also " + strings.Join(n.Aliases, ", ")
+	}
+
 	if n.Server != nil {
 		line += " on " + n.Server.Name
 	}

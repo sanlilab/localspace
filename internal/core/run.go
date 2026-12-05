@@ -33,6 +33,8 @@ type loaded struct {
 	// consumer is the workspace whose shared instances l reaches; shared holds their services and resources.
 	consumer string
 	shared   map[string]sharedPart
+	// aliases are the fixed host names of the template that l answers now, each with the service it reaches.
+	aliases map[string]string
 	// instance is set when l is a shared instance.
 	instance *db.SharedInstance
 }
@@ -168,7 +170,9 @@ func (c *Core) refresh(ctx context.Context, l *loaded) error {
 
 	l.t = effective(l)
 
-	return nil
+	l.aliases, err = c.heldAliases(ctx, l.row, l.t)
+
+	return err
 }
 
 // refreshShared re-reads the shared instances l's consumer uses, other than l itself.
@@ -232,7 +236,7 @@ func (l *loaded) specOf(owner, name string, r db.Resource) contract.ResourceSpec
 
 	return contract.ResourceSpec{
 		Owner: owner, Name: name, Kind: tr.Kind, Version: tr.Version, Seed: seed, ReadonlyRole: tr.ReadonlyRole,
-		Isolation: contract.Isolation(r.Isolation), Template: l.row.Template,
+		Isolation: contract.Isolation(r.Isolation), Template: l.row.Template, Image: tr.Image,
 	}
 }
 

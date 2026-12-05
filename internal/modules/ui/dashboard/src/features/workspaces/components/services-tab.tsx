@@ -105,6 +105,15 @@ export function ServicesTab({ workspace }: { workspace: c.Workspace }) {
             <TableCell onClick={stopRowClick}>
               {r.remote && (s ? <RemoteLink remote={r.remote} /> : <ExternalCell remote={r.remote} />)}
               {s?.publicUrl && !r.remote && <PublicURL url={s.publicUrl} next={s.nextUrl} className="max-w-72" />}
+              {s?.aliases?.map((alias) => (
+                <span
+                  key={alias}
+                  className="block max-w-72 truncate font-mono text-xs text-muted-foreground"
+                  title={`${alias} reaches this service through lo checkout`}
+                >
+                  also {alias}
+                </span>
+              ))}
             </TableCell>
             <TableCell onClick={stopRowClick}>
               {s && !r.remote && (

@@ -153,6 +153,8 @@ type TemplateResource struct {
 	// Remotes and DefaultRemote are as for a service.
 	Remotes       []TemplateRemote `json:"remotes,omitempty"`
 	DefaultRemote string           `json:"defaultRemote,omitempty"`
+	// Image replaces the kind's official image; such a resource always runs as its own instance.
+	Image string `json:"image,omitempty"`
 }
 
 // TemplateDraft is what `lo init` drafted from the repositories under a directory: the template's YAML, every guess

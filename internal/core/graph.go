@@ -132,7 +132,7 @@ func (g *graphBuilder) workspace(ws contract.Workspace) {
 	for _, s := range ws.Services {
 		node := contract.GraphNode{
 			Name: s.Name, Kind: kindService, Framework: s.Framework, Run: s.Run, Status: s.Status,
-			Address: address(s.PublicURL, s.HostPort), Public: s.PublicURL != "",
+			Address: address(s.PublicURL, s.HostPort), Public: s.PublicURL != "", Aliases: s.Aliases,
 		}
 		if s.NextURL != "" {
 			node.NextAddress = address(s.NextURL, s.HostPort)

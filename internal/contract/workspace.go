@@ -127,6 +127,8 @@ type ServiceState struct {
 	RestartFor []string `json:"restartFor,omitempty"`
 	// Users are the services of other workspaces that reached it through an external part when they last started.
 	Users []ExternalUser `json:"users,omitempty"`
+	// Aliases are the fixed host names of the template that this workspace answers now, through a checkout.
+	Aliases []string `json:"aliases,omitempty"`
 }
 
 // ExternalUser is a service of a different workspace that reaches a service through its external part Part.
@@ -169,6 +171,8 @@ type ResourceState struct {
 	Isolation Isolation `json:"isolation"`
 	// Version is the server's major version, such as 16; 0 when the template names none.
 	Version int `json:"version,omitzero"`
+	// Image is the image the template runs in place of the kind's official one.
+	Image string `json:"image,omitempty"`
 	// Server is the user's server a database-isolation resource lives on; empty for a server localspace runs.
 	Server    string    `json:"server,omitempty"`
 	Status    string    `json:"status"`

@@ -4,6 +4,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/sanlilab/localspace/internal/config"
@@ -47,6 +48,11 @@ func (c *checker) checkDomains() {
 	}
 }
 
+// servicePath is the place of a field of service name in the file, for a problem.
+func servicePath(name string, field ...string) []string {
+	return append([]string{"services", name}, field...)
+}
+
 // checkHosts checks the host of each service: it names an exposed service, is a valid host name under one of the
 // template's domains, and no two services make the same name.
 func (c *checker) checkHosts() {
@@ -58,7 +64,7 @@ func (c *checker) checkHosts() {
 			continue
 		}
 
-		at := []string{"services", name, "host"}
+		at := servicePath(name, "host")
 
 		if !s.Expose {
 			c.addf(at, "host is the public name of an exposed service; add expose: true to %q", name)
@@ -82,6 +88,79 @@ func (c *checker) checkHosts() {
 
 		owner[host] = name
 	}
+}
+
+// checkAliases checks the aliases of each service: they belong to an exposed service, each is a valid lowercase host
+// name under one of the template's domains, and no two services share an alias or name it as their host.
+func (c *checker) checkAliases() {
+	owner := map[string]string{}
+	hosts := map[string]bool{}
+
+	for name, s := range c.t.Services {
+		if s.Host != "" {
+			hosts[s.Host], hosts[s.HostFor(name, sampleWorkspace)] = true, true
+		}
+	}
+
+	for _, name := range slices.Sorted(maps.Keys(c.t.Services)) {
+		s := c.t.Services[name]
+		if len(s.Aliases) == 0 {
+			continue
+		}
+
+		if !s.Expose {
+			c.addf(servicePath(name, "aliases"),
+				"aliases are the fixed names of an exposed service; add expose: true to %q", name)
+		}
+
+		for i, alias := range s.Aliases {
+			at := servicePath(name, "aliases", strconv.Itoa(i))
+
+			if msg := aliasProblem(alias, c.t.Domains); msg != "" {
+				c.addf(at, "%s", msg)
+
+				continue
+			}
+
+			switch other, dup := owner[alias]; {
+			case dup && other == name:
+				c.addf(at, "alias %q is listed twice", alias)
+			case dup:
+				c.addf(at, "services %q and %q have the same alias %q", other, name, alias)
+			case hosts[alias]:
+				c.addf(at, "alias %q is the host of a service; an alias is a name besides the hosts", alias)
+			}
+
+			owner[alias] = name
+		}
+	}
+}
+
+// aliasProblem says what makes alias not a host name under one of domains, or "" when it is one.
+func aliasProblem(alias string, domains []string) string {
+	switch {
+	case alias == "":
+		return "an alias is a host name, such as sso.acme.com"
+	case placeholder.MatchString(alias):
+		return "alias " + alias + " is one fixed name: it has no " + placeholderWorkspace + " or " + placeholderService
+	case strings.ToLower(alias) != alias:
+		return "alias " + alias + " must be lowercase"
+	case len(alias) > longestHost:
+		return "alias " + alias + " is longer than 253 characters"
+	}
+
+	for label := range strings.SplitSeq(alias, ".") {
+		if !validLabel(label) {
+			return "alias " + alias + " is not a valid host name: use lowercase letters, digits and dashes, in labels " +
+				"separated by dots"
+		}
+	}
+
+	if !slices.ContainsFunc(domains, func(d string) bool { return strings.HasSuffix(alias, "."+d) }) {
+		return "alias " + alias + " must be under one of the domains of the template, listed under domains"
+	}
+
+	return ""
 }
 
 // hostProblem says what makes the host of s, for service name, not a valid host name, or "" when it is one.

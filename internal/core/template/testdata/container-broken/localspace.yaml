@@ -24,3 +24,7 @@ services:
     port: 5000
     env:
       METRICS: ${worker.ports.1234}
+
+resources:
+  files: {kind: volume, image: busybox:1}
+  db: {kind: postgres, image: "bad image"}

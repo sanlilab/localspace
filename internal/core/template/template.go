@@ -94,7 +94,10 @@ type Service struct {
 	Expose  bool    `yaml:"expose"`
 	// Host is the public host name of an exposed service, with {workspace} and {service} replaced, in place of the
 	// machine's pattern.
-	Host      string            `yaml:"host"`
+	Host string `yaml:"host"`
+	// Aliases are fixed host names, such as sso.acme.com, that one workspace of the template answers at a time: the
+	// one `lo checkout` points them at. The service keeps its own host in every workspace.
+	Aliases   []string          `yaml:"aliases"`
 	Env       map[string]string `yaml:"env"`
 	Ready     string            `yaml:"ready"`
 	OnSwitch  string            `yaml:"on_switch"`
@@ -241,6 +244,9 @@ type Resource struct {
 	Version      int    `yaml:"version"`
 	Seed         Seed   `yaml:"seed"`
 	ReadonlyRole bool   `yaml:"readonly_role"`
+	// Image replaces the kind's official image, such as pgvector/pgvector:pg16; the resource then always runs as its
+	// own instance, since a shared server has the official image.
+	Image string `yaml:"image"`
 	// Remotes and Default are as for a service.
 	Remotes map[string]Remote `yaml:"remotes"`
 	Default string            `yaml:"default"`
@@ -381,6 +387,7 @@ func (c *checker) parse(src []byte) {
 	c.checkDomains()
 	c.checkServices()
 	c.checkHosts()
+	c.checkAliases()
 	c.checkResources()
 	c.checkExternal()
 }
@@ -460,7 +467,7 @@ func valueOf(n *yaml.Node, key string) *yaml.Node {
 
 func (c *checker) checkServices() {
 	for _, name := range slices.Sorted(maps.Keys(c.t.Services)) {
-		at := func(field ...string) []string { return append([]string{"services", name}, field...) }
+		at := func(field ...string) []string { return servicePath(name, field...) }
 		s := c.t.Services[name]
 
 		c.checkKey(at(), name)
@@ -636,6 +643,14 @@ func (c *checker) checkResources() {
 
 		if r.ReadonlyRole && r.Kind != kindPostgres {
 			c.addf(at("readonly_role"), "readonly_role is only for postgres")
+		}
+
+		switch {
+		case r.Image == "":
+		case r.Kind == kindVolume:
+			c.addf(at("image"), "a volume runs no server; image is for a resource that runs an instance")
+		case strings.ContainsAny(r.Image, " \t"):
+			c.addf(at("image"), "image %q is not an image reference, such as pgvector/pgvector:pg16", r.Image)
 		}
 
 		if !r.Seed.IsZero() {

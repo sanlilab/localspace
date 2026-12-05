@@ -103,14 +103,16 @@ type Core interface {
 	Set(ctx context.Context, r SetRequest) (SetResult, error)
 	// Checkout forwards the template's own ports to a workspace, taking them from the workspace that had them: one
 	// workspace holds the checkout at a time. A port that several of its units listen on is skipped and reported.
-	Checkout(ctx context.Context, name string) (CheckoutResult, error)
+	// It also points each alias of the template at the workspace's service, taking it from the workspace that had
+	// it without stopping that one. With hostsOnly it moves only the aliases.
+	Checkout(ctx context.Context, name string, hostsOnly bool) (CheckoutResult, error)
 	// CheckoutPlan is what Checkout of workspace name would do, changing nothing, for the user to confirm first.
-	CheckoutPlan(ctx context.Context, name string) (CheckoutPlan, error)
-	// Checkouts are the canonical ports forwarded now and where each goes.
-	Checkouts(ctx context.Context) ([]HeldPort, error)
-	// ReleaseCheckout stops forwarding the canonical ports, whichever workspace holds them, and returns what it
-	// released.
-	ReleaseCheckout(ctx context.Context) ([]HeldPort, error)
+	CheckoutPlan(ctx context.Context, name string, hostsOnly bool) (CheckoutPlan, error)
+	// Checkouts are the canonical ports forwarded now and the aliases pointed at a workspace, and where each goes.
+	Checkouts(ctx context.Context) (Held, error)
+	// ReleaseCheckout stops forwarding the canonical ports and frees the aliases, whichever workspace holds them,
+	// and returns what it released.
+	ReleaseCheckout(ctx context.Context) (Held, error)
 	// Events returns up to limit events recorded after seq after, oldest first; a negative after means the newest
 	// limit events.
 	Events(ctx context.Context, after int64, limit int) ([]Event, error)
@@ -137,10 +139,12 @@ type Core interface {
 	ServiceCommit(ctx context.Context, name, service, sha string) (CommitDetail, error)
 }
 
-// CheckoutResult is the canonical ports that reach a workspace after a checkout.
+// CheckoutResult is the canonical ports and the aliases that reach a workspace after a checkout.
 type CheckoutResult struct {
 	Workspace string         `json:"workspace"`
 	Ports     []CheckoutPort `json:"ports"`
+	// Aliases are the fixed host names that now reach the workspace.
+	Aliases []CheckoutAlias `json:"aliases"`
 	// Skipped are the ports several units of the workspace listen on, which forward to none of them.
 	Skipped []CheckoutConflict `json:"skipped,omitempty"`
 }
@@ -149,6 +153,12 @@ type CheckoutResult struct {
 type CheckoutPort struct {
 	Port int    `json:"port"`
 	Unit string `json:"unit"`
+}
+
+// CheckoutAlias is one alias of the template and the service it reaches.
+type CheckoutAlias struct {
+	Host    string `json:"host"`
+	Service string `json:"service"`
 }
 
 // CheckoutConflict is a canonical port that several units listen on; a port forwards to one unit, so it forwards to
@@ -165,14 +175,46 @@ type HeldPort struct {
 	Unit      string `json:"unit"`
 }
 
-// CheckoutPlan is what a checkout would do: it takes ports on this machine, which may break what reaches them now.
+// HeldAlias is an alias of a template, a fixed host name, and the service of the workspace it reaches.
+type HeldAlias struct {
+	Host      string `json:"host"`
+	Workspace string `json:"workspace"`
+	Service   string `json:"service"`
+}
+
+// Held is what checkouts hold on this machine: the canonical ports forwarded and the aliases pointed at a workspace.
+type Held struct {
+	Ports   []HeldPort  `json:"ports"`
+	Aliases []HeldAlias `json:"aliases"`
+}
+
+// Empty reports whether nothing is held.
+func (h Held) Empty() bool {
+	return len(h.Ports) == 0 && len(h.Aliases) == 0
+}
+
+// CheckoutPlan is what a checkout would do: it takes ports and aliases on this machine, which may break what reaches
+// them now.
 type CheckoutPlan struct {
 	Workspace string        `json:"workspace"`
 	Ports     []PlannedPort `json:"ports"`
+	// Aliases are the fixed host names that would reach the workspace.
+	Aliases []PlannedAlias `json:"aliases"`
 	// Skipped are the ports several units of the workspace listen on, which forward to none of them.
 	Skipped []CheckoutConflict `json:"skipped,omitempty"`
 	// Released are the ports an earlier checkout forwards that this one does not take, which it frees.
 	Released []HeldPort `json:"released,omitempty"`
+	// ReleasedAliases are the aliases an earlier checkout points at a workspace that this one does not take, which
+	// it frees.
+	ReleasedAliases []HeldAlias `json:"releasedAliases,omitempty"`
+}
+
+// PlannedAlias is one alias a checkout would point at a service of the workspace.
+type PlannedAlias struct {
+	Host    string `json:"host"`
+	Service string `json:"service"`
+	// From is where the alias goes now, which stops reaching it; nil when no workspace holds it.
+	From *HeldAlias `json:"from,omitempty"`
 }
 
 // PlannedPort is one canonical port a checkout would forward to a unit of the workspace.

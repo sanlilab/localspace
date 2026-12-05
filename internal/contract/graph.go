@@ -58,6 +58,8 @@ type GraphNode struct {
 	NextAddress string `json:"nextAddress,omitempty"`
 	// Public is a service with a public URL, which the proxy routes to.
 	Public bool `json:"public,omitempty"`
+	// Aliases are the fixed host names of the template that the service answers now, through a checkout.
+	Aliases []string `json:"aliases,omitempty"`
 	// Server is the server a resource lives on.
 	Server *GraphServer `json:"server,omitempty"`
 	// Remote is set for a service or resource that runs elsewhere, and a thing that only exists remotely.

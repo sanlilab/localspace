@@ -54,11 +54,15 @@ export const CoreService = "core";
  */
 export type Core = any;
 /**
- * CheckoutResult is the canonical ports that reach a workspace after a checkout.
+ * CheckoutResult is the canonical ports and the aliases that reach a workspace after a checkout.
  */
 export interface CheckoutResult {
   workspace: string;
   ports: CheckoutPort[];
+  /**
+   * Aliases are the fixed host names that now reach the workspace.
+   */
+  aliases: CheckoutAlias[];
   /**
    * Skipped are the ports several units of the workspace listen on, which forward to none of them.
    */
@@ -70,6 +74,13 @@ export interface CheckoutResult {
 export interface CheckoutPort {
   port: number /* int */;
   unit: string;
+}
+/**
+ * CheckoutAlias is one alias of the template and the service it reaches.
+ */
+export interface CheckoutAlias {
+  host: string;
+  service: string;
 }
 /**
  * CheckoutConflict is a canonical port that several units listen on; a port forwards to one unit, so it forwards to
@@ -88,11 +99,31 @@ export interface HeldPort {
   unit: string;
 }
 /**
- * CheckoutPlan is what a checkout would do: it takes ports on this machine, which may break what reaches them now.
+ * HeldAlias is an alias of a template, a fixed host name, and the service of the workspace it reaches.
+ */
+export interface HeldAlias {
+  host: string;
+  workspace: string;
+  service: string;
+}
+/**
+ * Held is what checkouts hold on this machine: the canonical ports forwarded and the aliases pointed at a workspace.
+ */
+export interface Held {
+  ports: HeldPort[];
+  aliases: HeldAlias[];
+}
+/**
+ * CheckoutPlan is what a checkout would do: it takes ports and aliases on this machine, which may break what reaches
+ * them now.
  */
 export interface CheckoutPlan {
   workspace: string;
   ports: PlannedPort[];
+  /**
+   * Aliases are the fixed host names that would reach the workspace.
+   */
+  aliases: PlannedAlias[];
   /**
    * Skipped are the ports several units of the workspace listen on, which forward to none of them.
    */
@@ -101,6 +132,22 @@ export interface CheckoutPlan {
    * Released are the ports an earlier checkout forwards that this one does not take, which it frees.
    */
   released?: HeldPort[];
+  /**
+   * ReleasedAliases are the aliases an earlier checkout points at a workspace that this one does not take, which
+   * it frees.
+   */
+  releasedAliases?: HeldAlias[];
+}
+/**
+ * PlannedAlias is one alias a checkout would point at a service of the workspace.
+ */
+export interface PlannedAlias {
+  host: string;
+  service: string;
+  /**
+   * From is where the alias goes now, which stops reaching it; nil when no workspace holds it.
+   */
+  from?: HeldAlias;
 }
 /**
  * PlannedPort is one canonical port a checkout would forward to a unit of the workspace.
@@ -559,6 +606,10 @@ export interface GraphNode {
    */
   public?: boolean;
   /**
+   * Aliases are the fixed host names of the template that the service answers now, through a checkout.
+   */
+  aliases?: string[];
+  /**
    * Server is the server a resource lives on.
    */
   server?: GraphServer;
@@ -856,6 +907,10 @@ export interface ResourceSpec {
   readonlyRole: boolean;
   isolation: Isolation;
   template: string;
+  /**
+   * Image replaces the kind's official image for an instance, such as pgvector/pgvector:pg16; "" keeps it.
+   */
+  image?: string;
 }
 /**
  * Server is a resource's server as the localspace process reaches it.
@@ -1369,6 +1424,10 @@ export interface TemplateResource {
    */
   remotes?: TemplateRemote[];
   defaultRemote?: string;
+  /**
+   * Image replaces the kind's official image; such a resource always runs as its own instance.
+   */
+  image?: string;
 }
 /**
  * TemplateDraft is what `lo init` drafted from the repositories under a directory: the template's YAML, every guess
@@ -1778,6 +1837,10 @@ export interface ServiceState {
    * Users are the services of other workspaces that reached it through an external part when they last started.
    */
   users?: ExternalUser[];
+  /**
+   * Aliases are the fixed host names of the template that this workspace answers now, through a checkout.
+   */
+  aliases?: string[];
 }
 /**
  * ExternalUser is a service of a different workspace that reaches a service through its external part Part.
@@ -1837,6 +1900,10 @@ export interface ResourceState {
    * Version is the server's major version, such as 16; 0 when the template names none.
    */
   version?: number /* int */;
+  /**
+   * Image is the image the template runs in place of the kind's official one.
+   */
+  image?: string;
   /**
    * Server is the user's server a database-isolation resource lives on; empty for a server localspace runs.
    */

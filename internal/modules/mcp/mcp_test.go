@@ -195,6 +195,41 @@ func TestAgentCannotApproveTemplateDomains(t *testing.T) {
 	}
 }
 
+// A checkout moves the template's aliases with its ports, or only the aliases when the agent says hosts, and its plan
+// says which aliases it would take.
+func TestAgentMovesOnlyAliasesWithHosts(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	turnOn(t, true)
+
+	session := startMCP(t, coreModule{})
+
+	for tool, tc := range map[string]struct {
+		args map[string]any
+		want []string
+	}{
+		"checkout":      {map[string]any{"workspace": "shop-a"}, []string{`"ports":[{"port":3000`, `"host":"sso.acme.com"`}},
+		"checkout_plan": {map[string]any{"workspace": "shop-a"}, []string{`"ports":[{"port":3000`, `"host":"sso.acme.com"`}},
+	} {
+		text, failed := call(t, session, tool, tc.args)
+		if failed {
+			t.Fatalf("%s: %s", tool, text)
+		}
+
+		for _, want := range tc.want {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s: %s, want %s", tool, text, want)
+			}
+		}
+
+		tc.args["hosts"] = true
+
+		text, failed = call(t, session, tool, tc.args)
+		if failed || !strings.Contains(text, `"ports":[]`) || !strings.Contains(text, `"host":"sso.acme.com"`) {
+			t.Errorf("%s with hosts: %s (error %v), want the alias and no port", tool, text, failed)
+		}
+	}
+}
+
 // fakeCore is a core with no workspaces; the tests call nothing else.
 type fakeCore struct {
 	contract.Core
@@ -227,6 +262,33 @@ func (fakeCore) Up(_ context.Context, r contract.UpRequest) (contract.UpResult, 
 
 	return contract.UpResult{}, contract.Errorf(contract.Conflict, "%w",
 		&contract.DomainsError{Template: "shop", Domains: []string{"acme.com"}})
+}
+
+// Checkout and CheckoutPlan answer with the port of the template and its alias; hostsOnly leaves the port out.
+func (fakeCore) Checkout(_ context.Context, name string, hostsOnly bool) (contract.CheckoutResult, error) {
+	r := contract.CheckoutResult{
+		Workspace: name,
+		Ports:     []contract.CheckoutPort{},
+		Aliases:   []contract.CheckoutAlias{{Host: "sso.acme.com", Service: "front"}},
+	}
+	if !hostsOnly {
+		r.Ports = append(r.Ports, contract.CheckoutPort{Port: 3000, Unit: "front"})
+	}
+
+	return r, nil
+}
+
+func (fakeCore) CheckoutPlan(_ context.Context, name string, hostsOnly bool) (contract.CheckoutPlan, error) {
+	r := contract.CheckoutPlan{
+		Workspace: name,
+		Ports:     []contract.PlannedPort{},
+		Aliases:   []contract.PlannedAlias{{Host: "sso.acme.com", Service: "front"}},
+	}
+	if !hostsOnly {
+		r.Ports = append(r.Ports, contract.PlannedPort{Port: 3000, Unit: "front"})
+	}
+
+	return r, nil
 }
 
 func (fakeCore) Get(_ context.Context, name string) (contract.Workspace, error) {

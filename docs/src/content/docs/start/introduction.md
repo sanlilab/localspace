@@ -22,6 +22,12 @@ A system has a frontend, some APIs and their databases. Each part is in a separa
 
 A reviewer, a coding agent and you can all want a copy of the system at the same time. The reviewer checks a branch. The agent tests a change. You work on a feature. Without localspace, they wait for each other or they break the data of each other.
 
+### The difference from Docker Compose
+
+A Compose file is usually in one repository, and it is for one copy of one stack. A system with many repositories has a different structure in each project. Some projects use the same microservices. To run a second copy with Compose, you must change the project name and the port mappings manually. Compose does not select a branch for each repository, and it does not make git worktrees.
+
+A template tells how the full system runs, across all its repositories, in one location. localspace then runs separate copies of it. localspace also uses Docker: a service with a Dockerfile runs as a container, and the resources run on Docker.
+
 ## The model
 
 localspace gives the system one description, as a **template**. A template is a directory with a `localspace.yaml` file. The file lists these items:

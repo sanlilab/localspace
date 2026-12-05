@@ -510,6 +510,10 @@ func serviceCells(s contract.ServiceState) (string, string) {
 		addr += " (restart for " + s.NextURL + ")"
 	}
 
+	if len(s.Aliases) > 0 {
+		addr += " also " + strings.Join(s.Aliases, ", ")
+	}
+
 	if s.Shared != "" {
 		addr = "shared " + s.Shared
 	}
