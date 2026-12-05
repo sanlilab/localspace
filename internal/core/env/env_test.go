@@ -97,3 +97,40 @@ func TestCABuiltinsAreAdditive(t *testing.T) {
 		}
 	}
 }
+
+// A browser opens a WebSocket at the public URL with wss for https and ws for http, keeping or dropping the port as
+// the public URL does; a service calls another at its internal URL with ws.
+func TestWebSocketURLsFollowTheirURLs(t *testing.T) {
+	t.Parallel()
+
+	tmpl := template.Template{Services: map[string]template.Service{
+		"web": {Env: map[string]string{"WS": "${api.websocket_url}", "INTERNAL_WS": "${api.internal_websocket_url}"}},
+		"api": {Port: 8080, Expose: true},
+	}}
+
+	for public, ws := range map[string]string{
+		"https://api.shop-a.lo:7443": "wss://api.shop-a.lo:7443",
+		"https://api.shop-a.lo":      "wss://api.shop-a.lo",
+		"http://api.shop-a.lo:7080":  "ws://api.shop-a.lo:7080",
+	} {
+		vars, err := env.Build(env.Input{
+			Template: tmpl, Service: "web", Consumer: contract.RunContainer,
+			Targets: map[string]env.Target{
+				"web": {Kind: env.KindService, Run: contract.RunContainer, Alias: "web"},
+				"api": {Kind: env.KindService, Run: contract.RunContainer, Alias: "api", Port: 8080, HostPort: 20001},
+			},
+			PublicURL: func(string) string { return public },
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		want := map[string]string{"WS": ws, "INTERNAL_WS": "ws://api:8080"}
+
+		for _, v := range vars {
+			if w, ok := want[v.Name]; ok && v.Value != w {
+				t.Errorf("%s with public URL %s: got %s, want %s", v.Name, public, v.Value, w)
+			}
+		}
+	}
+}

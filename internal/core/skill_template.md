@@ -41,6 +41,7 @@ A reference is `${...}`. It works in the values of `env` of a service, and in th
 | --- | --- |
 | `${api.internal_url}` | The address with which a service reaches `api`. Use it between services. |
 | `${api.public_url}` | The URL that a browser uses. `api` must have `expose: true`. |
+| `${api.websocket_url}` | `public_url` with `wss` or `ws`, for a WebSocket from a browser. `${api.internal_websocket_url}` is `internal_url` with `ws`. |
 | `${db.url}` | The URL of a resource. A `postgres` resource also has `host`, `port`, `name` and `readonly_url`. |
 | `${stripe.key}` | The attribute `key` of `external.stripe`, or of an `attrs` entry. |
 | `${secret:stripe/test_key}` | A secret. Set it with `lo secret set <path>`. Do not write a secret in the file. |

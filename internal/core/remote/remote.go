@@ -22,6 +22,9 @@ const (
 	Port         = "port"
 	PublicPort   = "public_port"
 	Name         = "name"
+	// WebSocketURL and InternalWebSocketURL are public_url and internal_url with a WebSocket scheme.
+	WebSocketURL         = "websocket_url"
+	InternalWebSocketURL = "internal_websocket_url"
 )
 
 // Prefix starts a pick that names a remote of the template: remote:staging.
@@ -37,7 +40,9 @@ var scheme = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://`)
 
 // ServiceAttrs are the built-in attributes of a service that its remote's URL gives.
 func ServiceAttrs() []string {
-	return []string{URL, InternalURL, PublicURL, Host, InternalHost, Port, PublicPort}
+	return []string{
+		URL, InternalURL, PublicURL, Host, InternalHost, Port, PublicPort, WebSocketURL, InternalWebSocketURL,
+	}
 }
 
 // Gives reports whether a URL can give the attribute attr to a reference, whatever the URL is: a service's built-in
@@ -98,6 +103,10 @@ func IsSecret(s string) bool {
 // them. The URL itself is always there; the others only when raw holds them.
 func Derive(raw string) map[string]string {
 	out := map[string]string{URL: raw, InternalURL: raw, PublicURL: raw}
+
+	if ws, ok := WebSocket(raw); ok {
+		out[WebSocketURL], out[InternalWebSocketURL] = ws, ws
+	}
 
 	u, err := url.Parse(raw)
 	if err != nil || u.Hostname() == "" {
@@ -180,4 +189,18 @@ func Hide(raw string) string {
 	}
 
 	return hidden[:len(hidden)-len(rest)] + user + ":" + contract.Masked + authority[at:] + tail
+}
+
+// WebSocket is the http or https URL raw with the WebSocket scheme of the same security, ws or wss; ok is false for
+// a URL of another scheme.
+func WebSocket(raw string) (string, bool) {
+	if rest, ok := strings.CutPrefix(raw, "https://"); ok {
+		return "wss://" + rest, true
+	}
+
+	if rest, ok := strings.CutPrefix(raw, "http://"); ok {
+		return "ws://" + rest, true
+	}
+
+	return "", false
 }

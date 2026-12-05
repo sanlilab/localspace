@@ -37,14 +37,16 @@ There is no escape for `${`. A `${` without a `}` is an error.
 
 ## Service attributes
 
-| Attribute       | Value                                                                                                                                          | Condition                                |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| `internal_url`  | `http://<host>:<port>`: the address with which a consumer reaches the service.                                                                 | The service has a `port`.                |
-| `internal_host` | The host part of `internal_url`.                                                                                                               | The service has a `port`.                |
-| `port`          | The port part of `internal_url`.                                                                                                               | The service has a `port`.                |
-| `public_url`    | The URL that a browser uses to reach the service.                                                                                              | The service has `expose: true`.          |
-| `public_port`   | The port in `public_url`.                                                                                                                      | The service has `expose: true`.          |
-| `ports.<port>`  | The port with which a consumer reaches the container port `<port>`: the host port for a process, `<port>` for a container on the same network. | The service lists `<port>` in `publish`. |
+| Attribute                | Value                                                                                                                                          | Condition                                |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| `internal_url`           | `http://<host>:<port>`: the address with which a consumer reaches the service.                                                                 | The service has a `port`.                |
+| `internal_host`          | The host part of `internal_url`.                                                                                                               | The service has a `port`.                |
+| `port`                   | The port part of `internal_url`.                                                                                                               | The service has a `port`.                |
+| `public_url`             | The URL that a browser uses to reach the service.                                                                                              | The service has `expose: true`.          |
+| `public_port`            | The port in `public_url`.                                                                                                                      | The service has `expose: true`.          |
+| `websocket_url`          | `public_url` with the scheme `wss` for `https` and `ws` for `http`. A browser opens a WebSocket with it.                                       | The service has `expose: true`.          |
+| `internal_websocket_url` | `internal_url` with the scheme `ws`.                                                                                                           | The service has a `port`.                |
+| `ports.<port>`           | The port with which a consumer reaches the container port `<port>`: the host port for a process, `<port>` for a container on the same network. | The service lists `<port>` in `publish`. |
 
 Use the internal attributes when one service calls a different service. Use `public_url` for a value that a browser reads, such as the setting of a frontend that calls an API from the page.
 
@@ -105,13 +107,14 @@ With `database` isolation, the name of a database or a bucket is different for e
 
 A service or a resource can run on a remote in a workspace. The reference does not change. It reads the remote in place of the local unit. See [use services that run elsewhere](/localspace/guides/remote-services/).
 
-| Attribute                           | Value on a remote                                                             |
-| ----------------------------------- | ----------------------------------------------------------------------------- |
-| `url`, `internal_url`, `public_url` | The URL of the remote. A service has these attributes. A resource has `url`.  |
-| `host`, `internal_host`             | The host name of the URL. A resource has `host`.                              |
-| `port`, `public_port`               | The port of the URL, or the port of its scheme. A resource has `port`.        |
-| `name`                              | The path of the URL without `/`. Only a resource has `name`.                  |
-| An attribute in `attrs`             | The value of the remote, or the value that the workspace gives with `--attr`. |
+| Attribute                                 | Value on a remote                                                                                                 |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `url`, `internal_url`, `public_url`       | The URL of the remote. A service has these attributes. A resource has `url`.                                      |
+| `host`, `internal_host`                   | The host name of the URL. A resource has `host`.                                                                  |
+| `port`, `public_port`                     | The port of the URL, or the port of its scheme. A resource has `port`.                                            |
+| `websocket_url`, `internal_websocket_url` | The URL of the remote with the scheme `wss` or `ws`, if its scheme is `https` or `http`. Only a service has them. |
+| `name`                                    | The path of the URL without `/`. Only a resource has `name`.                                                      |
+| An attribute in `attrs`                   | The value of the remote, or the value that the workspace gives with `--attr`.                                     |
 
 A value in `attrs` takes the place of an attribute that the URL gives. A container and a process get the same value, because a remote is not on the network of the workspace.
 
@@ -125,14 +128,15 @@ A part of `external` can resolve to a service of a different workspace on this m
 
 The consumer reaches the linked service through the host. The linked service can run as a process or as a container in its workspace. The consumer always uses its host port.
 
-| Attribute               | Value                                                                                                                 |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `internal_url`, `url`   | `http://<host>:<host port>` of the linked service.                                                                    |
-| `internal_host`, `host` | `127.0.0.1` for a consumer that is a process. The host alias of the engine for a consumer that is a container.        |
-| `port`                  | The host port of the linked service.                                                                                  |
-| `public_url`            | The public URL of the linked service in the workspace of that service. It works when that service has `expose: true`. |
-| `public_port`           | The port in that public URL.                                                                                          |
-| An attribute in `attrs` | The value in the `attrs` of the linked service. If the service has no such value, the `attrs` of the part.            |
+| Attribute                                 | Value                                                                                                                 |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `internal_url`, `url`                     | `http://<host>:<host port>` of the linked service.                                                                    |
+| `internal_host`, `host`                   | `127.0.0.1` for a consumer that is a process. The host alias of the engine for a consumer that is a container.        |
+| `port`                                    | The host port of the linked service.                                                                                  |
+| `public_url`                              | The public URL of the linked service in the workspace of that service. It works when that service has `expose: true`. |
+| `public_port`                             | The port in that public URL.                                                                                          |
+| `websocket_url`, `internal_websocket_url` | `public_url` and `internal_url` with the scheme `wss` or `ws`.                                                        |
+| An attribute in `attrs`                   | The value in the `attrs` of the linked service. If the service has no such value, the `attrs` of the part.            |
 
 `--attr <part>.<name>=<value>` replaces the value of an attribute for one workspace.
 

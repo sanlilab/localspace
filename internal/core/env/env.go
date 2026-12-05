@@ -259,6 +259,10 @@ func (b *builder) resolve(r ref.Ref) (string, error) {
 		return v, nil
 	}
 
+	if base, isWS := webSocketBase(r.Attr); isWS {
+		return b.webSocket(r, base)
+	}
+
 	switch r.Attr {
 	case "internal_url":
 		return "http://" + net.JoinHostPort(addr.Host, strconv.Itoa(addr.Port)), nil
@@ -292,8 +296,42 @@ func (b *builder) resolve(r ref.Ref) (string, error) {
 	}
 }
 
+// webSocketBase is the URL attribute that WebSocket attribute attr turns into a ws or wss URL.
+func webSocketBase(attr string) (string, bool) {
+	switch attr {
+	case remote.WebSocketURL:
+		return remote.PublicURL, true
+	case remote.InternalWebSocketURL:
+		return remote.InternalURL, true
+	default:
+		return "", false
+	}
+}
+
+// webSocket is reference r, a WebSocket attribute, read as attribute base with the scheme ws or wss.
+func (b *builder) webSocket(r ref.Ref, base string) (string, error) {
+	plain := r
+	plain.Attr = base
+
+	v, err := b.resolve(plain)
+	if err != nil {
+		return "", err
+	}
+
+	ws, ok := remote.WebSocket(v)
+	if !ok {
+		return "", contract.Errorf(contract.Invalid, "%s: %s is not an http or https URL", r.Raw, v)
+	}
+
+	return ws, nil
+}
+
 // linkedAttr is attribute r of a service of another workspace, which its consumer reaches through the host.
 func (b *builder) linkedAttr(r ref.Ref, t Target) (string, error) {
+	if base, isWS := webSocketBase(r.Attr); isWS {
+		return b.webSocket(r, base)
+	}
+
 	addr := Address(b.in.Consumer, b.in.HostAlias, t)
 
 	switch r.Attr {

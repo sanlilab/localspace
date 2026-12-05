@@ -787,17 +787,18 @@ func localServiceProblem(name, attr string, s Service) string {
 	}
 
 	switch attr {
-	case "internal_url", "internal_host", "port":
+	case "internal_url", "internal_host", "port", "internal_websocket_url":
 		if s.Port == 0 {
 			return fmt.Sprintf("%s needs service %q to have a port", attr, name)
 		}
-	case "public_url", "public_port":
+	case "public_url", "public_port", "websocket_url":
 		if !s.Expose {
 			return fmt.Sprintf("%s needs service %q to have expose: true", attr, name)
 		}
 	default:
 		return fmt.Sprintf(
-			"service %q has no %s; use internal_url, internal_host, port, public_url or public_port, or list it in attrs",
+			"service %q has no %s; use internal_url, internal_host, port, public_url, public_port, websocket_url or "+
+				"internal_websocket_url, or list it in attrs",
 			name,
 			attr,
 		)

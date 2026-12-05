@@ -53,12 +53,13 @@ func TestMistakesAreReportedAtTheirLines(t *testing.T) {
 		{11, `unknown field "exspose"`},
 		{13, `unknown service or resource "booking-bd"`},
 		{21, `public_url needs service "booking" to have expose: true`},
-		{24, `repo is for services built from a source`},
-		{25, `install is for services built from a source`},
-		{29, `install is for a process`},
-		{30, `unknown service or resource "cache"`},
-		{30, `cycle: api -> queue -> api`},
-		{40, `unknown resource kind "mongodb"`},
+		{22, `websocket_url needs service "booking" to have expose: true`},
+		{25, `repo is for services built from a source`},
+		{26, `install is for services built from a source`},
+		{30, `install is for a process`},
+		{31, `unknown service or resource "cache"`},
+		{31, `cycle: api -> queue -> api`},
+		{41, `unknown resource kind "mongodb"`},
 	}
 
 	if len(report.Problems) != len(want) {
