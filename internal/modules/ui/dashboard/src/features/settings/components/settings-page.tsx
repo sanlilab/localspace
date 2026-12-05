@@ -3,6 +3,7 @@ import {
   BotIcon,
   GaugeIcon,
   GlobeIcon,
+  HeartPulseIcon,
   InfoIcon,
   LockIcon,
   NetworkIcon,
@@ -30,6 +31,7 @@ import { PluginsSection } from "@/features/settings/components/plugins-section"
 import { ProxyForm } from "@/features/settings/components/proxy-form"
 import { ProxyRestartSection } from "@/features/settings/components/proxy-restart-section"
 import { Section } from "@/features/settings/components/section"
+import { SupervisorSection } from "@/features/settings/components/supervisor-section"
 import { UsageSection } from "@/features/settings/components/usage-section"
 
 /** The settings page's sections, in its menu's order; each is a path, /settings/<section>. */
@@ -39,6 +41,7 @@ export const sections = [
   "https",
   "plugins",
   "mcp",
+  "supervisor",
   "usage",
   "appearance",
   "terminal",
@@ -55,6 +58,7 @@ const menu: Record<SectionName, { label: string; icon: LucideIcon; scope: string
   https: { label: "HTTPS", icon: LockIcon, scope: "This machine" },
   plugins: { label: "Plugins", icon: PuzzleIcon, scope: "This machine" },
   mcp: { label: "MCP", icon: BotIcon, scope: "This machine" },
+  supervisor: { label: "Supervisor", icon: HeartPulseIcon, scope: "This machine" },
   usage: { label: "Usage history", icon: GaugeIcon, scope: "This machine" },
   appearance: { label: "Appearance", icon: PaletteIcon, scope: "This browser" },
   terminal: { label: "Terminal", icon: SquareTerminalIcon, scope: "This browser" },
@@ -165,6 +169,7 @@ export function SettingsPage({ section: param }: { section: string }) {
         )}
         {section === "plugins" && <PluginsSection />}
         {section === "mcp" && <MCPSection />}
+        {section === "supervisor" && <SupervisorSection />}
         {section === "usage" && <UsageSection />}
         {section === "about" && <AboutSection />}
       </div>

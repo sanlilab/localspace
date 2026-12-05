@@ -27,6 +27,8 @@ type Settings struct {
 	MCP       MCPSettings                 `yaml:"mcp"`
 	Logs      LogSettings                 `yaml:"logs"`
 	Usage     UsageSettings               `yaml:"usage"`
+	Updates   UpdateSettings              `yaml:"updates"`
+	Notify    NotifySettings              `yaml:"notify"`
 	Secrets   string                      `yaml:"secrets"`
 	Ports     string                      `yaml:"ports"`
 	Templates []string                    `yaml:"templates"`
@@ -102,6 +104,30 @@ type UsageSettings struct {
 // Records reports whether usage is recorded.
 func (u UsageSettings) Records() bool {
 	return u.Record == nil || *u.Record
+}
+
+// NotifySettings choose whether the supervisor shows a desktop notification when a service gives up, turns unhealthy,
+// goes over its memory limit, or is healthy again.
+type NotifySettings struct {
+	// Enabled is on unless set to false.
+	Enabled *bool `yaml:"enabled"`
+}
+
+// On reports whether notifications are on.
+func (n NotifySettings) On() bool {
+	return n.Enabled == nil || *n.Enabled
+}
+
+// UpdateSettings choose whether a command looks for a newer release of localspace, at most once a day, and says so
+// when it finds one.
+type UpdateSettings struct {
+	// Check is on unless set to false.
+	Check *bool `yaml:"check"`
+}
+
+// Checks reports whether commands look for a newer release.
+func (u UpdateSettings) Checks() bool {
+	return u.Check == nil || *u.Check
 }
 
 // UsageRecordEvery is how often a long-running command, such as lo ui serve or lo mcp, records what the running

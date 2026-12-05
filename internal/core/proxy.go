@@ -183,7 +183,8 @@ func (c *Core) forgetFallbackPorts(ctx context.Context) (bool, error) {
 }
 
 // portNotes say why the proxy listens on other ports than the settings name: another program holds the configured
-// port, or the port is free now and `lo proxy restart` takes it. In ip mode there is no proxy.
+// port, or the port is free now and the proxy takes it when it starts again, or `lo proxy restart` moves it. In ip
+// mode there is no proxy.
 func (c *Core) portNotes(ctx context.Context, ports contract.ProxyPorts) []string {
 	set := c.proxySettings()
 	if set.Address == config.AddressIP {
@@ -200,7 +201,10 @@ func (c *Core) portNotes(ctx context.Context, ports contract.ProxyPorts) []strin
 			continue
 		}
 
-		reason := fmt.Sprintf("%d is free now; lo proxy restart takes it", p.want)
+		reason := fmt.Sprintf(
+			"%d is free now; the proxy takes it when it starts again, or lo proxy restart moves it",
+			p.want,
+		)
 		if !port.Free(ctx, p.want) {
 			reason = fmt.Sprintf("%s uses %d", listener(ctx, p.want), p.want)
 		}
@@ -253,8 +257,9 @@ func (c *Core) proxyPorts(ctx context.Context) contract.ProxyPorts {
 }
 
 // reserveProxyPorts settles the proxy's ports: the ports a running proxy listens on, unless move says the
-// settings changed them; else the recorded ones while nothing else took them; else the configured ones when free;
-// else the first free ports of the range. What it picks is recorded, so public URLs stay the same from run to run.
+// settings changed them; else, as the proxy is about to start, the configured ones when free, which replace a
+// recorded fallback; else the recorded ones while nothing else took them; else the first free ports of the range.
+// What it picks is recorded, so public URLs stay the same from run to run.
 func (c *Core) reserveProxyPorts(ctx context.Context, p contract.Proxy, move bool) (contract.ProxyPorts, error) {
 	status, err := p.Status(ctx)
 	if err != nil {
@@ -263,6 +268,12 @@ func (c *Core) reserveProxyPorts(ctx context.Context, p contract.Proxy, move boo
 
 	if status.State == contract.UnitRunning && !move {
 		return status.Ports, nil
+	}
+
+	// A proxy that does not run keeps no URL in any env, so it takes the configured ports once they are free, for
+	// instance 80 and 443 after an upgrade from the fallback 7080 and 7443.
+	if _, err = c.forgetFallbackPorts(ctx); err != nil {
+		return contract.ProxyPorts{}, err
 	}
 
 	lo, hi, err := port.ParseRange(c.settings.Ports)

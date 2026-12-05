@@ -80,6 +80,15 @@ export const api = {
   reset: (name: string, resource: string) =>
     request<c.ResourceState>("POST", `${ws(name)}/resources/${enc(resource)}/reset`),
   dataSizes: (name: string) => request<c.DataSize[]>("GET", `${ws(name)}/data-sizes`),
+  snapshots: (name: string) => request<c.Snapshot[]>("GET", `${ws(name)}/snapshots`),
+  /** snapshot saves the data of the resources, all when none are named, under a name; the time when it is empty. */
+  snapshot: (name: string, snapshot: string, resources: string[] = []) =>
+    request<c.Snapshot>("POST", `${ws(name)}/snapshots`, { name: snapshot, resources }),
+  removeSnapshot: (name: string, snapshot: string) =>
+    request<Record<string, never>>("DELETE", `${ws(name)}/snapshots/${enc(snapshot)}`),
+  /** restore puts a snapshot's data back, of all its resources when none are named. */
+  restore: (name: string, snapshot: string, resources: string[] = []) =>
+    request<c.Snapshot>("POST", `${ws(name)}/snapshots/${enc(snapshot)}/restore`, { resources }),
   env: (name: string, service: string, reveal: boolean) =>
     request<c.EnvVar[]>("GET", `${ws(name)}/services/${enc(service)}/env?reveal=${String(reveal)}`),
   editors: (name: string, service: string) =>
@@ -125,6 +134,8 @@ export const api = {
   /** addDomain makes the DNS server answer the names workspaces use under a domain; the resolver is set up apart. */
   addDomain: (name: string) => request<c.Settings>("PUT", `/api/settings/dns/domains/${enc(name)}`),
   setUsage: (u: c.UsageConfig) => request<c.Settings>("PUT", "/api/settings/usage", u),
+  setNotify: (n: c.NotifyConfig) => request<c.Settings>("PUT", "/api/settings/notify", n),
+  setSupervisor: (s: c.SupervisorConfig) => request<c.Settings>("PUT", "/api/settings/supervisor", s),
   restartProxy: () => request<c.ProxyRestart>("POST", "/api/settings/proxy/restart"),
   about: (check: boolean) => request<c.About>("GET", `/api/about${check ? "?check=true" : ""}`),
   plugins: () => request<c.Plugin[]>("GET", "/api/plugins"),
@@ -158,6 +169,7 @@ export const keys = {
   shared: ["shared"] as const,
   // Not under "workspaces": measuring takes Docker a second or two, so live updates must not refetch it.
   dataSizes: (name: string) => ["data-sizes", name] as const,
+  snapshots: (name: string) => ["workspaces", name, "snapshots"] as const,
   graph: ["graph"] as const,
   // A change of the proxy settings changes every public URL: saving it invalidates workspaces too.
   settings: ["settings"] as const,

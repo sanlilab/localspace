@@ -24,3 +24,5 @@ Go
 Node
 Linux
 macOS
+Windows
+PowerShell

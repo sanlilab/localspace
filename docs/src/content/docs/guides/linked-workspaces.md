@@ -152,7 +152,7 @@ external api     -  unresolved  (no source of api is available: no workspace of 
 
 ## Restart after a change
 
-A service reads its address when it starts. localspace records the source that each part resolved to at that time. When a part now resolves to a different source, the service shows `(restart for api)`.
+A service reads its address when it starts. localspace records the source that each part resolved to at that time. When a part now resolves to a different source, the service shows the field `external.api` as a reason to restart.
 
 For example, make `workspace-2` and start it while `web` runs with `workspace-1`:
 
@@ -165,7 +165,7 @@ lo up workspace-3
 ```text
 workspace-3        frontend         up
   source frontend  feature-1234     match    ~/.localspace/worktrees/workspace-3/frontend
-  service web      process          running  127.0.0.1:20000 (restart for api)
+  service web      process          running  127.0.0.1:20000 (restart for env.API_URL, external.api)
   external api     workspace-2/api  running  http://127.0.0.1:20001
 ```
 
@@ -175,7 +175,7 @@ workspace-3        frontend         up
 lo restart workspace-3 --service web
 ```
 
-`lo ls --json` has the same information. The service has `restartFor`, a list of the parts that resolve to a different source now. The linked service has `users`, a list of the services of other workspaces that reach it.
+`lo ls --json` has the same information. The service has `changes`, a list of the fields that have a different value now, such as `external.api`. `lo diff workspace-3` shows the values. See [compare a service with its template](/localspace/guides/debug/#compare-a-service-with-its-template). The linked service has `users`, a list of the services of other workspaces that reach it.
 
 ## Make the missing workspace
 

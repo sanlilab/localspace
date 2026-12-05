@@ -57,6 +57,16 @@ type Core interface {
 	WorkspaceAt(ctx context.Context, dir string, create bool) (string, error)
 	// DBReset re-creates a resource from its seed, losing its data.
 	DBReset(ctx context.Context, name, resource string) (ResourceState, error)
+	// Snapshot saves the data of a workspace's resources, all or r.Resources, under the name r.Name. A resource whose
+	// kind cannot be snapshotted is listed as skipped. It refuses, saving nothing, when a resource it saves does not run.
+	Snapshot(ctx context.Context, r SnapshotRequest) (Snapshot, error)
+	// Snapshots lists the snapshots of a workspace, newest first; an empty workspace lists those of every workspace.
+	Snapshots(ctx context.Context, workspace string) ([]Snapshot, error)
+	// SnapshotRemove deletes the snapshot called name of a workspace.
+	SnapshotRemove(ctx context.Context, workspace, name string) error
+	// Restore replaces the data of a workspace's resources with a snapshot's. It stops the services that use them
+	// first and starts them again after. The result lists what it restored and skipped.
+	Restore(ctx context.Context, r RestoreRequest) (Snapshot, error)
 	// DataSizes is how much data each resource of a workspace holds in its volumes; a resource whose data lives
 	// elsewhere (a database on a server, a shared instance's) is left out.
 	DataSizes(ctx context.Context, name string) ([]DataSize, error)
@@ -130,6 +140,11 @@ type Core interface {
 	Supervise(ctx context.Context) error
 	// SetUsage saves whether usage is recorded and returns the settings.
 	SetUsage(ctx context.Context, u UsageConfig) (Settings, error)
+	// SetNotify saves whether the supervisor shows desktop notifications and returns the settings.
+	SetNotify(ctx context.Context, n NotifyConfig) (Settings, error)
+	// SetSupervisor installs the supervisor as a service of the user's login (launchd on macOS, a systemd user unit
+	// on Linux), or removes it, and returns the settings. A machine that cannot refuses with Unavailable.
+	SetSupervisor(ctx context.Context, s SupervisorConfig) (Settings, error)
 	// LogRuns lists the kept logs of a unit's earlier runs, newest first.
 	LogRuns(ctx context.Context, name, unit string) ([]LogRun, error)
 	// LogRun sends the lines of one kept run.
@@ -304,7 +319,7 @@ type UpRequest struct {
 }
 
 // UpResult is the workspace after `lo up` and the units that failed to start, with warnings such as a service that
-// keeps running with an older command or setup than its template.
+// keeps running with other values than its template gives it now.
 type UpResult struct {
 	Workspace Workspace `json:"workspace"`
 	Failed    []string  `json:"failed"`

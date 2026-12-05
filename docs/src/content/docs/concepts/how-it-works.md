@@ -122,7 +122,7 @@ The workspace keeps the engine of each unit from `lo new`. If you change the eng
 
 ## The supervisor
 
-The supervisor is a loop that watches the running workspaces each 2 seconds. It compares the records with the machine, as each read does. It then starts again each service that exited and has `restart: on-failure`. It checks the health of each service that has `health`.
+The supervisor is a loop that watches the running workspaces each 2 seconds. It compares the records with the machine, as each read does. It looks at the shared instances in the same way. It then starts again each service that exited and has `restart: on-failure`. It checks the health of each service that has `health`.
 
 The supervisor takes the lock of the workspace for a restart. If `lo up`, `lo down` or a different command holds the lock, it waits for the next 2 seconds. It does not start a service that has the status `stopped`.
 

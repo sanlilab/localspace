@@ -34,6 +34,16 @@ export function useSetUsage() {
   return useSaveSettings((u: c.UsageConfig) => api.setUsage(u), [keys.templates])
 }
 
+/** useSetNotify turns the desktop notifications of the supervisor on or off. */
+export function useSetNotify() {
+  return useSaveSettings((n: c.NotifyConfig) => api.setNotify(n), [])
+}
+
+/** useSetSupervisor installs the supervisor as a service that starts at login, or removes the service. */
+export function useSetSupervisor() {
+  return useSaveSettings((s: c.SupervisorConfig) => api.setSupervisor(s), [])
+}
+
 /** useAddDomain makes the DNS server answer the names of workspaces under a domain; their hosts list as they come. */
 export function useAddDomain() {
   return useSaveSettings((name: string) => api.addDomain(name), [keys.workspaces])

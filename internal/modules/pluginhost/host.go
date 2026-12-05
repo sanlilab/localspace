@@ -21,6 +21,7 @@ import (
 
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/kernel"
+	"github.com/sanlilab/localspace/internal/release"
 	"github.com/sanlilab/localspace/sdk"
 )
 
@@ -189,7 +190,7 @@ func (h *host) Install(ctx context.Context, req contract.PluginInstall) (contrac
 		}
 
 		name, sum = nameOf(path.Base(u.Path), req.Name), req.SHA256
-		body, err = download(ctx, src, nil)
+		body, err = release.Download(ctx, src, nil)
 	case strings.ContainsRune(src, filepath.Separator):
 		name, sum = nameOf(filepath.Base(src), req.Name), req.SHA256
 		body, err = os.Open(src)

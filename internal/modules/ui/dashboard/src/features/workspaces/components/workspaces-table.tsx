@@ -19,7 +19,7 @@ import {
 import { TableCell, TableRow } from "@/components/ui/table"
 import { useWorkspaceActions } from "@/features/workspaces/api/workspaces"
 import { Tag } from "@/components/tone-tag"
-import { restartParts } from "@/features/workspaces/components/restart-mark"
+import { changedFields } from "@/features/workspaces/components/restart-mark"
 import { RemoveWorkspace } from "@/features/workspaces/components/remove-workspace-dialog"
 import { UsageCells, usageColumns, usageOf, type UsageRow } from "@/features/workspaces/components/usage-cell"
 import { useUsage } from "@/lib/usage"
@@ -128,9 +128,9 @@ export function WorkspaceTable({
   )
 }
 
-/** StaleServices marks the services that read external parts which now resolve elsewhere; a restart fixes them. */
+/** StaleServices marks the services that started with other values than their template gives them now; a restart fixes them. */
 function StaleServices({ workspace: w }: { workspace: c.Workspace }) {
-  const stale = w.services.filter((s) => restartParts(s).length > 0).map((s) => s.name)
+  const stale = w.services.filter((s) => changedFields(s).length > 0).map((s) => s.name)
 
   return stale.length > 0 ? (
     <div className="mt-1">

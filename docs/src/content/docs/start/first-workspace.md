@@ -138,7 +138,7 @@ If your repositories are in other directories or use other ports, change the tem
     `lo rm` stops the workspace, deletes its resources and removes the worktrees that localspace made. It forgets the workspace.
 
 :::caution
-`lo rm` refuses to remove a worktree with uncommitted or unpushed work. Commit and push the work, then run `lo rm` again. Do not use `lo rm --force` unless you want to delete that work.
+`lo rm` refuses to remove a worktree with uncommitted work or with commits that no branch, tag, or remote holds. Commit the work to a branch, then run `lo rm` again. Do not use `lo rm --force` unless you want to delete that work.
 :::
 
 ## Next steps

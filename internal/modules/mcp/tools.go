@@ -65,7 +65,8 @@ type validateArg struct {
 type workspacesArg struct {
 	findArg
 
-	Stats bool `json:"stats,omitempty" jsonschema:"the CPU and memory the running units use now, of this workspace or all"`
+	Stats     bool `json:"stats,omitempty"     jsonschema:"the CPU and memory the running units use now, of this workspace or all"`
+	Snapshots bool `json:"snapshots,omitempty" jsonschema:"the snapshots of this workspace or all, newest first, with the resources each holds"`
 }
 
 // hostsArg is findArg and whether a checkout moves only the aliases.
@@ -135,8 +136,17 @@ type commitsArg struct {
 }
 
 type resourceArg struct {
-	Workspace string `json:"workspace" jsonschema:"the workspace's name"`
-	Resource  string `json:"resource"  jsonschema:"the resource's name, such as a database"`
+	Workspace string `json:"workspace"          jsonschema:"the workspace's name"`
+	Resource  string `json:"resource"           jsonschema:"the resource's name, such as a database"`
+	Snapshot  string `json:"snapshot,omitempty" jsonschema:"restore the resource from this snapshot instead of its seed; the services that use it stop and start again"`
+}
+
+// snapshotArg names the workspace to save, and what to call the snapshot.
+type snapshotArg struct {
+	findArg
+
+	Name      string   `json:"name,omitempty"      jsonschema:"the snapshot's name; the time when empty"`
+	Resources []string `json:"resources,omitempty" jsonschema:"only these resources; all when empty"`
 }
 
 // builtins are lo's own tools: what the agent skill (`lo skill`) does with the CLI. Reads that return the same kind of
@@ -222,10 +232,10 @@ func builtins(i do.Injector) []contract.Tool {
 				"the aliases, and return what it freed.",
 			checkout),
 		tool(i, "db_reset", contract.ToolDestroys,
-			"Re-create a workspace's resource, such as a database, from its seed; its data is lost.",
-			func(ctx context.Context, c contract.Core, a resourceArg) (contract.ResourceState, error) {
-				return c.DBReset(ctx, a.Workspace, a.Resource)
-			}),
+			"Re-create a workspace's resource, such as a database, from its seed; its data is lost. With snapshot: "+
+				"restore the resource from that snapshot instead, which also replaces its data.",
+			dbReset),
+		tool(i, "snapshot", contract.ToolChanges, snapshotDescription, snapshot),
 	}
 }
 
@@ -234,11 +244,57 @@ func workspaces(ctx context.Context, c contract.Core, a workspacesArg) (any, err
 	switch {
 	case a.Stats:
 		return stats(ctx, c, a.findArg)
+	case a.Snapshots && a.Workspace == "" && a.Dir == "":
+		return c.Snapshots(ctx, "")
+	case a.Snapshots:
+		return atWorkspace(ctx, c, a.findArg, false, c.Snapshots)
 	case a.Workspace == "" && a.Dir == "":
 		return c.List(ctx)
 	default:
 		return atWorkspace(ctx, c, a.findArg, false, c.Get)
 	}
+}
+
+const snapshotDescription = "Save the data of a workspace's resources, such as its databases, under a name. The resources " +
+	"must run. A resource of a kind that cannot be saved is listed as skipped. List snapshots with workspaces; " +
+	"restore one with db_reset."
+
+// snapshot saves the data of the resources of the workspace a names.
+func snapshot(ctx context.Context, c contract.Core, a snapshotArg) (contract.Snapshot, error) {
+	return atWorkspace(ctx, c, a.findArg, false, func(ctx context.Context, name string) (contract.Snapshot, error) {
+		return c.Snapshot(ctx, contract.SnapshotRequest{Workspace: name, Name: a.Name, Resources: a.Resources})
+	})
+}
+
+// dbReset re-creates a resource from its seed, or restores it from the snapshot a names.
+func dbReset(ctx context.Context, c contract.Core, a resourceArg) (contract.ResourceState, error) {
+	if a.Snapshot == "" {
+		return c.DBReset(ctx, a.Workspace, a.Resource)
+	}
+
+	if _, err := c.Restore(ctx, contract.RestoreRequest{
+		Workspace: a.Workspace, Name: a.Snapshot, Resources: []string{a.Resource},
+	}); err != nil {
+		return contract.ResourceState{}, err
+	}
+
+	ws, err := c.Get(ctx, a.Workspace)
+	if err != nil {
+		return contract.ResourceState{}, err
+	}
+
+	for _, r := range ws.Resources {
+		if r.Name == a.Resource {
+			return r, nil
+		}
+	}
+
+	return contract.ResourceState{}, contract.Errorf(
+		contract.NotFound,
+		"workspace %s has no resource %s",
+		a.Workspace,
+		a.Resource,
+	)
 }
 
 // templates lists the templates, or checks the one a names.

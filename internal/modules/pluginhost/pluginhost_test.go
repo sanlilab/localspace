@@ -31,6 +31,7 @@ import (
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/kernel"
 	"github.com/sanlilab/localspace/internal/modules/pluginhost"
+	"github.com/sanlilab/localspace/internal/release"
 	"github.com/sanlilab/localspace/sdk"
 )
 
@@ -299,7 +300,7 @@ func TestPluginInstallChecksAndRefusesCollisions(t *testing.T) {
 	t.Parallel()
 
 	assets := t.TempDir()
-	asset := pluginhost.AssetName("envsecret", runtime.GOOS, runtime.GOARCH)
+	asset := release.PluginAsset("envsecret", runtime.GOOS, runtime.GOARCH)
 	buildExample(t, assets, asset)
 
 	binary, err := os.ReadFile(filepath.Join(assets, asset))

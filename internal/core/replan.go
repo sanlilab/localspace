@@ -13,7 +13,7 @@ import (
 
 // syncPlans plans again, from the template and sources as they are now, the services names of ru's workspace, so a
 // template edit reaches a workspace made before it. A service that is not running records the new plan, which its
-// next start uses. A service that runs keeps its plan until it restarts; it gets a warning when the plan differs.
+// next start uses. A service that runs keeps its plan until it restarts; it gets a warning when it started with other values.
 // It runs after materialize, so it reads the sources as they are now.
 func (c *Core) syncPlans(ctx context.Context, ru *run, names []string) error {
 	l := ru.l
@@ -46,8 +46,16 @@ func (c *Core) syncPlans(ctx context.Context, ru *run, names []string) error {
 }
 
 // syncPlan plans unit u again from its service s and the files of its source, and reports whether it recorded a
-// new plan.
+// new plan. A unit that runs keeps its plan, with a warning when it started with other values than the template gives.
 func (c *Core) syncPlan(ctx context.Context, ru *run, u db.Unit, s template.Service, fsys fs.FS) (bool, error) {
+	if c.unitRuns(ctx, ru.l, u) {
+		if changes := c.changesOf(ctx, ru.l, u); len(changes) > 0 {
+			ru.warnings = append(ru.warnings, staleWarning(ru.l, u.Name, changes))
+		}
+
+		return false, nil
+	}
+
 	// A service keeps its engine unless the template changes how it runs, and keeps the run discovery chose,
 	// which changes only with its source through lo set.
 	if s.Run == "" {
@@ -58,15 +66,6 @@ func (c *Core) syncPlan(ctx context.Context, ru *run, u db.Unit, s template.Serv
 	pins[contract.RunKind(u.Run)] = [2]string{u.Engine, u.Endpoint}
 
 	plan, err := c.planService(ctx, pins, u.Name, s, fsys)
-
-	if c.unitRuns(ctx, ru.l, u) {
-		if err == nil && !samePlan(u, plan, false) {
-			ru.warnings = append(ru.warnings, staleWarning(ru.l, u.Name))
-		}
-
-		return false, nil
-	}
-
 	// A template the source does not fit, such as run: container without a Dockerfile, leaves the earlier plan
 	// in place rather than stopping the whole start.
 	if err != nil {
@@ -99,12 +98,16 @@ func (c *Core) unitRuns(ctx context.Context, l *loaded, u db.Unit) bool {
 	return err == nil && running(ctx, engine, c.engineUnit(l.row, u), handleOf(u))
 }
 
-func staleWarning(l *loaded, name string) string {
+// staleWarning says a service that runs started with other values than its template gives it now, by field.
+func staleWarning(l *loaded, name string, changes []contract.Change) string {
+	fields := changedFields(changes)
+
 	if l.instance != nil {
-		return fmt.Sprintf("%s/%s runs an older command or setup than its template", l.row.Name, name)
+		return fmt.Sprintf("%s/%s runs with other values than its template gives it now: %s", l.row.Name, name, fields)
 	}
 
-	return fmt.Sprintf("%s runs an older command or setup than its template; lo restart %s applies it", name, name)
+	return fmt.Sprintf("%s runs with other values than its template gives it now: %s; lo restart %s applies them",
+		name, fields, name)
 }
 
 // applyPlan records plan p as how the stopped unit u runs. A framework that changed alone is recorded quietly. When

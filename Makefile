@@ -22,17 +22,19 @@ build: dashboard
 	ln -sf localspace bin/lo
 	go build -o bin/lo-plugin-pm2 ./cmd/lo-plugin-pm2
 
-# The official plugins and the platforms lo and they are released for.
+# The official plugins and the platforms lo and they are released for. The plugins are Unix only: a plugin is not
+# built for the Windows platforms, and a Windows file ends with .exe.
 PLUGINS := pm2
-PLATFORMS := darwin_arm64 darwin_amd64 linux_arm64 linux_amd64
+PLATFORMS := darwin_arm64 darwin_amd64 linux_arm64 linux_amd64 windows_amd64 windows_arm64
 
 ## release: build lo, with the dashboard, and every official plugin for every platform into dist/, with checksums.txt (the release workflow runs it for a tag)
 release: dashboard
 	rm -rf dist && mkdir -p dist
 	for p in $(PLATFORMS); do \
 		export GOOS=$${p%_*} GOARCH=$${p#*_} CGO_ENABLED=0; \
-		go build -trimpath -ldflags "$(LDFLAGS)" -o dist/localspace_$$p ./cmd/localspace || exit 1; \
-		for name in $(PLUGINS); do \
+		ext=; plugins="$(PLUGINS)"; if [ "$$GOOS" = windows ]; then ext=.exe; plugins=; fi; \
+		go build -trimpath -ldflags "$(LDFLAGS)" -o dist/localspace_$$p$$ext ./cmd/localspace || exit 1; \
+		for name in $$plugins; do \
 			go build -trimpath -o dist/lo-plugin-$${name}_$$p ./cmd/lo-plugin-$$name || exit 1; \
 		done; \
 	done

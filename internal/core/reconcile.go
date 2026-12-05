@@ -35,6 +35,10 @@ func (c *Core) reconcile(ctx context.Context, row db.Workspace) (db.Workspace, e
 // operation runs on the workspace, so a status only a running operation records (a starting workspace; a starting,
 // stopping or restarting unit) is one a killed lo left, and reads what the engine says now.
 func (c *Core) reconcileHeld(ctx context.Context, row db.Workspace) (db.Workspace, error) {
+	if strings.HasPrefix(row.ID, sharedPrefix) {
+		return row, c.reconcileSharedHeld(ctx, row)
+	}
+
 	sources, err := c.store.Q().ListSources(ctx, row.ID)
 	if err != nil {
 		return row, fmt.Errorf("read sources: %w", err)
@@ -88,6 +92,26 @@ func (c *Core) reconcileHeld(ctx context.Context, row db.Workspace) (db.Workspac
 	}
 
 	return c.store.Q().GetWorkspaceByID(ctx, row.ID)
+}
+
+// reconcileSharedHeld is [Core.reconcileHeld] for a shared instance, which has no broken state: its units are read
+// as a workspace's are, and its status follows them.
+func (c *Core) reconcileSharedHeld(ctx context.Context, row db.Workspace) error {
+	units, err := c.store.Q().ListUnits(ctx, row.ID)
+	if err != nil {
+		return fmt.Errorf("read units: %w", err)
+	}
+
+	for _, u := range units {
+		c.refreshUnit(ctx, row, u)
+	}
+
+	switch row.Status {
+	case contract.StatusUp, contract.StatusPartial, contract.StatusStarting:
+		return c.runningStatus(ctx, row)
+	}
+
+	return nil
 }
 
 // refreshUnit records a running unit that its engine says stopped as exited or missing, and settles a unit a killed
@@ -162,6 +186,10 @@ func (c *Core) runningStatus(ctx context.Context, row db.Workspace) error {
 
 	if status == row.Status {
 		return nil
+	}
+
+	if strings.HasPrefix(row.ID, sharedPrefix) {
+		return c.recordSharedStatus(ctx, row.ID, status)
 	}
 
 	return c.setStatus(ctx, row.ID, status)

@@ -49,16 +49,16 @@ func (e *crashEngine) Status(_ context.Context, u contract.Unit, _ contract.Hand
 }
 
 func (e *crashEngine) Stop(_ context.Context, u contract.Unit, _ contract.Handle) error {
-	e.set(u.Name, false)
+	e.crash(u.Name)
 
 	return nil
 }
 
-func (e *crashEngine) set(name string, up bool) {
+func (e *crashEngine) crash(name string) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
-	e.up[name] = up
+	e.up[name] = false
 }
 
 func (e *crashEngine) startsOf(name string) int {
@@ -154,8 +154,8 @@ func TestAnExitedServiceStartsAgainButAStoppedOneDoesNot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	engine.set("api", false)
-	engine.set("plain", false)
+	engine.crash("api")
+	engine.crash("plain")
 
 	look(t, tick, func() bool { return serviceOf(t, c, "api").Status == contract.UnitRunning })
 
@@ -184,6 +184,18 @@ func TestAServiceThatKeepsExitingIsFailedAfterMax(t *testing.T) {
   api: {repo: booking-service, run: process, command: "true", restart: {policy: on-failure, delay: 1ms, max: 2}}
 `)
 
+	var (
+		mu    sync.Mutex
+		shown []string
+	)
+
+	c.SetNotifier(func(_ context.Context, text string) {
+		mu.Lock()
+		defer mu.Unlock()
+
+		shown = append(shown, text)
+	})
+
 	engine.mu.Lock()
 	engine.crashOnStart = true
 	engine.up["api"] = false
@@ -197,6 +209,14 @@ func TestAServiceThatKeepsExitingIsFailedAfterMax(t *testing.T) {
 
 	if got := engine.startsOf("api"); got != 3 {
 		t.Errorf("api started %d times, want 1 and 2 restarts", got)
+	}
+
+	// The notification comes once, when the service fails, and not again at each look afterwards.
+	mu.Lock()
+	defer mu.Unlock()
+
+	if len(shown) != 1 || !strings.Contains(shown[0], "shop-a: api failed after 2 restarts") {
+		t.Errorf("notifications %q, want one that says shop-a: api failed after 2 restarts", shown)
 	}
 
 	events, err := c.Events(t.Context(), -1, 100)
@@ -262,4 +282,40 @@ func TestHealthFollowsTheCheckAndAnUnhealthyServiceRestarts(t *testing.T) {
 	if got := engine.startsOf("worker"); got != 2 {
 		t.Errorf("worker started %d times, want 1 and one restart", got)
 	}
+}
+
+// A service of a shared instance starts again as its template says, and the restart is an event of the instance.
+func TestAnExitedSharedServiceStartsAgain(t *testing.T) {
+	t.Parallel()
+
+	c, engine, tick := supervised(t, `
+  db: {repo: booking-service, run: process, command: "true", port: 5432, ready: "true", shared: true, restart: {policy: on-failure, delay: 1ms}}
+  api: {repo: booking-service, run: process, command: "true", depends_on: [db]}
+`)
+
+	engine.crash("db")
+
+	look(t, tick, func() bool { return serviceOf(t, c, "db").Status == contract.UnitRunning })
+
+	if got := engine.startsOf("db"); got != 2 {
+		t.Errorf("db started %d times, want 2", got)
+	}
+
+	instances, err := c.SharedList(t.Context())
+	if err != nil || len(instances) != 1 || instances[0].Status != contract.StatusUp {
+		t.Fatalf("shared instances %+v, %v; want one that is up", instances, err)
+	}
+
+	events, err := c.Events(t.Context(), -1, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, ev := range events {
+		if ev.Type == contract.EventUnitRestarted && ev.Unit == "db" && ev.Owner == instances[0].ID {
+			return
+		}
+	}
+
+	t.Errorf("no unit.restarted event of the shared instance %s: %+v", instances[0].ID, events)
 }

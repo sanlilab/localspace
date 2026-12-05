@@ -226,31 +226,44 @@ func loadSeed(ctx context.Context, admin *pgx.Conn, seed, seedDB string, p contr
 func psql(ctx context.Context, p contract.Provision, db string, sql io.Reader) error {
 	args := []string{"psql", "-v", "ON_ERROR_STOP=1", "-q", "-U", superuser, "-d", db}
 
-	var out bytes.Buffer
+	return pgTool(ctx, p, "load seed into "+db, args, sql, io.Discard)
+}
+
+// pgTool runs a postgres client program, argv, against the server: inside the server's container when localspace
+// runs it, else with the host's copy. what says what it does, for the errors.
+func pgTool(
+	ctx context.Context,
+	p contract.Provision,
+	what string,
+	argv []string,
+	in io.Reader,
+	out io.Writer,
+) error {
+	var stderr bytes.Buffer
 
 	if p.Handle != nil {
-		code, err := p.Engine.Exec(ctx, p.Unit, p.Handle, args, contract.Stdio{In: sql, Out: &out, Err: &out})
+		code, err := p.Engine.Exec(ctx, p.Unit, p.Handle, argv, contract.Stdio{In: in, Out: out, Err: &stderr})
 		if err != nil {
 			return err
 		}
 
 		if code != 0 {
-			return fmt.Errorf("load seed into %s: %s", db, strings.TrimSpace(out.String()))
+			return fmt.Errorf("%s: %s", what, strings.TrimSpace(stderr.String()))
 		}
 
 		return nil
 	}
 
-	if _, err := exec.LookPath("psql"); err != nil {
-		return contract.Errorf(contract.Unavailable, "psql is needed to seed %s", db)
+	if _, err := exec.LookPath(argv[0]); err != nil {
+		return contract.Errorf(contract.Unavailable, "%s is needed to %s", argv[0], what)
 	}
 
-	args = append(args, "-h", p.Server.Host, "-p", strconv.Itoa(p.Server.Port))
-	cmd := exec.CommandContext(ctx, args[0], args[1:]...) //nolint:gosec // G204: fixed arguments.
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = sql, &out, &out
+	argv = append(argv, "-h", p.Server.Host, "-p", strconv.Itoa(p.Server.Port))
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // G204: fixed arguments.
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = in, out, &stderr
 
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("load seed into %s: %w: %s", db, err, strings.TrimSpace(out.String()))
+		return fmt.Errorf("%s: %w: %s", what, err, strings.TrimSpace(stderr.String()))
 	}
 
 	return nil

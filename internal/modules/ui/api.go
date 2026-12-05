@@ -90,6 +90,8 @@ func (a *api) routes(mux *http.ServeMux) {
 		return core.DBReset(detached(r), r.PathValue("ws"), r.PathValue("res"))
 	}))
 
+	a.snapshotRoutes(mux)
+
 	// data-sizes is how much data each resource holds, `lo db size`; slow enough that the page asks for it on its own.
 	mux.HandleFunc("GET /api/workspaces/{ws}/data-sizes", handle(func(r *http.Request) (any, error) {
 		return core.DataSizes(r.Context(), r.PathValue("ws"))
@@ -125,6 +127,35 @@ func (a *api) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/workspaces/{ws}/logs", a.logs)
 
 	a.machineRoutes(mux)
+}
+
+// snapshotRoutes are the snapshots of a workspace's resources: list, take, delete and restore (`lo snapshot`,
+// `lo restore`).
+func (a *api) snapshotRoutes(mux *http.ServeMux) {
+	core := a.core
+
+	mux.HandleFunc("GET /api/workspaces/{ws}/snapshots", handle(func(r *http.Request) (any, error) {
+		return core.Snapshots(r.Context(), r.PathValue("ws"))
+	}))
+	mux.HandleFunc(
+		"POST /api/workspaces/{ws}/snapshots",
+		handleBody(func(r *http.Request, in contract.SnapshotRequest) (any, error) {
+			in.Workspace = r.PathValue("ws")
+
+			return core.Snapshot(detached(r), in)
+		}),
+	)
+	mux.HandleFunc("DELETE /api/workspaces/{ws}/snapshots/{name}", handle(func(r *http.Request) (any, error) {
+		return struct{}{}, core.SnapshotRemove(detached(r), r.PathValue("ws"), r.PathValue("name"))
+	}))
+	mux.HandleFunc(
+		"POST /api/workspaces/{ws}/snapshots/{name}/restore",
+		handleBody(func(r *http.Request, in contract.RestoreRequest) (any, error) {
+			in.Workspace, in.Name = r.PathValue("ws"), r.PathValue("name")
+
+			return core.Restore(detached(r), in)
+		}),
+	)
 }
 
 func (a *api) machineRoutes(mux *http.ServeMux) {
@@ -168,6 +199,19 @@ func (a *api) machineRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/settings/usage", handleBody(func(r *http.Request, req contract.UsageConfig) (any, error) {
 		return core.SetUsage(detached(r), req)
 	}))
+	// notify says whether the supervisor shows desktop notifications; supervisor installs or removes its login service.
+	mux.HandleFunc(
+		"PUT /api/settings/notify",
+		handleBody(func(r *http.Request, req contract.NotifyConfig) (any, error) {
+			return core.SetNotify(detached(r), req)
+		}),
+	)
+	mux.HandleFunc(
+		"PUT /api/settings/supervisor",
+		handleBody(func(r *http.Request, req contract.SupervisorConfig) (any, error) {
+			return core.SetSupervisor(detached(r), req)
+		}),
+	)
 	mux.HandleFunc("POST /api/settings/proxy/restart", handle(func(r *http.Request) (any, error) {
 		return core.RestartProxy(detached(r))
 	}))

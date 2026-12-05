@@ -1,9 +1,22 @@
 name: Windows
 
-# Runs the tests of the code that differs on Windows on a Windows machine. CI's lint already builds everything for
-# Windows; this checks what the code does there. Started by hand (gh workflow run windows.yml --ref BRANCH), because
-# a Windows runner costs twice as many minutes as a Linux one.
+# Runs, on a Windows machine, the tests of the packages that work on Windows, and starts a Windows build of lo. CI's
+# lint already builds everything for Windows. This checks what the code does there. It runs when Go code or the
+# build changes, because a Windows runner costs twice as many minutes as a Linux one.
 on:
+  push:
+    branches: [main]
+    paths:
+      - "**/*.go"
+      - "**/go.mod"
+      - "**/go.sum"
+      - ".github/workflows/windows.yml"
+  pull_request:
+    paths:
+      - "**/*.go"
+      - "**/go.mod"
+      - "**/go.sum"
+      - ".github/workflows/windows.yml"
   workflow_dispatch:
 
 permissions:
@@ -13,6 +26,8 @@ jobs:
   test:
     runs-on: windows-latest
     steps:
+      # The tests compare text with files in the repository: a checkout must not change the line endings.
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
@@ -20,4 +35,22 @@ jobs:
           cache-dependency-path: |
             go.sum
             sdk/go.sum
-      - run: go test -count=1 -v ./internal/procgroup/...
+      # The other packages need `sh`, Unix sockets, a pseudo-terminal or Docker, which Windows does not give them.
+      - run: >-
+          go test -count=1
+          ./internal/procgroup/...
+          ./internal/contract/...
+          ./internal/kernel/...
+          ./internal/resourcekit/...
+          ./internal/core/template/...
+          ./internal/core/env/...
+          ./internal/core/discover/...
+          ./internal/core/loghistory/...
+          ./internal/core/remote/...
+      - name: Build lo and run it
+        shell: bash
+        env:
+          LOCALSPACE_HOME: ${{ runner.temp }}/lo-home
+        run: |
+          go build -o lo.exe ./cmd/localspace
+          ./lo.exe version

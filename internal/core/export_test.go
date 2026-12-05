@@ -19,3 +19,6 @@ func (c *Core) NewSupervisor() func(context.Context) {
 		s.wg.Wait()
 	}
 }
+
+// SetNotifier makes the core pass its desktop notifications to fn, for a test that looks at them.
+func (c *Core) SetNotifier(fn func(ctx context.Context, text string)) { c.notifier = fn }

@@ -11,9 +11,10 @@ import (
 	"github.com/sanlilab/localspace/internal/core/source"
 )
 
-// `lo rm` must see work that exists only in a worktree it opened: an untracked file, then a commit never pushed;
-// once pushed, nothing is at risk.
-func TestUnsavedSeesUncommittedAndUnpushedWork(t *testing.T) {
+// `lo rm` must see work that exists only in a worktree it opened: an untracked file, then a commit that no branch,
+// tag or remote reaches. A commit on a branch of the source repository is saved, pushed or not, because the branch
+// outlives the worktree.
+func TestUnsavedSeesUncommittedAndUnreachableWork(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()
@@ -52,13 +53,20 @@ func TestUnsavedSeesUncommittedAndUnpushedWork(t *testing.T) {
 	git(t, path, "add", "notes.txt")
 	git(t, path, "commit", "--quiet", "--message", "notes")
 
-	if got := unsaved(); !slices.Equal(got, []string{"1 commits not on any remote"}) {
-		t.Errorf("unpushed commit: got %v", got)
+	if got := unsaved(); len(got) != 0 {
+		t.Errorf("commit on a local branch: got %v", got)
 	}
 
-	git(t, path, "push", "--quiet", "origin", "fix/y")
+	git(t, path, "checkout", "--quiet", "--detach")
+	git(t, path, "commit", "--quiet", "--allow-empty", "--message", "lost")
+
+	if got := unsaved(); len(got) != 1 || !strings.HasPrefix(got[0], "1 commits that no branch, tag or remote holds") {
+		t.Errorf("detached commit: got %v", got)
+	}
+
+	git(t, path, "branch", "keep")
 
 	if got := unsaved(); len(got) != 0 {
-		t.Errorf("pushed: got %v", got)
+		t.Errorf("detached commit kept by a branch: got %v", got)
 	}
 }

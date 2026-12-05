@@ -9,7 +9,7 @@ The file is optional. When it is not present, localspace uses the default of eac
 
 localspace reads the file in strict mode. An unknown key or a value of the incorrect type fails the command with the code `invalid`. The message gives the name of the file. See [errors](/localspace/reference/errors/).
 
-The **Settings** page of the dashboard edits the same file. It edits the sections `proxy`, `mcp` and `usage`. When it saves a section, it keeps the other sections and the comments of the file. You can also edit the file with a text editor. To see the settings of the public URLs, run [`lo settings`](/localspace/reference/cli/lo-settings/).
+The **Settings** page of the dashboard edits the same file. It edits the sections `proxy`, `mcp`, `usage` and `notify`. When it saves a section, it keeps the other sections and the comments of the file. You can also edit the file with a text editor. To see the settings of the public URLs, run [`lo settings`](/localspace/reference/cli/lo-settings/).
 
 ## Keys
 
@@ -23,6 +23,8 @@ The **Settings** page of the dashboard edits the same file. It edits the section
 | `resources` | mapping of kind to mapping | none                              | How each kind of resource is isolated. See [resources](#resources). |
 | `logs`      | mapping                    | See [logs](#logs)                 | The history of the logs of units.                                   |
 | `usage`     | mapping                    | See [usage](#usage)               | Records of the memory and the disk that workspaces use.             |
+| `notify`    | mapping                    | See [notify](#notify)             | The desktop notifications of the supervisor.                        |
+| `updates`   | mapping                    | See [updates](#updates)           | The look for a newer release of localspace.                         |
 | `mcp`       | mapping                    | See [mcp](#mcp)                   | The MCP server for coding agents.                                   |
 | `ui`        | mapping                    | See [ui](#ui)                     | The address of the dashboard.                                       |
 
@@ -125,6 +127,22 @@ Use `lo runs` to read the kept logs. See [`lo runs`](/localspace/reference/cli/l
 
 localspace uses the records to show the average use of each template. It also uses them to find out before `lo up` if the machine has too little free memory or disk. With `record: false` there is no data, and `lo up` does not prompt.
 
+## Notify
+
+| Key              | Type    | Default | Meaning                                                              |
+| ---------------- | ------- | ------- | -------------------------------------------------------------------- |
+| `notify.enabled` | boolean | `true`  | Show a desktop notification for the events of a service that matter. |
+
+The supervisor shows a notification when a service fails after its restarts, becomes unhealthy, goes over its memory limit, or is healthy again. It shows one notification for each event. macOS uses `osascript`. Linux uses `notify-send` when it is on the `PATH`. `lo setup` puts the answer to its prompt in this key, and the **Supervisor** page of the dashboard changes it.
+
+## Updates
+
+| Key             | Type    | Default | Meaning                                                                     |
+| --------------- | ------- | ------- | --------------------------------------------------------------------------- |
+| `updates.check` | boolean | `true`  | Let a command look for a newer release, and print a line when it finds one. |
+
+A command looks one time in 24 hours, at its end, and waits 2 seconds at most. The variable `LOCALSPACE_NO_UPDATE_CHECK`, set to any value, turns the look off. See [update lo](/localspace/start/install/#update-lo).
+
 ## MCP
 
 | Key           | Type    | Default | Meaning                         |
@@ -176,6 +194,12 @@ logs:
 
 usage:
   record: true
+
+notify:
+  enabled: true
+
+updates:
+  check: true
 
 mcp:
   enabled: true

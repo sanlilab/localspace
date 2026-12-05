@@ -535,32 +535,6 @@ func (c *Core) recordUses(ctx context.Context, l *loaded, name string) error {
 	return nil
 }
 
-// markRestarts sets RestartFor on the running services of ws whose external parts resolve to another source than
-// when they started.
-func (c *Core) markRestarts(ctx context.Context, row db.Workspace, uses map[string]remoteUse, ws *contract.Workspace) {
-	rows, err := c.store.Q().ListExternalUses(ctx, row.ID)
-	if err != nil || len(rows) == 0 {
-		return
-	}
-
-	for i := range ws.Services {
-		s := &ws.Services[i]
-		if s.Status != contract.UnitRunning {
-			continue
-		}
-
-		for _, r := range rows {
-			if r.Service != s.Name {
-				continue
-			}
-
-			if u, ok := uses[r.Part]; ok && u.source != "" && u.source != r.Source {
-				s.RestartFor = append(s.RestartFor, r.Part)
-			}
-		}
-	}
-}
-
 // checkUsers refuses to stop services of workspace row, all of them when services is empty, while a running service
 // of another workspace reaches one of them through an external part.
 func (c *Core) checkUsers(ctx context.Context, row db.Workspace, services []string) error {

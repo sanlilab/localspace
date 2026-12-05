@@ -29,3 +29,30 @@ jobs:
       - run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
+
+  # The Homebrew tap is this repository: Formula/localspace.rb on main names the release that was just made.
+  formula:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # main, not the tag: the formula is a change to the branch.
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - run: gh release download "$GITHUB_REF_NAME" --pattern checksums.txt --dir "$RUNNER_TEMP"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: scripts/formula.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/checksums.txt" > Formula/localspace.rb
+      - name: Commit the formula when it changed
+        run: |
+          if [ -z "$(git status --porcelain Formula/localspace.rb)" ]; then
+            echo "The formula is up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/localspace.rb
+          git commit -m "chore: Homebrew formula for $GITHUB_REF_NAME"
+          git push origin HEAD:main

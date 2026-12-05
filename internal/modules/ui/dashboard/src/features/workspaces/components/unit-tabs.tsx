@@ -3,6 +3,7 @@ import type * as c from "@/types/api"
 import { ShellView } from "@/components/terminal/shell-view"
 import { TabCard } from "@/components/tab-card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { ChangesTab } from "@/features/workspaces/components/changes-tab"
 import { CommitsTab } from "@/features/workspaces/components/commits-tab"
 import { HistoryTab } from "@/features/workspaces/components/history-tab"
 import {
@@ -25,7 +26,7 @@ interface UnitTabsProps {
 
 /**
  * UnitTabs are a unit's logs, earlier runs and the services that use it; for a service also the services and resources
- * it depends on, its commits and a terminal in it.
+ * it depends on, what changed since it started, its commits and a terminal in it.
  */
 export function UnitTabs({ workspace: w, unit, tab, onTab }: UnitTabsProps) {
   const name = unit.state.name
@@ -33,6 +34,7 @@ export function UnitTabs({ workspace: w, unit, tab, onTab }: UnitTabsProps) {
   const commits = unit.kind === "service" && !unit.state.image && !unit.state.shared
   // lo exec runs in the workspace's own units; a shared service runs outside it.
   const terminal = unit.kind === "service" && !unit.state.shared
+  const changes = unit.kind === "service" ? (unit.state.changes?.length ?? 0) : 0
 
   return (
     <Tabs value={tab} onValueChange={onTab}>
@@ -40,6 +42,7 @@ export function UnitTabs({ workspace: w, unit, tab, onTab }: UnitTabsProps) {
         <TabsTrigger value="logs">Logs</TabsTrigger>
         {unit.kind === "service" && <TabsTrigger value="depends-on">Depends on</TabsTrigger>}
         {unit.kind === "service" && <TabsTrigger value="resources">Resources</TabsTrigger>}
+        {changes > 0 && <TabsTrigger value="changes">Changes ({changes})</TabsTrigger>}
         <TabsTrigger value="used-by">Used by</TabsTrigger>
         <TabsTrigger value="history">Earlier runs</TabsTrigger>
         {commits && <TabsTrigger value="commits">Commits</TabsTrigger>}
@@ -67,6 +70,13 @@ export function UnitTabs({ workspace: w, unit, tab, onTab }: UnitTabsProps) {
             </TabCard>
           </TabsContent>
         </>
+      )}
+      {unit.kind === "service" && changes > 0 && (
+        <TabsContent value="changes">
+          <TabCard flush>
+            <ChangesTab workspace={w.name} service={unit.state} />
+          </TabCard>
+        </TabsContent>
       )}
       <TabsContent value="used-by">
         <TabCard flush>

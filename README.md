@@ -45,7 +45,16 @@ localspace runs on your machine, for development, review and tests. It does not 
 
 ## Install
 
-localspace runs on macOS and Linux (amd64 and arm64). Containers and resources run on Docker: OrbStack, Docker Desktop, colima or any `docker` CLI context.
+localspace runs on macOS and Linux (amd64 and arm64). A Windows version (amd64 and arm64) is new and has [limits](https://sanlilab.github.io/localspace/start/install/#install-lo-on-windows): host-process services, `lo setup` and the terminals in the dashboard do not work there. Containers and resources run on Docker: OrbStack, Docker Desktop, colima or any `docker` CLI context.
+
+With Homebrew, on macOS or Linux:
+
+```bash
+brew tap sanlilab/localspace https://github.com/sanlilab/localspace
+brew install localspace
+```
+
+Without Homebrew, download the release:
 
 ```bash
 os=$(uname -s | tr A-Z a-z); arch=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
@@ -56,7 +65,7 @@ mkdir -p ~/.local/bin && install -m 755 "localspace_${os}_${arch}" ~/.local/bin/
 ln -sf localspace ~/.local/bin/lo
 ```
 
-Then run `lo setup` one time for each machine. It makes the names that end with `.lo` resolve to this machine, and it trusts the certificates of the proxy. It shows a prompt for your password through sudo. `lo about --check` tells you when a newer release is available.
+Then run `lo setup` one time for each machine. It makes the names that end with `.lo` resolve to this machine, and it trusts the certificates of the proxy. It shows a prompt for your password through sudo. `lo self-update` replaces `lo` with the newest release, and `brew upgrade localspace` does the same for a Homebrew install. A command tells you, one time each day, when a newer release is out.
 
 ## Quick start
 

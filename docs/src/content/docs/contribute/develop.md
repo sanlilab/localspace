@@ -49,6 +49,8 @@ Run `make help` to list the targets. These are the targets that you use most:
 | `make tidy`             | Tidy `go.mod` and `go.sum` of the two modules.                                                                                |
 | `make release`          | Build `lo` and the official plugins for all platforms into `dist/`, with `checksums.txt`.                                     |
 
+CI also runs the unit tests of the packages that work on Windows, on a Windows machine (`.github/workflows/windows.yml`). When you make a package work on Windows, add it to the list of packages in that file.
+
 The documentation has special targets:
 
 | Command          | Action                                                                                                              |

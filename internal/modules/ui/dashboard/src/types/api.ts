@@ -273,7 +273,7 @@ export interface UpRequest {
 }
 /**
  * UpResult is the workspace after `lo up` and the units that failed to start, with warnings such as a service that
- * keeps running with an older command or setup than its template.
+ * keeps running with other values than its template gives it now.
  */
 export interface UpResult {
   workspace: Workspace;
@@ -1195,6 +1195,14 @@ export interface Settings {
    */
   usage: UsageConfig;
   /**
+   * Notify is whether the supervisor shows desktop notifications.
+   */
+  notify: NotifyConfig;
+  /**
+   * Supervisor is the supervisor as a service that starts at login.
+   */
+  supervisor: SupervisorService;
+  /**
    * PortNotes say why the proxy listens on other ports than the settings name, such as another program holding
    * 443, or the port being free now for `lo proxy restart` to take.
    */
@@ -1222,6 +1230,124 @@ export interface CAStatus {
    * Runs is what Setup runs with sudo, shown so nobody types their password blind.
    */
   runs?: string;
+}
+/**
+ * NotifyConfig is whether the supervisor shows a desktop notification when a service gives up, turns unhealthy,
+ * goes over its memory limit, or is healthy again.
+ */
+export interface NotifyConfig {
+  enabled: boolean;
+  /**
+   * Set says config.yaml names the setting. `lo setup` asks the question only while it does not.
+   */
+  set?: boolean;
+}
+/**
+ * SupervisorConfig is the change to the supervisor's service: Installed installs it, not Installed removes it.
+ */
+export interface SupervisorConfig {
+  installed: boolean;
+}
+/**
+ * SupervisorService says whether the supervisor starts at login as a service of the machine, and whether one runs now.
+ */
+export interface SupervisorService {
+  /**
+   * Supported is false on a machine without launchd or a systemd user session; Note then says why.
+   */
+  supported: boolean;
+  /**
+   * Installed says the service file exists.
+   */
+  installed: boolean;
+  /**
+   * Kind is launchd or systemd.
+   */
+  kind?: string;
+  /**
+   * Name is the launchd label or the systemd unit.
+   */
+  name?: string;
+  /**
+   * File is the plist or unit file.
+   */
+  file?: string;
+  /**
+   * Running says a supervisor runs on this machine now, whoever started it.
+   */
+  running: boolean;
+  note?: string;
+}
+
+//////////
+// source: snapshot.go
+
+/**
+ * Snapshotter is a resource kind that can save the data of a resource and put it back. It is optional: a kind that
+ * is not one is listed as skipped by a snapshot, never left out without a word.
+ */
+export type Snapshotter = any;
+/**
+ * VolumeArchiver is an engine that can save the files of a volume as a gzip tar and put them back. It is optional:
+ * without it, a volume resource cannot be snapshotted.
+ */
+export type VolumeArchiver = any;
+/**
+ * Snapshot is a named copy of the data of a workspace's resources, kept on this machine.
+ */
+export interface Snapshot {
+  workspace: string;
+  name: string;
+  created: string;
+  /**
+   * Size is the bytes the snapshot's files take.
+   */
+  size: number /* int64 */;
+  resources: SnapshotResource[];
+}
+/**
+ * SnapshotResource is one resource of a snapshot.
+ */
+export interface SnapshotResource {
+  name: string;
+  kind: string;
+  /**
+   * Version is the server's major version, such as 16; 0 when the template named none.
+   */
+  version?: number /* int */;
+  /**
+   * Bytes is the size of the saved data.
+   */
+  bytes?: number /* int64 */;
+  /**
+   * Skipped says why nothing was saved or restored, such as a kind that cannot be snapshotted; empty when it was.
+   */
+  skipped?: string;
+}
+/**
+ * SnapshotRequest asks [Core.Snapshot] for a copy of the data of Resources of workspace Workspace.
+ */
+export interface SnapshotRequest {
+  workspace: string;
+  /**
+   * Name is the snapshot's name; empty takes the time.
+   */
+  name?: string;
+  /**
+   * Resources limits the snapshot to these resources; empty takes every resource of the workspace.
+   */
+  resources?: string[];
+}
+/**
+ * RestoreRequest asks [Core.Restore] to put a snapshot's data back.
+ */
+export interface RestoreRequest {
+  workspace: string;
+  name: string;
+  /**
+   * Resources limits the restore to these resources; empty restores every resource of the snapshot.
+   */
+  resources?: string[];
 }
 
 //////////
@@ -1949,10 +2075,10 @@ export interface ServiceState {
    */
   remote?: RemoteUnit;
   /**
-   * RestartFor are the external parts the running service reads that resolve to another source than when it
-   * started: a restart gives it the new one.
+   * Changes are the fields a restart would give the running service another value: what the template, the
+   * secrets, the workspace's env and what its external parts resolve to give it now against what it started with.
    */
-  restartFor?: string[];
+  changes?: Change[];
   /**
    * Users are the services of other workspaces that reached it through an external part when they last started.
    */
@@ -1961,6 +2087,22 @@ export interface ServiceState {
    * Aliases are the fixed host names of the template that this workspace answers now, through a checkout.
    */
   aliases?: string[];
+}
+/**
+ * Change is one field of a running service that has another value now than when it started.
+ */
+export interface Change {
+  /**
+   * Field is run, command, install, setup, image, port, ports, memory, cpus, a container option, env.<NAME>,
+   * mount.<target> or external.<part>. A command that discovery found in the source is not a field.
+   */
+  field: string;
+  /**
+   * Was is the value the service started with, and Now the value a restart gives it; empty when it had none.
+   * A secret's value is [Masked] on each side that has one.
+   */
+  was: string;
+  now: string;
 }
 /**
  * ExternalUser is a service of a different workspace that reaches a service through its external part Part.
@@ -2180,6 +2322,14 @@ export const EventResourceSeeded = "resource.seeded";
  * Event types.
  */
 export const EventResourceDropped = "resource.dropped";
+/**
+ * Event types.
+ */
+export const EventResourceSnapshot = "resource.snapshot";
+/**
+ * Event types.
+ */
+export const EventResourceRestored = "resource.restored";
 /**
  * Event types.
  */

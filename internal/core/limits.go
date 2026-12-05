@@ -147,7 +147,10 @@ func (c *Core) stopOverMemory(
 		status, typ = contract.UnitExited, contract.EventUnitExited
 	}
 
-	_ = c.setUnitStatus(ctx, nil, u, status, typ, msg)
+	if c.setUnitStatus(ctx, nil, u, status, typ, msg) == nil {
+		c.notify(ctx, row.Name+": "+msg)
+	}
+
 	_ = c.runningStatus(ctx, row)
 
 	return true

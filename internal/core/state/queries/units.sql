@@ -4,12 +4,12 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: ListUnits :many
 SELECT owner, name, kind, run, engine, endpoint, host_port, loopback, handle, status, shared_id, command, setup,
-  framework, started_at, public_url, health, health_reason, health_at, restarts, restarted_at
+  framework, started_at, public_url, health, health_reason, health_at, restarts, restarted_at, spec
 FROM units WHERE owner = ? ORDER BY kind DESC, name;
 
 -- name: GetUnit :one
 SELECT owner, name, kind, run, engine, endpoint, host_port, loopback, handle, status, shared_id, command, setup,
-  framework, started_at, public_url, health, health_reason, health_at, restarts, restarted_at
+  framework, started_at, public_url, health, health_reason, health_at, restarts, restarted_at, spec
 FROM units WHERE owner = ? AND name = ?;
 
 -- name: SetUnitRun :exec
@@ -19,6 +19,9 @@ WHERE owner = ? AND name = ?;
 -- name: SetUnitStartedAt :exec
 UPDATE units SET started_at = ? WHERE owner = ? AND name = ?;
 
+-- name: SetUnitSpec :exec
+UPDATE units SET spec = ? WHERE owner = ? AND name = ?;
+
 -- name: SetUnitPublicURL :exec
 UPDATE units SET public_url = ? WHERE owner = ? AND name = ?;
 
@@ -27,7 +30,7 @@ UPDATE units SET framework = ? WHERE owner = ? AND name = ?;
 
 -- name: ListRunningUnits :many
 SELECT owner, name, kind, run, engine, endpoint, host_port, loopback, handle, status, shared_id, command, setup,
-  framework, started_at, public_url, health, health_reason, health_at, restarts, restarted_at
+  framework, started_at, public_url, health, health_reason, health_at, restarts, restarted_at, spec
 FROM units WHERE status = 'running' AND handle IS NOT NULL ORDER BY owner, name;
 
 -- name: SetUnitStatus :exec

@@ -41,7 +41,10 @@ func main() {
 func run(ctx context.Context) int {
 	relocate()
 
-	k, err := newKernel(kernel.Options{Version: version, Stdout: os.Stdout, Stderr: os.Stderr}, pluginhost.Module{})
+	k, err := newKernel(
+		kernel.Options{Version: version, Stdout: os.Stdout, Stderr: os.Stderr, After: noticeAfter(os.Stderr)},
+		pluginhost.Module{},
+	)
 	if err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "lo: %v\n", err)
 

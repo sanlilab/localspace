@@ -56,8 +56,9 @@ Each `--force` deletes or breaks something. Run it only after the user agrees.
   `<part>=<url>`. Run `lo set <ws> <part>=auto` to follow the order of the template again. `pick` shows the selection.
 - `lo up` starts the linked workspace if the part has `start: true`. `lo set` does the same. After
   `<part>=auto`, that workspace keeps running. If no service uses it, run `lo down` on it.
-- A service with `restartFor` reads a part that now resolves to a different source. Run
-  `lo restart <ws> --service <name>`.
+- A service with `changes` started with other values than its template gives it now. A change with the field
+  `external.<part>` is a part that now resolves to a different source. Run `lo diff <ws>` to see the values. Run
+  `lo restart <ws> --service <name>` to apply them.
 - A service with `users` is in use by services of other workspaces.
 
 ## Run, read, test
@@ -84,6 +85,9 @@ Each `--force` deletes or breaks something. Run it only after the user agrees.
   Delete them, or add them to `.gitignore`, before you run `lo rm`.
 - `lo db reset <ws> <resource> --yes` makes a database again from its seed. Use it when your migrations must start
   from a clean state.
+- `lo snapshot <ws> [name]` saves the data of the resources, for example before a migration. The resources must run.
+  `lo snapshot ls [ws]` lists the snapshots. `lo restore <ws> <name> [resource ...] --yes` puts the data back. The
+  services that use the resources stop and start again. `lo rm` deletes the snapshots of the workspace.
 - `lo down <ws>` stops all units. It keeps the worktrees and the data.
 - `lo down <ws>` and `lo rm <ws>` refuse with `conflict` while a running service of a different workspace uses
   `<ws>`. The message names those services. Stop those workspaces first. The services that use `<ws>` fail when it

@@ -130,6 +130,7 @@ type Unit struct {
 	HealthAt     sql.NullInt64
 	Restarts     int64
 	RestartedAt  sql.NullInt64
+	Spec         string
 }
 
 type UsageSample struct {

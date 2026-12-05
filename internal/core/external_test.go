@@ -127,7 +127,7 @@ const backendOnBranchElseDevelop = `
 `
 
 // A frontend workspace on feature-x reaches api of the backend workspace on feature-x, starting it first; falls back
-// to the develop backend once that one is gone, which marks web for a restart; and a backend that a running web uses
+// to the develop backend once that one is gone, which gives web a change to restart for; and a backend that a running web uses
 // does not stop without force.
 func TestAnExternalPartReachesTheBackendOnTheSameBranch(t *testing.T) {
 	t.Parallel()
@@ -172,8 +172,10 @@ func TestAnExternalPartReachesTheBackendOnTheSameBranch(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if web := service(t, c, "front-x", "web"); !slices.Equal(web.RestartFor, []string{"api"}) {
-		t.Fatalf("restartFor = %v, want [api] once api resolves to back-develop", web.RestartFor)
+	if web := service(t, c, "front-x", "web"); !slices.ContainsFunc(web.Changes, func(ch contract.Change) bool {
+		return ch.Field == "external.api"
+	}) {
+		t.Fatalf("changes = %+v, want external.api once api resolves to back-develop", web.Changes)
 	}
 
 	if _, err = c.Restart(t.Context(), contract.UpRequest{Name: "front-x", Services: []string{"web"}}); err != nil {
@@ -188,8 +190,8 @@ func TestAnExternalPartReachesTheBackendOnTheSameBranch(t *testing.T) {
 			apiDevelop.Status, want)
 	}
 
-	if web := service(t, c, "front-x", "web"); len(web.RestartFor) > 0 {
-		t.Errorf("restartFor = %v after the restart", web.RestartFor)
+	if web := service(t, c, "front-x", "web"); len(web.Changes) > 0 {
+		t.Errorf("changes = %+v after the restart", web.Changes)
 	}
 }
 

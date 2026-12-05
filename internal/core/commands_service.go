@@ -115,21 +115,65 @@ func restartCommand(i do.Injector) *cobra.Command {
 	return cmd
 }
 
-// superviseCommand is `lo supervise`: the supervisor in the foreground, for a terminal or a service manager.
+// superviseCommand is `lo supervise`: the supervisor in the foreground, for a terminal or a service manager, or its
+// login service.
 func superviseCommand(i do.Injector) *cobra.Command {
-	return &cobra.Command{
+	var install, uninstall bool
+
+	cmd := &cobra.Command{
 		Use:   "supervise",
 		Short: "Start services again when they exit and check their health, until you stop it",
-		Long: "Watch the running workspaces. A service with `restart: on-failure` that exits starts again. A service with\n" +
-			"`health` gets a check, and shows as healthy or unhealthy. A service that you stopped stays stopped.\n\n" +
+		Long: "Watch the running workspaces and the shared instances. A service with `restart: on-failure` that exits starts again. " +
+			"A service with `health` gets a check, and shows as healthy or unhealthy. " +
+			"A service that you stopped stays stopped. " +
+			"A desktop notification tells you when a service fails, turns unhealthy, uses too much memory, or is healthy again. " +
+			"Set `notify: {enabled: false}` in the machine settings to turn the notifications off.\n\n" +
 			"One supervisor runs on a machine. `lo ui` and `lo mcp` start one when none runs. Use this command to run\n" +
 			"it alone, in a terminal, or from launchd or systemd. When a different supervisor holds the machine, this one\n" +
-			"waits and takes over when that one stops.",
+			"waits and takes over when that one stops.\n\n" +
+			"`--install` makes the supervisor start when you log in, and start again when it exits. " +
+			"It uses a launchd agent on macOS and a systemd user unit on Linux. " +
+			"`--uninstall` removes the agent or the unit.",
 		Args: cobra.NoArgs,
 		RunE: runCore(i, func(cmd *cobra.Command, c contract.Core, _ []string) error {
+			if install || uninstall {
+				return setSupervisorService(cmd, c, install)
+			}
+
 			return c.Supervise(cmd.Context())
 		}),
 	}
+
+	cmd.Flags().BoolVar(&install, "install", false, "install the supervisor as a service that starts when you log in")
+	cmd.Flags().BoolVar(&uninstall, "uninstall", false, "remove the service that starts the supervisor when you log in")
+	cmd.MarkFlagsMutuallyExclusive("install", "uninstall")
+
+	return cmd
+}
+
+// setSupervisorService installs the supervisor's login service, or removes it, and says what it did.
+func setSupervisorService(cmd *cobra.Command, c contract.Core, install bool) error {
+	s, err := c.SetSupervisor(cmd.Context(), contract.SupervisorConfig{Installed: install})
+	if err != nil {
+		return err
+	}
+
+	svc, out := s.Supervisor, cmd.OutOrStdout()
+
+	if install {
+		_, err = fmt.Fprintf(
+			out,
+			"Installed %s (%s). The supervisor starts when you log in, and again when it exits.\n",
+			svc.Name,
+			svc.File,
+		)
+
+		return err
+	}
+
+	_, err = fmt.Fprintf(out, "Removed %s. No supervisor service starts when you log in.\n", svc.Name)
+
+	return err
 }
 
 // editCommand is `lo edit`: a service's directory opened in an editor, an IDE, the file manager or a terminal.

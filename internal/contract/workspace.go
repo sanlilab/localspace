@@ -136,13 +136,24 @@ type ServiceState struct {
 	Refers []ServiceUse `json:"refers,omitempty"`
 	// Remote is set when the service runs elsewhere in this workspace; it then has no unit, port or source.
 	Remote *RemoteUnit `json:"remote,omitempty"`
-	// RestartFor are the external parts the running service reads that resolve to another source than when it
-	// started: a restart gives it the new one.
-	RestartFor []string `json:"restartFor,omitempty"`
+	// Changes are the fields a restart would give the running service another value: what the template, the
+	// secrets, the workspace's env and what its external parts resolve to give it now against what it started with.
+	Changes []Change `json:"changes,omitempty"`
 	// Users are the services of other workspaces that reached it through an external part when they last started.
 	Users []ExternalUser `json:"users,omitempty"`
 	// Aliases are the fixed host names of the template that this workspace answers now, through a checkout.
 	Aliases []string `json:"aliases,omitempty"`
+}
+
+// Change is one field of a running service that has another value now than when it started.
+type Change struct {
+	// Field is run, command, install, setup, image, port, ports, memory, cpus, a container option, env.<NAME>,
+	// mount.<target> or external.<part>. A command that discovery found in the source is not a field.
+	Field string `json:"field"`
+	// Was is the value the service started with, and Now the value a restart gives it; empty when it had none.
+	// A secret's value is [Masked] on each side that has one.
+	Was string `json:"was"`
+	Now string `json:"now"`
 }
 
 // ExternalUser is a service of a different workspace that reaches a service through its external part Part.
@@ -280,6 +291,8 @@ const (
 	EventResourceProvisioned = "resource.provisioned"
 	EventResourceSeeded      = "resource.seeded"
 	EventResourceDropped     = "resource.dropped"
+	EventResourceSnapshot    = "resource.snapshot"
+	EventResourceRestored    = "resource.restored"
 	EventWorktreeRemoved     = "worktree.removed"
 	EventWorkspaceBroken     = "workspace.broken"
 	EventWorkspaceRemoved    = "workspace.removed"

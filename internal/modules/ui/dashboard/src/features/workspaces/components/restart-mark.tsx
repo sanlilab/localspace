@@ -8,14 +8,14 @@ import type * as c from "@/types/api"
 import { moving } from "@/utils/status"
 import { cn } from "cn"
 
-/** restartParts are the external parts a running service reads that now resolve to another source than when it started. */
-export function restartParts(service: c.ServiceState) {
-  return service.restartFor ?? []
+/** changedFields are the fields of a running service that have another value now than when it started. */
+export function changedFields(service: c.ServiceState) {
+  return (service.changes ?? []).map((ch) => ch.field)
 }
 
 /**
- * RestartMark says a running service reads external parts that now resolve elsewhere, and restarts it on a click: the
- * restart gives it the new source. It shows nothing for a service that is up to date.
+ * RestartMark says a running service started with other values than its template gives it now, and restarts it on a
+ * click: the restart gives it the new ones. It shows nothing for a service that is up to date.
  */
 export function RestartMark({
   workspace,
@@ -27,9 +27,9 @@ export function RestartMark({
   className?: string
 }) {
   const { restart } = useServiceActions(workspace, service.name)
-  const parts = restartParts(service)
+  const fields = changedFields(service)
 
-  if (parts.length === 0) {
+  if (fields.length === 0) {
     return null
   }
 
@@ -37,7 +37,7 @@ export function RestartMark({
     <Badge asChild variant="outline" className={cn(toneClass.amber, "cursor-pointer hover:bg-amber-100", className)}>
       <button
         type="button"
-        title={`${service.name} reads ${parts.join(", ")} from a source that changed since it started. Click to restart it.`}
+        title={`${service.name} started with other values for ${fields.join(", ")}. Click to restart it.`}
         disabled={restart.isPending || moving(service.status)}
         onClick={(e) => {
           e.stopPropagation()
@@ -47,7 +47,7 @@ export function RestartMark({
         <BusyIcon busy={restart.isPending}>
           <RotateCwIcon />
         </BusyIcon>
-        restart required: {parts.join(", ")}
+        restart required: {fields.join(", ")}
       </button>
     </Badge>
   )

@@ -47,7 +47,7 @@ type run struct {
 	noCache map[string]bool
 	// restarting names the units a restart stopped, which read restarting until they are ready or fail.
 	restarting map[string]bool
-	// warnings are what the run tells the user besides what failed: a service that runs with an older plan.
+	// warnings are what the run tells the user besides what failed: a service that runs with other values than its template gives it now.
 	warnings []string
 	// remoteErr is why a remote that a service depends on did not answer, by remote; nil when it did.
 	remoteErr map[string]error
@@ -695,6 +695,36 @@ func (c *Core) provision(
 	spec contract.ResourceSpec,
 ) (contract.Provision, error) {
 	l := ru.l
+
+	return c.provisionWith(ctx, l, name, provider, spec,
+		func(engine contract.Engine, unit db.Unit, u contract.Unit, h contract.Handle) (contract.Handle, error) {
+			if running(ctx, engine, u, h) {
+				return h, nil
+			}
+
+			c.newRun(ctx, l.row, unit, engine, u, h)
+			_ = c.change(ctx, ru.emit, l.row.ID, contract.EventUnitStarting, name, "starting "+name, noop)
+
+			h, err := engine.Start(ctx, u)
+			if err != nil {
+				return h, err
+			}
+
+			return h, c.started(ctx, ru, name, h, u.HostPort, "", contract.EventUnitStarting, "started "+name)
+		})
+}
+
+// provisionWith is [Core.provision] with ensure deciding what happens to the instance's container: it gets the
+// engine, the recorded unit, the container as the kind describes it and the recorded handle, and returns the handle
+// of the container to use.
+func (c *Core) provisionWith(
+	ctx context.Context,
+	l *loaded,
+	name string,
+	provider contract.Resource,
+	spec contract.ResourceSpec,
+	ensure func(contract.Engine, db.Unit, contract.Unit, contract.Handle) (contract.Handle, error),
+) (contract.Provision, error) {
 	unit, hasUnit := l.units[name]
 
 	if spec.Isolation == contract.Database {
@@ -715,18 +745,9 @@ func (c *Core) provision(
 
 	u.Endpoint, u.HostPort, u.Group = unit.Endpoint, int(unit.HostPort.Int64), groupOf(l.row)
 
-	h := handleOf(unit)
-	if !running(ctx, engine, *u, h) {
-		c.newRun(ctx, l.row, unit, engine, *u, h)
-		_ = c.change(ctx, ru.emit, l.row.ID, contract.EventUnitStarting, name, "starting "+name, noop)
-
-		if h, err = engine.Start(ctx, *u); err != nil {
-			return prov, err
-		}
-
-		if err = c.started(ctx, ru, name, h, u.HostPort, "", contract.EventUnitStarting, "started "+name); err != nil {
-			return prov, err
-		}
+	h, err := ensure(engine, unit, *u, handleOf(unit))
+	if err != nil {
+		return prov, err
 	}
 
 	prov.Server = contract.Server{Host: loopback4, Port: u.HostPort}
@@ -866,14 +887,12 @@ func (c *Core) runService(ctx context.Context, ru *run, name string) error {
 		return err
 	}
 
-	vars, err := c.buildEnv(ctx, l, name, ru.flags[name])
+	u, sp, err := c.describe(ctx, ru, name, ru.flags[name])
 	if err != nil {
 		return err
 	}
 
-	u := c.unitOf(ru, name, vars)
 	u.NoCache = ru.noCache[name]
-	u.Ports = c.publishedPorts(ctx, l.row.ID, name, s)
 	h := handleOf(unit)
 
 	if running(ctx, engine, u, h) {
@@ -903,6 +922,10 @@ func (c *Core) runService(ctx context.Context, ru *run, name string) error {
 
 	if err = c.recordUses(ctx, l, name); err != nil {
 		return err
+	}
+
+	if err = c.recordSpec(ctx, l, name, sp); err != nil {
+		return fmt.Errorf("record what %s started with: %w", name, err)
 	}
 
 	if h, err = engine.Start(ctx, u); err != nil {

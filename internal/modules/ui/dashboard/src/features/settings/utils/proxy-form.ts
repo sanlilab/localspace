@@ -46,7 +46,9 @@ export function example(p: Form, lanIp?: string) {
   const host = p.host.replace("{service}", "booking").replace("{workspace}", "shop-a")
   const domain = p.domain.trim().replace(/^\.+/u, "")
 
-  return p.https ? `https://${host}.${domain}:${String(p.httpsPort)}` : `http://${host}.${domain}:${String(p.httpPort)}`
+  const [scheme, listen, standard] = p.https ? ["https", p.httpsPort, 443] : ["http", p.httpPort, 80]
+
+  return listen === standard ? `${scheme}://${host}.${domain}` : `${scheme}://${host}.${domain}:${String(listen)}`
 }
 
 /**

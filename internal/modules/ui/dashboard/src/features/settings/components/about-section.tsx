@@ -17,6 +17,8 @@ export function AboutSection() {
   const about = useAbout()
   const check = useCheckUpdate()
   const a = check.data ?? about.data
+  // A command found a newer release in the last 24 hours: show it before the user asks.
+  const found = check.data ?? (about.data?.update === true ? about.data : undefined)
 
   return (
     <Card>
@@ -96,10 +98,11 @@ export function AboutSection() {
               Check for updates
             </Button>
           </div>
-          {check.data && <UpdateResult about={check.data} />}
+          {found && <UpdateResult about={found} />}
           {check.error && <p className="text-sm text-destructive">{check.error.message}</p>}
           <p className="text-xs text-muted-foreground">
-            In a terminal, <code>lo about --check</code> shows the same.
+            In a terminal, <code>lo self-update --check</code> shows the same, and <code>lo self-update</code> installs
+            the new release.
           </p>
         </div>
       </CardContent>
@@ -120,6 +123,9 @@ function UpdateResult({ about: a }: { about: c.About }) {
             <ArrowUpRightIcon data-icon="inline-end" />
           </a>
         </Button>
+        <span className="text-muted-foreground">
+          Run <code>lo self-update</code>.
+        </span>
       </div>
     )
   }

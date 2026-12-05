@@ -103,6 +103,10 @@ type Settings struct {
 	Restart []string `json:"restart,omitempty"`
 	// Usage is whether localspace records what workspaces use.
 	Usage UsageConfig `json:"usage"`
+	// Notify is whether the supervisor shows desktop notifications.
+	Notify NotifyConfig `json:"notify"`
+	// Supervisor is the supervisor as a service that starts at login.
+	Supervisor SupervisorService `json:"supervisor"`
 	// PortNotes say why the proxy listens on other ports than the settings name, such as another program holding
 	// 443, or the port being free now for `lo proxy restart` to take.
 	PortNotes []string `json:"portNotes,omitempty"`
@@ -120,4 +124,34 @@ type CAStatus struct {
 	Setup string `json:"setup"`
 	// Runs is what Setup runs with sudo, shown so nobody types their password blind.
 	Runs string `json:"runs,omitempty"`
+}
+
+// NotifyConfig is whether the supervisor shows a desktop notification when a service gives up, turns unhealthy,
+// goes over its memory limit, or is healthy again.
+type NotifyConfig struct {
+	Enabled bool `json:"enabled"`
+	// Set says config.yaml names the setting. `lo setup` asks the question only while it does not.
+	Set bool `json:"set,omitempty"`
+}
+
+// SupervisorConfig is the change to the supervisor's service: Installed installs it, not Installed removes it.
+type SupervisorConfig struct {
+	Installed bool `json:"installed"`
+}
+
+// SupervisorService says whether the supervisor starts at login as a service of the machine, and whether one runs now.
+type SupervisorService struct {
+	// Supported is false on a machine without launchd or a systemd user session; Note then says why.
+	Supported bool `json:"supported"`
+	// Installed says the service file exists.
+	Installed bool `json:"installed"`
+	// Kind is launchd or systemd.
+	Kind string `json:"kind,omitempty"`
+	// Name is the launchd label or the systemd unit.
+	Name string `json:"name,omitempty"`
+	// File is the plist or unit file.
+	File string `json:"file,omitempty"`
+	// Running says a supervisor runs on this machine now, whoever started it.
+	Running bool   `json:"running"`
+	Note    string `json:"note,omitempty"`
 }

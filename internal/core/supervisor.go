@@ -140,8 +140,8 @@ func newSupervisor(c *Core) *supervisor {
 	return &supervisor{c: c, watches: map[string]*watch{}, busy: map[string]bool{}}
 }
 
-// tick looks at every workspace at the same time, apart from one that a look has not finished with: a restart takes
-// as long as the service needs to be ready.
+// tick looks at every workspace and shared instance at the same time, apart from one that a look has not finished
+// with: a restart takes as long as the service needs to be ready.
 func (s *supervisor) tick(ctx context.Context) {
 	rows, err := s.c.store.Q().ListWorkspaces(ctx)
 	if err != nil {
@@ -149,16 +149,32 @@ func (s *supervisor) tick(ctx context.Context) {
 	}
 
 	for _, row := range rows {
-		if row.Status == contract.StatusBroken || !s.claim(row.ID) {
-			continue
+		if row.Status != contract.StatusBroken {
+			s.look(row.ID, func() { s.watchWorkspace(ctx, row) })
 		}
-
-		s.wg.Go(func() {
-			defer s.release(row.ID)
-
-			s.watchWorkspace(ctx, row)
-		})
 	}
+
+	instances, err := s.c.store.Q().ListSharedInstances(ctx)
+	if err != nil {
+		return
+	}
+
+	for _, inst := range instances {
+		s.look(inst.ID, func() { s.watchShared(ctx, inst) })
+	}
+}
+
+// look runs fn on its own, unless a look at id has not finished.
+func (s *supervisor) look(id string, fn func()) {
+	if !s.claim(id) {
+		return
+	}
+
+	s.wg.Go(func() {
+		defer s.release(id)
+
+		fn()
+	})
 }
 
 func (s *supervisor) claim(id string) bool {
@@ -228,6 +244,43 @@ func (s *supervisor) watchWorkspace(ctx context.Context, row db.Workspace) {
 		return
 	}
 
+	s.watchServices(ctx, l)
+}
+
+// watchShared is [supervisor.watchWorkspace] for a shared instance: its services follow the restart, health and
+// limits of the template service they run, as a workspace's do. The template is the one of a workspace that uses it.
+func (s *supervisor) watchShared(ctx context.Context, inst db.SharedInstance) {
+	c := s.c
+
+	units, err := c.store.Q().ListUnits(ctx, inst.ID)
+	if err != nil || !slices.ContainsFunc(units, watchable) {
+		return
+	}
+
+	consumer, err := c.consumerOf(ctx, inst)
+	if err != nil {
+		return
+	}
+
+	if _, err = c.reconcile(ctx, sharedRow(inst, consumer)); err != nil {
+		return
+	}
+
+	cl, err := c.load(ctx, consumer)
+	if err != nil {
+		return
+	}
+
+	l, err := c.loadShared(ctx, inst, cl)
+	if err != nil {
+		return
+	}
+
+	s.watchServices(ctx, l)
+}
+
+// watchServices looks at each service of l that its template gives restart, health or a memory limit.
+func (s *supervisor) watchServices(ctx context.Context, l *loaded) {
 	var wg sync.WaitGroup
 
 	for name, svc := range l.t.Services {
@@ -298,12 +351,12 @@ func (s *supervisor) check(
 		w.fails++
 
 		if w.fails >= rules.Retries {
-			s.c.recordHealth(ctx, u, contract.HealthUnhealthy, reasonOf(err, rules.Timeout))
+			s.c.recordHealth(ctx, l.row.Name, u, contract.HealthUnhealthy, reasonOf(err, rules.Timeout))
 		}
 	} else {
 		w.fails = 0
 
-		s.c.recordHealth(ctx, u, contract.HealthHealthy, "")
+		s.c.recordHealth(ctx, l.row.Name, u, contract.HealthHealthy, "")
 	}
 
 	return w.fails >= rules.Retries
@@ -345,9 +398,9 @@ func reasonOf(err error, timeout time.Duration) string {
 	return reason
 }
 
-// recordHealth records the health of unit u when it is not the one recorded. A service that turns unhealthy, or
-// healthy again, is an event; the first check of a service that is healthy is not worth one.
-func (c *Core) recordHealth(ctx context.Context, u db.Unit, health, reason string) {
+// recordHealth records the health of unit u of who when it is not the one recorded. A service that turns unhealthy,
+// or healthy again, is an event and a notification; the first check of a service that is healthy is not worth one.
+func (c *Core) recordHealth(ctx context.Context, who string, u db.Unit, health, reason string) {
 	if u.Health == health {
 		return
 	}
@@ -361,9 +414,17 @@ func (c *Core) recordHealth(ctx context.Context, u db.Unit, health, reason strin
 
 	switch {
 	case health == contract.HealthUnhealthy:
-		_ = c.change(ctx, nil, u.Owner, contract.EventUnitHealth, u.Name, u.Name+" is unhealthy: "+reason, set)
+		msg := u.Name + " is unhealthy: " + reason
+
+		if c.change(ctx, nil, u.Owner, contract.EventUnitHealth, u.Name, msg, set) == nil {
+			c.notify(ctx, who+": "+msg)
+		}
 	case u.Health == contract.HealthUnhealthy:
-		_ = c.change(ctx, nil, u.Owner, contract.EventUnitHealth, u.Name, u.Name+" is healthy again", set)
+		msg := u.Name + " is healthy again"
+
+		if c.change(ctx, nil, u.Owner, contract.EventUnitHealth, u.Name, msg, set) == nil {
+			c.notify(ctx, who+": "+msg)
+		}
 	default:
 		_ = set(c.store.Q())
 	}
@@ -455,7 +516,7 @@ func (s *supervisor) restartNow(
 		return
 	}
 
-	_, err := c.restartHeld(ctx, row, contract.UpRequest{Name: row.Name, Services: []string{u.Name}})
+	err := c.restartUnitHeld(ctx, row, u)
 
 	w.restarts = append(w.restarts, time.Now())
 	w.due, w.fails, w.probed = time.Time{}, 0, time.Time{}
@@ -510,10 +571,63 @@ func (s *supervisor) giveUp(
 	msg := fmt.Sprintf("%s restarted %d times in %s; %s (lo logs %s %s, lo runs %s %s)",
 		u.Name, len(w.restarts), compact(rules.Window), keeps, row.Name, u.Name, row.Name, u.Name)
 
-	_ = c.setUnitStatus(ctx, nil, u, contract.UnitFailed, contract.EventUnitFailed, msg)
+	if c.setUnitStatus(ctx, nil, u, contract.UnitFailed, contract.EventUnitFailed, msg) == nil {
+		c.notify(ctx, fmt.Sprintf("%s: %s failed after %d restarts in %s; %s",
+			row.Name, u.Name, len(w.restarts), compact(rules.Window), keeps))
+	}
+
 	_ = c.runningStatus(ctx, row)
 
 	*w = watch{}
+}
+
+// restartUnitHeld starts service u of row again, which the caller holds: a workspace's as a user's restart would, a
+// shared instance's by stopping it and starting only it.
+func (c *Core) restartUnitHeld(ctx context.Context, row db.Workspace, u db.Unit) error {
+	if !strings.HasPrefix(row.ID, sharedPrefix) {
+		_, err := c.restartHeld(ctx, row, contract.UpRequest{Name: row.Name, Services: []string{u.Name}})
+
+		return err
+	}
+
+	service, ref, _ := strings.Cut(row.Name, "@")
+
+	inst, err := c.store.Q().GetSharedInstance(
+		ctx, db.GetSharedInstanceParams{Template: row.Template, Service: service, Ref: ref},
+	)
+	if err != nil {
+		return fmt.Errorf("read shared instance %s: %w", row.Name, err)
+	}
+
+	consumer, err := c.consumerOf(ctx, inst)
+	if err != nil {
+		return err
+	}
+
+	cl, err := c.load(ctx, consumer)
+	if err != nil {
+		return err
+	}
+
+	if err = c.stopUnit(ctx, row, u); err != nil {
+		return err
+	}
+
+	return c.upOneSharedHeld(ctx, inst, cl, &run{}, []string{u.Name})
+}
+
+// consumerOf is a workspace that uses shared instance inst, whose template says how the instance runs.
+func (c *Core) consumerOf(ctx context.Context, inst db.SharedInstance) (db.Workspace, error) {
+	users, err := c.store.Q().ListSharedUsers(ctx, inst.ID)
+	if err != nil {
+		return db.Workspace{}, fmt.Errorf("read users of %s: %w", inst.ID, err)
+	}
+
+	if len(users) == 0 {
+		return db.Workspace{}, fmt.Errorf("no workspace uses %s@%s", inst.Service, inst.Ref)
+	}
+
+	return c.store.Q().GetWorkspaceByID(ctx, users[0].ID)
 }
 
 // compact writes a duration without its zero units: 10m, not 10m0s.

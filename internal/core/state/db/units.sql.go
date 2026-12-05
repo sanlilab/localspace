@@ -44,7 +44,7 @@ func (q *Queries) DeleteUnits(ctx context.Context, owner string) error {
 
 const getUnit = `-- name: GetUnit :one
 SELECT owner, name, kind, run, engine, endpoint, host_port, loopback, handle, status, shared_id, command, setup,
-  framework, started_at, public_url, health, health_reason, health_at, restarts, restarted_at
+  framework, started_at, public_url, health, health_reason, health_at, restarts, restarted_at, spec
 FROM units WHERE owner = ? AND name = ?
 `
 
@@ -78,6 +78,7 @@ func (q *Queries) GetUnit(ctx context.Context, arg GetUnitParams) (Unit, error) 
 		&i.HealthAt,
 		&i.Restarts,
 		&i.RestartedAt,
+		&i.Spec,
 	)
 	return i, err
 }
@@ -276,7 +277,7 @@ func (q *Queries) ListResourcesOnServer(ctx context.Context, arg ListResourcesOn
 
 const listRunningUnits = `-- name: ListRunningUnits :many
 SELECT owner, name, kind, run, engine, endpoint, host_port, loopback, handle, status, shared_id, command, setup,
-  framework, started_at, public_url, health, health_reason, health_at, restarts, restarted_at
+  framework, started_at, public_url, health, health_reason, health_at, restarts, restarted_at, spec
 FROM units WHERE status = 'running' AND handle IS NOT NULL ORDER BY owner, name
 `
 
@@ -311,6 +312,7 @@ func (q *Queries) ListRunningUnits(ctx context.Context) ([]Unit, error) {
 			&i.HealthAt,
 			&i.Restarts,
 			&i.RestartedAt,
+			&i.Spec,
 		); err != nil {
 			return nil, err
 		}
@@ -327,7 +329,7 @@ func (q *Queries) ListRunningUnits(ctx context.Context) ([]Unit, error) {
 
 const listUnits = `-- name: ListUnits :many
 SELECT owner, name, kind, run, engine, endpoint, host_port, loopback, handle, status, shared_id, command, setup,
-  framework, started_at, public_url, health, health_reason, health_at, restarts, restarted_at
+  framework, started_at, public_url, health, health_reason, health_at, restarts, restarted_at, spec
 FROM units WHERE owner = ? ORDER BY kind DESC, name
 `
 
@@ -362,6 +364,7 @@ func (q *Queries) ListUnits(ctx context.Context, owner string) ([]Unit, error) {
 			&i.HealthAt,
 			&i.Restarts,
 			&i.RestartedAt,
+			&i.Spec,
 		); err != nil {
 			return nil, err
 		}
@@ -558,6 +561,21 @@ func (q *Queries) SetUnitRun(ctx context.Context, arg SetUnitRunParams) error {
 		arg.Owner,
 		arg.Name,
 	)
+	return err
+}
+
+const setUnitSpec = `-- name: SetUnitSpec :exec
+UPDATE units SET spec = ? WHERE owner = ? AND name = ?
+`
+
+type SetUnitSpecParams struct {
+	Spec  string
+	Owner string
+	Name  string
+}
+
+func (q *Queries) SetUnitSpec(ctx context.Context, arg SetUnitSpecParams) error {
+	_, err := q.db.ExecContext(ctx, setUnitSpec, arg.Spec, arg.Owner, arg.Name)
 	return err
 }
 

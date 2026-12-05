@@ -28,11 +28,18 @@ A supervisor does this work. One supervisor runs on a machine, and these start i
 
 - `lo ui` starts it with the dashboard.
 - `lo mcp` starts it while a coding agent is connected, if no supervisor runs.
-- `lo supervise` runs it in a terminal. You can also run it from launchd or systemd.
+- `lo supervise` runs it in a terminal.
+- `lo supervise --install` installs it as a service of your login. The service starts when you log in and starts again when it exits.
+
+The service is a launchd agent on macOS and a systemd user unit on Linux. Windows has no login service, so run `lo supervise` in a terminal there. `lo supervise --uninstall` removes the service. `lo setup` also offers to install it, and the **Supervisor** page of the dashboard has a switch for it.
+
+The supervisor also watches the shared instances. A service of a shared instance follows the `restart`, `health` and `limits` of the template service that it runs. The events go to the history of the shared instance.
 
 If a supervisor stops, a different one takes over in 30 seconds. `lo up` and `lo restart` show a warning when a service has `restart` or `health` and no supervisor runs.
 
 A service can also use too much memory. Set `limits: {memory: 512m}` on the service. For a process, the supervisor stops the service when it goes over the limit. See [limits](/localspace/reference/template/#limits).
+
+The supervisor shows a desktop notification when a service fails after its restarts, becomes unhealthy, goes over its memory limit, or is healthy again. It shows one notification for each event. macOS uses `osascript`. Linux uses `notify-send` when it is on the `PATH`, and shows nothing when it is not. To turn the notifications off, set `notify: {enabled: false}` in the [machine settings](/localspace/reference/config/#notify).
 
 `lo ls <workspace>` shows the result in the status of the service:
 
@@ -81,6 +88,29 @@ Set `history: false` to keep no earlier logs.
 An incorrect value in the environment is a frequent cause of a crash. Run `lo env <workspace> <service>`. It prints each variable of the service with the values that the references gave. It masks the secrets. Add `--reveal` to print the secret values.
 
 If a value comes from a `.env` file in the source, `lo doctor` can show the conflict. See the checks below.
+
+## Compare a service with its template
+
+A service reads its command, setup, env, ports and mounts when it starts. After you change the template or a secret, a service that runs keeps the earlier values. Run `lo diff <workspace>` to see them:
+
+```sh
+lo diff shop-a
+```
+
+```text
+booking
+  command: "npm start" -> "npm run dev"
+  env.API_KEY: changed (secret)
+  env.MODE: "dev" -> "prod"
+
+A restart changes: booking
+```
+
+Each line gives a field with the value that the service started with and the value that it gets now. A secret shows only as changed, added or removed. Name services after the workspace to see only those. `lo diff` always exits with 0. It prints the same differences as `--json`.
+
+Run `lo restart <workspace> --service <service>` to apply them. The dashboard shows the same in the Changes tab of the service. A service that does not run has no differences, because it reads the template when it starts.
+
+`lo diff` compares the fields that the template, the secrets and the external parts give: the command, the setup, the env, the ports and the mounts. A command that discovery finds in the source is not one of these fields.
 
 ## Run a command in a service
 

@@ -23,6 +23,16 @@ type Options struct {
 	Stdin  io.Reader
 	Stdout io.Writer
 	Stderr io.Writer
+	// After, when set, runs once a command has succeeded, such as to tell that a newer release is out.
+	After func(ctx context.Context, done Done)
+}
+
+// Done is a command that succeeded.
+type Done struct {
+	Command *cobra.Command
+	// JSON says --json was set: the output is for a program, which a message would spoil.
+	JSON    bool
+	Version VersionInfo
 }
 
 // Kernel holds the registered modules, the injector and the command tree.
@@ -94,6 +104,10 @@ func (k *Kernel) Run(ctx context.Context, args []string) int {
 	}
 
 	if err == nil {
+		if k.opts.After != nil && cmd != nil {
+			k.opts.After(ctx, Done{Command: cmd, JSON: k.asJSON, Version: buildVersion(k.opts.Version)})
+		}
+
 		return 0
 	}
 

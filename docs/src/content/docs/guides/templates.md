@@ -201,7 +201,7 @@ services:
 
 `lo up` and `lo restart` read `run`, `command`, `install` and `setup` from the template again each time they start a service that does not run. When you change one of these fields, the next start of the service uses the new value. The workspace keeps its worktrees and its data, so `lo rm` and `lo new` are not necessary.
 
-A service that runs keeps its command until it restarts. `lo up` then shows a warning. To apply the change, run `lo restart <workspace> --service <service>`.
+A service that runs keeps its command until it restarts. `lo up` then shows a warning. To see the difference, run `lo diff <workspace>`. To apply the change, run `lo restart <workspace> --service <service>`.
 
 ### Services without a command
 

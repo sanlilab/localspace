@@ -78,7 +78,7 @@ A container is `ls-<id>-<unit>`, where `<id>` is the ID of the workspace. A netw
 - The host ports of the workspace.
 - The records of the workspace.
 
-Only `lo rm` deletes the data of a workspace. It drops the resources of the workspace, and it removes the owned worktrees. `lo db reset` also deletes the data of one resource, and it makes the resource again from its seed.
+Only `lo rm` deletes the data of a workspace. It drops the resources of the workspace, and it removes the owned worktrees. `lo db reset` also deletes the data of one resource, and it makes the resource again from its seed. `lo restore` replaces the data of resources with a snapshot. `lo rm` also deletes the snapshots of the workspace.
 
 ## Related
 

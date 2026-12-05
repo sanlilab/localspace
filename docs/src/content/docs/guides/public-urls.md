@@ -157,7 +157,9 @@ proxy:
 | `http_port`, `https_port` | `80`, `443`             | The ports of the proxy. If a port is busy, or the container engine cannot publish it, the proxy uses `7080` or `7443`.      |
 | `dns_port`                | `7053`                  | The port of the DNS server on `127.0.0.1`.                                                                                  |
 
-The three ports must be different. If a port and its fallback (`7080` or `7443`) are busy, localspace uses the first free port of its range. It remembers it, so the URLs stay the same. `lo settings` and the **Settings** page then show the port that the proxy uses, and the program that holds the configured port. When the configured port is free again, `lo proxy restart` moves the proxy to it.
+The three ports must be different. If a port and its fallback (`7080` or `7443`) are busy, localspace uses the first free port of its range. It remembers it, so the URLs stay the same. `lo settings` and the **Settings** page then show the port that the proxy uses, and the program that holds the configured port.
+
+When the configured port is free again, the proxy moves to it at its next start. A proxy that runs keeps its port, because the URLs of running services have it. To move a running proxy, run `lo proxy restart`.
 
 Use these facts when you select a value:
 

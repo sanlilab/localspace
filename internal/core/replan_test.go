@@ -73,7 +73,7 @@ services:
 	}
 
 	if want := []string{
-		"booking runs an older command or setup than its template; lo restart booking applies it",
+		"booking runs with other values than its template gives it now: setup; lo restart booking applies them",
 	}; !slices.Equal(
 		up.Warnings, want) ||
 		setupOf() != "true" {

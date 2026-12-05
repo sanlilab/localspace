@@ -26,8 +26,8 @@ func commands(i do.Injector) []*cobra.Command {
 		upCommand(i), downCommand(i), logsCommand(i), dbCommand(i), execCommand(i), openCommand(i),
 		proxyCommand(i), sharedCommand(i), setCommand(i), checkoutCommand(i), skillCommand(), statsCommand(i),
 		runsCommand(i), commitsCommand(i), commitCommand(i), restartCommand(i), editCommand(i), editorsCommand(i),
-		graphCommand(i), superviseCommand(i),
-		settingsCommand(i), aboutCommand(i), setupCmd(i), initCommand(i),
+		graphCommand(i), superviseCommand(i), diffCommand(i), snapshotCommand(i), restoreCommand(i),
+		settingsCommand(i), aboutCommand(i), selfUpdateCommand(i), setupCmd(i), initCommand(i),
 	}
 }
 
@@ -569,8 +569,8 @@ func serviceCells(s contract.ServiceState) (string, string) {
 		addr = "shared " + s.Shared
 	}
 
-	if len(s.RestartFor) > 0 {
-		addr += " (restart for " + strings.Join(s.RestartFor, ", ") + ")"
+	if len(s.Changes) > 0 {
+		addr += " (restart for " + changedFields(s.Changes) + ")"
 	}
 
 	return string(s.Run) + limitsText(s.Limits), addr

@@ -208,6 +208,54 @@ Export the data that you want to keep before you run `lo db reset`. The command 
 
 For an `instance`, localspace removes the container and the data volumes, and starts the resource again from its seed. For a `database`, it drops the database and clones it again. If the seed has a command, localspace runs it again when the sources of the workspace are on disk. If they are not, the first `lo up` runs it.
 
+## Save and restore the data
+
+A snapshot saves the data of the resources of a workspace with a name. Take one before a migration that you want to undo. Restore it when the migration fails.
+
+1. Take the snapshot. The resources must run:
+
+   ```sh
+   lo snapshot shop-a before-migration
+   ```
+
+   Without a name, localspace uses the time, for example `20261205-153012`.
+
+2. Change the data. For example, run the migration.
+
+3. Put the data back:
+
+   ```sh
+   lo restore shop-a before-migration
+   ```
+
+   Answer `y` to the question. To skip the question, add `--yes`.
+
+`lo snapshot ls` lists the snapshots of a workspace, or of all workspaces. `lo snapshot rm <workspace> <name>` deletes one. To save or restore only some resources, add `--resource` to `lo snapshot`, or give the names after `lo restore <workspace> <name>`.
+
+### Contents of a snapshot
+
+localspace keeps a snapshot in the `snapshots` directory of its home, in a directory for each workspace. A manifest lists the resources, their kinds, their versions, the time and the size.
+
+| Kind       | Data that localspace saves                                                                                                                                                       |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `postgres` | The SQL that `pg_dump` writes. The database must run. With `database` isolation on your server, the host must have `pg_dump` and `psql` of the same major version as the server. |
+| `mongo`    | The collections of the database with their options, documents and indexes.                                                                                                       |
+| `redis`    | The keys of the database with their values and their expiry times.                                                                                                               |
+| `s3`       | The objects of the bucket with their content types.                                                                                                                              |
+| `volume`   | The files of the volume, in an archive that a small container makes. The engine must be Docker.                                                                                  |
+
+A snapshot works with `instance` isolation and with `database` isolation. You can restore a snapshot of one isolation into the other. A resource of a kind that cannot be saved is listed as skipped, with the reason. A resource that runs elsewhere, or that belongs to a shared instance, is skipped too.
+
+### Restore
+
+A restore replaces the data of the resources. The data that they hold now is lost. The services that use the resources stop first, and they start again when the data is back. If the restore fails, the services stay stopped. Run `lo up` to start them.
+
+A `postgres` restore loads the snapshot into a new database first. If the load fails, the previous database stays. The other kinds empty the resource and then load the snapshot. If their load fails, run `lo restore` again. The snapshot is not changed.
+
+`lo rm` deletes the snapshots of the workspace with the rest of its data. To keep a snapshot, copy its directory before you run `lo rm`.
+
+You can also use the buttons on the **Resources** tab of a workspace in the dashboard, and the `snapshot` and `db_reset` tools of an agent. `db_reset` restores a resource from a snapshot when you give it `snapshot`.
+
 ## Show the size of the data
 
 Run `lo db size` to show how much data each resource of a workspace holds in its volumes:
@@ -223,4 +271,5 @@ The command shows only the resources with `instance` isolation. It shows nothing
 - [Write a template](/localspace/guides/templates/) shows where `resources:` goes.
 - [Share services](/localspace/guides/shared-services/) tells how workspaces share a service.
 - [`lo db reset`](/localspace/reference/cli/lo-db-reset/) and [`lo db size`](/localspace/reference/cli/lo-db-size/) give all the flags.
+- [`lo snapshot`](/localspace/reference/cli/lo-snapshot/) and [`lo restore`](/localspace/reference/cli/lo-restore/) give all the flags.
 - [Machine settings](/localspace/reference/config/) gives the `resources:` setting.

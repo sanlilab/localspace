@@ -11,6 +11,7 @@ import { TableCell, TableRow } from "@/components/ui/table"
 import { ResourceActions, ResourceName } from "@/features/workspaces/components/resource-actions"
 import { DataSize } from "@/features/workspaces/components/data-size"
 import { ResetResource } from "@/features/workspaces/components/reset-resource"
+import { SnapshotsSection } from "@/features/workspaces/components/snapshots-section"
 import { UsageCells, usageColumns, usageOf, type UsageRow } from "@/features/workspaces/components/usage-cell"
 import { Through } from "@/features/workspaces/components/resource-through"
 import { VolumesTable } from "@/features/workspaces/components/volumes-table"
@@ -144,6 +145,8 @@ export function ResourcesTab({ workspace, resources = workspace.resources, uses 
         />
       )}
       {volumes.length > 0 && <VolumesTable workspace={workspace.name} volumes={volumes} onReset={setResetting} />}
+      {/* A service's page lists the resources it reaches; snapshots belong to the whole workspace. */}
+      {!uses && <SnapshotsSection workspace={workspace.name} />}
       <ResetResource
         workspace={workspace.name}
         resource={resetting ?? ""}

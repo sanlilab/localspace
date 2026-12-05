@@ -27,6 +27,7 @@ import (
 	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/kernel"
+	"github.com/sanlilab/localspace/internal/release"
 	"github.com/sanlilab/localspace/sdk"
 	"github.com/sanlilab/localspace/sdk/pluginv1"
 )
@@ -35,7 +36,7 @@ import (
 const ServiceName = contract.PluginsService
 
 const (
-	filePrefix    = "lo-plugin-"
+	filePrefix    = release.PluginPrefix
 	cacheFile     = ".describe-cache.json"
 	startTimeout  = 10 * time.Second
 	cacheFileMode = 0o600

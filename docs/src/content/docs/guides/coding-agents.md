@@ -87,16 +87,18 @@ If the repository has no `.localspace.yaml`, the agent makes a workspace from a 
 
 The agent uses these commands and tools in a work cycle:
 
-| Task                        | Command        | Tool               |
-| --------------------------- | -------------- | ------------------ |
-| Read the guide              | `lo skill`     | `guide`            |
-| Find the workspace          | `lo ls --json` | `workspaces`       |
-| Start it                    | `lo up`        | `up`               |
-| Read the logs               | `lo logs`      | `logs`             |
-| Find the reason for a crash | `lo runs`      | `logs` with `runs` |
-| Run the tests               | `lo exec`      | `exec`             |
-| Reset a database            | `lo db reset`  | `db_reset`         |
-| Stop it                     | `lo down`      | `down`             |
+| Task                        | Command        | Tool                       |
+| --------------------------- | -------------- | -------------------------- |
+| Read the guide              | `lo skill`     | `guide`                    |
+| Find the workspace          | `lo ls --json` | `workspaces`               |
+| Start it                    | `lo up`        | `up`                       |
+| Read the logs               | `lo logs`      | `logs`                     |
+| Find the reason for a crash | `lo runs`      | `logs` with `runs`         |
+| Run the tests               | `lo exec`      | `exec`                     |
+| Reset a database            | `lo db reset`  | `db_reset`                 |
+| Save the data               | `lo snapshot`  | `snapshot`                 |
+| Restore the data            | `lo restore`   | `db_reset` with `snapshot` |
+| Stop it                     | `lo down`      | `down`                     |
 
 `up` waits until each service is ready. The result lists the units that did not start in `failed`. See [MCP tools](/localspace/reference/mcp/) for all tools.
 

@@ -58,6 +58,7 @@ func (Module) Register(r *kernel.Registrar) error {
 		}
 
 		c := New(settings, home, store, i)
+		c.notifier = desktopNotify
 		c.watchConfig(file)
 
 		if err = c.followMovedTemplates(context.Background()); err != nil {
@@ -101,6 +102,8 @@ type Core struct {
 	remoteWait time.Duration
 	// recording is whether usage is recorded: the settings' usage.record, as SetUsage last saved it.
 	recording atomic.Bool
+	// notifier shows a desktop notification; nil shows none, as in a core made for a test.
+	notifier func(ctx context.Context, text string)
 	// free is the memory the machine has available and what the filesystem of a path has free.
 	free func(ctx context.Context, path string) (uint64, uint64, error)
 }

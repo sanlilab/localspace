@@ -1,11 +1,16 @@
 package core
 
 import (
+	"context"
+	"net"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/sanlilab/localspace/internal/config"
+	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/internal/core/state"
+	"github.com/sanlilab/localspace/internal/core/state/db"
 )
 
 // lo ui serve runs for days: proxy settings edited in config.yaml since it started must show in the dashboard, and a
@@ -42,5 +47,75 @@ func TestProxySettingsFollowTheConfigFile(t *testing.T) {
 		if got := c.proxySettings().Domain; got != step.want {
 			t.Errorf("after writing %q: domain %q, want %q", step.content, got, step.want)
 		}
+	}
+}
+
+// statusProxy is a proxy that reports one status.
+type statusProxy struct {
+	contract.Proxy
+
+	status contract.ProxyStatus
+}
+
+func (p statusProxy) Status(context.Context) (contract.ProxyStatus, error) { return p.status, nil }
+
+// freePorts are n ports that nothing listens on now, all different.
+func freePorts(t *testing.T, n int) []int {
+	t.Helper()
+
+	var ports []int
+
+	for range n {
+		l, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		defer func() { _ = l.Close() }()
+
+		ports = append(ports, l.Addr().(*net.TCPAddr).Port) //nolint:forcetypeassert // a tcp listener
+	}
+
+	return ports
+}
+
+// A user who upgrades from the fallback ports 7080 and 7443 gets the configured ports on the next start of the proxy,
+// when they are free now. A proxy that runs keeps its ports: running services carry them in their URLs.
+func TestAStoppedProxyLeavesTheFallbackPortsForTheConfiguredOnes(t *testing.T) {
+	t.Parallel()
+
+	ports := freePorts(t, 4)
+	configured := contract.ProxyPorts{HTTP: ports[0], HTTPS: ports[1]}
+	fallback := contract.ProxyPorts{HTTP: ports[2], HTTPS: ports[3]}
+
+	store, err := state.Open(t.Context(), t.TempDir()+"/localspace.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = store.Shutdown(context.WithoutCancel(t.Context())) })
+
+	for name, port := range map[string]int{httpName: fallback.HTTP, httpsName: fallback.HTTPS} {
+		if err = store.Q().InsertPort(t.Context(),
+			db.InsertPortParams{Port: int64(port), Owner: proxyOwner, Name: name}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	c := New(config.Settings{
+		Ports: "21000-21999",
+		Proxy: config.ProxySettings{HTTPPort: configured.HTTP, HTTPSPort: configured.HTTPS},
+	}, t.TempDir(), store, nil)
+
+	running := statusProxy{status: contract.ProxyStatus{State: contract.UnitRunning, Ports: fallback}}
+
+	got, err := c.reserveProxyPorts(t.Context(), running, false)
+	if err != nil || got != fallback {
+		t.Fatalf("running proxy: ports %v, error %v, want %v", got, err, fallback)
+	}
+
+	got, err = c.reserveProxyPorts(t.Context(), statusProxy{}, false)
+	if err != nil || got != configured {
+		t.Fatalf("stopped proxy: ports %v, error %v, want %v", got, err, configured)
 	}
 }

@@ -35,12 +35,17 @@ agents.
   `set`. Give `auto` to follow the order of the template again.
 - `up` and `set` start the workspace that a part reaches if the part has `start: true`. After `auto`, that workspace
   keeps running. If no service uses it, call `down` on it.
-- A service with `restartFor` reads a part that now resolves to a different source. Call `restart` to use it. A
-  service with `users` is in use by services of other workspaces.
+- A service with `changes` started with other values than its template gives it now. Each change has a `field`, the
+  value it `was` and the value it has `now`. A secret shows as masked. A change with the field `external.<part>` is a
+  part that now resolves to a different source. Call `restart` to apply the changes. A service with `users` is in use
+  by services of other workspaces.
 - `down` and `remove_workspace` refuse with `conflict` while a running service of a different workspace uses the
   workspace. Show the message to the user. Call `down` with `force: true` only if the user agrees.
 - Check a template with `templates`. Give `template` for a template, or `dir` for a repository with
   `.localspace.yaml`. It lists problems with a line and a column.
+- Save the data of the resources of a workspace with `snapshot`, for example before a migration. The resources must
+  run. `workspaces` with `snapshots: true` lists the snapshots. `db_reset` with `snapshot` restores a resource from one,
+  and it replaces the data of the resource.
 - Run tests with `exec` in the service. The command has the env and the directory of the service, or it runs in the
   container of the service. A test run can leave untracked files, such as `__pycache__`. `remove_workspace` counts them
   as unsaved work, so delete them first.

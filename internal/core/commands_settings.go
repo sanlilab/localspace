@@ -1,6 +1,7 @@
 package core
 
 import (
+	"bufio"
 	"cmp"
 	"fmt"
 	"io"
@@ -279,53 +280,174 @@ func runSudo(cmd *cobra.Command, intro, line string) error {
 	return sh.Run()
 }
 
+// setupFlags answer the questions that `lo setup` asks.
+type setupFlags struct {
+	supervise, noSupervise, notify, noNotify bool
+}
+
 // setupCmd does this machine's one-time setup in one go: the resolver file of the domain and the trust of the proxy's
-// local CA, as `lo proxy dns setup` and `lo proxy trust` would, in one shell so sudo asks for the password once.
+// local CA, as `lo proxy dns setup` and `lo proxy trust` would, in one shell so sudo asks for the password once. It
+// then asks for the choices that need no sudo: the supervisor as a login service, and desktop notifications.
 func setupCmd(i do.Injector) *cobra.Command {
-	return &cobra.Command{
+	var f setupFlags
+
+	cmd := &cobra.Command{
 		Use:   "setup",
 		Short: "Set up this machine one time for names in the domain and HTTPS certificates, with sudo and a password prompt",
-		Args:  cobra.NoArgs,
+		Long: "Set up the names in the domain and the HTTPS certificates of this machine, with sudo and one password prompt. " +
+			"Then show two prompts on a terminal.\n\n" +
+			"The first prompt is if the supervisor starts services again when they crash, also after this computer restarts. " +
+			"A yes installs the supervisor as a login service, as `lo supervise --install` does.\n\n" +
+			"The second prompt is if a notification shows when a service crashes, turns unhealthy or uses too much memory. " +
+			"A yes or a no goes to the `notify` setting. " +
+			"The command shows the second prompt only when the setting is not in the settings file. " +
+			"The flags give the answers, so that the command shows no prompt.",
+		Args: cobra.NoArgs,
 		RunE: runCore(i, func(cmd *cobra.Command, c contract.Core, _ []string) error {
 			s, err := c.Settings(cmd.Context())
 			if err != nil {
 				return err
 			}
 
-			var lines []string
-
-			if s.DNS.Needed && !s.DNS.Resolver && s.DNS.Runs != "" {
-				lines = append(lines, s.DNS.Runs)
-			}
-
-			if s.CA != nil && s.CA.Needed && !s.CA.Trusted && s.CA.Runs != "" {
-				lines = append(lines, s.CA.Runs)
-			}
-
-			out := cmd.OutOrStdout()
-
-			if s.CA == nil && s.Proxy.HTTPS {
-				if _, err = fmt.Fprintln(out, "HTTPS certificates: the proxy makes its CA when it first runs; "+
-					"lo up a workspace, then run lo setup again."); err != nil {
-					return err
-				}
-			}
-
-			if len(lines) == 0 {
-				_, err = fmt.Fprintln(out, "This machine is set up.")
-
+			if err = setupMachine(cmd, s); err != nil {
 				return err
 			}
 
-			if err = runSudo(cmd, "Setting this machine up with sudo:", strings.Join(lines, " && ")); err != nil {
-				return contract.Errorf(contract.Unavailable, "the setup did not finish: %w", err)
-			}
-
-			_, err = fmt.Fprintln(out, "Done. Restart the browser if it still warns about certificates.")
-
-			return err
+			return setupChoices(cmd, c, s, f)
 		}),
 	}
+
+	cmd.Flags().
+		BoolVar(&f.supervise, "supervise", false, "install the supervisor as a login service, and show no prompt")
+	cmd.Flags().
+		BoolVar(&f.noSupervise, "no-supervise", false, "do not install the supervisor as a login service, and show no prompt")
+	cmd.Flags().BoolVar(&f.notify, "notify", false, "turn the desktop notifications on, and show no prompt")
+	cmd.Flags().BoolVar(&f.noNotify, "no-notify", false, "turn the desktop notifications off, and show no prompt")
+	cmd.MarkFlagsMutuallyExclusive("supervise", "no-supervise")
+	cmd.MarkFlagsMutuallyExclusive("notify", "no-notify")
+
+	return cmd
+}
+
+// setupMachine runs the commands that set the resolver and the trust up, with sudo.
+func setupMachine(cmd *cobra.Command, s contract.Settings) error {
+	var lines []string
+
+	if s.DNS.Needed && !s.DNS.Resolver && s.DNS.Runs != "" {
+		lines = append(lines, s.DNS.Runs)
+	}
+
+	if s.CA != nil && s.CA.Needed && !s.CA.Trusted && s.CA.Runs != "" {
+		lines = append(lines, s.CA.Runs)
+	}
+
+	out := cmd.OutOrStdout()
+
+	if s.CA == nil && s.Proxy.HTTPS {
+		if _, err := fmt.Fprintln(out, "HTTPS certificates: the proxy makes its CA when it first runs; "+
+			"lo up a workspace, then run lo setup again."); err != nil {
+			return err
+		}
+	}
+
+	if len(lines) == 0 {
+		_, err := fmt.Fprintln(out, "This machine is set up.")
+
+		return err
+	}
+
+	if err := runSudo(cmd, "Setting this machine up with sudo:", strings.Join(lines, " && ")); err != nil {
+		return contract.Errorf(contract.Unavailable, "the setup did not finish: %w", err)
+	}
+
+	_, err := fmt.Fprintln(out, "Done. Restart the browser if it still warns about certificates.")
+
+	return err
+}
+
+// setupChoices asks, or reads from f, whether the supervisor is a login service and whether notifications show.
+func setupChoices(cmd *cobra.Command, c contract.Core, s contract.Settings, f setupFlags) error {
+	p := &prompter{cmd: cmd}
+
+	svc := s.Supervisor
+
+	yes, ok := answer(f.supervise, f.noSupervise, func() (bool, bool) {
+		if svc.Installed || !svc.Supported {
+			return false, false
+		}
+
+		return p.yes("Start services again when they crash, also after this computer restarts? [Y/n] ")
+	})
+	if ok && yes {
+		if err := setSupervisorService(cmd, c, true); err != nil {
+			return err
+		}
+	}
+
+	yes, ok = answer(f.notify, f.noNotify, func() (bool, bool) {
+		if s.Notify.Set {
+			return false, false
+		}
+
+		return p.yes("Show a notification when a service crashes, turns unhealthy or uses too much memory? [Y/n] ")
+	})
+	if !ok {
+		return nil
+	}
+
+	if _, err := c.SetNotify(cmd.Context(), contract.NotifyConfig{Enabled: yes}); err != nil {
+		return err
+	}
+
+	state := map[bool]string{true: "on", false: "off"}[yes]
+	_, err := fmt.Fprintf(cmd.OutOrStdout(), "Notifications are %s.\n", state)
+
+	return err
+}
+
+// answer is the answer to a question of lo setup: yes from the flag on, no from the flag off, else what ask gets from
+// the user. ok is false when there is no answer.
+func answer(on, off bool, ask func() (yes, ok bool)) (bool, bool) {
+	switch {
+	case on:
+		return true, true
+	case off:
+		return false, true
+	}
+
+	return ask()
+}
+
+// prompter asks yes or no questions on the command's terminal. Without a terminal it asks nothing.
+type prompter struct {
+	cmd    *cobra.Command
+	reader *bufio.Reader
+}
+
+// yes asks question, and takes an empty line as yes. ok is false without a terminal, and when the input ends.
+func (p *prompter) yes(question string) (bool, bool) {
+	in, tty := terminal(p.cmd)
+	if !tty {
+		return false, false
+	}
+
+	if p.reader == nil {
+		p.reader = bufio.NewReader(in)
+	}
+
+	_, _ = fmt.Fprint(p.cmd.ErrOrStderr(), question)
+
+	line, err := p.reader.ReadString('\n')
+	if err != nil && line == "" {
+		return false, false
+	}
+
+	switch strings.ToLower(strings.TrimSpace(line)) {
+	case "", "y", "yes":
+		return true, true
+	}
+
+	return false, true
 }
 
 // trustCmd makes this machine trust the proxy's local CA, once, so browsers accept its HTTPS certificates; the
@@ -388,9 +510,15 @@ ip        %s
 ports     http %d, https %d, dns %d
 example   %s
 usage     %s
+notify    %s
 `, p.Provider, p.Address, p.Domain, p.Host, p.HTTPS, p.IP, p.HTTPPort, p.HTTPSPort, p.DNSPort, s.Example,
-		map[bool]string{true: "recorded", false: "not recorded"}[s.Usage.Record])
+		map[bool]string{true: "recorded", false: "not recorded"}[s.Usage.Record],
+		map[bool]string{true: "on", false: "off"}[s.Notify.Enabled])
 	if err != nil {
+		return err
+	}
+
+	if _, err = fmt.Fprintf(w, "supervise %s\n", describeSupervisor(s.Supervisor)); err != nil {
 		return err
 	}
 
@@ -473,4 +601,21 @@ func writeDNSServer(w io.Writer, d contract.DNSStatus) error {
 	}
 
 	return nil
+}
+
+// describeSupervisor is the one line of the supervisor's login service for lo settings.
+func describeSupervisor(svc contract.SupervisorService) string {
+	running := "no supervisor runs now"
+	if svc.Running {
+		running = "a supervisor runs now"
+	}
+
+	switch {
+	case !svc.Supported:
+		return svc.Note + "; " + running
+	case svc.Installed:
+		return fmt.Sprintf("login service %s is installed (%s); %s", svc.Name, svc.Kind, running)
+	}
+
+	return "no login service; lo supervise --install adds it; " + running
 }

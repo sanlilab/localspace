@@ -186,4 +186,6 @@ export const sampleSettings: c.Settings = {
   dns: { needed: true, domain: "lo", port: 7053, running: true, resolver: true, setup: "", domains: [] },
   example: "http://booking.shop-a.lo:7080",
   usage: { record: true },
+  notify: { enabled: true },
+  supervisor: { supported: true, installed: false, running: true },
 }

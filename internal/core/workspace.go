@@ -763,7 +763,7 @@ func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, 
 	ws.Resources = sortedByName(append(ws.Resources, awayResources...),
 		func(r contract.ResourceState) string { return r.Name })
 	ws.External = append([]contract.RemoteUnit{}, topRemotes...)
-	c.markRestarts(ctx, row, uses, &ws)
+	c.markChanges(ctx, row, units, &ws)
 	c.addUsers(ctx, row, &ws)
 
 	shared, sharedRes, err := c.sharedStates(ctx, row)
@@ -874,6 +874,10 @@ func (c *Core) Remove(ctx context.Context, name string, force bool) (contract.Re
 	}
 
 	if err = c.store.Tx(ctx, func(q *db.Queries) error { return forget(ctx, q, row) }); err != nil {
+		return removal, err
+	}
+
+	if err = c.forgetSnapshots(row.ID); err != nil {
 		return removal, err
 	}
 

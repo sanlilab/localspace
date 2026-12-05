@@ -349,6 +349,18 @@ func (c *Core) upOneShared(ctx context.Context, inst db.SharedInstance, consumer
 	}
 	defer unlock()
 
+	return c.upOneSharedHeld(ctx, inst, consumer, ru, nil)
+}
+
+// upOneSharedHeld starts shared instance inst, which the caller holds: all its services and resources, or, with
+// only, those services and no resource.
+func (c *Core) upOneSharedHeld(
+	ctx context.Context,
+	inst db.SharedInstance,
+	consumer *loaded,
+	ru *run,
+	only []string,
+) error {
 	l, err := c.loadShared(ctx, inst, consumer)
 	if err != nil {
 		return err
@@ -372,11 +384,16 @@ func (c *Core) upOneShared(ctx context.Context, inst db.SharedInstance, consumer
 		return err
 	}
 
-	if err = c.syncPlans(ctx, shared, ownServices(l, nil)); err != nil {
+	services, resources := ownServices(l, only), ownResources(l)
+	if only != nil {
+		resources = nil
+	}
+
+	if err = c.syncPlans(ctx, shared, services); err != nil {
 		return err
 	}
 
-	if err = c.checkRequires(ctx, l, idle(l, ownServices(l, nil))); err != nil {
+	if err = c.checkRequires(ctx, l, idle(l, services)); err != nil {
 		return err
 	}
 
@@ -384,7 +401,7 @@ func (c *Core) upOneShared(ctx context.Context, inst db.SharedInstance, consumer
 
 	c.ensureCA(ctx, l)
 
-	c.runUnits(ctx, shared, ownServices(l, nil), ownResources(l))
+	c.runUnits(ctx, shared, services, resources)
 
 	for _, f := range shared.failed {
 		ru.failed = append(ru.failed, l.row.Name+"/"+f)

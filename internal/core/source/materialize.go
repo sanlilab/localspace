@@ -146,7 +146,8 @@ func isWorktreeOf(ctx context.Context, g repoGit, path string) (bool, error) {
 }
 
 // Unsaved lists what removing the worktree at path would lose: uncommitted changes, untracked files included, and
-// commits that are on no remote.
+// commits that no branch, tag or remote reaches. A branch of the source repository outlives the worktree, so
+// commits on it are saved, also in a repository with no remote.
 func Unsaved(ctx context.Context, path string) ([]string, error) {
 	g := repoGit{dir: path}
 
@@ -157,13 +158,14 @@ func Unsaved(ctx context.Context, path string) ([]string, error) {
 
 	out := lo.Map(status, func(line string, _ int) string { return "uncommitted: " + line })
 
-	count, err := g.run(ctx, "rev-list", "--count", "HEAD", "--not", "--remotes")
+	count, err := g.run(ctx, "rev-list", "--count", "HEAD", "--not", "--remotes", "--branches", "--tags")
 	if err != nil {
 		return nil, err
 	}
 
 	if n, _ := strconv.Atoi(count); n > 0 {
-		out = append(out, fmt.Sprintf("%d commits not on any remote", n))
+		out = append(out, fmt.Sprintf(
+			"%d commits that no branch, tag or remote holds; run git branch <name> there to keep them", n))
 	}
 
 	return out, nil
