@@ -81,7 +81,7 @@ func (c *Core) WorkspaceAt(ctx context.Context, dir string, create bool) (string
 
 	_, err = c.create(ctx, creation{
 		name: name, slug: slug, template: co.Repo, dir: co.Top, file: file, mode: contract.ModeWorktree,
-		t: t, sources: []contract.Source{s},
+		t: t, sources: []contract.Source{s}, context: c.branchContext(co.Branch),
 	})
 
 	return name, err

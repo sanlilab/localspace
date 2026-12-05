@@ -83,6 +83,16 @@ func supervised(t *testing.T, services string) (*core.Core, *crashEngine, func(c
 func supervisedOn(t *testing.T, engine contract.Engine, services string) (*core.Core, func(context.Context)) {
 	t.Helper()
 
+	c := upOn(t, engine, services)
+
+	return c, c.NewSupervisor()
+}
+
+// upOn returns a core whose workspace shop-a is up with the services of yaml, all process services of one
+// repository, on engine.
+func upOn(t *testing.T, engine contract.Engine, services string) *core.Core {
+	t.Helper()
+
 	i := do.New()
 	do.ProvideNamedValue[contract.Engine](i, "engine.native", engine)
 
@@ -100,7 +110,7 @@ services:
 		t.Fatal(err)
 	}
 
-	return c, c.NewSupervisor()
+	return c
 }
 
 // serviceOf is the state of service name of workspace shop-a.

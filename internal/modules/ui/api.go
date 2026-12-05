@@ -206,6 +206,13 @@ func (a *api) machineRoutes(mux *http.ServeMux) {
 			return core.SetNotify(detached(r), req)
 		}),
 	)
+	// context is the pattern that takes the development context of a worktree workspace from its branch.
+	mux.HandleFunc(
+		"PUT /api/settings/context",
+		handleBody(func(r *http.Request, req contract.ContextConfig) (any, error) {
+			return core.SetContext(detached(r), req)
+		}),
+	)
 	mux.HandleFunc(
 		"PUT /api/settings/supervisor",
 		handleBody(func(r *http.Request, req contract.SupervisorConfig) (any, error) {

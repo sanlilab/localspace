@@ -142,6 +142,9 @@ type Core interface {
 	SetUsage(ctx context.Context, u UsageConfig) (Settings, error)
 	// SetNotify saves whether the supervisor shows desktop notifications and returns the settings.
 	SetNotify(ctx context.Context, n NotifyConfig) (Settings, error)
+	// SetContext saves the pattern that takes the development context of a worktree workspace from its branch and
+	// returns the settings.
+	SetContext(ctx context.Context, c ContextConfig) (Settings, error)
 	// SetSupervisor installs the supervisor as a service of the user's login (launchd on macOS, a systemd user unit
 	// on Linux), or removes it, and returns the settings. A machine that cannot refuses with Unavailable.
 	SetSupervisor(ctx context.Context, s SupervisorConfig) (Settings, error)
@@ -268,6 +271,8 @@ type SetRequest struct {
 	Attrs map[string]map[string]string `json:"attrs,omitempty"`
 	// Force replaces an owned worktree even when it holds unsaved work.
 	Force bool `json:"force"`
+	// Context sets the development context of the workspace; an empty one clears it. Nil leaves it as it is.
+	Context *string `json:"context,omitempty"`
 }
 
 // SetResult is the workspace after `lo set`, with warnings such as migrations that differ between the sources.
@@ -288,6 +293,8 @@ type NewRequest struct {
 	Attrs map[string]map[string]string `json:"attrs,omitempty"`
 	// Match is the --match text.
 	Match string `json:"match"`
+	// Context is the development context of the workspace. When empty, Match is the context.
+	Context string `json:"context,omitempty"`
 	// Isolation overrides the machine settings' isolation per resource.
 	Isolation map[string]Isolation `json:"isolation"`
 	Share     []string             `json:"share"`

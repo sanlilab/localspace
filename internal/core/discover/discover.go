@@ -119,7 +119,7 @@ func known(ref string) string {
 	image, _, _ = strings.Cut(image, ":")
 
 	switch image {
-	case "node":
+	case Node:
 		return Node
 	case "golang":
 		return Go

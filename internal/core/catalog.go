@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/samber/lo"
@@ -61,7 +62,8 @@ func templateDirs(dirs []string) iter.Seq2[string, string] {
 
 			for _, e := range entries {
 				tdir := filepath.Join(dir, e.Name())
-				if !e.IsDir() || !exists(filepath.Join(tdir, template.FileName)) {
+				if !e.IsDir() || strings.HasPrefix(e.Name(), template.SharedPrefix) ||
+					!exists(filepath.Join(tdir, template.FileName)) {
 					continue
 				}
 
@@ -112,7 +114,7 @@ func (c *Core) summarize(
 	s := contract.TemplateSummary{
 		Name: name, Dir: dir, DefaultRef: t.Defaults.Ref, Repos: slices.Sorted(maps.Keys(t.Repos)),
 		Services: []contract.TemplateService{}, Resources: []contract.TemplateResource{}, Problems: problems,
-		External: templateExternal(t.External),
+		External: templateExternal(t.External), Packages: templatePackages(t.Packages),
 	}
 
 	for _, n := range slices.Sorted(maps.Keys(t.Services)) {
@@ -132,8 +134,12 @@ func (c *Core) summarize(
 		}
 
 		var remote contract.Remote
+
+		var watch []string
+
 		if svc.FromSource() {
 			remote = c.remote(ctx, t.RepoDir(svc.Repo))
+			watch = watchGlobs(svc, filepath.Join(t.RepoDir(svc.Repo), svc.Dir))
 		}
 
 		setup := svc.Setup
@@ -146,7 +152,7 @@ func (c *Core) summarize(
 			Setup: setup, Port: svc.Port, Expose: svc.Expose, Shared: svc.Shared, Shareable: svc.CanShare(),
 			Remotes: templateRemotes(svc.Remotes), DefaultRemote: svc.Default,
 			Attrs: slices.Sorted(maps.Keys(svc.Attrs)), Restart: templateRestart(svc), Health: templateHealth(svc),
-			Requires: templateRequires(svc), Limits: limitsOf(svc),
+			Requires: templateRequires(svc), Limits: limitsOf(svc), Watch: watch,
 		})
 	}
 
@@ -219,7 +225,9 @@ func templateExternal(parts map[string]template.External) []contract.TemplateExt
 			if s.Workspace != nil {
 				te.Sources = append(
 					te.Sources,
-					contract.TemplateSource{Template: s.Workspace.Template, Ref: s.Workspace.Ref},
+					contract.TemplateSource{
+						Template: s.Workspace.Template, Ref: s.Workspace.Ref, Context: s.Workspace.Context,
+					},
 				)
 
 				continue
@@ -272,6 +280,18 @@ func templateHealth(svc template.Service) *contract.TemplateHealth {
 		Check: svc.Health.Check, Every: h.Every.String(), Timeout: h.Timeout.String(), Retries: h.Retries,
 		Restart: h.Restart,
 	}
+}
+
+// templatePackages are the packages of a template as a view shows them, sorted by name.
+func templatePackages(packages map[string]template.Package) []contract.TemplatePackage {
+	var out []contract.TemplatePackage
+
+	for _, name := range slices.Sorted(maps.Keys(packages)) {
+		p := packages[name]
+		out = append(out, contract.TemplatePackage{Name: name, Repo: p.Repo, Path: p.Path, Consumers: p.Consumers})
+	}
+
+	return out
 }
 
 // templateRequires are the requirements of svc as a view shows them.

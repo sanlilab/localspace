@@ -1,21 +1,21 @@
 -- name: InsertWorkspace :exec
-INSERT INTO workspaces (id, name, slug, template, template_dir, template_file, mode, status, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO workspaces (id, name, slug, template, template_dir, template_file, mode, status, created_at, updated_at, context)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetWorkspaceByName :one
-SELECT id, name, slug, template, template_dir, template_file, mode, status, created_at, updated_at
+SELECT id, name, slug, template, template_dir, template_file, mode, status, created_at, updated_at, context
 FROM workspaces WHERE name = ?;
 
 -- name: GetWorkspaceBySlug :one
-SELECT id, name, slug, template, template_dir, template_file, mode, status, created_at, updated_at
+SELECT id, name, slug, template, template_dir, template_file, mode, status, created_at, updated_at, context
 FROM workspaces WHERE slug = ?;
 
 -- name: GetWorkspaceByID :one
-SELECT id, name, slug, template, template_dir, template_file, mode, status, created_at, updated_at
+SELECT id, name, slug, template, template_dir, template_file, mode, status, created_at, updated_at, context
 FROM workspaces WHERE id = ?;
 
 -- name: ListWorkspaces :many
-SELECT id, name, slug, template, template_dir, template_file, mode, status, created_at, updated_at
+SELECT id, name, slug, template, template_dir, template_file, mode, status, created_at, updated_at, context
 FROM workspaces ORDER BY name;
 
 -- name: SetWorkspaceStatus :execrows
@@ -63,3 +63,6 @@ SELECT seq, at, owner, type, unit, message FROM events ORDER BY seq DESC LIMIT ?
 
 -- name: SetWorkspaceTemplatePath :exec
 UPDATE workspaces SET template_dir = ?, template_file = ? WHERE id = ?;
+
+-- name: SetWorkspaceContext :exec
+UPDATE workspaces SET context = ?, updated_at = ? WHERE id = ?;

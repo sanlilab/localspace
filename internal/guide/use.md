@@ -13,12 +13,12 @@ guide for that work. With MCP, call `guide` with `topic` set to `template`.
 Each command takes `--json`. Read stdout as JSON. If lo refuses a command, it exits with a non-zero code and prints
 `{"error": {"code": ..., "message": ...}}`. These are the codes:
 
-| Code | Meaning | Action |
-| --- | --- | --- |
-| `invalid` | The request or the template is incorrect | Correct the arguments or the template |
-| `not_found` | There is no such workspace, template, service or resource | Find the name with `lo ls --json` |
-| `conflict` | The state refuses the request: a name is in use, there is unsaved work, or the workspace is busy | Read the message. Do not force it |
-| `unavailable` | Docker, a git remote or a plugin is down | Report it. Try again after some time |
+| Code          | Meaning                                                                                          | Action                                |
+| ------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------- |
+| `invalid`     | The request or the template is incorrect                                                         | Correct the arguments or the template |
+| `not_found`   | There is no such workspace, template, service or resource                                        | Find the name with `lo ls --json`     |
+| `conflict`    | The state refuses the request: a name is in use, there is unsaved work, or the workspace is busy | Read the message. Do not force it     |
+| `unavailable` | Docker, a git remote or a plugin is down                                                         | Report it. Try again after some time  |
 
 Each `--force` deletes or breaks something. Run it only after the user agrees.
 
@@ -34,6 +34,10 @@ Each `--force` deletes or breaks something. Run it only after the user agrees.
 - To use a template, run `lo new <name> --template <t> <service>=<your-branch>`, then `lo up <name>`. To select the
   branch of each repo with one word, use `--match <word>`. `lo new` also takes `--env`, `--share`, `--own` and
   `--isolation`. See `lo new --help`.
+- A workspace can have a development context, such as a ticket key. `lo ls --json` shows it as `context`. `lo new
+--context <name>` sets it, and `--match <word>` sets it to the word. `lo set <name> --context <name>` changes it, and
+  an empty name clears it. A part with a source `context: same` reaches the workspace of the other template that has
+  the same context.
 - `lo new` prints each source with its ref, how lo selected it (`explicit`, `match` or `default`) and where lo found it:
   - `worktree`: a worktree has the branch. lo uses it in place and does not remove it.
   - `local`: a local branch that no worktree has. lo makes a worktree for it.

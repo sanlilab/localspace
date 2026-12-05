@@ -4,6 +4,7 @@ package template
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -30,6 +31,10 @@ import (
 // FileName is the template file inside a template's directory.
 const FileName = "localspace.yaml"
 
+// SharedPrefix starts the name of a file or a directory in a template directory that is not a template: shared files
+// that templates include, such as _shared/backend.yaml.
+const SharedPrefix = "_"
+
 // RepoFileName is the template file at the root of a repository in worktree mode.
 const RepoFileName = ".localspace.yaml"
 
@@ -54,9 +59,14 @@ type Template struct {
 	Domains   []string            `yaml:"domains"`
 	Services  map[string]Service  `yaml:"services"`
 	Resources map[string]Resource `yaml:"resources"`
+	// Include lists files, relative to this one, whose external parts the template reuses; its own parts replace
+	// theirs field by field.
+	Include []string `yaml:"include"`
 	// External are what the template's services use from outside the workspace and the template has no unit for,
 	// such as a third party's sandbox API or a service of another workspace.
 	External map[string]External `yaml:"external"`
+	// Packages are code of a repository that services use, which they follow when it changes.
+	Packages map[string]Package `yaml:"packages"`
 }
 
 // TLS reports whether the template's public URLs are HTTPS: what the template says, else machine, the machine
@@ -111,6 +121,8 @@ type Service struct {
 	Limits    *Limits  `yaml:"limits"`
 	OnSwitch  string   `yaml:"on_switch"`
 	RebuildOn []string `yaml:"rebuild_on"`
+	// Watch names the files that make lo install the dependencies of the service again when they change.
+	Watch Watch `yaml:"watch"`
 	// Shareable lets workspaces share one instance of the service; the template's author asserts it depends on
 	// nothing a workspace owns. Shared shares it by default and implies Shareable.
 	Shareable bool              `yaml:"shareable"`
@@ -273,7 +285,8 @@ const (
 
 var (
 	// Service and resource keys become container aliases and host names, so they must be DNS labels.
-	keyPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+	contextName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$`)
+	keyPattern  = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 	// Decoder messages: "line 11: field exspose not found in type template.Service" and "yaml: line 5: ...".
 	unknownField = regexp.MustCompile(`^line (\d+): field (\S+) not found in type \S+$`)
 	lineMessage  = regexp.MustCompile(`^(?:yaml: )?line (\d+): (.*)$`)
@@ -323,10 +336,12 @@ func Load(dir, file string, mode Mode, kinds Kinds) (Template, contract.Template
 		return Template{}, report, fmt.Errorf("read template: %w", err)
 	}
 
-	c := &checker{dir: dir, mode: mode, kinds: kinds, report: &report}
+	c := &checker{file: file, dir: dir, mode: mode, kinds: kinds, report: &report}
 	c.parse(src)
 
-	slices.SortStableFunc(report.Problems, func(a, b contract.Problem) int { return a.Line - b.Line })
+	slices.SortStableFunc(report.Problems, func(a, b contract.Problem) int {
+		return cmp.Or(strings.Compare(a.File, b.File), a.Line-b.Line)
+	})
 
 	return c.t, report, nil
 }
@@ -342,6 +357,12 @@ func Path(dir, p string) string {
 }
 
 type checker struct {
+	// file is the template file, which include paths are relative to.
+	file string
+	// in is the included file being read, for the problems found in it; empty for the template file.
+	in string
+	// origin says which included file a node was read from; a node of the template file has no entry.
+	origin map[*yaml.Node]string
 	dir    string
 	mode   Mode
 	kinds  Kinds
@@ -393,19 +414,21 @@ func (c *checker) parse(src []byte) {
 		}
 	}
 
+	c.applyIncludes()
 	c.checkDomains()
 	c.checkServices()
 	c.checkHosts()
 	c.checkAliases()
 	c.checkResources()
 	c.checkExternal()
+	c.checkPackages()
 }
 
 func (c *checker) addDecodeError(msg string) {
 	if m := unknownField.FindStringSubmatch(msg); m != nil {
 		line, _ := strconv.Atoi(m[1])
 		c.report.Problems = append(c.report.Problems, contract.Problem{
-			Line: line, Message: fmt.Sprintf("unknown field %q", m[2]),
+			File: c.in, Line: line, Message: fmt.Sprintf("unknown field %q", m[2]),
 		})
 
 		return
@@ -413,19 +436,19 @@ func (c *checker) addDecodeError(msg string) {
 
 	if m := lineMessage.FindStringSubmatch(msg); m != nil {
 		line, _ := strconv.Atoi(m[1])
-		c.report.Problems = append(c.report.Problems, contract.Problem{Line: line, Message: m[2]})
+		c.report.Problems = append(c.report.Problems, contract.Problem{File: c.in, Line: line, Message: m[2]})
 
 		return
 	}
 
-	c.report.Problems = append(c.report.Problems, contract.Problem{Message: msg})
+	c.report.Problems = append(c.report.Problems, contract.Problem{File: c.in, Message: msg})
 }
 
 // addf records a problem at the value found at path, or at the closest enclosing node that exists.
 func (c *checker) addf(path []string, format string, args ...any) {
 	p := contract.Problem{Path: strings.Join(path, "."), Message: fmt.Sprintf(format, args...)}
 	if n := c.node(path); n != nil {
-		p.Line, p.Column = n.Line, n.Column
+		p.Line, p.Column, p.File = n.Line, n.Column, c.origin[n]
 	}
 
 	c.report.Problems = append(c.report.Problems, p)
@@ -489,6 +512,7 @@ func (c *checker) checkServices() {
 		c.checkRun(at, s)
 		c.checkContainer(at, s)
 		c.checkSupervision(at, s)
+		c.checkWatch(at, s)
 		c.checkRequires(at, s)
 		c.checkLimits(at, s)
 		c.checkMounts(at, s)
@@ -542,6 +566,7 @@ func (c *checker) checkImage(at func(...string) []string, s Service) {
 		{"setup", s.Setup != ""},
 		{"install", !s.Install.IsZero()},
 		{"rebuild_on", len(s.RebuildOn) > 0},
+		{"watch", !s.Watch.IsZero()},
 		{"on_switch", s.OnSwitch != ""},
 	} {
 		if f.set {

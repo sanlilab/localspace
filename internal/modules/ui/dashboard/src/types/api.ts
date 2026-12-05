@@ -199,6 +199,10 @@ export interface SetRequest {
    * Force replaces an owned worktree even when it holds unsaved work.
    */
   force: boolean;
+  /**
+   * Context sets the development context of the workspace; an empty one clears it. Nil leaves it as it is.
+   */
+  context?: string;
 }
 /**
  * SetResult is the workspace after `lo set`, with warnings such as migrations that differ between the sources.
@@ -227,6 +231,10 @@ export interface NewRequest {
    * Match is the --match text.
    */
   match: string;
+  /**
+   * Context is the development context of the workspace. When empty, Match is the context.
+   */
+  context?: string;
   /**
    * Isolation overrides the machine settings' isolation per resource.
    */
@@ -1199,6 +1207,10 @@ export interface Settings {
    */
   notify: NotifyConfig;
   /**
+   * Context is how a worktree workspace gets its development context.
+   */
+  context: ContextConfig;
+  /**
    * Supervisor is the supervisor as a service that starts at login.
    */
   supervisor: SupervisorService;
@@ -1230,6 +1242,15 @@ export interface CAStatus {
    * Runs is what Setup runs with sudo, shown so nobody types their password blind.
    */
   runs?: string;
+}
+/**
+ * ContextConfig is how a workspace of a git worktree gets its development context.
+ */
+export interface ContextConfig {
+  /**
+   * Pattern is a regular expression: the first match in the branch name is the context. Empty gives no context.
+   */
+  pattern: string;
 }
 /**
  * NotifyConfig is whether the supervisor shows a desktop notification when a service gives up, turns unhealthy,
@@ -1434,6 +1455,10 @@ export interface TemplateReport {
  * Problem is one mistake in a template, at the line and column of the value it is about.
  */
 export interface Problem {
+  /**
+   * File is the included file the problem is in; empty for the template file itself.
+   */
+  file?: string;
   line: number /* int */;
   column?: number /* int */;
   path?: string; // such as "services.booking.env.DATABASE_URL"
@@ -1454,6 +1479,10 @@ export interface TemplateSummary {
    */
   external?: TemplateExternal[];
   /**
+   * Packages are code of a repository that services of the template use, which they follow when it changes.
+   */
+  packages?: TemplatePackage[];
+  /**
    * Problems is how many problems validation finds; a template with problems cannot be used.
    */
   problems: number /* int */;
@@ -1461,6 +1490,15 @@ export interface TemplateSummary {
    * Usage is what its workspaces used on average, nil until something was recorded or with recording off.
    */
   usage?: TemplateUsage;
+}
+/**
+ * TemplatePackage is a package that services of a template use from one of its repositories.
+ */
+export interface TemplatePackage {
+  name: string;
+  repo: string;
+  path?: string;
+  consumers: string[];
 }
 /**
  * TemplateService is one service of a template. Run and Framework come from the template, else from discovery in
@@ -1515,6 +1553,11 @@ export interface TemplateService {
    * Limits are the most memory and CPUs the service may use; nil when the template sets none.
    */
   limits?: Limits;
+  /**
+   * Watch are the patterns of the files whose change makes lo install the service's dependencies again and start
+   * it again: the template's, else the lockfiles in the repository's checkout now.
+   */
+  watch?: string[];
 }
 /**
  * TemplateRequirement is one thing a service needs: a program (Bin), a system library (Lib) or a command that must
@@ -1574,6 +1617,10 @@ export interface TemplateExternal {
 export interface TemplateSource {
   template?: string;
   ref?: string;
+  /**
+   * Context is the context a workspace source matches: same, or a fixed one.
+   */
+  context?: string;
   name?: string;
   url?: string;
 }
@@ -1876,6 +1923,11 @@ export interface Workspace {
   template: string;
   mode: string;
   status: string;
+  /**
+   * Context is the development context of the workspace, such as a ticket key: external sources pair it with the
+   * workspaces of the same context. Empty when it has none.
+   */
+  context?: string;
   sources: Source[];
   services: ServiceState[];
   resources: ResourceState[];

@@ -9,24 +9,25 @@ The file is optional. When it is not present, localspace uses the default of eac
 
 localspace reads the file in strict mode. An unknown key or a value of the incorrect type fails the command with the code `invalid`. The message gives the name of the file. See [errors](/localspace/reference/errors/).
 
-The **Settings** page of the dashboard edits the same file. It edits the sections `proxy`, `mcp`, `usage` and `notify`. When it saves a section, it keeps the other sections and the comments of the file. You can also edit the file with a text editor. To see the settings of the public URLs, run [`lo settings`](/localspace/reference/cli/lo-settings/).
+The **Settings** page of the dashboard edits the same file. It edits the sections `proxy`, `mcp`, `usage` and `notify`, and the key `context_pattern`. When it saves a section, it keeps the other sections and the comments of the file. You can also edit the file with a text editor. To see the settings of the public URLs, run [`lo settings`](/localspace/reference/cli/lo-settings/).
 
 ## Keys
 
-| Key         | Type                       | Default                           | Meaning                                                             |
-| ----------- | -------------------------- | --------------------------------- | ------------------------------------------------------------------- |
-| `engines`   | mapping                    | `docker` and `native`             | The engines that run services. See [engines](#engines).             |
-| `ports`     | string                     | `20000-29999`                     | The range of the host ports. See [ports](#ports).                   |
-| `proxy`     | mapping                    | See [proxy](#proxy)               | The proxy that serves the public URLs.                              |
-| `templates` | list of paths              | `templates` next to `config.yaml` | The directories that hold templates. See [templates](#templates).   |
-| `secrets`   | string                     | `file`                            | The secret store. See [secrets](#secrets).                          |
-| `resources` | mapping of kind to mapping | none                              | How each kind of resource is isolated. See [resources](#resources). |
-| `logs`      | mapping                    | See [logs](#logs)                 | The history of the logs of units.                                   |
-| `usage`     | mapping                    | See [usage](#usage)               | Records of the memory and the disk that workspaces use.             |
-| `notify`    | mapping                    | See [notify](#notify)             | The desktop notifications of the supervisor.                        |
-| `updates`   | mapping                    | See [updates](#updates)           | The look for a newer release of localspace.                         |
-| `mcp`       | mapping                    | See [mcp](#mcp)                   | The MCP server for coding agents.                                   |
-| `ui`        | mapping                    | See [ui](#ui)                     | The address of the dashboard.                                       |
+| Key               | Type                       | Default                           | Meaning                                                                                              |
+| ----------------- | -------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `engines`         | mapping                    | `docker` and `native`             | The engines that run services. See [engines](#engines).                                              |
+| `ports`           | string                     | `20000-29999`                     | The range of the host ports. See [ports](#ports).                                                    |
+| `proxy`           | mapping                    | See [proxy](#proxy)               | The proxy that serves the public URLs.                                                               |
+| `templates`       | list of paths              | `templates` next to `config.yaml` | The directories that hold templates. See [templates](#templates).                                    |
+| `secrets`         | string                     | `file`                            | The secret store. See [secrets](#secrets).                                                           |
+| `resources`       | mapping of kind to mapping | none                              | How each kind of resource is isolated. See [resources](#resources).                                  |
+| `logs`            | mapping                    | See [logs](#logs)                 | The history of the logs of units.                                                                    |
+| `usage`           | mapping                    | See [usage](#usage)               | Records of the memory and the disk that workspaces use.                                              |
+| `notify`          | mapping                    | See [notify](#notify)             | The desktop notifications of the supervisor.                                                         |
+| `context_pattern` | string                     | none                              | The pattern that takes a development context from a branch. See [context pattern](#context-pattern). |
+| `updates`         | mapping                    | See [updates](#updates)           | The look for a newer release of localspace.                                                          |
+| `mcp`             | mapping                    | See [mcp](#mcp)                   | The MCP server for coding agents.                                                                    |
+| `ui`              | mapping                    | See [ui](#ui)                     | The address of the dashboard.                                                                        |
 
 ## Engines
 
@@ -135,6 +136,16 @@ localspace uses the records to show the average use of each template. It also us
 
 The supervisor shows a notification when a service fails after its restarts, becomes unhealthy, goes over its memory limit, or is healthy again. It shows one notification for each event. macOS uses `osascript`. Linux uses `notify-send` when it is on the `PATH`. `lo setup` puts the answer to its prompt in this key, and the **Supervisor** page of the dashboard changes it.
 
+## Context pattern
+
+| Key               | Type   | Default | Meaning                                                                                   |
+| ----------------- | ------ | ------- | ----------------------------------------------------------------------------------------- |
+| `context_pattern` | string | none    | A regular expression. The first match in the name of a branch is the development context. |
+
+A workspace of a git worktree gets its development context from its branch. With `context_pattern: '[A-Z]+-\d+'`, the branch `feature/ABC-123-ui` gives the context `ABC-123`. A branch with no match gives no context. A match must have only letters, digits, dots, dashes and underscores, and must start with a letter or a digit. Without the key, a worktree workspace has no context.
+
+The key has no effect on a workspace that `lo new` makes. `lo new` takes its context from `--context` or `--match`. See [match by development context](/localspace/guides/linked-workspaces/#match-by-development-context). The **Context** page of the dashboard changes this key. `lo settings` shows it.
+
 ## Updates
 
 | Key             | Type    | Default | Meaning                                                                     |
@@ -197,6 +208,8 @@ usage:
 
 notify:
   enabled: true
+
+context_pattern: '[A-Z]+-\d+'
 
 updates:
   check: true

@@ -125,6 +125,7 @@ Service names and resource names become host names. Use only lowercase letters, 
 | `image`      | A prebuilt image, as an alternative to code from a repository.                                                                                          |
 | `ready`      | How localspace tests that the service is ready. The default is the port. A path that starts with `/` is an HTTP request. Other text is a shell command. |
 | `depends_on` | The services and resources that the service must have to start. See [Start order](#start-order).                                                        |
+| `watch`      | The files that make localspace install again and start the service again when they change. See [Follow dependency files](#follow-dependency-files).     |
 
 localspace sets `PORT` in the environment of each service that has a `port`. A process listens on a host port that localspace selects, and gets that number in `PORT`.
 
@@ -262,6 +263,41 @@ A value in the template always wins. If you set `command`, localspace does not u
 :::tip
 Run `lo template validate` after each change. It finds an unknown field, an incorrect reference or a missing seed file before you start a workspace. To check the `.localspace.yaml` of a repository, give the path of the repository: `lo template validate <path>`.
 :::
+
+## Follow dependency files
+
+A lockfile changes when you pull or switch a branch. localspace can install the dependencies again and start only the services that the change reaches. A supervisor does this work. It runs when you use `lo ui`, `lo supervise` or `lo mcp`.
+
+1. Do nothing for a service that has a lockfile that discovery knows, such as `pnpm-lock.yaml` or `uv.lock`. The service watches it.
+2. To watch other files, list them in `watch`. The patterns start at the directory of the service:
+
+   ```yaml
+   services:
+     web:
+       repo: web
+       watch: [pnpm-lock.yaml, ../../pnpm-lock.yaml]
+   ```
+
+3. To turn the watch off, write `watch: false`.
+4. Change the lockfile. After 2 seconds, the activity of the workspace in the dashboard shows `pnpm-lock.yaml changed; reinstalled and restarted web`.
+
+If the install fails, the service stops and shows `failed`. The event has the end of the output. Correct the problem, then run `lo restart <workspace> --service <service>`.
+
+### Share a package between services
+
+Many services can use one package in a repository. List the package in `packages`:
+
+```yaml
+repos:
+  libs: ~/code/libs
+packages:
+  shared-lib:
+    repo: libs
+    path: python/shared
+    consumers: [api, worker]
+```
+
+A change in a source file of the package starts `api` and `worker` again. A change in its `pyproject.toml` or its lockfile also installs their dependencies again. `lo up` warns when a consumer runs an installed copy of the package and not the checkout of the workspace. It also warns when the Python version of the consumer is not one that the package supports. See the [template reference](/localspace/reference/template/#packages).
 
 ## Draft a template from your repositories
 

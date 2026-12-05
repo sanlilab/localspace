@@ -28,7 +28,7 @@ func (q *Queries) DeleteWorkspace(ctx context.Context, id string) error {
 }
 
 const getWorkspaceByID = `-- name: GetWorkspaceByID :one
-SELECT id, name, slug, template, template_dir, template_file, mode, status, created_at, updated_at
+SELECT id, name, slug, template, template_dir, template_file, mode, status, created_at, updated_at, context
 FROM workspaces WHERE id = ?
 `
 
@@ -46,12 +46,13 @@ func (q *Queries) GetWorkspaceByID(ctx context.Context, id string) (Workspace, e
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Context,
 	)
 	return i, err
 }
 
 const getWorkspaceByName = `-- name: GetWorkspaceByName :one
-SELECT id, name, slug, template, template_dir, template_file, mode, status, created_at, updated_at
+SELECT id, name, slug, template, template_dir, template_file, mode, status, created_at, updated_at, context
 FROM workspaces WHERE name = ?
 `
 
@@ -69,12 +70,13 @@ func (q *Queries) GetWorkspaceByName(ctx context.Context, name string) (Workspac
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Context,
 	)
 	return i, err
 }
 
 const getWorkspaceBySlug = `-- name: GetWorkspaceBySlug :one
-SELECT id, name, slug, template, template_dir, template_file, mode, status, created_at, updated_at
+SELECT id, name, slug, template, template_dir, template_file, mode, status, created_at, updated_at, context
 FROM workspaces WHERE slug = ?
 `
 
@@ -92,6 +94,7 @@ func (q *Queries) GetWorkspaceBySlug(ctx context.Context, slug string) (Workspac
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Context,
 	)
 	return i, err
 }
@@ -179,8 +182,8 @@ func (q *Queries) InsertSource(ctx context.Context, arg InsertSourceParams) erro
 }
 
 const insertWorkspace = `-- name: InsertWorkspace :exec
-INSERT INTO workspaces (id, name, slug, template, template_dir, template_file, mode, status, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO workspaces (id, name, slug, template, template_dir, template_file, mode, status, created_at, updated_at, context)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertWorkspaceParams struct {
@@ -194,6 +197,7 @@ type InsertWorkspaceParams struct {
 	Status       string
 	CreatedAt    string
 	UpdatedAt    string
+	Context      string
 }
 
 func (q *Queries) InsertWorkspace(ctx context.Context, arg InsertWorkspaceParams) error {
@@ -208,6 +212,7 @@ func (q *Queries) InsertWorkspace(ctx context.Context, arg InsertWorkspaceParams
 		arg.Status,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.Context,
 	)
 	return err
 }
@@ -359,7 +364,7 @@ func (q *Queries) ListSources(ctx context.Context, owner string) ([]Source, erro
 }
 
 const listWorkspaces = `-- name: ListWorkspaces :many
-SELECT id, name, slug, template, template_dir, template_file, mode, status, created_at, updated_at
+SELECT id, name, slug, template, template_dir, template_file, mode, status, created_at, updated_at, context
 FROM workspaces ORDER BY name
 `
 
@@ -383,6 +388,7 @@ func (q *Queries) ListWorkspaces(ctx context.Context) ([]Workspace, error) {
 			&i.Status,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Context,
 		); err != nil {
 			return nil, err
 		}
@@ -462,6 +468,21 @@ type SetSourceServicesParams struct {
 
 func (q *Queries) SetSourceServices(ctx context.Context, arg SetSourceServicesParams) error {
 	_, err := q.db.ExecContext(ctx, setSourceServices, arg.Services, arg.Owner, arg.Repo)
+	return err
+}
+
+const setWorkspaceContext = `-- name: SetWorkspaceContext :exec
+UPDATE workspaces SET context = ?, updated_at = ? WHERE id = ?
+`
+
+type SetWorkspaceContextParams struct {
+	Context   string
+	UpdatedAt string
+	ID        string
+}
+
+func (q *Queries) SetWorkspaceContext(ctx context.Context, arg SetWorkspaceContextParams) error {
+	_, err := q.db.ExecContext(ctx, setWorkspaceContext, arg.Context, arg.UpdatedAt, arg.ID)
 	return err
 }
 

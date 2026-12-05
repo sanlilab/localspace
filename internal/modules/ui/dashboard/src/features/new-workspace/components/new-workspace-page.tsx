@@ -49,6 +49,23 @@ const steps: { title: string; description: string; fields: (keyof Form)[] }[] = 
   },
 ]
 
+/** defaults are the form's values before anything is typed: the preselected template, and nothing else. */
+function defaults(template: string | undefined): Form {
+  return {
+    template: template ?? "",
+    name: "",
+    match: "",
+    context: "",
+    picks: {},
+    isolation: {},
+    shared: {},
+    remote: {},
+    external: {},
+    env: "",
+    start: true,
+  }
+}
+
 /**
  * NewWorkspacePage is `lo new` as steps: the workspace, its services, its resources, then env and start. template
  * preselects a template, as a template's New workspace button does.
@@ -61,18 +78,7 @@ export function NewWorkspacePage({ template: preselected }: { template?: string 
 
   const form = useForm<Form>({
     resolver: zodResolver(schema),
-    defaultValues: {
-      template: preselected ?? "",
-      name: "",
-      match: "",
-      picks: {},
-      isolation: {},
-      shared: {},
-      remote: {},
-      external: {},
-      env: "",
-      start: true,
-    },
+    defaultValues: defaults(preselected),
   })
   const [chosen, match, picks] = useWatch({ control: form.control, name: ["template", "match", "picks"] })
   const template = usable.find((t) => t.name === chosen)

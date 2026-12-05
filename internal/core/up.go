@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"os/exec"
@@ -45,6 +46,9 @@ type run struct {
 	causes map[string]error // unit → why it failed
 	// noCache names services whose images are rebuilt from scratch.
 	noCache map[string]bool
+	// installed names services whose dependencies the caller just installed: their start runs the setup of the
+	// template without the install step.
+	installed map[string]bool
 	// restarting names the units a restart stopped, which read restarting until they are ready or fail.
 	restarting map[string]bool
 	// warnings are what the run tells the user besides what failed: a service that runs with other values than its template gives it now.
@@ -99,6 +103,25 @@ func (c *Core) upHeld(
 	r contract.UpRequest,
 	restarting map[string]bool,
 ) (contract.UpResult, error) {
+	return c.upHeldWith(ctx, row, r, restarting, startOptions{})
+}
+
+// startOptions are what a caller that starts services again tells the start about them.
+type startOptions struct {
+	// installed names services whose dependencies the caller installed, so that the start does not.
+	installed map[string]bool
+	// rebuild names services whose images are built again without the cache.
+	rebuild map[string]bool
+}
+
+// upHeldWith is [Core.upHeld] with opts.
+func (c *Core) upHeldWith(
+	ctx context.Context,
+	row db.Workspace,
+	r contract.UpRequest,
+	restarting map[string]bool,
+	opts startOptions,
+) (contract.UpResult, error) {
 	l, err := c.load(ctx, row)
 	if err != nil {
 		return contract.UpResult{}, err
@@ -135,7 +158,10 @@ func (c *Core) upHeld(
 		return contract.UpResult{}, err
 	}
 
-	ru := &run{l: l, emit: r.Progress, flags: r.Env, causes: map[string]error{}, restarting: restarting}
+	ru := &run{
+		l: l, emit: r.Progress, flags: r.Env, causes: map[string]error{}, restarting: restarting,
+		installed: opts.installed, noCache: opts.rebuild,
+	}
 
 	if ru.paths, err = c.materialize(ctx, row.ID, row.Slug, r.Progress); err != nil {
 		return contract.UpResult{}, err
@@ -163,6 +189,9 @@ func (c *Core) upHeld(
 
 	c.ensureCA(ctx, l)
 	c.remoteStates(ctx, row, l.remotes, true)
+
+	c.warnPackages(ctx, ru, ownServices(l, services))
+
 	c.runUnits(ctx, ru, ownServices(l, services), filterOwn(resources, l.resources))
 
 	if err = c.applyRoutes(ctx); err != nil {
@@ -193,6 +222,16 @@ func (c *Core) Restart(ctx context.Context, r contract.UpRequest) (contract.UpRe
 
 // restartHeld is [Core.Restart] for a caller that holds the workspace.
 func (c *Core) restartHeld(ctx context.Context, row db.Workspace, r contract.UpRequest) (contract.UpResult, error) {
+	return c.restartHeldWith(ctx, row, r, startOptions{})
+}
+
+// restartHeldWith is [Core.restartHeld] with opts.
+func (c *Core) restartHeldWith(
+	ctx context.Context,
+	row db.Workspace,
+	r contract.UpRequest,
+	opts startOptions,
+) (contract.UpResult, error) {
 	// Before anything stops: a restart that cannot start again leaves the service running.
 	if err := c.checkRestart(ctx, row, r.Services); err != nil {
 		return contract.UpResult{}, err
@@ -210,7 +249,7 @@ func (c *Core) restartHeld(ctx context.Context, row db.Workspace, r contract.UpR
 		return contract.UpResult{}, err
 	}
 
-	return c.upHeld(ctx, row, r, restarting)
+	return c.upHeldWith(ctx, row, r, restarting, opts)
 }
 
 // markRestarting records the units a down of services (every unit when none) stops as restarting.
@@ -908,7 +947,12 @@ func (c *Core) runService(ctx context.Context, ru *run, name string) error {
 
 	_ = c.change(ctx, ru.emit, l.row.ID, typ, name, "starting "+name, noop)
 
-	if err = c.runBefore(ctx, engine, u, s.Setup, "setup of "+name); err != nil {
+	setup := s.Setup
+	if ru.installed[name] {
+		setup = l.base.Services[name].Setup
+	}
+
+	if err = c.runBefore(ctx, engine, u, setup, "setup of "+name); err != nil {
 		return err
 	}
 
@@ -984,6 +1028,17 @@ func hostPortString(loopback string, p int) string {
 // runBefore runs a one-off command for a service before it starts, its setup or a seed (what names it): on the host
 // in its directory with its env for a process, in a throwaway container of its image for a container.
 func (c *Core) runBefore(ctx context.Context, engine contract.Engine, u contract.Unit, command, what string) error {
+	return c.runBeforeTee(ctx, engine, u, command, what, nil)
+}
+
+// runBeforeTee is [Core.runBefore] that also writes what a command on the host prints to tee, when it is not nil.
+func (c *Core) runBeforeTee(
+	ctx context.Context,
+	engine contract.Engine,
+	u contract.Unit,
+	command, what string,
+	tee io.Writer,
+) error {
 	if command == "" {
 		return nil
 	}
@@ -1007,7 +1062,12 @@ func (c *Core) runBefore(ctx context.Context, engine contract.Engine, u contract
 	cmd.Dir = u.Dir
 	cmd.Env = hostproc.Environ(u.Env)
 
-	cmd.Stdout, cmd.Stderr = log, log
+	var out io.Writer = log
+	if tee != nil {
+		out = io.MultiWriter(log, tee)
+	}
+
+	cmd.Stdout, cmd.Stderr = out, out
 
 	if err = cmd.Run(); err != nil {
 		return fmt.Errorf("%s failed (%w); see %s", what, err, u.LogFile)

@@ -20,9 +20,10 @@ lo new <workspace> --template <template> [service=ref|repo=ref|service=<path>|se
 | Option | Description |
 | --- | --- |
 | `--attr strings` | unit.attribute=value for the remote of a service or resource, repeatable. |
+| `--context name` | The development name of the workspace, such as a ticket key, for external sources that match a context. |
 | `--env strings` | service.KEY=value that replaces the template's value, repeatable. |
 | `--isolation strings` | resource=instance\|database, repeatable. |
-| `--match word` | Take the one branch of each repo that has this word in its name. |
+| `--match word` | Take the one branch of each repo that has this word in its name, and use the word as the context. |
 | `--own strings` | Services that the template shares but this workspace runs itself. |
 | `--share strings` | Services that use a shared instance. |
 | `--template string` | The template the workspace copies. |

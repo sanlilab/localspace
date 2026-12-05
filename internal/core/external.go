@@ -2,6 +2,8 @@ package core
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"maps"
 	"net"
@@ -31,10 +33,21 @@ type noLinksKey struct{}
 // lead back to a workspace already starting does not start it again.
 type upChainKey struct{}
 
-// wanted is a workspace that a source looks for: its template, and the ref its service runs from.
+// wanted is a workspace that a source looks for: its template, and either the ref its service runs from or its
+// development context.
 type wanted struct {
 	template string
 	ref      string
+	context  string
+}
+
+// describe says which workspaces w stands for, after its template: "on main", or "in context ABC-123".
+func (w wanted) describe() string {
+	if w.context != "" {
+		return "in context " + w.context
+	}
+
+	return "on " + w.ref
 }
 
 // link is a service of another workspace that an external part reaches.
@@ -204,8 +217,14 @@ func (c *Core) tryWorkspace(
 	ws template.WorkspaceSource,
 	u remoteUse,
 ) (remoteUse, string, bool) {
-	w := wanted{template: ws.Template, ref: ws.Ref}
-	if w.ref == template.RefSame {
+	w := wanted{template: ws.Template, ref: ws.Ref, context: ws.Context}
+
+	switch {
+	case w.context == template.ContextSame && row.Context == "":
+		return u, fmt.Sprintf("%s has no context to match workspaces of %s with", row.Name, w.template), false
+	case w.context == template.ContextSame:
+		w.context = row.Context
+	case w.ref == template.RefSame:
 		w.ref = sameRef(sources, ws.Repo)
 	}
 
@@ -218,12 +237,13 @@ func (c *Core) tryWorkspace(
 
 	switch len(found) {
 	case 0:
-		if !e.Create {
-			return u, fmt.Sprintf("no workspace of %s on %s", w.template, w.ref), false
+		if !e.Create || w.context != "" {
+			return u, fmt.Sprintf("no workspace of %s %s", w.template, w.describe()), false
 		}
 
 		u.create = &w
-		u.problem = fmt.Sprintf("no workspace of %s runs %s on %s yet; lo up makes one", w.template, e.Service, w.ref)
+		u.problem = fmt.Sprintf("no workspace of %s runs %s %s yet; lo up makes one", w.template, e.Service,
+			w.describe())
 
 		return u, "", true
 	case 1:
@@ -234,8 +254,8 @@ func (c *Core) tryWorkspace(
 
 		return u, fmt.Sprintf("workspace %s does not run %s", found[0].Name, e.Service), false
 	default:
-		u.problem = fmt.Sprintf("workspaces %s all run %s of %s on %s; set %s to one of them with workspace:<name>",
-			strings.Join(workspaceNames(found), ", "), e.Service, w.template, w.ref, name)
+		u.problem = fmt.Sprintf("workspaces %s all run %s of %s %s; set %s to one of them with workspace:<name>",
+			strings.Join(workspaceNames(found), ", "), e.Service, w.template, w.describe(), name)
 
 		return u, "", true
 	}
@@ -276,16 +296,15 @@ func sameRef(sources []db.Source, repo string) string {
 	return ""
 }
 
-// findWorkspaces are the workspaces other than self of template w.template whose service runs from w.ref.
+// findWorkspaces are the workspaces other than self of template w.template that have service: those whose service
+// runs from w.ref, or those in context w.context.
 func (c *Core) findWorkspaces(
 	ctx context.Context,
 	self db.Workspace,
 	w wanted,
 	service string,
 ) ([]db.Workspace, error) {
-	q := c.store.Q()
-
-	rows, err := q.ListWorkspaces(ctx)
+	rows, err := c.store.Q().ListWorkspaces(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("read workspaces: %w", err)
 	}
@@ -297,19 +316,49 @@ func (c *Core) findWorkspaces(
 			continue
 		}
 
-		sources, srcErr := q.ListSources(ctx, row.ID)
-		if srcErr != nil {
-			return nil, fmt.Errorf("read sources of %s: %w", row.Name, srcErr)
+		found, matchErr := c.matches(ctx, row, w, service)
+		if matchErr != nil {
+			return nil, matchErr
 		}
 
-		if slices.ContainsFunc(sources, func(s db.Source) bool {
-			return s.Ref == w.ref && slices.Contains(servicesOf(s), service)
-		}) {
+		if found {
 			out = append(out, row)
 		}
 	}
 
 	return out, nil
+}
+
+// matches reports whether workspace row, of the template w asks for, has service in the context or on the ref w asks
+// for.
+func (c *Core) matches(ctx context.Context, row db.Workspace, w wanted, service string) (bool, error) {
+	q := c.store.Q()
+
+	if w.context != "" {
+		if row.Context != w.context {
+			return false, nil
+		}
+
+		_, err := q.GetUnit(ctx, db.GetUnitParams{Owner: row.ID, Name: service})
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+
+		if err != nil {
+			return false, fmt.Errorf("read units of %s: %w", row.Name, err)
+		}
+
+		return true, nil
+	}
+
+	sources, err := q.ListSources(ctx, row.ID)
+	if err != nil {
+		return false, fmt.Errorf("read sources of %s: %w", row.Name, err)
+	}
+
+	return slices.ContainsFunc(sources, func(s db.Source) bool {
+		return s.Ref == w.ref && slices.Contains(servicesOf(s), service)
+	}), nil
 }
 
 // withLink is u reaching service e.Service of workspace target, or a problem that says why it cannot.

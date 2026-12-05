@@ -153,4 +153,5 @@ type Workspace struct {
 	Status       string
 	CreatedAt    string
 	UpdatedAt    string
+	Context      string
 }

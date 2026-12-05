@@ -261,6 +261,70 @@ lo down workspace-2
 Do not use `--force` when a consumer runs. The consumer fails when its backend stops. A coding agent must get your agreement before it uses `--force`.
 :::
 
+## Match by development context
+
+Branch names of related repositories are frequently different. The frontend can be on `feature/ABC-123-ui` and the backend on `ABC-123-api`. `ref: same` does not pair them, because the two names are different. A development context pairs them: a name that you give to the workspaces that belong to one piece of work.
+
+Give the same context to the frontend and to the backend:
+
+```sh
+lo new back-abc --template backend --context ABC-123 api=ABC-123-api
+lo new front-abc --template frontend --context ABC-123 web=feature/ABC-123-ui
+```
+
+`--match ABC-123` also sets the context to the word `ABC-123`. `--context` wins when you give the two. Use `lo set front-abc --context ABC-124` to change the context. An empty name clears it. `lo ls`, the MCP tool `workspaces` and the dashboard show the context.
+
+A source with `context: same` finds the workspace of the other template that has the same context as the consumer. It does not read the branch.
+
+```yaml title="~/.localspace/templates/frontend/localspace.yaml"
+external:
+  api:
+    from:
+      - workspace: { template: backend, context: same }
+      - { name: preprod, url: "https://api.preprod.acme.com", ready: /health }
+    service: api
+```
+
+A context also finds a workspace that has no repository. For example, a template can hold only the databases that a piece of work shares. Give its workspace the context with `--context ABC-123`, and a source that has `context: same` reaches it.
+
+### Use the local backend when it runs, and preprod when it does not
+
+The part above has no `start`, and `start` is `false` by default. So `lo up` does not start the backend workspace. These rules apply:
+
+1. If the backend workspace of the context runs `api`, the frontend uses it.
+2. If that workspace is stopped, the source is not available. The frontend uses the next source, which is preprod. Nothing starts.
+3. If no workspace has the context, the frontend also uses preprod.
+
+A running service keeps the address that it started with. After you start the backend, restart the service of the frontend to use it: `lo restart front-abc --service web`.
+
+### Take the context from a branch
+
+In worktree mode, `lo up` makes the workspace from the branch of the worktree. Set the machine setting `context_pattern` to take the context from the branch name. With `context_pattern: '[A-Z]+-\d+'`, the branches `feature/ABC-123-ui` and `ABC-123-api` give the context `ABC-123`. See [context pattern](/localspace/reference/config/#context-pattern).
+
+## Share a part between templates
+
+Some templates can use the same backend. Write its `external` part one time in a shared file, and include the file:
+
+```yaml title="~/.localspace/templates/_shared/backend.yaml"
+external:
+  api:
+    from:
+      - workspace: { template: backend, context: same }
+      - { name: preprod, url: "https://api.preprod.acme.com" }
+    service: api
+```
+
+```yaml title="~/.localspace/templates/frontend/localspace.yaml"
+include: [../_shared/backend.yaml]
+
+external:
+  api: { start: true }
+```
+
+The frontend gets the two sources of the shared file. The `api` of the frontend replaces the field `start` only. A different template that includes the file does not get `start: true`. localspace does not read the directory `_shared` as a template, because its name starts with `_`. See [include shared parts](/localspace/reference/template/#include-shared-parts).
+
+A problem in the shared file shows the path of that file and the line of the problem, and not the path of the template.
+
 ## Use worktree mode
 
 In worktree mode, each repository has a `.localspace.yaml` file. The name of the template is the name of the directory of the repository. In this example, the repositories are `shop-api` and `shop-web`.
@@ -318,4 +382,5 @@ The match uses the template and the ref, and not the names. The workspace `featu
 - [Template reference](/localspace/reference/template/#external-parts) gives the fields of `external`.
 - [References](/localspace/reference/references/#linked-parts) tells the values of a reference to a linked part.
 - [Use services that run elsewhere](/localspace/guides/remote-services/) tells how remotes work.
+- [Config reference](/localspace/reference/config/#context-pattern) gives the setting `context_pattern`.
 - [Select branches](/localspace/guides/branches/) tells how `--match` and the pairs work.

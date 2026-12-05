@@ -25,6 +25,7 @@ export function WorkspaceHeader({ workspace: w }: { workspace: c.Workspace }) {
           </div>
           <p className="text-sm text-muted-foreground">
             {w.template} · {w.mode} mode · id {w.id}
+            {w.context !== undefined && ` · context ${w.context}`}
           </p>
         </div>
         <WorkspaceActions name={w.name} />

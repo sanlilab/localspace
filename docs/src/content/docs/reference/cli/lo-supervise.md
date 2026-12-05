@@ -9,6 +9,8 @@ sidebar:
 
 Watch the running workspaces and the shared instances. A service with `restart: on-failure` that exits starts again. A service with `health` gets a check, and shows as healthy or unhealthy. A service that you stopped stays stopped. A desktop notification tells you when a service fails, turns unhealthy, uses too much memory, or is healthy again. Set `notify: {enabled: false}` in the machine settings to turn the notifications off.
 
+When a lockfile that a service watches changes, it installs the dependencies again and starts the service again.
+
 One supervisor runs on a machine. `lo ui` and `lo mcp` start one when none runs. Use this command to run
 it alone, in a terminal, or from launchd or systemd. When a different supervisor holds the machine, this one
 waits and takes over when that one stops.

@@ -108,6 +108,7 @@ export function WorkspaceTable({
               </Link>
               <div className="max-w-64 truncate text-xs text-muted-foreground">
                 {w.template} · {refs(w)}
+                {w.context !== undefined && ` · ${w.context}`}
               </div>
               <StaleServices workspace={w} />
             </TableCell>

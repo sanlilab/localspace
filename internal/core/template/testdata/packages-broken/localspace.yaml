@@ -1,0 +1,29 @@
+repos:
+  app: ~/code/app
+  libs: ~/code/libs
+
+services:
+  api:
+    repo: app
+    dir: apps/api
+    run: process
+    watch: [pnpm-lock.yaml, ../../../escape.lock, "[x"]
+  jobs:
+    repo: app
+    run: container
+    oneshot: true
+    watch: false
+  cache:
+    image: redis:8
+    watch: [go.sum]
+
+packages:
+  shared-lib:
+    repo: libs
+    path: ../elsewhere
+    consumers: [api, cache, ghost]
+  orphan:
+    repo: nope
+  lonely:
+    repo: libs
+    consumers: [api]

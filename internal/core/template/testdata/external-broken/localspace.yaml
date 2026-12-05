@@ -26,3 +26,9 @@ external:
     from:
       - url: https://search.acme.com
     start: true
+  billing:
+    from:
+      - workspace: {template: backend, context: same, ref: main}
+      - workspace: {template: backend, context: "ABC 1"}
+      - workspace: {template: backend}
+    service: api

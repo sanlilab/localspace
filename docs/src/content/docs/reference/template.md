@@ -35,7 +35,9 @@ Relative paths in the file, such as a seed file, start at the directory of the t
 | `https`     | boolean                          | The machine setting [`proxy.https`](/localspace/reference/config/#proxy) | Set to `true` or `false` to select the scheme of the public URLs of the workspaces of this template.                                                                                          |
 | `domains`   | list of strings                  | none                                                                     | The domains of the `host` names of the services. See [domains](#domains).                                                                                                                     |
 | `services`  | mapping of name to service       | none                                                                     | The processes and containers of the system. See [services](#services).                                                                                                                        |
+| `packages`  | mapping of name to package       | none                                                                     | Code of a repository that services use, which they follow when it changes. See [packages](#packages).                                                                                         |
 | `resources` | mapping of name to resource      | none                                                                     | The stateful dependencies of the system. See [resources](#resources).                                                                                                                         |
+| `include`   | list of paths                    | none                                                                     | Files with `external` parts that the template reuses. See [include shared parts](#include-shared-parts).                                                                                      |
 | `external`  | mapping of name to external part | none                                                                     | The parts that the services use and that are external to the workspace, with no local service or resource. Each part is a remote or a list of sources. See [external parts](#external-parts). |
 
 An empty file is a problem. A service, a resource and a part of `external` must not have the same name, because a reference to it is then ambiguous.
@@ -129,6 +131,7 @@ A service runs in one of two ways:
 | `limits`                                                                                    | mapping                                     | none                                                         | The most memory and CPUs that the service can use. See [limits](#limits).                                                                                                           |
 | `on_switch`                                                                                 | `restart`, `rebuild` or `none`              | `restart`                                                    | The action that `lo set` takes to a running service when the code changes. Invalid with `image`.                                                                                    |
 | `rebuild_on`                                                                                | list of strings                             | none                                                         | Paths that make `lo set` rebuild the service when they change. Invalid with `image`.                                                                                                |
+| `watch`                                                                                     | list of strings or `false`                  | The lockfiles that discovery finds                           | The files that make localspace install the dependencies again and start the service again when they change. See [watch](#watch). Invalid with `image` and with `oneshot`.           |
 | `shareable`                                                                                 | boolean                                     | `false`                                                      | Let workspaces share one instance of the service.                                                                                                                                   |
 | `shared`                                                                                    | boolean                                     | `false`                                                      | Share one instance by default. It implies `shareable`.                                                                                                                              |
 | `mounts`                                                                                    | mapping of resource name to path            | none                                                         | Volumes to mount in the container. The service must run as a container. See [mounts](#mounts).                                                                                      |
@@ -373,6 +376,25 @@ A name has letters, digits and `_`, and it does not start with a digit. It must 
 
 An entry of `rebuild_on` is a path pattern, such as `package-lock.json` or `db/*.sql`. An entry that ends with `/` matches each path in that directory. With `on_switch: none`, a running service does not change. See [`lo set`](/localspace/reference/cli/lo-set/).
 
+### Watch
+
+A supervisor watches the dependency files of each running service that has a source. When one of them changes, localspace installs the dependencies again and starts the service again. A supervisor runs when you use `lo ui`, `lo supervise` or `lo mcp`.
+
+`watch` is a list of patterns that start at the directory of the service. A `*` matches in one path element. A pattern can go up with `..`, but it must stay in the repository. `watch: false` turns the watch off.
+
+A service without `watch` watches the lockfiles that discovery finds in its directory. These are `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `uv.lock`, `poetry.lock`, `requirements*.txt`, `Pipfile.lock`, `go.sum`, `Gemfile.lock` and `composer.lock`.
+
+When a watched file changes, the supervisor does these steps:
+
+1. It waits until the files stay the same for 2 seconds. A branch switch or a pull writes many files, and it makes one install.
+2. It runs the install step of the service. Services in the same directory with the same install step share one install, and it runs one time.
+3. It starts each service again. The start runs the `setup` of the template, and it does not run the install step again.
+4. It writes an event, for example `pnpm-lock.yaml changed; reinstalled and restarted web`.
+
+If the install fails, localspace does not start the service again. The service stops and shows `failed`. The event has the end of the install output and the command `lo restart <workspace> --service <service>`. A notification gives the same command.
+
+A container service has no install step. A change makes localspace build the image again and start the container. The build uses the cache, unless a changed path matches `rebuild_on`.
+
 ### Host
 
 `host` gives one exposed service a name that is not the machine pattern, for example `front.{workspace}.acme.com`. `${front.public_url}` and the route of the proxy use this name. A service without `host` keeps the name of the machine settings.
@@ -477,7 +499,50 @@ services:
 - A reference in `env` must name a service or a resource of the template. The attribute must be one that the service or the resource has. See [references](/localspace/reference/references/).
 - An item in `depends_on` must name a service or a resource of the template, and `depends_on` must not make a cycle.
 - `install` is invalid with `image` and with `run: container`.
+- `watch` is invalid with `image` and with `oneshot`. A pattern must be valid and must stay in the repository.
 - A [container option](#container-options) is invalid on a service that does not set `image` or `run: container`. `entrypoint` and `args` are invalid with `command`. A `working_dir` or a volume `target` that is not an absolute path is a problem. A port of `publish` must not be the `port` of the service, and must not be in the list two times.
+
+## Packages
+
+A package is code in a repository that services use, for example a Python package that two services import. The key in `packages` is the name of the package.
+
+```yaml
+packages:
+  shared-lib:
+    repo: libs
+    path: python/shared
+    consumers: [api, worker]
+```
+
+| Field       | Type            | Default              | Meaning                                                                                         |
+| ----------- | --------------- | -------------------- | ----------------------------------------------------------------------------------------------- |
+| `repo`      | string          | none                 | The name of a repo in `repos`. It can be the repo of the consumers. Necessary in template mode. |
+| `path`      | string          | The root of the repo | The directory of the package in the repo. It must stay in the repository.                       |
+| `consumers` | list of strings | none                 | The services that use the package. Each one must run from a source. At least one is necessary.  |
+
+In worktree mode, the package is in the worktree, and `repo` is invalid.
+
+### Follow a package
+
+The supervisor looks at the directory of the package for each workspace that runs a consumer.
+
+- A change in a source file starts each running consumer again. A file is a source file when it is not a manifest or a lockfile. The supervisor does not look at hidden files, compiled files, `.git`, `node_modules`, `__pycache__`, `.venv`, `dist`, `build` and `*.egg-info`.
+- A change in a manifest or a lockfile in the top directory of the package installs the dependencies of each consumer again. Then the consumer starts again. The manifests are `pyproject.toml`, `setup.cfg`, `setup.py`, `package.json`, `go.mod`, `Gemfile` and `composer.json`. The lockfiles are those of [watch](#watch). The install follows the rules of `watch`, with the same wait of 2 seconds.
+
+Use a `path` that is the directory of the package. A `path` at the root of a large repository makes the supervisor look at many files.
+
+### Check at start
+
+`lo up` checks each consumer that it starts. It shows a warning with the way to fix the problem, and it starts the service.
+
+- The consumer must run the code of the checkout of the workspace. A Python venv must not hold an installed copy of the package, or an editable install of other code. The venv is `.venv` or `venv` in the directory of the consumer, or above it. The fix is `pip install -e <path>` in the venv. In `node_modules`, the package must be a link to the checkout.
+- The language must be a version that the package supports. localspace compares `requires-python` or `python_requires` with the Python of the venv, or `python3`. It compares `engines.node` with `node`.
+
+### Problems in a package
+
+- In template mode, `repo` is necessary and must be in `repos`. In worktree mode, `repo` is invalid.
+- `path` must stay in the repository.
+- `consumers` must list at least one service. Each item must name a service of the template that runs from a source, not an `image`.
 
 ## Resources
 
@@ -628,7 +693,8 @@ A workspace source finds a workspace by its template and its ref, and not by its
 | Field      | Type   | Default | Meaning                                                                                                                                                  |
 | ---------- | ------ | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `template` | string | none    | The name of the template of the workspace. In worktree mode, the name of the template is the name of the directory of the repository. Necessary.         |
-| `ref`      | string | none    | `same`, or a branch such as `main`. Necessary. `same` is the branch that the workspace of the consumer runs.                                             |
+| `ref`      | string | none    | `same`, or a branch such as `main`. `same` is the branch that the workspace of the consumer runs. Give a `ref` or a `context`, and not the two.          |
+| `context`  | string | none    | `same`, or a fixed development context such as `ABC-123`. `same` is the context of the workspace of the consumer. Give a `ref` or a `context`.           |
 | `repo`     | string | none    | The repository of the consumer. `ref: same` reads the branch of this repository. Use it in template mode when the template has more than one repository. |
 
 These rules apply:
@@ -637,6 +703,9 @@ These rules apply:
 - If more than one workspace matches, the part is unresolved. The message tells you to select one with `workspace:<name>`.
 - A workspace source is available when its service runs. It is also available when the part has `start: true`.
 - With `create: true`, the first workspace source that finds no workspace makes one. localspace does not try the next sources. The workspace has the name of the ref, or `<template>--<ref>` when a workspace has that name.
+- A source with `context` finds the workspaces of the template that have this context and the `service`. It also finds a workspace that has no repository, such as one that only has resources of the infrastructure. See [development context](/localspace/guides/linked-workspaces/#match-by-development-context).
+- If the workspace of the consumer has no context, a source with `context: same` is not available.
+- `create` does not work with a source that has a `context`, because there is no ref to make the workspace on.
 - `repo` is a problem with a `ref` other than `same`. `repo` is also a problem in worktree mode, where `ref: same` reads the branch of the worktree.
 
 #### Remote source
@@ -651,6 +720,37 @@ A remote source is a remote of the part. It has these fields:
 | `attrs` | mapping of string to string | none    | The attributes of this source. They replace the `attrs` of the part.                                                               |
 
 A remote source is available when it has no `ready`, or when its `ready` check answers.
+
+### Include shared parts
+
+Some templates can use the same backend. To write its `external` part one time, put it in a shared file and name the file in `include`.
+
+```yaml title="~/.localspace/templates/_shared/backend.yaml"
+external:
+  api:
+    from:
+      - workspace: { template: backend, context: same }
+      - { name: preprod, url: "https://api.preprod.acme.com", attrs: { key: "${secret:backend/preprod_key}" } }
+    service: api
+```
+
+```yaml title="~/.localspace/templates/frontend/localspace.yaml"
+include: [../_shared/backend.yaml]
+
+external:
+  api: { start: false }
+```
+
+These rules apply:
+
+- A path in `include` starts at the directory of the file that has the `include`. A path that starts with `~/` is in your home directory.
+- An included file has `external` and no other key. Any other key is a problem, with the path and the line of the included file.
+- The `external` parts of the template replace the parts of the included files field by field. A field that the template gives replaces the included field. The `attrs` of the template add to the included `attrs`, and a name that is in the two takes the value of the template. The list `from` is one field: a `from` in the template replaces the full included list.
+- When a template has more than one file in `include`, a file after it replaces the earlier files in the same way.
+- A change in a template does not change a different template that includes the same file.
+- A problem in an included file shows the path of that file and its line, such as `_shared/backend.yaml:4:9`.
+- localspace does not read a directory of templates that has a name that starts with `_` as a template. A file in it is not a template. Do not start the name of a template with `_`.
+- The choices of a workspace, such as `api=remote:preprod`, do not change.
 
 ### Values of a reference
 
@@ -674,7 +774,8 @@ The `from` list gives the default order. Each workspace can select a different s
 - A part must not have the name of a service or a resource.
 - A part with `from` must not have `url` or `ready` at its top level. Put them on a source.
 - A source with `workspace` must not have `url`, `ready`, `name` or `attrs`.
-- A workspace source must have `template` and `ref`.
+- A workspace source must have `template`, and a `ref` or a `context`. It must not have the two. A `context` must be `same` or a name of letters, digits, dots, dashes and underscores.
+- `create` must have a workspace source with a `ref`.
 - `ref: same` in a template with more than one repository must have `repo`. `repo` must name a repository of the template.
 - Two remote sources of a part must not have the same `name`.
 - A part with a workspace source must have `service`.

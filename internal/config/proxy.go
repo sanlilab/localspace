@@ -177,6 +177,10 @@ func SaveUsage(u UsageSettings) error { return saveSection("usage", u) }
 // SaveNotify writes n as the notify section of the settings file and keeps every other section, with its comments.
 func SaveNotify(n NotifySettings) error { return saveSection("notify", n) }
 
+// SaveContextPattern writes pattern as the context_pattern key of the settings file and keeps every other section,
+// with its comments.
+func SaveContextPattern(pattern string) error { return saveSection("context_pattern", pattern) }
+
 // saveSection writes v as the top-level key of the settings file, keeping the rest of it. A lock beside the file
 // holds from the read to the rename, across processes: two writers of different sections (the proxy settings, the
 // MCP switch) would otherwise each write back the other's section as it read it, undoing the other's change.

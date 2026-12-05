@@ -31,15 +31,33 @@ func (c *Core) Set(ctx context.Context, r contract.SetRequest) (contract.SetResu
 	}
 	defer unlock()
 
+	if r.Context != nil {
+		if err = c.setContext(ctx, row, *r.Context); err != nil {
+			return contract.SetResult{}, err
+		}
+
+		row.Context = *r.Context
+
+		if len(r.Picks) == 0 && len(r.Attrs) == 0 {
+			return c.contextResult(ctx, row)
+		}
+	}
+
 	l, err := c.load(ctx, row)
 	if err != nil {
 		return contract.SetResult{}, err
 	}
 
+	return c.switchSources(ctx, l, r)
+}
+
+// switchSources is lo set when it switches sources, or where a service, resource or external part runs, of the
+// workspace that l holds.
+func (c *Core) switchSources(ctx context.Context, l *loaded, r contract.SetRequest) (contract.SetResult, error) {
 	if len(r.Picks) == 0 && len(r.Attrs) == 0 {
 		return contract.SetResult{}, contract.Errorf(contract.Invalid,
 			"name what to switch: service=ref, repo=ref, service=remote:<name>, service=<url>, part=workspace:<name>, "+
-				"part=auto, or --attr")
+				"part=auto, --attr, or --context")
 	}
 
 	placed, err := splitPicks(l.base, r.Picks)
@@ -47,12 +65,12 @@ func (c *Core) Set(ctx context.Context, r contract.SetRequest) (contract.SetResu
 		return contract.SetResult{}, err
 	}
 
-	if row.Mode == contract.ModeWorktree && len(placed.refs) > 0 {
+	if l.row.Mode == contract.ModeWorktree && len(placed.refs) > 0 {
 		return contract.SetResult{}, contract.Errorf(contract.Invalid,
 			"%s runs from its own worktree; check out another branch there instead", r.Name)
 	}
 
-	if err = c.checkPins(ctx, row.Name, placed); err != nil {
+	if err = c.checkPins(ctx, l.row.Name, placed); err != nil {
 		return contract.SetResult{}, err
 	}
 

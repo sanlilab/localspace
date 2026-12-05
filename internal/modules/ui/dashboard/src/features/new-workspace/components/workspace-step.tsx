@@ -55,6 +55,13 @@ export function WorkspaceStep({ control, templates, loading }: WorkspaceStepProp
         placeholder="checkout-redesign"
         description="One word for a feature that spans repos: each repo takes its only branch whose name contains it, and the others stay on the default. The next step shows what each service takes."
       />
+      <TextField
+        control={control}
+        name="context"
+        label="Context"
+        placeholder="ABC-123"
+        description="A ticket key or another name that pairs this workspace with the workspaces of related repos. Empty uses the match word."
+      />
     </FieldGroup>
   )
 }

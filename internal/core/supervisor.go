@@ -134,10 +134,18 @@ type supervisor struct {
 	mu      sync.Mutex
 	watches map[string]*watch // "<workspace ID>/<unit>"
 	busy    map[string]bool   // workspace ID → a look at it has not finished
+	// deps are the dependency files of each workspace, by ID; installs are the locks of the environments that
+	// services share, by directory and install command.
+	deps     map[string]*depWatch
+	installs map[string]*sync.Mutex
+	now      func() time.Time
 }
 
 func newSupervisor(c *Core) *supervisor {
-	return &supervisor{c: c, watches: map[string]*watch{}, busy: map[string]bool{}}
+	return &supervisor{
+		c: c, watches: map[string]*watch{}, busy: map[string]bool{}, deps: map[string]*depWatch{},
+		installs: map[string]*sync.Mutex{}, now: time.Now,
+	}
 }
 
 // tick looks at every workspace and shared instance at the same time, apart from one that a look has not finished
@@ -245,6 +253,7 @@ func (s *supervisor) watchWorkspace(ctx context.Context, row db.Workspace) {
 	}
 
 	s.watchServices(ctx, l)
+	s.watchDeps(ctx, l)
 }
 
 // watchShared is [supervisor.watchWorkspace] for a shared instance: its services follow the restart, health and
@@ -470,21 +479,31 @@ func needsRestart(u db.Unit, unhealthy bool) bool {
 	return u.Status == contract.UnitExited || u.Status == contract.UnitMissing
 }
 
-// holdUnit takes the workspace of row and brings it in line with the machine, and returns it with the unit u as it is now;
-// false when another operation holds the workspace, which leaves the unit to it until the next look.
-func (c *Core) holdUnit(ctx context.Context, row db.Workspace, u db.Unit) (db.Workspace, db.Unit, func(), bool) {
+// tryHold takes the workspace of row and brings it in line with the machine; false when another operation holds
+// it, which leaves what the caller would do to the next look.
+func (c *Core) tryHold(ctx context.Context, row db.Workspace) (db.Workspace, func(), bool) {
 	unlock, ok, err := state.TryLock(c.home, row.ID)
 	if err != nil || !ok {
-		return row, u, nil, false
+		return row, nil, false
 	}
 
 	if row, err = c.reconcileHeld(ctx, row); err != nil || row.Status == contract.StatusBroken {
 		unlock()
 
+		return row, nil, false
+	}
+
+	return row, unlock, true
+}
+
+// holdUnit is [Core.tryHold] that also returns the unit u as it is now.
+func (c *Core) holdUnit(ctx context.Context, row db.Workspace, u db.Unit) (db.Workspace, db.Unit, func(), bool) {
+	row, unlock, ok := c.tryHold(ctx, row)
+	if !ok {
 		return row, u, nil, false
 	}
 
-	u, err = c.store.Q().GetUnit(ctx, db.GetUnitParams{Owner: u.Owner, Name: u.Name})
+	u, err := c.store.Q().GetUnit(ctx, db.GetUnitParams{Owner: u.Owner, Name: u.Name})
 	if err != nil {
 		unlock()
 

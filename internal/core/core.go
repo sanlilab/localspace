@@ -188,7 +188,8 @@ func (c *Core) TemplateBranches(ctx context.Context, name, match string) ([]cont
 // findTemplate returns the directory of the template called name, refusing a name found in more than one template
 // directory rather than picking one.
 func (c *Core) findTemplate(name string) (string, error) {
-	if name == "" || strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
+	if name == "" || strings.ContainsAny(name, `/\`) || name == "." || name == ".." ||
+		strings.HasPrefix(name, template.SharedPrefix) {
 		return "", contract.Errorf(contract.Invalid, "%q is not a template name", name)
 	}
 

@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"database/sql"
@@ -107,6 +108,11 @@ func (c *Core) New(ctx context.Context, r contract.NewRequest) (contract.Workspa
 		return contract.Workspace{}, err
 	}
 
+	devContext := cmp.Or(r.Context, r.Match)
+	if err = checkContext(devContext); err != nil {
+		return contract.Workspace{}, err
+	}
+
 	dir, err := c.findTemplate(r.Template)
 	if err != nil {
 		return contract.Workspace{}, err
@@ -157,7 +163,7 @@ func (c *Core) New(ctx context.Context, r contract.NewRequest) (contract.Workspa
 	ws, err := c.create(ctx, creation{
 		name: r.Name, slug: slug, template: r.Template, dir: dir, file: file, mode: contract.ModeTemplate,
 		t: t, sources: sources, isolation: r.Isolation, env: r.Env, shared: shared,
-		remote: placed.remote, attrs: r.Attrs,
+		remote: placed.remote, attrs: r.Attrs, context: devContext,
 	})
 	if err != nil {
 		return ws, err
@@ -234,6 +240,8 @@ type creation struct {
 	// remotes.
 	remote map[string]remoteChoice
 	attrs  map[string]map[string]string
+	// context is the development context of the workspace.
+	context string
 }
 
 func (c *Core) create(ctx context.Context, cr creation) (contract.Workspace, error) {
@@ -301,6 +309,7 @@ func (c *Core) record(ctx context.Context, q *db.Queries, cr creation, plan unit
 	if err = q.InsertWorkspace(ctx, db.InsertWorkspaceParams{
 		ID: id, Name: cr.name, Slug: cr.slug, Template: cr.template, TemplateDir: cr.dir,
 		TemplateFile: cr.file, Mode: cr.mode, Status: contract.StatusCreated, CreatedAt: ts, UpdatedAt: ts,
+		Context: cr.context,
 	}); err != nil {
 		return fmt.Errorf("record workspace %s: %w", cr.name, err)
 	}
@@ -683,9 +692,17 @@ func (c *Core) workspaceRow(ctx context.Context, name string) (db.Workspace, err
 func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, error) {
 	q := c.store.Q()
 	ws := contract.Workspace{
-		ID: row.ID, Name: row.Name, Slug: row.Slug, Template: row.Template, Mode: row.Mode, Status: row.Status,
-		Sources: []contract.Source{}, Services: []contract.ServiceState{}, Resources: []contract.ResourceState{},
-		External: []contract.RemoteUnit{},
+		ID:        row.ID,
+		Name:      row.Name,
+		Slug:      row.Slug,
+		Template:  row.Template,
+		Mode:      row.Mode,
+		Status:    row.Status,
+		Context:   row.Context,
+		Sources:   []contract.Source{},
+		Services:  []contract.ServiceState{},
+		Resources: []contract.ResourceState{},
+		External:  []contract.RemoteUnit{},
 	}
 
 	sources, err := q.ListSources(ctx, row.ID)

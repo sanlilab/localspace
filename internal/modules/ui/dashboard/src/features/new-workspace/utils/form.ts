@@ -22,6 +22,10 @@ export const schema = z.object({
     .string()
     .regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/u, "Letters, digits, dots, dashes and underscores; up to 63"),
   match: z.string(),
+  // The core's development context rule (internal/core/context.go); empty takes the match word.
+  context: z
+    .string()
+    .regex(/^([A-Za-z0-9][A-Za-z0-9._-]{0,62})?$/u, "Letters, digits, dots, dashes and underscores; up to 63"),
   // Keyed by repo, resource and service; a field the user never touched has no entry.
   picks: z.record(z.string(), z.string().optional()),
   isolation: z.record(z.string(), z.string().optional()),
@@ -115,6 +119,7 @@ export function request(form: Form, template: c.TemplateSummary, offered: string
     name: form.name,
     template: form.template,
     match: form.match.trim(),
+    context: form.context.trim(),
     picks,
     isolation,
     share,

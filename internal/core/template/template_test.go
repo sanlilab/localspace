@@ -175,7 +175,8 @@ func TestRemoteMistakesAreReportedAtTheirLines(t *testing.T) {
 // External parts whose sources cannot work are reported at their lines: a url beside from, a source that is a
 // workspace and a url, a workspace source without its template, ref: same with several repos and no repo, repo with a
 // fixed ref, two sources of one name, a workspace source with no service, start without a workspace source, and an
-// attribute that a remote source does not give.
+// attribute that a remote source does not give, and a workspace source that gives a ref and a context, a context
+// that is not a name, or neither.
 func TestExternalMistakesAreReportedAtTheirLines(t *testing.T) {
 	t.Parallel()
 
@@ -197,6 +198,9 @@ func TestExternalMistakesAreReportedAtTheirLines(t *testing.T) {
 		{20, `repo says whose branch ref: same reads; ref main needs none`},
 		{23, `api names two sources "staging"`},
 		{26, `service, start and create go with a workspace source in from`},
+		{31, `a workspace source matches by ref or by context, not both`},
+		{32, `"ABC 1" is not a context`},
+		{33, `a workspace source needs a ref`},
 	}
 
 	if len(report.Problems) != len(want) {
@@ -282,6 +286,43 @@ func TestSupervisionMistakesAreReportedAtTheirLines(t *testing.T) {
 		{33, `version "soon" is not a constraint`},
 		{34, `memory "lots" is not a size`},
 		{34, `cpus must be more than zero`},
+	}
+
+	if len(report.Problems) != len(want) {
+		t.Fatalf("got %d problems, want %d: %+v", len(report.Problems), len(want), report.Problems)
+	}
+
+	for i, w := range want {
+		if p := report.Problems[i]; p.Line != w.line || !strings.Contains(p.Message, w.msg) {
+			t.Errorf("problem %d: got line %d %q, want line %d %q", i, p.Line, p.Message, w.line, w.msg)
+		}
+	}
+}
+
+// Watch and packages that cannot work are reported at their lines: globs that leave the repository or are no
+// pattern, a watch on a oneshot or an image, a package of an unknown repo or outside its repo, and consumers that
+// do not exist or run an image.
+func TestWatchAndPackageMistakesAreReportedAtTheirLines(t *testing.T) {
+	t.Parallel()
+
+	report, err := template.Validate("testdata/packages-broken", builtins())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []struct {
+		line int
+		msg  string
+	}{
+		{10, `glob "../../../escape.lock" must stay inside the repository`},
+		{10, `glob "[x" is not a pattern`},
+		{15, `a oneshot runs to completion; watch is for a service that keeps running`},
+		{18, `watch is for services built from a source`},
+		{23, `path "../elsewhere" must stay inside the repository`},
+		{24, `"cache" runs the image redis:8`},
+		{24, `unknown service "ghost"`},
+		{26, `unknown repo "nope"`},
+		{26, `package "orphan" needs consumers`},
 	}
 
 	if len(report.Problems) != len(want) {

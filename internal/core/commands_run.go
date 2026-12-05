@@ -472,8 +472,9 @@ func sharedCommand(i do.Injector) *cobra.Command {
 
 func setCommand(i do.Injector) *cobra.Command {
 	var (
-		req   contract.SetRequest
-		attrs []string
+		req        contract.SetRequest
+		attrs      []string
+		devContext string
 	)
 
 	cmd := &cobra.Command{
@@ -496,6 +497,10 @@ func setCommand(i do.Injector) *cobra.Command {
 					return contract.SetResult{}, err
 				}
 
+				if cmd.Flags().Changed("context") {
+					req.Context = &devContext
+				}
+
 				return c.Set(cmd.Context(), req)
 			}),
 			func(w io.Writer, r contract.SetResult) error {
@@ -507,6 +512,8 @@ func setCommand(i do.Injector) *cobra.Command {
 	}
 
 	cmd.Flags().BoolVar(&req.Force, "force", false, "replace owned worktrees even with uncommitted or unpushed work")
+	cmd.Flags().StringVar(&devContext, "context", "",
+		"the development `name` of the workspace, such as a ticket key, and an empty name clears it")
 	cmd.Flags().StringArrayVar(&attrs, "attr", nil,
 		"unit.attribute=value for the remote of a service or resource, repeatable")
 

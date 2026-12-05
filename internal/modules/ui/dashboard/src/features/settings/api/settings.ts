@@ -39,6 +39,11 @@ export function useSetNotify() {
   return useSaveSettings((n: c.NotifyConfig) => api.setNotify(n), [])
 }
 
+/** useSetContext saves the pattern that takes the development context of a worktree workspace from its branch. */
+export function useSetContext() {
+  return useSaveSettings((x: c.ContextConfig) => api.setContext(x), [])
+}
+
 /** useSetSupervisor installs the supervisor as a service that starts at login, or removes the service. */
 export function useSetSupervisor() {
   return useSaveSettings((s: c.SupervisorConfig) => api.setSupervisor(s), [])

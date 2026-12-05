@@ -134,13 +134,7 @@ func checkBin(ctx context.Context, s Spec) string {
 		return ""
 	}
 
-	// Only go gives its version to a command and not to a flag.
-	args := []string{"--version"}
-	if s.Bin == "go" {
-		args = []string{"version"}
-	}
-
-	out, _ := output(ctx, path, args...)
+	out, _ := output(ctx, path, versionArgs(s.Bin)...)
 
 	return versionProblem(s, out)
 }
@@ -200,6 +194,27 @@ func versionProblem(s Spec, out string) string {
 	}
 
 	return ""
+}
+
+// Version is the version that the program bin, a name or a path, tells; empty when it is not there or tells none.
+func Version(ctx context.Context, bin string) string {
+	path, err := exec.LookPath(bin)
+	if err != nil {
+		return ""
+	}
+
+	out, _ := output(ctx, path, versionArgs(bin)...)
+
+	return versionPattern.FindString(out)
+}
+
+// versionArgs ask the program bin for its version: only go gives it to a command and not to a flag.
+func versionArgs(bin string) []string {
+	if bin == "go" {
+		return []string{"version"}
+	}
+
+	return []string{"--version"}
 }
 
 // hintOf is how to meet s: its hint, else what its kind suggests.

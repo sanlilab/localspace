@@ -105,6 +105,8 @@ type Settings struct {
 	Usage UsageConfig `json:"usage"`
 	// Notify is whether the supervisor shows desktop notifications.
 	Notify NotifyConfig `json:"notify"`
+	// Context is how a worktree workspace gets its development context.
+	Context ContextConfig `json:"context"`
 	// Supervisor is the supervisor as a service that starts at login.
 	Supervisor SupervisorService `json:"supervisor"`
 	// PortNotes say why the proxy listens on other ports than the settings name, such as another program holding
@@ -124,6 +126,12 @@ type CAStatus struct {
 	Setup string `json:"setup"`
 	// Runs is what Setup runs with sudo, shown so nobody types their password blind.
 	Runs string `json:"runs,omitempty"`
+}
+
+// ContextConfig is how a workspace of a git worktree gets its development context.
+type ContextConfig struct {
+	// Pattern is a regular expression: the first match in the branch name is the context. Empty gives no context.
+	Pattern string `json:"pattern"`
 }
 
 // NotifyConfig is whether the supervisor shows a desktop notification when a service gives up, turns unhealthy,

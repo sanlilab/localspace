@@ -511,9 +511,11 @@ ports     http %d, https %d, dns %d
 example   %s
 usage     %s
 notify    %s
+context   %s
 `, p.Provider, p.Address, p.Domain, p.Host, p.HTTPS, p.IP, p.HTTPPort, p.HTTPSPort, p.DNSPort, s.Example,
 		map[bool]string{true: "recorded", false: "not recorded"}[s.Usage.Record],
-		map[bool]string{true: "on", false: "off"}[s.Notify.Enabled])
+		map[bool]string{true: "on", false: "off"}[s.Notify.Enabled],
+		cmp.Or(s.Context.Pattern, "none"))
 	if err != nil {
 		return err
 	}

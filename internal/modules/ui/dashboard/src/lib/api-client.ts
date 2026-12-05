@@ -135,6 +135,7 @@ export const api = {
   addDomain: (name: string) => request<c.Settings>("PUT", `/api/settings/dns/domains/${enc(name)}`),
   setUsage: (u: c.UsageConfig) => request<c.Settings>("PUT", "/api/settings/usage", u),
   setNotify: (n: c.NotifyConfig) => request<c.Settings>("PUT", "/api/settings/notify", n),
+  setContext: (x: c.ContextConfig) => request<c.Settings>("PUT", "/api/settings/context", x),
   setSupervisor: (s: c.SupervisorConfig) => request<c.Settings>("PUT", "/api/settings/supervisor", s),
   restartProxy: () => request<c.ProxyRestart>("POST", "/api/settings/proxy/restart"),
   about: (check: boolean) => request<c.About>("GET", `/api/about${check ? "?check=true" : ""}`),

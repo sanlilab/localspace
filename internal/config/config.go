@@ -20,19 +20,22 @@ import (
 
 // Settings are ~/.localspace/config.yaml.
 type Settings struct {
-	Engines   Engines                     `yaml:"engines"`
-	Proxy     ProxySettings               `yaml:"proxy"`
-	DNS       DNSSettings                 `yaml:"dns"`
-	UI        UISettings                  `yaml:"ui"`
-	MCP       MCPSettings                 `yaml:"mcp"`
-	Logs      LogSettings                 `yaml:"logs"`
-	Usage     UsageSettings               `yaml:"usage"`
-	Updates   UpdateSettings              `yaml:"updates"`
-	Notify    NotifySettings              `yaml:"notify"`
-	Secrets   string                      `yaml:"secrets"`
-	Ports     string                      `yaml:"ports"`
-	Templates []string                    `yaml:"templates"`
-	Resources map[string]ResourceDefaults `yaml:"resources"`
+	Engines Engines        `yaml:"engines"`
+	Proxy   ProxySettings  `yaml:"proxy"`
+	DNS     DNSSettings    `yaml:"dns"`
+	UI      UISettings     `yaml:"ui"`
+	MCP     MCPSettings    `yaml:"mcp"`
+	Logs    LogSettings    `yaml:"logs"`
+	Usage   UsageSettings  `yaml:"usage"`
+	Updates UpdateSettings `yaml:"updates"`
+	Notify  NotifySettings `yaml:"notify"`
+	// ContextPattern is a regular expression: in worktree mode the first match in the branch name is the
+	// development context of the workspace. Empty gives no context.
+	ContextPattern string                      `yaml:"context_pattern"`
+	Secrets        string                      `yaml:"secrets"`
+	Ports          string                      `yaml:"ports"`
+	Templates      []string                    `yaml:"templates"`
+	Resources      map[string]ResourceDefaults `yaml:"resources"`
 }
 
 // Engines choose what runs each kind of service.
@@ -116,6 +119,15 @@ type NotifySettings struct {
 // On reports whether notifications are on.
 func (n NotifySettings) On() bool {
 	return n.Enabled == nil || *n.Enabled
+}
+
+// ValidateContextPattern refuses a context_pattern that is not a regular expression.
+func ValidateContextPattern(pattern string) error {
+	if _, err := regexp.Compile(pattern); err != nil {
+		return fmt.Errorf("context_pattern %q is not a regular expression: %w", pattern, err)
+	}
+
+	return nil
 }
 
 // UpdateSettings choose whether a command looks for a newer release of localspace, at most once a day, and says so
@@ -242,6 +254,10 @@ func LoadFile(file string) (Settings, error) {
 	}
 
 	if err = s.DNS.Validate(s.Proxy); err != nil {
+		return Settings{}, contract.Errorf(contract.Invalid, "%s: %w", file, err)
+	}
+
+	if err = ValidateContextPattern(s.ContextPattern); err != nil {
 		return Settings{}, contract.Errorf(contract.Invalid, "%s: %w", file, err)
 	}
 

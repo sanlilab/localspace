@@ -12,7 +12,13 @@ func (c *Core) SetRemoteWait(d time.Duration) { c.remoteWait = d }
 // NewSupervisor returns a function that makes the supervisor look at every workspace once and waits until each look
 // has ended, for a test that drives the supervisor by hand.
 func (c *Core) NewSupervisor() func(context.Context) {
+	return c.NewSupervisorClock(time.Now)
+}
+
+// NewSupervisorClock is [Core.NewSupervisor] with a clock that a test sets, for the waits of the supervisor.
+func (c *Core) NewSupervisorClock(now func() time.Time) func(context.Context) {
 	s := newSupervisor(c)
+	s.now = now
 
 	return func(ctx context.Context) {
 		s.tick(ctx)

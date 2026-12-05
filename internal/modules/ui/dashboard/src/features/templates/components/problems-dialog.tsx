@@ -38,12 +38,15 @@ export function ProblemsDialog({ template, count }: { template: string; count: n
             <Table>
               <TableBody>
                 {r.problems.map((p) => (
-                  <TableRow key={`${String(p.line)}:${String(p.column ?? 0)}:${p.message}`}>
+                  <TableRow key={`${p.file ?? ""}:${String(p.line)}:${String(p.column ?? 0)}:${p.message}`}>
                     <TableCell className="font-mono text-xs tabular-nums">
                       {p.line}
                       {p.column !== undefined && `:${String(p.column)}`}
                     </TableCell>
-                    <TableCell className="font-mono text-xs">{p.path}</TableCell>
+                    <TableCell className="font-mono text-xs">
+                      {p.file !== undefined && <div className="text-muted-foreground">{p.file}</div>}
+                      {p.path}
+                    </TableCell>
                     <TableCell className="whitespace-normal">{p.message}</TableCell>
                   </TableRow>
                 ))}

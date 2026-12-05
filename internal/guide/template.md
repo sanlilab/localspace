@@ -8,9 +8,9 @@ Read the [template reference](https://sanlilab.github.io/localspace/reference/te
 
 There are two modes. The mode decides the file name.
 
-| Mode | File | Source of the code |
-| --- | --- | --- |
-| Template | `<template directory>/<name>/localspace.yaml` | Each service names a `repo` from `repos`. |
+| Mode     | File                                               | Source of the code                                       |
+| -------- | -------------------------------------------------- | -------------------------------------------------------- |
+| Template | `<template directory>/<name>/localspace.yaml`      | Each service names a `repo` from `repos`.                |
 | Worktree | `.localspace.yaml` at the root of a git repository | Each service runs from the worktree that holds the file. |
 
 - `lo template ls --json` lists the templates and the directory of each. If it finds none, it prints the directory that it searched. The name of the directory is the name of the template.
@@ -21,14 +21,16 @@ There are two modes. The mode decides the file name.
 
 ## The shape
 
-| Key | Meaning |
-| --- | --- |
-| `defaults.ref` | The branch that a repo uses when nothing else selects one. |
-| `repos` | Template mode only. Names of git repositories on this machine. A value is a path, or a mapping with `path` and `ref`. |
-| `services` | The processes and containers. Fields include `repo`, `port`, `expose`, `host`, `aliases` (fixed host names that `lo checkout` points to one workspace), `command`, `install`, `setup`, `ready`, `restart`, `health`, `requires`, `limits`, `env`, `depends_on`, `image`, `attrs`, `remotes` and `default`. A container also takes `platform`, `entrypoint`, `args`, `working_dir`, `publish`, `volumes`, `cap_add` and `oneshot` (a job such as a migration that runs to completion before the services that list it in `depends_on`). |
-| `resources` | The stateful dependencies. `kind` is `postgres`, `mongo`, `redis`, `s3` or `volume`. Fields include `version`, `seed`, `image` (for example `pgvector/pgvector:pg16`) and `remotes`. |
-| `external` | The parts that the services use and that are external to the workspace. A part is one remote, with a `url` and `attrs`. It can also have a list of sources in `from`, with `service`, `start` and `create`. A source is a service of a different workspace on this machine, or a remote. |
-| `domains` | The domains of the `host` names of the services. |
+| Key            | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `defaults.ref` | The branch that a repo uses when nothing else selects one.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `repos`        | Template mode only. Names of git repositories on this machine. A value is a path, or a mapping with `path` and `ref`.                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `services`     | The processes and containers. Fields include `repo`, `port`, `expose`, `host`, `aliases` (fixed host names that `lo checkout` points to one workspace), `command`, `install`, `setup`, `ready`, `restart`, `health`, `watch`, `requires`, `limits`, `env`, `depends_on`, `image`, `attrs`, `remotes` and `default`. A container also takes `platform`, `entrypoint`, `args`, `working_dir`, `publish`, `volumes`, `cap_add` and `oneshot` (a job such as a migration that runs to completion before the services that list it in `depends_on`). |
+| `packages`     | Code of a repository that services use. A mapping of name to `repo`, `path` (the directory of the package in the repo) and `consumers` (the services that use it). A change in a source file starts the consumers again. A change in a manifest or a lockfile also installs their dependencies again.                                                                                                                                                                                                                                           |
+| `resources`    | The stateful dependencies. `kind` is `postgres`, `mongo`, `redis`, `s3` or `volume`. Fields include `version`, `seed`, `image` (for example `pgvector/pgvector:pg16`) and `remotes`.                                                                                                                                                                                                                                                                                                                                                            |
+| `external`     | The parts that the services use and that are external to the workspace. A part is one remote, with a `url` and `attrs`. It can also have a list of sources in `from`, with `service`, `start` and `create`. A source is a service of a different workspace on this machine, or a remote.                                                                                                                                                                                                                                                        |
+| `include`      | Files, relative to this file, with `external` parts that the template reuses. An included file has `external` and no other key. The parts of the template replace the included parts field by field. A directory of templates that starts with `_` is not a template.                                                                                                                                                                                                                                                                           |
+| `domains`      | The domains of the `host` names of the services.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 A service that has a `port` listens on it. localspace selects a host port for each workspace, so two workspaces do not collide.
 
@@ -42,6 +44,8 @@ It gives the port to the service in the variable `$PORT`. For a process, `$PORT`
 
 `requires` lists the things that a service that runs as a process must find on this machine: `{bin: python3, version: ">=3.11"}`, `{lib: libpq}` or `{check: "pg_config --version", hint: "brew install libpq"}`. Each item can have a `hint`. Discovery adds the runtime and the package manager of the service. `lo up` and `lo restart` stop with a list of the missing items before they start a service. `lo up --check` makes the check and starts nothing.
 
+`watch` lists the files, relative to the directory of the service. When one of them changes, the supervisor installs the dependencies again and starts the service again. If you omit it, the service watches the lockfile that discovery finds. `watch: false` turns it off. If an install fails, the service stops and shows `failed`, and `lo restart <workspace> --service <service>` tries again. `lo up` warns when a consumer of a package runs an installed copy of it, or a Python or Node version that the package does not support.
+
 `limits: {memory: 512m, cpus: 1.5}` sets the most memory and CPUs that a service can use. Docker holds a container to the two limits. For a process, the supervisor stops the service when it uses more memory than the limit, and the cpus limit has no effect. `lo up` shows a warning for a limit that has no effect.
 
 `depends_on` is optional, also for an external part. Without it, a service starts after the services that it references. `lo up` also starts a linked workspace that a reference reaches, if the part has `start: true`. With `depends_on`, the service also does not start when the item fails or is not available.
@@ -54,16 +58,16 @@ The name of a service, a resource and a part of `external` must be different fro
 
 A reference is `${...}`. It works in the values of `env` of a service, and in the `url` and `attrs` of a remote.
 
-| Reference | Value |
-| --- | --- |
-| `${api.internal_url}` | The address with which a service reaches `api`. Use it between services. |
-| `${api.public_url}` | The URL that a browser uses. `api` must have `expose: true`. |
-| `${api.websocket_url}` | `public_url` with `wss` or `ws`, for a WebSocket from a browser. `${api.internal_websocket_url}` is `internal_url` with `ws`. |
-| `${db.url}` | The URL of a resource. A `postgres` resource also has `host`, `port`, `name` and `readonly_url`. |
-| `${stripe.key}` | The attribute `key` of `external.stripe`, or of an `attrs` entry. |
-| `${secret:stripe/test_key}` | A secret. Set it with `lo secret set <path>`. Do not write a secret in the file. |
-| `${env:NAME}` | A variable of the environment of `lo`. |
-| `${workspace.name}` | The name of the workspace. |
+| Reference                   | Value                                                                                                                         |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `${api.internal_url}`       | The address with which a service reaches `api`. Use it between services.                                                      |
+| `${api.public_url}`         | The URL that a browser uses. `api` must have `expose: true`.                                                                  |
+| `${api.websocket_url}`      | `public_url` with `wss` or `ws`, for a WebSocket from a browser. `${api.internal_websocket_url}` is `internal_url` with `ws`. |
+| `${db.url}`                 | The URL of a resource. A `postgres` resource also has `host`, `port`, `name` and `readonly_url`.                              |
+| `${stripe.key}`             | The attribute `key` of `external.stripe`, or of an `attrs` entry.                                                             |
+| `${secret:stripe/test_key}` | A secret. Set it with `lo secret set <path>`. Do not write a secret in the file.                                              |
+| `${env:NAME}`               | A variable of the environment of `lo`.                                                                                        |
+| `${workspace.name}`         | The name of the workspace.                                                                                                    |
 
 An internal reference has a different value for each consumer. Use `public_url` only for a value that a browser reads, such as the API address in a frontend. `${...}` does not work in `command`, `setup`, `ready` or `seed`. These commands get the resolved `env` from the shell.
 
@@ -269,10 +273,11 @@ services:
       API_URL: ${api.internal_url}
 ```
 
-- A workspace source finds a workspace by its template and the ref of the repository that its `service` runs from. It does not use the name of the workspace.
+- A workspace source finds a workspace by its template and the ref of the repository that its `service` runs from. It does not use the name of the workspace. A source `workspace: { template: backend, context: same }` finds the workspace of the template that has the same development context as this workspace, on any branch. `lo new --context <name>` and `lo set <workspace> --context <name>` set the context, and `--match <word>` sets it to the word.
 - `ref: same` is the branch of this workspace. If the template has more than one repo, add `repo: <name>`. In worktree mode, do not use `repo`. The template of a worktree is the name of the directory of its repository.
 - A workspace source is available when its service runs, or when the part has `start: true`. A remote source is available when it has no `ready`, or when its `ready` answers.
 - If more than one workspace matches, the part is unresolved. Select one with `lo set <workspace> api=workspace:<name>`. `api=remote:staging`, a URL and `api=auto` also work.
+- Some templates can share one `external` part. Put it in `_shared/backend.yaml` in the directory of templates, and write `include: [../_shared/backend.yaml]` in each template. A part of the template with the same name replaces the included fields one by one, for example `external: { api: { start: false } }`.
 - `create: true` makes the workspace of the first workspace source that finds none, and starts it. Do not set it unless the user wants new workspaces.
 - A reference gives the host and the host port of the linked service. `${api.public_url}` gives its public URL.
 

@@ -33,6 +33,9 @@ agents.
   `problem`. Show it to the user.
 - To select the source of a part, give `workspace:<name>`, `remote:<name>` or a URL in `picks` of `new_workspace` or
   `set`. Give `auto` to follow the order of the template again.
+- A workspace can have a `context`, such as a ticket key. A part with a source `context: same` reaches the workspace
+  of the other template that has the same context. Give `context` to `new_workspace`, or to `set` to change it. An
+  empty `context` clears it.
 - `up` and `set` start the workspace that a part reaches if the part has `start: true`. After `auto`, that workspace
   keeps running. If no service uses it, call `down` on it.
 - A service with `changes` started with other values than its template gives it now. Each change has a `field`, the

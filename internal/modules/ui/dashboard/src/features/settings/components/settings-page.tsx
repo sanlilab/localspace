@@ -11,6 +11,7 @@ import {
   PuzzleIcon,
   RotateCwIcon,
   SquareTerminalIcon,
+  TagIcon,
   type LucideIcon,
 } from "lucide-react"
 import { Skeleton } from "skullet/react"
@@ -24,6 +25,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { FieldGroup } from "@/components/ui/field"
 import { cn } from "cn"
 import { AboutSection } from "@/features/settings/components/about-section"
+import { ContextSection } from "@/features/settings/components/context-section"
 import { DNSSection } from "@/features/settings/components/dns-section"
 import { HTTPSSection } from "@/features/settings/components/machine-sections"
 import { MCPSection } from "@/features/settings/components/mcp-section"
@@ -43,6 +45,7 @@ export const sections = [
   "mcp",
   "supervisor",
   "usage",
+  "context",
   "appearance",
   "terminal",
   "about",
@@ -60,6 +63,7 @@ const menu: Record<SectionName, { label: string; icon: LucideIcon; scope: string
   mcp: { label: "MCP", icon: BotIcon, scope: "This machine" },
   supervisor: { label: "Supervisor", icon: HeartPulseIcon, scope: "This machine" },
   usage: { label: "Usage history", icon: GaugeIcon, scope: "This machine" },
+  context: { label: "Context", icon: TagIcon, scope: "This machine" },
   appearance: { label: "Appearance", icon: PaletteIcon, scope: "This browser" },
   terminal: { label: "Terminal", icon: SquareTerminalIcon, scope: "This browser" },
   about: { label: "About", icon: InfoIcon, scope: "localspace" },
@@ -171,6 +175,7 @@ export function SettingsPage({ section: param }: { section: string }) {
         {section === "mcp" && <MCPSection />}
         {section === "supervisor" && <SupervisorSection />}
         {section === "usage" && <UsageSection />}
+        {section === "context" && <ContextSection />}
         {section === "about" && <AboutSection />}
       </div>
     </div>

@@ -27,7 +27,7 @@ func Needs(fsys fs.FS, r Result) []Need {
 
 	switch r.Framework {
 	case NestJS, Next, Nuxt, Strapi, SvelteKit, Astro, Vite, Express, Fastify, Node:
-		needs = append(needs, Need{"node", nodeMinimum(fsys)})
+		needs = append(needs, Need{Node, nodeMinimum(fsys)})
 	case Go:
 		needs = append(needs, Need{"go", lowest(first(goVersion, read(fsys, "go.mod")))})
 	case FastAPI, Django, Flask, Python:

@@ -95,7 +95,8 @@ type newArg struct {
 	Picks    map[string]string `json:"picks,omitempty" jsonschema:"a branch or a checkout path per service or repository, or remote:<name> or a URL for a service or resource that runs elsewhere; for an external part also workspace:<name> or auto; the template's default for the rest"`
 	// Attrs are attributes of the remotes that picks choose, by service or resource.
 	Attrs     map[string]map[string]string  `json:"attrs,omitempty"     jsonschema:"attributes for the remote of a service or resource, by name: {booking: {api_key: ...}}; a value can be \"${secret:path}\""`
-	Match     string                        `json:"match,omitempty"     jsonschema:"take the one branch of each repository that has this word in its name"`
+	Match     string                        `json:"match,omitempty"     jsonschema:"take the one branch of each repository that has this word in its name, and use the word as the context"`
+	Context   string                        `json:"context,omitempty"   jsonschema:"the development context of the workspace, such as a ticket key: external sources with context: same pair it with workspaces of the same context"`
 	Env       map[string]map[string]string  `json:"env,omitempty"       jsonschema:"variables per service that replace the template's: {web: {LOG_LEVEL: debug}}"`
 	Share     []string                      `json:"share,omitempty"     jsonschema:"services that use a shared instance"`
 	Own       []string                      `json:"own,omitempty"       jsonschema:"services that the template shares but this workspace runs itself"`
@@ -107,6 +108,8 @@ type setArg struct {
 	Picks     map[string]string `json:"picks,omitempty" jsonschema:"a branch or a checkout path per service or repository to switch, or remote:<name> or a URL to run a service or resource on a remote; for an external part also workspace:<name>, or auto to go back to the order of its sources"`
 	// Attrs are attributes of the remotes that picks choose, by service or resource.
 	Attrs map[string]map[string]string `json:"attrs,omitempty" jsonschema:"attributes for the remote of a service or resource, by name: {booking: {api_key: ...}}; a value can be \"${secret:path}\""`
+	// Context is the new development context; an empty string clears it.
+	Context *string `json:"context,omitempty" jsonschema:"set the development context of the workspace, such as a ticket key; an empty string clears it"`
 }
 
 type logsArg struct {
@@ -184,7 +187,9 @@ func builtins(i do.Injector) []contract.Tool {
 				"to a remote, keeping its data, and restart what ran from them. Refuses while a worktree it would "+
 				"replace holds unsaved work.",
 			func(ctx context.Context, c contract.Core, a setArg) (contract.SetResult, error) {
-				return c.Set(ctx, contract.SetRequest{Name: a.Workspace, Picks: a.Picks, Attrs: a.Attrs})
+				return c.Set(ctx, contract.SetRequest{
+					Name: a.Workspace, Picks: a.Picks, Attrs: a.Attrs, Context: a.Context,
+				})
 			}),
 		tool(i, "remove_workspace", contract.ToolDestroys,
 			"Stop a workspace, drop its resources and worktrees and forget it. Refuses, removing nothing, while a "+
@@ -382,7 +387,8 @@ func readGuide(_ context.Context, _ contract.Core, a guideArg) (markdown, error)
 
 func newWorkspace(ctx context.Context, c contract.Core, a newArg) (contract.Workspace, error) {
 	ws, err := c.New(ctx, contract.NewRequest{
-		Name: a.Name, Template: a.Template, Picks: a.Picks, Attrs: a.Attrs, Match: a.Match, Env: a.Env,
+		Name: a.Name, Template: a.Template, Picks: a.Picks, Attrs: a.Attrs, Match: a.Match, Context: a.Context,
+		Env:   a.Env,
 		Share: a.Share, Own: a.Own, Isolation: a.Isolation,
 	})
 

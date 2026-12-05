@@ -5,12 +5,15 @@ import "time"
 // Workspace is one copy of a template with its sources, services and resources.
 type Workspace struct {
 	// ID is 8 random lowercase hex characters, fixed at creation; engine entries are named after it.
-	ID        string          `json:"id"`
-	Name      string          `json:"name"`
-	Slug      string          `json:"slug"`
-	Template  string          `json:"template"`
-	Mode      string          `json:"mode"`
-	Status    string          `json:"status"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Slug     string `json:"slug"`
+	Template string `json:"template"`
+	Mode     string `json:"mode"`
+	Status   string `json:"status"`
+	// Context is the development context of the workspace, such as a ticket key: external sources pair it with the
+	// workspaces of the same context. Empty when it has none.
+	Context   string          `json:"context,omitempty"`
 	Sources   []Source        `json:"sources"`
 	Services  []ServiceState  `json:"services"`
 	Resources []ResourceState `json:"resources"`

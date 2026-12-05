@@ -25,6 +25,8 @@ func (r TemplateReport) Failure() error {
 
 // Problem is one mistake in a template, at the line and column of the value it is about.
 type Problem struct {
+	// File is the included file the problem is in; empty for the template file itself.
+	File    string `json:"file,omitempty"`
 	Line    int    `json:"line"`
 	Column  int    `json:"column,omitzero"`
 	Path    string `json:"path,omitempty"` // such as "services.booking.env.DATABASE_URL"
@@ -33,6 +35,10 @@ type Problem struct {
 
 // At is where p is in file, such as localspace.yaml:11:5, as compilers print a position.
 func (p Problem) At(file string) string {
+	if p.File != "" {
+		file = p.File
+	}
+
 	if p.Line > 0 {
 		file += ":" + strconv.Itoa(p.Line)
 	}
@@ -54,10 +60,20 @@ type TemplateSummary struct {
 	Resources  []TemplateResource `json:"resources"`
 	// External are what the template's services use from outside the workspace, such as a remote.
 	External []TemplateExternal `json:"external,omitempty"`
+	// Packages are code of a repository that services of the template use, which they follow when it changes.
+	Packages []TemplatePackage `json:"packages,omitempty"`
 	// Problems is how many problems validation finds; a template with problems cannot be used.
 	Problems int `json:"problems"`
 	// Usage is what its workspaces used on average, nil until something was recorded or with recording off.
 	Usage *TemplateUsage `json:"usage,omitempty"`
+}
+
+// TemplatePackage is a package that services of a template use from one of its repositories.
+type TemplatePackage struct {
+	Name      string   `json:"name"`
+	Repo      string   `json:"repo"`
+	Path      string   `json:"path,omitempty"`
+	Consumers []string `json:"consumers"`
 }
 
 // TemplateService is one service of a template. Run and Framework come from the template, else from discovery in
@@ -93,6 +109,9 @@ type TemplateService struct {
 	Requires []TemplateRequirement `json:"requires,omitempty"`
 	// Limits are the most memory and CPUs the service may use; nil when the template sets none.
 	Limits *Limits `json:"limits,omitempty"`
+	// Watch are the patterns of the files whose change makes lo install the service's dependencies again and start
+	// it again: the template's, else the lockfiles in the repository's checkout now.
+	Watch []string `json:"watch,omitempty"`
 }
 
 // TemplateRequirement is one thing a service needs: a program (Bin), a system library (Lib) or a command that must
@@ -141,8 +160,10 @@ type TemplateExternal struct {
 type TemplateSource struct {
 	Template string `json:"template,omitempty"`
 	Ref      string `json:"ref,omitempty"`
-	Name     string `json:"name,omitempty"`
-	URL      string `json:"url,omitempty"`
+	// Context is the context a workspace source matches: same, or a fixed one.
+	Context string `json:"context,omitempty"`
+	Name    string `json:"name,omitempty"`
+	URL     string `json:"url,omitempty"`
 }
 
 // TemplateRemote is a remote of a service or resource, as the template writes it, with secrets masked.

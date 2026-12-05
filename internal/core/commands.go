@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -347,7 +348,10 @@ func newCommand(i do.Injector) *cobra.Command {
 
 	cmd.Flags().StringVar(&req.Template, "template", "", "the template the workspace copies")
 	_ = cmd.RegisterFlagCompletionFunc("template", completeTemplates(i))
-	cmd.Flags().StringVar(&req.Match, "match", "", "take the one branch of each repo that has this `word` in its name")
+	cmd.Flags().StringVar(&req.Match, "match", "",
+		"take the one branch of each repo that has this `word` in its name, and use the word as the context")
+	cmd.Flags().StringVar(&req.Context, "context", "",
+		"the development `name` of the workspace, such as a ticket key, for external sources that match a context")
 	cmd.Flags().StringArrayVar(&isolation, "isolation", nil, "resource=instance|database, repeatable")
 	cmd.Flags().StringSliceVar(&req.Share, "share", nil, "services that use a shared instance")
 	cmd.Flags().StringSliceVar(&req.Own, "own", nil, "services that the template shares but this workspace runs itself")
@@ -395,10 +399,11 @@ func lsCommand(i do.Injector) *cobra.Command {
 // writeList prints the workspaces in a table, with how many of their services run and what needs attention.
 func writeList(w io.Writer, list []contract.Workspace) error {
 	tw := kernel.Table(w)
-	_, _ = fmt.Fprintln(tw, "NAME\tTEMPLATE\tSTATUS\tSERVICES")
+	_, _ = fmt.Fprintln(tw, "NAME\tTEMPLATE\tCONTEXT\tSTATUS\tSERVICES")
 
 	for _, ws := range list {
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", ws.Name, ws.Template, ws.Status, servicesCell(ws))
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", ws.Name, ws.Template, cmp.Or(ws.Context, "-"), ws.Status,
+			servicesCell(ws))
 	}
 
 	return tw.Flush()
@@ -481,6 +486,10 @@ func writeWarnings(w io.Writer, warnings []string) {
 func writeWorkspace(w io.Writer, ws contract.Workspace) error {
 	tw := kernel.Table(w)
 	_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\n", ws.Name, ws.Template, ws.Status)
+
+	if ws.Context != "" {
+		_, _ = fmt.Fprintf(tw, "  context %s\n", ws.Context)
+	}
 
 	for _, s := range ws.Sources {
 		where := s.Path

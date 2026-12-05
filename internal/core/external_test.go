@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/samber/do/v2"
@@ -107,10 +108,10 @@ func service(t *testing.T, c *core.Core, ws, name string) contract.ServiceState 
 }
 
 // envOf is variable key of service svc of workspace ws, secrets shown.
-func envOf(t *testing.T, c *core.Core, ws, svc, key string) string {
+func envOf(t *testing.T, c *core.Core, ws, key string) string {
 	t.Helper()
 
-	vars, err := c.Env(t.Context(), ws, svc, true)
+	vars, err := c.Env(t.Context(), ws, "web", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +152,6 @@ func TestAnExternalPartReachesTheBackendOnTheSameBranch(t *testing.T) {
 		t,
 		c,
 		"front-x",
-		"web",
 		"API_URL",
 	), "http://127.0.0.1:"+strconv.Itoa(
 		apiX.HostPort,
@@ -159,7 +159,7 @@ func TestAnExternalPartReachesTheBackendOnTheSameBranch(t *testing.T) {
 		t.Errorf("API_URL = %s, want %s", got, want)
 	}
 
-	if got := envOf(t, c, "front-x", "web", "API_KEY"); got != "dev-key" {
+	if got := envOf(t, c, "front-x", "API_KEY"); got != "dev-key" {
 		t.Errorf("API_KEY = %s, want the backend's own attribute", got)
 	}
 
@@ -185,7 +185,7 @@ func TestAnExternalPartReachesTheBackendOnTheSameBranch(t *testing.T) {
 	apiDevelop := service(t, c, "back-develop", "api")
 	want := "http://127.0.0.1:" + strconv.Itoa(apiDevelop.HostPort)
 
-	if got := envOf(t, c, "front-x", "web", "API_URL"); got != want || apiDevelop.Status != contract.UnitRunning {
+	if got := envOf(t, c, "front-x", "API_URL"); got != want || apiDevelop.Status != contract.UnitRunning {
 		t.Errorf("after restart API_URL = %s (api %s), want %s from a running back-develop", got,
 			apiDevelop.Status, want)
 	}
@@ -236,5 +236,68 @@ func TestAnExternalPartWithNoSourceFailsOrCreatesOne(t *testing.T) {
 
 	if api := service(t, c, "feature-x", "api"); api.Status != contract.UnitRunning {
 		t.Fatalf("the made backend's api is %s", api.Status)
+	}
+}
+
+// Workspaces of related repositories pair by their development context, not by the name of their branch: the
+// frontend on feature-x reaches the backend of its context on another branch. While that backend is stopped the part
+// takes preprod and starts nothing; once it runs, the part reaches it.
+func TestAnExternalPartPairsByContextAndElseTakesPreprod(t *testing.T) {
+	t.Parallel()
+
+	c := linkedCore(t, `
+    from:
+      - workspace: {template: backend, context: same}
+      - {name: preprod, url: "http://preprod.example.test", attrs: {api_key: prod-key}}
+    service: api
+`)
+	mustNewIn(t, c, contract.NewRequest{Name: "back-other", Template: "backend", Context: "XYZ-9"})
+	mustNewIn(t, c, contract.NewRequest{
+		Name: "back-abc", Template: "backend", Picks: map[string]string{"api": "feature-x"}, Context: "ABC-123",
+	})
+	mustNewIn(t, c, contract.NewRequest{Name: "front-ui", Template: "frontend", Match: "ABC-123"})
+
+	if ws, err := c.Get(t.Context(), "front-ui"); err != nil || ws.Context != "ABC-123" {
+		t.Fatalf("context of front-ui = %q (%v): --match sets it", ws.Context, err)
+	}
+
+	if res, err := c.Up(t.Context(), contract.UpRequest{Name: "front-ui"}); err != nil || len(res.Failed) > 0 {
+		t.Fatalf("up: %v %+v", err, res.Failed)
+	}
+
+	if got := envOf(t, c, "front-ui", "API_URL"); !strings.Contains(got, "preprod.example.test") {
+		t.Errorf("API_URL = %s with the backend stopped, want preprod", got)
+	}
+
+	if api := service(t, c, "back-abc", "api"); api.Status == contract.UnitRunning {
+		t.Fatal("the stopped backend was started")
+	}
+
+	if _, err := c.Up(t.Context(), contract.UpRequest{Name: "back-abc"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := c.Restart(t.Context(), contract.UpRequest{Name: "front-ui", Services: []string{"web"}}); err != nil {
+		t.Fatal(err)
+	}
+
+	want := "http://127.0.0.1:" + strconv.Itoa(service(t, c, "back-abc", "api").HostPort)
+	if got := envOf(t, c, "front-ui", "API_URL"); got != want {
+		t.Errorf("API_URL = %s with the backend running, want %s", got, want)
+	}
+
+	// A context moves with lo set; empty clears it.
+	cleared := ""
+	if res, err := c.Set(t.Context(), contract.SetRequest{Name: "front-ui", Context: &cleared}); err != nil ||
+		res.Workspace.Context != "" {
+		t.Fatalf("set --context '': %v, context %q", err, res.Workspace.Context)
+	}
+}
+
+func mustNewIn(t *testing.T, c *core.Core, r contract.NewRequest) {
+	t.Helper()
+
+	if _, err := c.New(t.Context(), r); err != nil {
+		t.Fatal(err)
 	}
 }

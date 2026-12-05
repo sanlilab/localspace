@@ -187,5 +187,6 @@ export const sampleSettings: c.Settings = {
   example: "http://booking.shop-a.lo:7080",
   usage: { record: true },
   notify: { enabled: true },
+  context: { pattern: "" },
   supervisor: { supported: true, installed: false, running: true },
 }
