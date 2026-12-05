@@ -1,6 +1,7 @@
 package core
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/sanlilab/localspace/internal/contract"
@@ -14,6 +15,8 @@ func TestGraphGroupsServersAndSharedUnits(t *testing.T) {
 	g := graphBuilder{groups: map[string]*contract.GraphGroup{}, links: map[contract.GraphLink]bool{}}
 	shared := sharedGroup("customer@develop")
 	g.groups[shared] = &contract.GraphGroup{ID: shared, Kind: contract.GroupShared, Nodes: []contract.GraphNode{}}
+	unused := sharedGroup("s3@seaweedfs")
+	g.groups[unused] = &contract.GraphGroup{ID: unused, Kind: contract.GroupShared, Nodes: []contract.GraphNode{}}
 
 	for _, name := range []string{"shop-a", "shop-b"} {
 		g.workspace(contract.Workspace{
@@ -33,6 +36,11 @@ func TestGraphGroupsServersAndSharedUnits(t *testing.T) {
 
 	if n := len(g.groups[shared].Nodes); n != 1 {
 		t.Fatalf("shared group has %d nodes, want customer once", n)
+	}
+
+	// A shared instance no workspace uses has nothing to draw; its empty box overlapped the proxy.
+	if slices.ContainsFunc(out.Groups, func(gr contract.GraphGroup) bool { return gr.ID == unused }) {
+		t.Fatal("the graph holds the group of a shared instance no workspace uses")
 	}
 
 	servers := map[string]string{}

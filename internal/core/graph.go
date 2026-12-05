@@ -238,8 +238,11 @@ func (g *graphBuilder) link(from, to string) {
 func (g *graphBuilder) graph() contract.Graph {
 	out := contract.Graph{Groups: []contract.GraphGroup{}, Links: []contract.GraphLink{}}
 
+	// A shared instance no workspace uses has no unit to show, only a header the layout cannot size.
 	for _, id := range slices.Sorted(maps.Keys(g.groups)) {
-		out.Groups = append(out.Groups, *g.groups[id])
+		if group := g.groups[id]; len(group.Nodes) > 0 {
+			out.Groups = append(out.Groups, *group)
+		}
 	}
 
 	out.Links = slices.SortedFunc(maps.Keys(g.links), func(a, b contract.GraphLink) int {
