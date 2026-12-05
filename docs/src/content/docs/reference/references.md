@@ -37,13 +37,14 @@ There is no escape for `${`. A `${` without a `}` is an error.
 
 ## Service attributes
 
-| Attribute       | Value                                                                          | Condition                       |
-| --------------- | ------------------------------------------------------------------------------ | ------------------------------- |
-| `internal_url`  | `http://<host>:<port>`: the address with which a consumer reaches the service. | The service has a `port`.       |
-| `internal_host` | The host part of `internal_url`.                                               | The service has a `port`.       |
-| `port`          | The port part of `internal_url`.                                               | The service has a `port`.       |
-| `public_url`    | The URL that a browser uses to reach the service.                              | The service has `expose: true`. |
-| `public_port`   | The port in `public_url`.                                                      | The service has `expose: true`. |
+| Attribute       | Value                                                                                                                                          | Condition                                |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| `internal_url`  | `http://<host>:<port>`: the address with which a consumer reaches the service.                                                                 | The service has a `port`.                |
+| `internal_host` | The host part of `internal_url`.                                                                                                               | The service has a `port`.                |
+| `port`          | The port part of `internal_url`.                                                                                                               | The service has a `port`.                |
+| `public_url`    | The URL that a browser uses to reach the service.                                                                                              | The service has `expose: true`.          |
+| `public_port`   | The port in `public_url`.                                                                                                                      | The service has `expose: true`.          |
+| `ports.<port>`  | The port with which a consumer reaches the container port `<port>`: the host port for a process, `<port>` for a container on the same network. | The service lists `<port>` in `publish`. |
 
 Use the internal attributes when one service calls a different service. Use `public_url` for a value that a browser reads, such as the setting of a frontend that calls an API from the page.
 

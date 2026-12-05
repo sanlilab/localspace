@@ -108,29 +108,30 @@ A service runs in one of two ways:
 - A source service runs code from a repo, or from the worktree in worktree mode. It has no `image` field.
 - An image service runs a prebuilt container image. It has the `image` field.
 
-| Field        | Type                             | Default                                                      | Meaning                                                                                                                                                                             |
-| ------------ | -------------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `image`      | string                           | none                                                         | A prebuilt container image, such as `chrislusf/seaweedfs:4.55`. The service always runs as a container.                                                                             |
-| `repo`       | string                           | none                                                         | The name of a repo in `repos`. Necessary for a source service in template mode. Invalid in worktree mode and with `image`.                                                          |
-| `dir`        | string                           | The root of the repo                                         | A directory in the repo that holds the code. It must stay in the repository. Invalid with `image`.                                                                                  |
-| `run`        | `container` or `process`         | `container` if the source has a Dockerfile, if not `process` | How the service runs. `process` runs on the host. `container` must have a Dockerfile in the source. `process` is invalid with `image`.                                              |
-| `command`    | string                           | Found by discovery for a process                             | The command that starts the service. See [command and setup](#command-and-setup).                                                                                                   |
-| `setup`      | string                           | none                                                         | A command that runs before each start of the service. Invalid with `image`.                                                                                                         |
-| `install`    | string or `false`                | The install command that discovery finds                     | The install step of a process. A string replaces the install step. `false` removes it. See [command and setup](#command-and-setup). Invalid with `image` and with `run: container`. |
-| `port`       | integer, 0 to 65535              | `0` (no port)                                                | The port on which the service listens. localspace also gives it to the service in the variable `PORT`.                                                                              |
-| `expose`     | boolean                          | `false`                                                      | Give the service a public URL. The service must have a `port`.                                                                                                                      |
-| `host`       | string                           | The machine pattern, such as `<service>.<workspace>.lo`      | The host name of the public URL of the service. It replaces `{workspace}` and `{service}`. It is in a domain of `domains`. See [host](#host).                                       |
-| `env`        | mapping of string to string      | none                                                         | The environment variables of the service. The values can have [references](/localspace/reference/references/).                                                                      |
-| `ready`      | string                           | A connection to the `port`                                   | How localspace tells that the service is ready. See [ready](#ready).                                                                                                                |
-| `on_switch`  | `restart`, `rebuild` or `none`   | `restart`                                                    | The action that `lo set` takes to a running service when the code changes. Invalid with `image`.                                                                                    |
-| `rebuild_on` | list of strings                  | none                                                         | Paths that make `lo set` rebuild the service when they change. Invalid with `image`.                                                                                                |
-| `shareable`  | boolean                          | `false`                                                      | Let workspaces share one instance of the service.                                                                                                                                   |
-| `shared`     | boolean                          | `false`                                                      | Share one instance by default. It implies `shareable`.                                                                                                                              |
-| `mounts`     | mapping of resource name to path | none                                                         | Volumes to mount in the container. The service must run as a container. See [mounts](#mounts).                                                                                      |
-| `depends_on` | list of strings                  | none                                                         | The services and resources that the service must have to start. See [dependencies](#dependencies).                                                                                  |
-| `attrs`      | mapping of string to string      | none                                                         | Extra attributes that references read from the service, with the values that the service has on your machine. See [attrs](#attrs).                                                  |
-| `remotes`    | mapping of name to remote        | none                                                         | Deployments of the service that run elsewhere. See [remotes](#remotes).                                                                                                             |
-| `default`    | string                           | none                                                         | The remote of `remotes` that a workspace uses when it selects nothing. It must not be used with `shared: true`.                                                                     |
+| Field                                                                                       | Type                                        | Default                                                      | Meaning                                                                                                                                                                             |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `image`                                                                                     | string                                      | none                                                         | A prebuilt container image, such as `chrislusf/seaweedfs:4.55`. The service always runs as a container.                                                                             |
+| `repo`                                                                                      | string                                      | none                                                         | The name of a repo in `repos`. Necessary for a source service in template mode. Invalid in worktree mode and with `image`.                                                          |
+| `dir`                                                                                       | string                                      | The root of the repo                                         | A directory in the repo that holds the code. It must stay in the repository. Invalid with `image`.                                                                                  |
+| `run`                                                                                       | `container` or `process`                    | `container` if the source has a Dockerfile, if not `process` | How the service runs. `process` runs on the host. `container` must have a Dockerfile in the source. `process` is invalid with `image`.                                              |
+| `command`                                                                                   | string                                      | Found by discovery for a process                             | The command that starts the service. See [command and setup](#command-and-setup).                                                                                                   |
+| `setup`                                                                                     | string                                      | none                                                         | A command that runs before each start of the service. Invalid with `image`.                                                                                                         |
+| `install`                                                                                   | string or `false`                           | The install command that discovery finds                     | The install step of a process. A string replaces the install step. `false` removes it. See [command and setup](#command-and-setup). Invalid with `image` and with `run: container`. |
+| `port`                                                                                      | integer, 0 to 65535                         | `0` (no port)                                                | The port on which the service listens. localspace also gives it to the service in the variable `PORT`.                                                                              |
+| `expose`                                                                                    | boolean                                     | `false`                                                      | Give the service a public URL. The service must have a `port`.                                                                                                                      |
+| `host`                                                                                      | string                                      | The machine pattern, such as `<service>.<workspace>.lo`      | The host name of the public URL of the service. It replaces `{workspace}` and `{service}`. It is in a domain of `domains`. See [host](#host).                                       |
+| `env`                                                                                       | mapping of string to string                 | none                                                         | The environment variables of the service. The values can have [references](/localspace/reference/references/).                                                                      |
+| `ready`                                                                                     | string                                      | A connection to the `port`                                   | How localspace tells that the service is ready. See [ready](#ready).                                                                                                                |
+| `on_switch`                                                                                 | `restart`, `rebuild` or `none`              | `restart`                                                    | The action that `lo set` takes to a running service when the code changes. Invalid with `image`.                                                                                    |
+| `rebuild_on`                                                                                | list of strings                             | none                                                         | Paths that make `lo set` rebuild the service when they change. Invalid with `image`.                                                                                                |
+| `shareable`                                                                                 | boolean                                     | `false`                                                      | Let workspaces share one instance of the service.                                                                                                                                   |
+| `shared`                                                                                    | boolean                                     | `false`                                                      | Share one instance by default. It implies `shareable`.                                                                                                                              |
+| `mounts`                                                                                    | mapping of resource name to path            | none                                                         | Volumes to mount in the container. The service must run as a container. See [mounts](#mounts).                                                                                      |
+| `platform`, `entrypoint`, `args`, `working_dir`, `publish`, `volumes`, `cap_add`, `oneshot` | see [container options](#container-options) | none                                                         | Options of a service that runs as a container, as a compose file writes them.                                                                                                       |
+| `depends_on`                                                                                | list of strings                             | none                                                         | The services and resources that the service must have to start. See [dependencies](#dependencies).                                                                                  |
+| `attrs`                                                                                     | mapping of string to string                 | none                                                         | Extra attributes that references read from the service, with the values that the service has on your machine. See [attrs](#attrs).                                                  |
+| `remotes`                                                                                   | mapping of name to remote                   | none                                                         | Deployments of the service that run elsewhere. See [remotes](#remotes).                                                                                                             |
+| `default`                                                                                   | string                                      | none                                                         | The remote of `remotes` that a workspace uses when it selects nothing. It must not be used with `shared: true`.                                                                     |
 
 ### Command and setup
 
@@ -226,6 +227,66 @@ A service that you share between workspaces cannot have a `host`. A shared insta
 
 The key is the name of a resource of the kind `volume`. The value is an absolute path in the container. A key that is not a volume resource is a problem. A relative path is a problem. `mounts` is invalid when `run` is `process`.
 
+### Container options
+
+A service that runs as a container, with `image` or with `run: container`, can have the options of this table. Each option is a problem on a service that does not set `image` or `run: container`.
+
+| Field         | Type                           | Meaning                                                                                                                                               |
+| ------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `platform`    | `linux/amd64` or `linux/arm64` | The platform of the image, for an image that is made for one architecture. A build from a Dockerfile uses it too.                                     |
+| `entrypoint`  | string or list of strings      | It replaces the entrypoint of the image. The first word is the program. The other words come before `args`. It is a problem with `command`.           |
+| `args`        | list of strings                | They replace the `CMD` of the image. It is a problem with `command`.                                                                                  |
+| `working_dir` | string                         | The working directory in the container. It must be an absolute path.                                                                                  |
+| `publish`     | list of integers               | More container ports. localspace publishes each port on a host port that it selects. A reference reads it as `${<service>.ports.<port>}`.             |
+| `volumes`     | list of volumes                | Host paths and named volumes to mount, besides the volume resources of `mounts`. See the next table.                                                  |
+| `cap_add`     | list of strings                | Linux capabilities for the container: `IPC_LOCK`, `NET_ADMIN`, `NET_BIND_SERVICE`, `NET_RAW`, `SYS_NICE`, `SYS_PTRACE`, `SYS_RESOURCE` or `SYS_TIME`. |
+| `oneshot`     | boolean                        | A job that runs to completion, such as a migration. See [oneshot](#oneshot).                                                                          |
+
+An item of `volumes` has these fields:
+
+| Field       | Meaning                                                                                                                                               |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `source`    | A host path to mount. A relative path starts at the template directory, or at the worktree in worktree mode.                                          |
+| `volume`    | The name of a named volume of yours. localspace does not make it with a label, and `lo rm` does not remove it. Use `source` or `volume`, not the two. |
+| `target`    | The path in the container. It must be an absolute path. Necessary.                                                                                    |
+| `read_only` | If `true`, the container cannot write to it.                                                                                                          |
+
+```yaml
+services:
+  worker:
+    image: acme/worker:3
+    platform: linux/amd64
+    entrypoint: [/bin/tini, --]
+    args: [worker, --queue, default]
+    working_dir: /app
+    publish: [9090]
+    cap_add: [SYS_PTRACE]
+    volumes:
+      - { source: ./config, target: /app/config, read_only: true }
+      - { volume: worker-cache, target: /cache }
+```
+
+### Oneshot
+
+A service with `oneshot: true` runs one time at each start and then stops. It is `done` if it stops with the exit code 0, and `failed` if not. A service that has it in `depends_on` starts after it is `done`. That service does not start if the oneshot fails. `lo logs` shows the output of the last run.
+
+A oneshot has no `port`, no `expose` and no `ready`. Each of them is a problem.
+
+```yaml
+services:
+  migrate:
+    image: acme/api:latest
+    oneshot: true
+    args: [npm, run, migrate]
+    depends_on: [db]
+    env:
+      DATABASE_URL: ${db.url}
+  api:
+    image: acme/api:latest
+    port: 8080
+    depends_on: [migrate]
+```
+
 ### Problems in a service
 
 - A source service in template mode must have a `repo`, and the repo must be in `repos`.
@@ -236,6 +297,7 @@ The key is the name of a resource of the kind `volume`. The value is an absolute
 - A reference in `env` must name a service or a resource of the template. The attribute must be one that the service or the resource has. See [references](/localspace/reference/references/).
 - An item in `depends_on` must name a service or a resource of the template, and `depends_on` must not make a cycle.
 - `install` is invalid with `image` and with `run: container`.
+- A [container option](#container-options) is invalid on a service that does not set `image` or `run: container`. `entrypoint` and `args` are invalid with `command`. A `working_dir` or a volume `target` that is not an absolute path is a problem. A port of `publish` must not be the `port` of the service, and must not be in the list two times.
 
 ## Resources
 

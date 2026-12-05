@@ -22,6 +22,14 @@ type Mount struct {
 	Target   string `json:"target"`
 	Bind     bool   `json:"bind"`
 	ReadOnly bool   `json:"readOnly"`
+	// External is a named volume of the user's that the engine neither creates with a label nor removes.
+	External bool `json:"external,omitempty"`
+}
+
+// PortMap publishes container port Container on host port Host of 127.0.0.1.
+type PortMap struct {
+	Host      int `json:"host"`
+	Container int `json:"container"`
 }
 
 // Unit is one thing an engine runs: a service, an instance resource, the proxy, a checkout forwarder.
@@ -44,8 +52,10 @@ type Unit struct {
 	// Command is a process's shell command; a container runs it with sh -c when set.
 	Command string `json:"command"`
 	// Args override a container's CMD when Command is empty.
-	Args []string          `json:"args"`
-	Env  map[string]string `json:"env"`
+	Args []string `json:"args"`
+	// Entrypoint replaces a container's entrypoint: its first word is the program, the others come before Args.
+	Entrypoint []string          `json:"entrypoint,omitempty"`
+	Env        map[string]string `json:"env"`
 	// Port is the port the unit listens on inside a container.
 	Port int `json:"port"`
 	// HostPort is published on 127.0.0.1 for a container, and is $PORT for a process.
@@ -58,14 +68,21 @@ type Unit struct {
 	// Publish lists extra ports published 1:1 on 127.0.0.1.
 	Publish []int `json:"publish"`
 	// PublishUDP lists extra UDP ports published 1:1 on 127.0.0.1.
-	PublishUDP []int   `json:"publishUdp"`
-	Mounts     []Mount `json:"mounts"`
+	PublishUDP []int `json:"publishUdp"`
+	// Ports are extra container ports, each published on a host port localspace allocated.
+	Ports  []PortMap `json:"ports,omitempty"`
+	Mounts []Mount   `json:"mounts"`
 	// Networks are extra networks joined without aliases.
 	Networks    []string `json:"networks"`
 	HostNetwork bool     `json:"hostNetwork"`
 	NoCache     bool     `json:"noCache"`
 	// LogFile receives a process's output.
 	LogFile string `json:"logFile"`
+	// Platform is the platform of a container's image, such as linux/amd64; WorkingDir its working directory; CapAdd
+	// the Linux capabilities it gets on top of the engine's defaults.
+	Platform   string   `json:"platform,omitempty"`
+	WorkingDir string   `json:"workingDir,omitempty"`
+	CapAdd     []string `json:"capAdd,omitempty"`
 }
 
 // Handle is what an engine returned when it started a unit; it identifies the live entry for later checks.
@@ -84,6 +101,12 @@ const (
 	UnitExited  = "exited"
 	UnitMissing = "missing"
 )
+
+// Exiter is an engine that reports how a unit that stopped running exited, which a oneshot unit needs.
+type Exiter interface {
+	// ExitCode is the exit code of unit u, which no longer runs.
+	ExitCode(ctx context.Context, u Unit, h Handle) (int, error)
+}
 
 // DockerEngineService is the injector name of the docker [Engine], which the caddy proxy runs on.
 const DockerEngineService = "engine.docker"

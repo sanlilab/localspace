@@ -141,7 +141,8 @@ func lastLines(s string) string {
 type container struct {
 	ID    string `json:"Id"`
 	State struct {
-		Running bool `json:"Running"`
+		Running  bool `json:"Running"`
+		ExitCode int  `json:"ExitCode"`
 	} `json:"State"`
 	Config struct {
 		Labels map[string]string `json:"Labels"`
@@ -248,7 +249,7 @@ func (e Engine) prepare(ctx context.Context, u contract.Unit) error {
 	}
 
 	for _, m := range u.Mounts {
-		if m.Bind {
+		if m.Bind || m.External {
 			continue
 		}
 
@@ -286,6 +287,10 @@ func (e Engine) image(ctx context.Context, u contract.Unit) (string, error) {
 	image := contract.UnitName(u.Owner, u.Name) + ":latest"
 
 	args := []string{"build", labelFlag, labelOwner + "=" + u.Owner, "-t", image}
+	if u.Platform != "" {
+		args = append(args, "--platform", u.Platform)
+	}
+
 	if u.NoCache {
 		args = append(args, "--pull", "--no-cache")
 	}
@@ -362,12 +367,36 @@ func runFlags(u contract.Unit, name string) []string {
 		for _, p := range u.PublishUDP {
 			args = append(args, "-p", fmt.Sprintf("127.0.0.1:%d:%d/udp", p, p))
 		}
+
+		for _, p := range u.Ports {
+			args = append(args, "-p", fmt.Sprintf("127.0.0.1:%d:%d", p.Host, p.Container))
+		}
 	}
 
-	args = append(args, passFlags(u)...)
+	return append(append(args, passFlags(u)...), containerFlags(u)...)
+}
 
-	if u.Command != "" {
+// containerFlags are the options of u's container: its platform, working directory, capabilities and entrypoint.
+func containerFlags(u contract.Unit) []string {
+	var args []string
+
+	if u.Platform != "" {
+		args = append(args, "--platform", u.Platform)
+	}
+
+	if u.WorkingDir != "" {
+		args = append(args, "--workdir", u.WorkingDir)
+	}
+
+	for _, c := range u.CapAdd {
+		args = append(args, "--cap-add", c)
+	}
+
+	switch {
+	case u.Command != "":
 		args = append(args, "--entrypoint", "/bin/sh")
+	case len(u.Entrypoint) > 0:
+		args = append(args, "--entrypoint", u.Entrypoint[0])
 	}
 
 	return args
@@ -398,7 +427,27 @@ func command(u contract.Unit) []string {
 		return []string{"-c", u.Command}
 	}
 
+	if len(u.Entrypoint) > 1 {
+		return append(slices.Clone(u.Entrypoint[1:]), u.Args...)
+	}
+
 	return u.Args
+}
+
+// ExitCode implements [contract.Exiter].
+func (e Engine) ExitCode(ctx context.Context, u contract.Unit, h contract.Handle) (int, error) {
+	c, err := e.verify(ctx, u, h)
+
+	switch {
+	case err != nil:
+		return 0, err
+	case c == nil:
+		return 0, contract.Errorf(contract.NotFound, "%s has no container", u.Name)
+	case c.State.Running:
+		return 0, contract.Errorf(contract.Conflict, "%s still runs", u.Name)
+	default:
+		return c.State.ExitCode, nil
+	}
 }
 
 // Status implements [contract.Engine].

@@ -282,6 +282,17 @@ export interface Mount {
   target: string;
   bind: boolean;
   readOnly: boolean;
+  /**
+   * External is a named volume of the user's that the engine neither creates with a label nor removes.
+   */
+  external?: boolean;
+}
+/**
+ * PortMap publishes container port Container on host port Host of 127.0.0.1.
+ */
+export interface PortMap {
+  host: number /* int */;
+  container: number /* int */;
 }
 /**
  * Unit is one thing an engine runs: a service, an instance resource, the proxy, a checkout forwarder.
@@ -324,6 +335,10 @@ export interface Unit {
    * Args override a container's CMD when Command is empty.
    */
   args: string[];
+  /**
+   * Entrypoint replaces a container's entrypoint: its first word is the program, the others come before Args.
+   */
+  entrypoint?: string[];
   env: { [key: string]: string};
   /**
    * Port is the port the unit listens on inside a container.
@@ -350,6 +365,10 @@ export interface Unit {
    * PublishUDP lists extra UDP ports published 1:1 on 127.0.0.1.
    */
   publishUdp: number /* int */[];
+  /**
+   * Ports are extra container ports, each published on a host port localspace allocated.
+   */
+  ports?: PortMap[];
   mounts: Mount[];
   /**
    * Networks are extra networks joined without aliases.
@@ -361,6 +380,13 @@ export interface Unit {
    * LogFile receives a process's output.
    */
   logFile: string;
+  /**
+   * Platform is the platform of a container's image, such as linux/amd64; WorkingDir its working directory; CapAdd
+   * the Linux capabilities it gets on top of the engine's defaults.
+   */
+  platform?: string;
+  workingDir?: string;
+  capAdd?: string[];
 }
 /**
  * Handle is what an engine returned when it started a unit; it identifies the live entry for later checks.
@@ -386,6 +412,10 @@ export const UnitExited = "exited";
  * Unit statuses an engine reports.
  */
 export const UnitMissing = "missing";
+/**
+ * Exiter is an engine that reports how a unit that stopped running exited, which a oneshot unit needs.
+ */
+export type Exiter = any;
 /**
  * DockerEngineService is the injector name of the docker [Engine], which the caddy proxy runs on.
  */
@@ -1639,6 +1669,10 @@ export const UnitUnreachable = "unreachable";
  * UnitUnresolved is an external part none of whose sources is available; its Problem says why.
  */
 export const UnitUnresolved = "unresolved";
+/**
+ * UnitDone is a oneshot service that ran to completion and exited 0.
+ */
+export const UnitDone = "done";
 /**
  * RemoteUnit is a service, a resource or a thing of the template that runs elsewhere. localspace never starts, stops or
  * removes it; references read its URL and attributes. An external part may instead reach a service of another

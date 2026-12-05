@@ -50,6 +50,14 @@ type Mount struct {
 	Target   string `json:"target"`
 	Bind     bool   `json:"bind"`
 	ReadOnly bool   `json:"readOnly"`
+	// External is a named volume of the user's that the engine neither creates with a label nor removes.
+	External bool `json:"external,omitempty"`
+}
+
+// PortMap publishes container port Container on host port Host of 127.0.0.1.
+type PortMap struct {
+	Host      int `json:"host"`
+	Container int `json:"container"`
 }
 
 // Unit is one thing an engine runs.
@@ -63,6 +71,7 @@ type Unit struct {
 	Image       string            `json:"image"`
 	Command     string            `json:"command"`
 	Args        []string          `json:"args"`
+	Entrypoint  []string          `json:"entrypoint,omitempty"`
 	Env         map[string]string `json:"env"`
 	Port        int               `json:"port"`
 	HostPort    int               `json:"hostPort"`
@@ -70,11 +79,15 @@ type Unit struct {
 	HostNames   []string          `json:"hostNames"`
 	Publish     []int             `json:"publish"`
 	PublishUDP  []int             `json:"publishUdp"`
+	Ports       []PortMap         `json:"ports,omitempty"`
 	Mounts      []Mount           `json:"mounts"`
 	Networks    []string          `json:"networks"`
 	HostNetwork bool              `json:"hostNetwork"`
 	NoCache     bool              `json:"noCache"`
 	LogFile     string            `json:"logFile"`
+	Platform    string            `json:"platform,omitempty"`
+	WorkingDir  string            `json:"workingDir,omitempty"`
+	CapAdd      []string          `json:"capAdd,omitempty"`
 }
 
 // Handle identifies a unit an engine started.

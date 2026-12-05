@@ -41,10 +41,12 @@ func TestSDKTypesCarryContractJSONUnchanged(t *testing.T) {
 
 	u := contract.Unit{
 		Owner: "ws", Name: "web", Group: "ls-ws", Endpoint: "orbstack", Dir: "/src", Network: "ls-ws", Image: "img",
-		Command: "run", Args: []string{"a"}, Env: map[string]string{"K": "V"}, Port: 1, HostPort: 2,
-		BindHost: "192.168.1.2", Publish: []int{3}, PublishUDP: []int{4}, HostNames: []string{"a.b.lo"},
-		Mounts:   []contract.Mount{{Source: "v", Target: "/t", Bind: true, ReadOnly: true}},
-		Networks: []string{"n"}, HostNetwork: true, NoCache: true, LogFile: "/l",
+		Command: "run", Args: []string{"a"}, Entrypoint: []string{"/e"}, Env: map[string]string{"K": "V"}, Port: 1,
+		HostPort: 2, BindHost: "192.168.1.2", Publish: []int{3}, PublishUDP: []int{4}, HostNames: []string{"a.b.lo"},
+		Ports:    []contract.PortMap{{Host: 5, Container: 6}},
+		Mounts:   []contract.Mount{{Source: "v", Target: "/t", Bind: true, ReadOnly: true, External: true}},
+		Networks: []string{"n"}, HostNetwork: true, NoCache: true, LogFile: "/l", Platform: "linux/amd64",
+		WorkingDir: "/w", CapAdd: []string{"NET_ADMIN"},
 	}
 
 	want, err := json.Marshal(u)

@@ -8,6 +8,8 @@ import { cn } from "cn"
 const signals: Partial<Record<string, Signal>> = {
   [c.StatusUp]: "ok",
   [c.UnitRunning]: "ok",
+  // A oneshot that ran to completion.
+  [c.UnitDone]: "ok",
   // Resources report ready once they take connections.
   ready: "ok",
   [c.StatusStarting]: "amber",

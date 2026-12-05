@@ -80,6 +80,8 @@ type Defaults struct {
 
 // Service is one process or container of the system.
 type Service struct {
+	Container `yaml:",inline"`
+
 	// Image runs a prebuilt container image, such as chrislusf/seaweedfs:4.55, instead of code from a repo.
 	Image   string  `yaml:"image"`
 	Repo    string  `yaml:"repo"`
@@ -469,6 +471,7 @@ func (c *checker) checkServices() {
 
 		c.checkSource(at, name, s)
 		c.checkRun(at, s)
+		c.checkContainer(at, s)
 		c.checkMounts(at, s)
 		c.checkServiceRemotes(at, name, s)
 		c.checkDependsOn(at, name, s)
@@ -779,6 +782,10 @@ func checkServiceReference(name, attr string, s Service) string {
 
 // localServiceProblem is what keeps the service running here from giving attr, or "".
 func localServiceProblem(name, attr string, s Service) string {
+	if strings.HasPrefix(attr, PortsAttr) {
+		return publishProblem(name, attr, s)
+	}
+
 	switch attr {
 	case "internal_url", "internal_host", "port":
 		if s.Port == 0 {

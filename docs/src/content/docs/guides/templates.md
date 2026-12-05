@@ -176,6 +176,27 @@ The container engine runs containers and the process engine runs processes. See 
 
 localspace selects how a service runs when it makes the workspace. It reads the source that the service runs from. It reads the source again when `lo set` changes that source.
 
+### Options of a container
+
+A container service can have the options of a compose file: `platform`, `entrypoint`, `args`, `working_dir`, `publish`, `volumes` and `cap_add`. Use `oneshot: true` for a job that runs to completion, such as a migration. The services that list it in `depends_on` start after it stops with the exit code 0.
+
+```yaml
+services:
+  migrate:
+    image: acme/api:latest
+    oneshot: true
+    args: [npm, run, migrate]
+  api:
+    image: acme/api:latest
+    port: 8080
+    publish: [9090]
+    depends_on: [migrate]
+    volumes:
+      - { source: ./config, target: /app/config, read_only: true }
+```
+
+`api` publishes the port 9090 on a host port that localspace selects. A process reads that port with `${api.ports.9090}`. See [container options](/localspace/reference/template/#container-options).
+
 ### Change the template of a workspace
 
 `lo up` and `lo restart` read `run`, `command`, `install` and `setup` from the template again each time they start a service that does not run. When you change one of these fields, the next start of the service uses the new value. The workspace keeps its worktrees and its data, so `lo rm` and `lo new` are not necessary.

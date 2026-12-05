@@ -301,10 +301,7 @@ func (c *Core) targets(ctx context.Context, l *loaded) (map[string]env.Target, e
 			continue
 		}
 
-		out[name] = env.Target{
-			Kind: env.KindService, Run: s.RunKind(), Alias: name, Port: s.Port, HostPort: int(u.HostPort.Int64),
-			Loopback: u.Loopback.String, Attrs: s.Attrs,
-		}
+		out[name] = c.serviceTarget(ctx, name, s, u)
 	}
 
 	for _, name := range slices.Sorted(maps.Keys(l.t.Resources)) {
@@ -341,6 +338,19 @@ func (c *Core) targets(ctx context.Context, l *loaded) (map[string]env.Target, e
 	}
 
 	return out, nil
+}
+
+// serviceTarget is service name, which unit u runs as s says, as references see it.
+func (c *Core) serviceTarget(ctx context.Context, name string, s template.Service, u db.Unit) env.Target {
+	ports := map[int]int{}
+	for _, pm := range c.publishedPorts(ctx, u.Owner, name, s) {
+		ports[pm.Container] = pm.Host
+	}
+
+	return env.Target{
+		Kind: env.KindService, Run: s.RunKind(), Alias: name, Port: s.Port, HostPort: int(u.HostPort.Int64),
+		Loopback: u.Loopback.String, Attrs: s.Attrs, Ports: ports,
+	}
 }
 
 // buildEnv resolves the env of service svc of l, with flags from this run's --env.

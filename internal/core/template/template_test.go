@@ -208,3 +208,42 @@ func TestExternalMistakesAreReportedAtTheirLines(t *testing.T) {
 		}
 	}
 }
+
+// Container options that cannot work are reported at their lines: on a process, an unknown platform, args beside
+// command, a relative working_dir, a published port twice or equal to the service's, a volume with both sources or a
+// relative target, a capability off the list, a oneshot with a port, and a reference to a port nothing publishes.
+func TestContainerMistakesAreReportedAtTheirLines(t *testing.T) {
+	t.Parallel()
+
+	report, err := template.Validate("testdata/container-broken", builtins())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []struct {
+		line int
+		msg  string
+	}{
+		{8, `platform needs a container`},
+		{11, `platform "windows/amd64" is not linux/amd64 or linux/arm64`},
+		{13, `use command or args`},
+		{14, `working_dir "app" must be an absolute path`},
+		{16, `publish 80 is the service's port`},
+		{16, `publish lists 9090 twice`},
+		{18, `a volume mounts a host path in source, or a named volume in volume`},
+		{19, `target "data" must be an absolute path`},
+		{20, `cap_add "SYS_ADMIN" is not one of`},
+		{24, `a oneshot runs to completion and answers nothing; it takes no port`},
+		{26, `service "worker" does not publish 1234`},
+	}
+
+	if len(report.Problems) != len(want) {
+		t.Fatalf("got %d problems, want %d: %+v", len(report.Problems), len(want), report.Problems)
+	}
+
+	for i, w := range want {
+		if p := report.Problems[i]; p.Line != w.line || !strings.Contains(p.Message, w.msg) {
+			t.Errorf("problem %d: got line %d %q, want line %d %q", i, p.Line, p.Message, w.line, w.msg)
+		}
+	}
+}

@@ -325,6 +325,14 @@ func (c *Core) allocatePorts(ctx context.Context, l *loaded) error {
 	}
 
 	for name, u := range l.units {
+		if u.Kind == kindService {
+			for _, cp := range l.t.Services[name].Publish {
+				if _, allocErr := port.Allocate(ctx, c.store, l.row.ID, publishKey(name, cp), lo, hi); allocErr != nil {
+					return allocErr
+				}
+			}
+		}
+
 		if c.ownPort(l, name, u) == 0 {
 			continue
 		}
@@ -342,6 +350,26 @@ func (c *Core) allocatePorts(ctx context.Context, l *loaded) error {
 	}
 
 	return c.refresh(ctx, l)
+}
+
+// publishKey is the name a published container port of service name keeps its host port under.
+func publishKey(name string, containerPort int) string {
+	return name + ":" + strconv.Itoa(containerPort)
+}
+
+// publishedPorts are the host ports that owner allocated for the container ports service s publishes; a port not
+// allocated yet, before the first start, is left out.
+func (c *Core) publishedPorts(ctx context.Context, owner, name string, s template.Service) []contract.PortMap {
+	var out []contract.PortMap
+
+	for _, cp := range s.Publish {
+		hp, err := c.store.Q().GetPort(ctx, db.GetPortParams{Owner: owner, Name: publishKey(name, cp)})
+		if err == nil {
+			out = append(out, contract.PortMap{Host: int(hp), Container: cp})
+		}
+	}
+
+	return out
 }
 
 // ownPort is the port unit name of l listens on in its process or container, which its host port forwards to: a
@@ -719,6 +747,7 @@ func (c *Core) unitOf(ru *run, name string, vars []contract.EnvVar) contract.Uni
 
 	if s.RunKind() == contract.RunContainer {
 		c.reachPublic(&u, l)
+		withContainer(&u, s.Container, l.row.TemplateDir)
 	}
 
 	for target := range s.References() {
@@ -738,6 +767,22 @@ func (c *Core) unitOf(ru *run, name string, vars []contract.EnvVar) contract.Uni
 	}
 
 	return u
+}
+
+// withContainer gives u the container options co of its service; relative bind sources start at dir, the template's
+// directory or the worktree.
+func withContainer(u *contract.Unit, co template.Container, dir string) {
+	u.Platform, u.WorkingDir, u.CapAdd = co.Platform, co.WorkingDir, co.CapAdd
+	u.Entrypoint, u.Args = co.Entrypoint, co.Args
+
+	for _, v := range co.Volumes {
+		m := contract.Mount{Source: v.Volume, Target: v.Target, ReadOnly: v.ReadOnly, External: true}
+		if v.Source != "" {
+			m = contract.Mount{Source: template.Path(dir, v.Source), Target: v.Target, ReadOnly: v.ReadOnly, Bind: true}
+		}
+
+		u.Mounts = append(u.Mounts, m)
+	}
 }
 
 // groupOf is the project container UIs list w's units under: ls-<slug> for a workspace, ls-shared-<service>-<ref>
@@ -809,6 +854,7 @@ func (c *Core) runService(ctx context.Context, ru *run, name string) error {
 
 	u := c.unitOf(ru, name, vars)
 	u.NoCache = ru.noCache[name]
+	u.Ports = c.publishedPorts(ctx, l.row.ID, name, s)
 	h := handleOf(unit)
 
 	if running(ctx, engine, u, h) {
@@ -850,6 +896,10 @@ func (c *Core) runService(ctx context.Context, ru *run, name string) error {
 
 	if err = c.recordPublicURL(ctx, l, name); err != nil {
 		return err
+	}
+
+	if s.Oneshot {
+		return c.awaitOneshot(ctx, ru, engine, u, h)
 	}
 
 	loopback, err := ready.Wait(ctx, ready.Check{Port: u.HostPort, Ready: s.Ready, Dir: u.Dir, Env: u.Env})
@@ -961,9 +1011,11 @@ func (c *Core) settle(ctx context.Context, l *loaded) (contract.Workspace, error
 
 	for name, u := range l.units {
 		if _, inTemplate := l.t.Services[name]; u.Kind == kindService && inTemplate {
-			if u.Status == contract.UnitRunning {
+			switch u.Status {
+			case contract.UnitRunning:
 				none = false
-			} else {
+			case contract.UnitDone:
+			default:
 				all = false
 			}
 		}

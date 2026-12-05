@@ -50,6 +50,8 @@ const (
 	UnitUnreachable = "unreachable"
 	// UnitUnresolved is an external part none of whose sources is available; its Problem says why.
 	UnitUnresolved = "unresolved"
+	// UnitDone is a oneshot service that ran to completion and exited 0.
+	UnitDone = "done"
 )
 
 // RemoteUnit is a service, a resource or a thing of the template that runs elsewhere. localspace never starts, stops or

@@ -94,6 +94,8 @@ type Target struct {
 	PublicPort int
 	// Problem is set when the target cannot be read now; a reference to it fails with it.
 	Problem string
+	// Ports map the extra container ports a container service publishes to their host ports.
+	Ports map[int]int
 }
 
 // Remote is the URL and attributes of a service or resource that runs elsewhere, as the template or the workspace
@@ -277,6 +279,10 @@ func (b *builder) resolve(r ref.Ref) (string, error) {
 
 		return strconv.Itoa(b.in.PublicPort(r.Name)), nil
 	default:
+		if p, isPort := strings.CutPrefix(r.Attr, "ports."); isPort {
+			return b.publishedPort(r, t, p)
+		}
+
 		raw, listed := t.Attrs[r.Attr]
 		if !listed {
 			return "", contract.Errorf(contract.Invalid, "%s: service %s has no %s", r.Raw, r.Name, r.Attr)
@@ -392,4 +398,21 @@ func Mask(vars []contract.EnvVar, reveal bool) []contract.EnvVar {
 // Map turns vars into a name → value map, as engines take env.
 func Map(vars []contract.EnvVar) map[string]string {
 	return lo.SliceToMap(vars, func(v contract.EnvVar) (string, string) { return v.Name, v.Value })
+}
+
+// publishedPort is the port by which the consumer reaches container port p that service t publishes: the port
+// itself on t's network, its host port from the host.
+func (b *builder) publishedPort(r ref.Ref, t Target, p string) (string, error) {
+	n, err := strconv.Atoi(p)
+
+	host, published := t.Ports[n]
+	if err != nil || !published {
+		return "", contract.Errorf(contract.Invalid, "%s: service %s does not publish %s", r.Raw, r.Name, p)
+	}
+
+	if b.in.Consumer == contract.RunContainer && t.Run == contract.RunContainer {
+		return p, nil
+	}
+
+	return strconv.Itoa(host), nil
 }

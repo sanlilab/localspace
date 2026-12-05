@@ -1,0 +1,26 @@
+repos:
+  app: ~/code/app
+
+services:
+  app:
+    repo: app
+    run: process
+    platform: linux/amd64
+  worker:
+    image: worker:1
+    platform: windows/amd64
+    command: run
+    args: [x]
+    working_dir: app
+    port: 80
+    publish: [80, 9090, 9090]
+    volumes:
+      - {source: ./conf, volume: cache, target: /conf}
+      - {volume: cache, target: data}
+    cap_add: [SYS_ADMIN]
+  migrate:
+    image: migrate:1
+    oneshot: true
+    port: 5000
+    env:
+      METRICS: ${worker.ports.1234}
