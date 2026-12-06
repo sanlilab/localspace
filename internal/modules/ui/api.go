@@ -213,6 +213,10 @@ func (a *api) machineRoutes(mux *http.ServeMux) {
 			return core.SetContext(detached(r), req)
 		}),
 	)
+	// dirs are where repos given by URL are cloned and where the worktrees of workspaces are made.
+	mux.HandleFunc("PUT /api/settings/dirs", handleBody(func(r *http.Request, req contract.DirsConfig) (any, error) {
+		return core.SetDirs(detached(r), req)
+	}))
 	mux.HandleFunc(
 		"PUT /api/settings/supervisor",
 		handleBody(func(r *http.Request, req contract.SupervisorConfig) (any, error) {

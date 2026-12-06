@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/sanlilab/localspace/internal/contract"
@@ -12,15 +11,11 @@ import (
 	"github.com/sanlilab/localspace/internal/core/state/db"
 )
 
-// worktreesRoot is where an owner's owned worktrees live.
-func (c *Core) worktreesRoot(dirName string) string {
-	return filepath.Join(c.home, "worktrees", dirName)
-}
-
-// materialize makes every source of owner a checkout and records where it is, returning repo → path.
+// materialize makes every source of owner a checkout, with the worktrees localspace makes under root, and records
+// where it is, returning repo → path.
 func (c *Core) materialize(
 	ctx context.Context,
-	owner, dirName string,
+	owner, root string,
 	emit func(contract.Event),
 ) (map[string]string, error) {
 	sources, err := c.store.Q().ListSources(ctx, owner)
@@ -31,7 +26,7 @@ func (c *Core) materialize(
 	paths := make(map[string]string, len(sources))
 
 	for _, s := range sources {
-		path, owned, matErr := source.Materialize(ctx, sourceOf(s), s.RepoDir, c.worktreesRoot(dirName))
+		path, owned, matErr := source.Materialize(ctx, sourceOf(s), s.RepoDir, root)
 		if matErr != nil {
 			return nil, matErr
 		}

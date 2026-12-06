@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -372,7 +373,8 @@ func (c *Core) upOneSharedHeld(
 
 	shared := &run{l: l, emit: ru.emit, causes: map[string]error{}}
 
-	if shared.paths, err = c.materialize(ctx, inst.ID, "shared/"+inst.ID, ru.emit); err != nil {
+	root := c.worktreesRoot(inst.Template, filepath.Join("shared", inst.ID))
+	if shared.paths, err = c.materialize(ctx, inst.ID, root, ru.emit); err != nil {
 		return err
 	}
 

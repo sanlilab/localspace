@@ -11,8 +11,9 @@ import (
 )
 
 // Branches lists what a workspace form offers for each repository of t: its local and origin branches, and the
-// branch an empty choice takes with match. It reads git as it is, without fetching, so it stays fast for a form;
-// Resolve fetches when the workspace is created.
+// branch an empty choice takes with match. It clones a repository the template gives by URL when its clone is not
+// there yet, and else reads git as it is, without fetching, so it stays fast for a form; Resolve fetches when the
+// workspace is created.
 func Branches(ctx context.Context, t template.Template, match string) ([]contract.RepoBranches, error) {
 	r := newResolver(t, match)
 
@@ -22,6 +23,13 @@ func Branches(ctx context.Context, t template.Template, match string) ([]contrac
 	for _, repo := range slices.Sorted(maps.Keys(services)) {
 		b := contract.RepoBranches{Repo: repo, Services: services[repo], Branches: []string{}}
 		g := repoGit{dir: t.RepoDir(repo)}
+
+		if err := cloneOf(ctx, t, repo); err != nil {
+			b.Problem = err.Error()
+			out = append(out, b)
+
+			continue
+		}
 
 		if _, err := g.run(ctx, "rev-parse", "--git-dir"); err != nil {
 			b.Problem = g.dir + " is not a git repository"

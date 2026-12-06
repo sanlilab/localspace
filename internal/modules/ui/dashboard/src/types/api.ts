@@ -1211,6 +1211,10 @@ export interface Settings {
    */
   context: ContextConfig;
   /**
+   * Dirs are where localspace clones repos given by URL and makes the worktrees of workspaces.
+   */
+  dirs: DirsConfig;
+  /**
    * Supervisor is the supervisor as a service that starts at login.
    */
   supervisor: SupervisorService;
@@ -1251,6 +1255,28 @@ export interface ContextConfig {
    * Pattern is a regular expression: the first match in the branch name is the context. Empty gives no context.
    */
   pattern: string;
+}
+/**
+ * DirsConfig is where localspace clones the repos that templates give by URL, and where it makes the worktrees of
+ * workspaces; Templates replace them for one template. An empty directory falls back to the next.
+ */
+export interface DirsConfig {
+  repos: string;
+  worktrees: string;
+  templates: { [key: string]: TemplateDirs};
+  /**
+   * DefaultRepos and DefaultWorktrees are what an empty Repos and Worktrees mean: repos/ and worktrees/ in the
+   * localspace home. A change ignores them.
+   */
+  defaultRepos?: string;
+  defaultWorktrees?: string;
+}
+/**
+ * TemplateDirs are the directories of the clones and the worktrees of one template.
+ */
+export interface TemplateDirs {
+  repos: string;
+  worktrees: string;
 }
 /**
  * NotifyConfig is whether the supervisor shows a desktop notification when a service gives up, turns unhealthy,

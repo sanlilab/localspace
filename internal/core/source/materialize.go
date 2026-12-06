@@ -20,15 +20,20 @@ const (
 )
 
 // Materialize returns the checkout a source runs from, creating a worktree under root/<repo> when no
-// existing one has the ref, and reports whether localspace owns it. Calling it again reuses the worktree it made;
-// a default-ref snapshot is moved to origin's current commit only while it holds no unsaved work.
+// existing one has the ref, and reports whether localspace owns it. Calling it again reuses the worktree it made,
+// also one under an earlier root; a default-ref snapshot is moved to origin's current commit only while it holds no
+// unsaved work.
 func Materialize(ctx context.Context, s contract.Source, repoDir, root string) (string, bool, error) {
 	if s.Location == contract.InWorktree && exists(s.Worktree) {
 		return s.Worktree, false, nil
 	}
 
 	g := repoGit{dir: repoDir}
-	target := filepath.Join(root, s.Repo)
+
+	target, err := targetOf(ctx, g, s, root)
+	if err != nil {
+		return "", false, err
+	}
 
 	mine, err := isWorktreeOf(ctx, g, target)
 	if err != nil {
@@ -74,6 +79,22 @@ func Materialize(ctx context.Context, s contract.Source, repoDir, root string) (
 	}
 
 	return target, true, nil
+}
+
+// targetOf is where the worktree of s goes: root/<repo>, or the worktree localspace made for s before the worktrees
+// directory changed, which stays where it is.
+func targetOf(ctx context.Context, g repoGit, s contract.Source, root string) (string, error) {
+	target := filepath.Join(root, s.Repo)
+	if !s.Owned || s.Path == "" || s.Path == target {
+		return target, nil
+	}
+
+	earlier, err := isWorktreeOf(ctx, g, s.Path)
+	if err != nil || !earlier {
+		return target, err
+	}
+
+	return s.Path, nil
 }
 
 // addArgs are the git worktree add arguments for a source that no worktree has.

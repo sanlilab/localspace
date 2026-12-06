@@ -59,6 +59,13 @@ func newCore(t *testing.T, i do.Injector, name, yaml string) *core.Core {
 func newCoreAt(t *testing.T, i do.Injector, name, yaml string) (*core.Core, string) {
 	t.Helper()
 
+	return newCoreWith(t, i, config.Settings{}, name, yaml)
+}
+
+// newCoreWith is [newCoreAt] with the machine settings settings, whose template directory it sets.
+func newCoreWith(t *testing.T, i do.Injector, settings config.Settings, name, yaml string) (*core.Core, string) {
+	t.Helper()
+
 	home, templates := t.TempDir(), t.TempDir()
 
 	if err := os.MkdirAll(filepath.Join(templates, name), 0o750); err != nil {
@@ -74,7 +81,8 @@ func newCoreAt(t *testing.T, i do.Injector, name, yaml string) (*core.Core, stri
 		t.Fatal(err)
 	}
 
-	c := core.New(config.Settings{Templates: []string{templates}}, home, store, i)
+	settings.Templates = []string{templates}
+	c := core.New(settings, home, store, i)
 	t.Cleanup(func() { _ = c.Shutdown(t.Context()) })
 
 	return c, home

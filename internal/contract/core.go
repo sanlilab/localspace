@@ -145,6 +145,9 @@ type Core interface {
 	// SetContext saves the pattern that takes the development context of a worktree workspace from its branch and
 	// returns the settings.
 	SetContext(ctx context.Context, c ContextConfig) (Settings, error)
+	// SetDirs saves where localspace clones repos given by URL and makes worktrees, and returns the settings. A
+	// directory that is not absolute or under ~/ is Invalid.
+	SetDirs(ctx context.Context, d DirsConfig) (Settings, error)
 	// SetSupervisor installs the supervisor as a service of the user's login (launchd on macOS, a systemd user unit
 	// on Linux), or removes it, and returns the settings. A machine that cannot refuses with Unavailable.
 	SetSupervisor(ctx context.Context, s SupervisorConfig) (Settings, error)

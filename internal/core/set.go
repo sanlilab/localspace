@@ -415,7 +415,7 @@ func (c *Core) restartSwitched(
 	ru := &run{l: l, causes: map[string]error{}, noCache: map[string]bool{}}
 
 	var err error
-	if ru.paths, err = c.materialize(ctx, l.row.ID, l.row.Slug, ru.emit); err != nil {
+	if ru.paths, err = c.materialize(ctx, l.row.ID, c.worktreesRoot(l.row.Template, l.row.Slug), ru.emit); err != nil {
 		return contract.Workspace{}, err
 	}
 

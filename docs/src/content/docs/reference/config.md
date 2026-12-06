@@ -9,7 +9,7 @@ The file is optional. When it is not present, localspace uses the default of eac
 
 localspace reads the file in strict mode. An unknown key or a value of the incorrect type fails the command with the code `invalid`. The message gives the name of the file. See [errors](/localspace/reference/errors/).
 
-The **Settings** page of the dashboard edits the same file. It edits the sections `proxy`, `mcp`, `usage` and `notify`, and the key `context_pattern`. When it saves a section, it keeps the other sections and the comments of the file. You can also edit the file with a text editor. To see the settings of the public URLs, run [`lo settings`](/localspace/reference/cli/lo-settings/).
+The **Settings** page of the dashboard edits the same file. It edits the sections `proxy`, `mcp`, `usage`, `notify` and `dirs`, and the key `context_pattern`. When it saves a section, it keeps the other sections and the comments of the file. You can also edit the file with a text editor. To see the settings of the public URLs, run [`lo settings`](/localspace/reference/cli/lo-settings/).
 
 ## Keys
 
@@ -19,6 +19,7 @@ The **Settings** page of the dashboard edits the same file. It edits the section
 | `ports`           | string                     | `20000-29999`                     | The range of the host ports. See [ports](#ports).                                                    |
 | `proxy`           | mapping                    | See [proxy](#proxy)               | The proxy that serves the public URLs.                                                               |
 | `templates`       | list of paths              | `templates` next to `config.yaml` | The directories that hold templates. See [templates](#templates).                                    |
+| `dirs`            | mapping                    | See [dirs](#dirs)                 | The directories of the clones and of the worktrees.                                                  |
 | `secrets`         | string                     | `file`                            | The secret store. See [secrets](#secrets).                                                           |
 | `resources`       | mapping of kind to mapping | none                              | How each kind of resource is isolated. See [resources](#resources).                                  |
 | `logs`            | mapping                    | See [logs](#logs)                 | The history of the logs of units.                                                                    |
@@ -95,6 +96,33 @@ A template adds its domains here only when you agree. Add a domain by hand with 
 `templates` is a list of directories. Each directory holds one subdirectory for each template, and each of these has a `localspace.yaml`. The name of the subdirectory is the name of the template.
 
 When `templates` is not set, localspace uses the directory `templates` next to `config.yaml`. A path that starts with `~/` is in your home directory. A directory that is not present is ignored. See the [template file](/localspace/reference/template/).
+
+## Dirs
+
+`dirs` sets the directories of the clones and of the worktrees. A clone is a repo of a template that has a `url` and no `path`. See [clones](/localspace/reference/template/#clones).
+
+| Key                                   | Type | Default                             | Meaning                                                                  |
+| ------------------------------------- | ---- | ----------------------------------- | ------------------------------------------------------------------------ |
+| `dirs.repos`                          | path | `repos/` in the localspace home     | The directory of the clones of all templates.                            |
+| `dirs.worktrees`                      | path | `worktrees/` in the localspace home | The directory of the worktrees that localspace makes for the workspaces. |
+| `dirs.templates.<template>.repos`     | path | `dirs.repos`                        | The directory of the clones of one template.                             |
+| `dirs.templates.<template>.worktrees` | path | `dirs.worktrees`                    | The directory of the worktrees of the workspaces of one template.        |
+
+A path starts with `/` or `~/`. A different path fails with the code `invalid`. localspace puts a clone in `<directory>/<repository>` and a worktree in `<directory>/<workspace>/<repo>`. The worktrees of a shared instance are in `<directory>/shared/<id>/<repo>`.
+
+```yaml title="~/.localspace/config.yaml"
+dirs:
+  repos: ~/code
+  worktrees: ~/worktrees
+  templates:
+    shop:
+      repos: ~/work/shop
+      worktrees: ~/work/shop-worktrees
+```
+
+In this example, the template `shop` clones its repos into `~/work/shop`, and the worktrees of its workspaces go into `~/work/shop-worktrees`. The other templates use `~/code` and `~/worktrees`.
+
+A change applies to the clones and the worktrees that localspace makes after the change. A workspace continues to use the clones and the worktrees that it has. localspace does not move them. The **Directories** page of the dashboard changes this section.
 
 ## Secrets
 
@@ -191,6 +219,13 @@ proxy:
 templates:
   - ~/.localspace/templates
   - ~/work/templates
+
+dirs:
+  repos: ~/code
+  worktrees: ~/worktrees
+  templates:
+    shop:
+      repos: ~/work/shop
 
 secrets: file
 

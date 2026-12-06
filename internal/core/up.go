@@ -163,7 +163,7 @@ func (c *Core) upHeldWith(
 		installed: opts.installed, noCache: opts.rebuild,
 	}
 
-	if ru.paths, err = c.materialize(ctx, row.ID, row.Slug, r.Progress); err != nil {
+	if ru.paths, err = c.materialize(ctx, row.ID, c.worktreesRoot(row.Template, row.Slug), r.Progress); err != nil {
 		return contract.UpResult{}, err
 	}
 

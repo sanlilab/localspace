@@ -85,7 +85,7 @@ A pair for a repository does not change a service that runs on a remote. A pair 
 
 `lo new` only records the sources. `lo up` makes the checkouts.
 
-- A branch that no worktree has: localspace makes a git worktree in `worktrees/<workspace>/<repository>` in the localspace home. This is an owned worktree. If the branch is only on `origin`, the worktree has a new local branch that tracks it.
+- A branch that no worktree has: localspace makes a git worktree in `worktrees/<workspace>/<repository>` in the localspace home, or in the directory of the machine setting [`dirs`](/localspace/reference/config/#dirs). This is an owned worktree. If the branch is only on `origin`, the worktree has a new local branch that tracks it.
 - The default ref: the owned worktree has a detached HEAD at the commit of `origin`. Each `lo up` moves it to the new commit of `origin`, if it holds no unsaved work.
 - A branch that is checked out in a worktree of your repository: localspace uses that worktree as it is. It is not an owned worktree.
 - A path: localspace uses that checkout as it is, with its current branch. If HEAD is detached, it uses HEAD.

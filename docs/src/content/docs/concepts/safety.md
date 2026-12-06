@@ -7,7 +7,7 @@ localspace runs commands that stop processes, delete containers and remove git w
 
 ## Only owned worktrees are removed
 
-localspace removes a worktree only if it made the worktree. This worktree is an owned worktree. `lo up` makes owned worktrees in the localspace home, in `worktrees/<workspace>/<repository>`.
+localspace removes a worktree only if it made the worktree. This worktree is an owned worktree. `lo up` makes owned worktrees in the localspace home, in `worktrees/<workspace>/<repository>`, or in the directory of the machine setting [`dirs`](/localspace/reference/config/#dirs).
 
 localspace records for each source if it made the worktree. It does not remove these sources:
 

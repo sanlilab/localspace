@@ -65,7 +65,7 @@ sequenceDiagram
 
 ### Sources
 
-For each source, `lo up` makes a git worktree in the localspace home, in `worktrees/<workspace>/<repository>`. It reuses a worktree that it made before. The worktree is an owned worktree. localspace removes only an owned worktree.
+For each source, `lo up` makes a git worktree in the localspace home, in `worktrees/<workspace>/<repository>`. The machine setting [`dirs`](/localspace/reference/config/#dirs) can change this directory. It reuses a worktree that it made before. The worktree is an owned worktree. localspace removes only an owned worktree.
 
 - If a worktree of the user has the branch, `lo up` does not make a copy. The service runs from that worktree, and localspace did not make it.
 - A source that uses the default ref is a snapshot with no branch. `lo up` moves the snapshot to the current commit of `origin`, only if the snapshot has no unsaved work.

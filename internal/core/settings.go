@@ -41,7 +41,7 @@ func (c *Core) Settings(ctx context.Context) (contract.Settings, error) {
 	return contract.Settings{
 		Proxy: contract.ProxyConfig(set), DNS: dns, Example: c.example(ctx, set), CA: ca, Restart: restart,
 		Usage: contract.UsageConfig{Record: c.recording.Load()}, Notify: c.notifyConfig(),
-		Context:    contract.ContextConfig{Pattern: c.contextPattern()},
+		Context: contract.ContextConfig{Pattern: c.contextPattern()}, Dirs: c.dirsConfig(),
 		Supervisor: c.supervisorService(), PortNotes: c.portNotes(ctx, c.proxyPorts(ctx)),
 	}, nil
 }

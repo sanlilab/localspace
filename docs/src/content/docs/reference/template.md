@@ -66,17 +66,21 @@ When none of them gives a ref, the command fails with the code `invalid`. See [e
 
 ### Repos
 
-`repos` maps the name of a repo to a local git checkout of that repo. A service names one of these repos in its `repo` field. A repo has two forms:
+`repos` maps the name of a repo to a git repository. A service names one of these repos in its `repo` field. A repo is a local git checkout, or the URL of a repository that localspace clones. A repo has three forms:
 
 | Form      | Meaning                                                       |
 | --------- | ------------------------------------------------------------- |
-| A string  | The path of the checkout. It is the same as `{path: <path>}`. |
-| A mapping | The fields `path` and `ref`. Other keys are a problem.        |
+| A path    | The path of the checkout. It is the same as `{path: <path>}`. |
+| A git URL | The URL of the repository. It is the same as `{url: <url>}`.  |
+| A mapping | The fields `path`, `url` and `ref`. Other keys are a problem. |
 
-| Field  | Type   | Meaning                                                                                                    |
-| ------ | ------ | ---------------------------------------------------------------------------------------------------------- |
-| `path` | string | The path of the checkout. It starts with `/` or `~/`. Necessary.                                           |
-| `ref`  | string | The branch or ref that the repo uses when `lo new` selects none. It replaces `defaults.ref` for this repo. |
+| Field  | Type   | Meaning                                                                                                                                       |
+| ------ | ------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `path` | string | The path of the checkout. It starts with `/` or `~/`. With `url`, localspace clones the repository into this path if the path is not present. |
+| `url`  | string | The URL of the repository, such as `https://github.com/acme/api.git` or `git@bitbucket.org:acme/api.git`. See [clones](#clones).              |
+| `ref`  | string | The branch or ref that the repo uses when `lo new` selects none. It replaces `defaults.ref` for this repo.                                    |
+
+A repo must have `path`, `url` or the two. A git URL starts with `https://`, `http://`, `ssh://`, `git://` or `file://`, or it has the form `user@host:owner/repo`. Other strings are paths.
 
 ```yaml
 defaults:
@@ -84,14 +88,26 @@ defaults:
 
 repos:
   api: ~/code/api
+  web: git@github.com:acme/web.git
   frontend:
     path: ~/code/frontend
     ref: release/next
+  booking:
+    url: https://bitbucket.org/acme/booking-service.git
+    ref: main
 ```
 
-In this example, `api` uses `develop` and `frontend` uses `release/next`.
+In this example, `api` and `web` use `develop`, `frontend` uses `release/next` and `booking` uses `main`. localspace clones `web` into `~/.localspace/repos/web`, and `booking` into `~/.localspace/repos/booking-service`.
 
 In worktree mode, `repos` must not be present. Each service runs from the worktree that holds `.localspace.yaml`.
+
+#### Clones
+
+localspace clones a repo with a `url` when `lo new` finds the sources of a workspace, or when the dashboard shows the branches of the template. When the clone is present, localspace uses it and does not clone again.
+
+A repo with a `url` and no `path` goes into the clone directory. The name of its directory is the name of the repository, such as `web` for `git@github.com:acme/web.git`. The clone directory is `repos/` in the localspace home. The machine setting [`dirs`](/localspace/reference/config/#dirs) changes it for all templates or for one template.
+
+When the directory is present and it is not a clone of the same repository, `lo new` stops with the code `conflict`. Move the directory, or set a different `path` or clone directory. git uses the configuration of your user, for example your SSH keys. git does not show a password prompt. When the clone fails, `lo new` stops with the code `unavailable`.
 
 ### Domains
 

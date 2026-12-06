@@ -169,3 +169,38 @@ func TestFailedFetchIsNeverAFallback(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+// A repo given by URL is cloned on its first use. A directory that holds a clone of another repository is never used
+// in its place: the workspace would run code from the wrong repository.
+func TestResolveClonesARepoGivenByURLAndRefusesAnotherClone(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	newRepo(t, root, "payment-service")
+	other := newRepo(t, root, "other")
+
+	url := "file://" + filepath.Join(root, "payment-service.git")
+	clone := filepath.Join(root, "clones", "payment-service")
+	tmpl := template.Template{
+		Defaults: template.Defaults{Ref: "develop"},
+		Repos:    map[string]template.Repo{"payment-service": {URL: url, Path: clone}},
+		Services: map[string]template.Service{"payment": {Repo: "payment-service"}},
+	}
+
+	if _, err := source.Resolve(t.Context(), tmpl, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Stat(filepath.Join(clone, ".git")); err != nil {
+		t.Fatalf("no clone: %v", err)
+	}
+
+	tmpl.Repos["payment-service"] = template.Repo{URL: url, Path: other}
+
+	_, err := source.Resolve(t.Context(), tmpl, nil, "")
+
+	var e *contract.Error
+	if !errors.As(err, &e) || e.Code != contract.Conflict {
+		t.Fatalf("got %v", err)
+	}
+}

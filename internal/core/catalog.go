@@ -80,12 +80,7 @@ func (c *Core) Templates(ctx context.Context) ([]contract.TemplateSummary, error
 	out := []contract.TemplateSummary{}
 
 	for name, tdir := range templateDirs(c.settings.Templates) {
-		t, report, loadErr := template.Load(
-			tdir,
-			filepath.Join(tdir, template.FileName),
-			template.TemplateMode,
-			c.kinds(),
-		)
+		t, report, loadErr := c.readTemplate(tdir, filepath.Join(tdir, template.FileName), template.TemplateMode)
 		if loadErr != nil {
 			return nil, loadErr
 		}

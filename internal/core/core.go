@@ -177,7 +177,7 @@ func (c *Core) TemplateBranches(ctx context.Context, name, match string) ([]cont
 		return nil, err
 	}
 
-	t, _, err := template.Load(dir, filepath.Join(dir, template.FileName), template.TemplateMode, c.kinds())
+	t, _, err := c.readTemplate(dir, filepath.Join(dir, template.FileName), template.TemplateMode)
 	if err != nil {
 		return nil, err
 	}

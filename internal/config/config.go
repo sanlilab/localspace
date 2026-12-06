@@ -3,6 +3,7 @@ package config
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -28,6 +29,7 @@ type Settings struct {
 	Logs    LogSettings    `yaml:"logs"`
 	Usage   UsageSettings  `yaml:"usage"`
 	Updates UpdateSettings `yaml:"updates"`
+	Dirs    DirSettings    `yaml:"dirs"`
 	Notify  NotifySettings `yaml:"notify"`
 	// ContextPattern is a regular expression: in worktree mode the first match in the branch name is the
 	// development context of the workspace. Empty gives no context.
@@ -48,6 +50,64 @@ type Engines struct {
 type ResourceDefaults struct {
 	Isolation string `yaml:"isolation"`
 	Server    string `yaml:"server"`
+}
+
+// DirSettings choose where localspace clones the repos that templates give by URL, and where it makes the worktrees
+// of workspaces; Templates replace them for one template. An empty directory falls back to the next: the template's,
+// the machine's, then the localspace home's repos/ and worktrees/.
+type DirSettings struct {
+	Repos     string                  `yaml:"repos,omitempty"`
+	Worktrees string                  `yaml:"worktrees,omitempty"`
+	Templates map[string]TemplateDirs `yaml:"templates,omitempty"`
+}
+
+// TemplateDirs are the directories of one template's clones and worktrees.
+type TemplateDirs struct {
+	Repos     string `yaml:"repos,omitempty"`
+	Worktrees string `yaml:"worktrees,omitempty"`
+}
+
+// ReposOf is the directory the clones of template go in; empty when the settings name none.
+func (d DirSettings) ReposOf(template string) string {
+	return cmp.Or(d.Templates[template].Repos, d.Repos)
+}
+
+// WorktreesOf is the directory the worktrees of template's workspaces go in; empty when the settings name none.
+func (d DirSettings) WorktreesOf(template string) string {
+	return cmp.Or(d.Templates[template].Worktrees, d.Worktrees)
+}
+
+// Expanded is d with ~/ in each directory turned into the home directory; it refuses a directory that is not
+// absolute, and leaves d as it is.
+func (d DirSettings) Expanded() (DirSettings, error) {
+	if err := expandEach(&d.Repos, &d.Worktrees); err != nil {
+		return d, fmt.Errorf("dirs: %w", err)
+	}
+
+	templates := make(map[string]TemplateDirs, len(d.Templates))
+
+	for name, t := range d.Templates {
+		if err := expandEach(&t.Repos, &t.Worktrees); err != nil {
+			return d, fmt.Errorf("dirs.templates.%s: %w", name, err)
+		}
+
+		templates[name] = t
+	}
+
+	d.Templates = templates
+
+	return d, nil
+}
+
+func expandEach(dirs ...*string) error {
+	for _, dir := range dirs {
+		*dir = ExpandHome(*dir)
+		if *dir != "" && !filepath.IsAbs(*dir) {
+			return fmt.Errorf("%q is not an absolute path or a path that starts with ~/", *dir)
+		}
+	}
+
+	return nil
 }
 
 // Defaults of settings that are not the proxy's (see proxy.go for those).
@@ -262,6 +322,10 @@ func LoadFile(file string) (Settings, error) {
 	}
 
 	if err = s.UI.Validate(); err != nil {
+		return Settings{}, contract.Errorf(contract.Invalid, "%s: %w", file, err)
+	}
+
+	if s.Dirs, err = s.Dirs.Expanded(); err != nil {
 		return Settings{}, contract.Errorf(contract.Invalid, "%s: %w", file, err)
 	}
 

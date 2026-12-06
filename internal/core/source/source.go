@@ -22,8 +22,9 @@ import (
 const origin = "origin"
 
 // Resolve chooses a source for every repository that a service of t runs from. picks maps a service or repository
-// name to a branch, or to a path of an existing checkout; match is the --match text, or "". Every repository with
-// an origin remote is fetched first, and a failed fetch stops resolution rather than falling back to the default.
+// name to a branch, or to a path of an existing checkout; match is the --match text, or "". A repository the
+// template gives by URL is cloned first when its clone is not there yet. Every repository with an origin remote is
+// fetched first, and a failed fetch stops resolution rather than falling back to the default.
 func Resolve(
 	ctx context.Context,
 	t template.Template,
@@ -42,6 +43,12 @@ func Resolve(
 	sources := make([]contract.Source, 0, len(services))
 
 	for _, repo := range slices.Sorted(maps.Keys(services)) {
+		if !isPath(explicit[repo]) {
+			if err = cloneOf(ctx, t, repo); err != nil {
+				return nil, err
+			}
+		}
+
 		s, resolveErr := r.resolve(ctx, repo, t.RepoDir(repo), explicit[repo])
 		if resolveErr != nil {
 			return nil, resolveErr

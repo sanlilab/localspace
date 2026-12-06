@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router"
 import {
   BotIcon,
+  FolderGitIcon,
   GaugeIcon,
   GlobeIcon,
   HeartPulseIcon,
@@ -26,6 +27,7 @@ import { FieldGroup } from "@/components/ui/field"
 import { cn } from "cn"
 import { AboutSection } from "@/features/settings/components/about-section"
 import { ContextSection } from "@/features/settings/components/context-section"
+import { DirsSection } from "@/features/settings/components/dirs-section"
 import { DNSSection } from "@/features/settings/components/dns-section"
 import { HTTPSSection } from "@/features/settings/components/machine-sections"
 import { MCPSection } from "@/features/settings/components/mcp-section"
@@ -46,6 +48,7 @@ export const sections = [
   "supervisor",
   "usage",
   "context",
+  "directories",
   "appearance",
   "terminal",
   "about",
@@ -64,6 +67,7 @@ const menu: Record<SectionName, { label: string; icon: LucideIcon; scope: string
   supervisor: { label: "Supervisor", icon: HeartPulseIcon, scope: "This machine" },
   usage: { label: "Usage history", icon: GaugeIcon, scope: "This machine" },
   context: { label: "Context", icon: TagIcon, scope: "This machine" },
+  directories: { label: "Directories", icon: FolderGitIcon, scope: "This machine" },
   appearance: { label: "Appearance", icon: PaletteIcon, scope: "This browser" },
   terminal: { label: "Terminal", icon: SquareTerminalIcon, scope: "This browser" },
   about: { label: "About", icon: InfoIcon, scope: "localspace" },
@@ -176,6 +180,7 @@ export function SettingsPage({ section: param }: { section: string }) {
         {section === "supervisor" && <SupervisorSection />}
         {section === "usage" && <UsageSection />}
         {section === "context" && <ContextSection />}
+        {section === "directories" && <DirsSection />}
         {section === "about" && <AboutSection />}
       </div>
     </div>

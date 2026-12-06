@@ -91,6 +91,7 @@ Click the gear icon to open the settings. The page has these sections:
 - **Plugins**: install and remove plugins.
 - **MCP**: turn the MCP server on, copy the command that registers it, and read the list of its tools. See [coding agents](/localspace/guides/coding-agents/).
 - **Usage history**: turn the recording of usage on or off.
+- **Directories**: the directories of the clones and of the worktrees, for all templates and for one template. See [dirs](/localspace/reference/config/#dirs).
 - **Appearance** and **Terminal**: how the dashboard looks. The browser keeps these two settings. They are not in `config.yaml`.
 - **About**: the version of localspace.
 

@@ -85,7 +85,7 @@ func templateError(r contract.TemplateReport) error {
 
 // loadTemplate reads a template and refuses one with problems.
 func (c *Core) loadTemplate(dir, file string, mode template.Mode) (template.Template, error) {
-	t, report, err := template.Load(dir, file, mode, c.kinds())
+	t, report, err := c.readTemplate(dir, file, mode)
 	if err != nil {
 		return t, err
 	}

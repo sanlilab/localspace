@@ -44,6 +44,14 @@ export function useSetContext() {
   return useSaveSettings((x: c.ContextConfig) => api.setContext(x), [])
 }
 
+/**
+ * useSetDirs saves where localspace clones the repos that templates give by URL and makes the worktrees of workspaces.
+ * A template's summary shows where its repos are, so the templates refresh.
+ */
+export function useSetDirs() {
+  return useSaveSettings((d: c.DirsConfig) => api.setDirs(d), [keys.templates])
+}
+
 /** useSetSupervisor installs the supervisor as a service that starts at login, or removes the service. */
 export function useSetSupervisor() {
   return useSaveSettings((s: c.SupervisorConfig) => api.setSupervisor(s), [])

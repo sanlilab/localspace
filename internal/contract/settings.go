@@ -107,6 +107,8 @@ type Settings struct {
 	Notify NotifyConfig `json:"notify"`
 	// Context is how a worktree workspace gets its development context.
 	Context ContextConfig `json:"context"`
+	// Dirs are where localspace clones repos given by URL and makes the worktrees of workspaces.
+	Dirs DirsConfig `json:"dirs"`
 	// Supervisor is the supervisor as a service that starts at login.
 	Supervisor SupervisorService `json:"supervisor"`
 	// PortNotes say why the proxy listens on other ports than the settings name, such as another program holding
@@ -132,6 +134,24 @@ type CAStatus struct {
 type ContextConfig struct {
 	// Pattern is a regular expression: the first match in the branch name is the context. Empty gives no context.
 	Pattern string `json:"pattern"`
+}
+
+// DirsConfig is where localspace clones the repos that templates give by URL, and where it makes the worktrees of
+// workspaces; Templates replace them for one template. An empty directory falls back to the next.
+type DirsConfig struct {
+	Repos     string                  `json:"repos"`
+	Worktrees string                  `json:"worktrees"`
+	Templates map[string]TemplateDirs `json:"templates"`
+	// DefaultRepos and DefaultWorktrees are what an empty Repos and Worktrees mean: repos/ and worktrees/ in the
+	// localspace home. A change ignores them.
+	DefaultRepos     string `json:"defaultRepos,omitempty"`
+	DefaultWorktrees string `json:"defaultWorktrees,omitempty"`
+}
+
+// TemplateDirs are the directories of the clones and the worktrees of one template.
+type TemplateDirs struct {
+	Repos     string `json:"repos"`
+	Worktrees string `json:"worktrees"`
 }
 
 // NotifyConfig is whether the supervisor shows a desktop notification when a service gives up, turns unhealthy,

@@ -79,7 +79,8 @@ func (t Template) TLS(machine bool) bool {
 	return machine
 }
 
-// RepoDir is the checkout of repo on this machine.
+// RepoDir is the checkout of repo on this machine. A repo that only has a URL has no directory until the core
+// places its clone.
 func (t Template) RepoDir(repo string) string {
 	return config.ExpandHome(t.Repos[repo].Path)
 }
@@ -409,8 +410,14 @@ func (c *checker) parse(src []byte) {
 	}
 
 	for _, name := range slices.Sorted(maps.Keys(c.t.Repos)) {
-		if c.t.Repos[name].Path == "" {
-			c.addf([]string{"repos", name}, "repo %q needs the path of its checkout", name)
+		at := []string{"repos", name}
+
+		switch r := c.t.Repos[name]; {
+		case r.Path == "" && r.URL == "":
+			c.addf(at, "repo %q needs the path of its checkout or the url to clone it from", name)
+		case r.URL != "" && !IsGitURL(r.URL):
+			c.addf(append(at, "url"), "url %q is not a git URL, such as https://host/owner/repo.git "+
+				"or git@host:owner/repo.git", r.URL)
 		}
 	}
 

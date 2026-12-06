@@ -188,5 +188,6 @@ export const sampleSettings: c.Settings = {
   usage: { record: true },
   notify: { enabled: true },
   context: { pattern: "" },
+  dirs: { repos: "", worktrees: "", templates: {} },
   supervisor: { supported: true, installed: false, running: true },
 }
