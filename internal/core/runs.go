@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -20,6 +21,15 @@ const maxLogLine = 1 << 20
 // history is where earlier runs' logs are kept.
 func (c *Core) history() loghistory.Store {
 	return loghistory.Store{Root: c.logsRoot(), Keep: c.settings.Get().Logs.Keep}
+}
+
+// logKeeper keeps the logs of an owner, the earlier runs with them, under its slug. The next workspace of the name
+// gets the same slug, so logs that stayed would show as its own earlier runs.
+type logKeeper struct{ c *Core }
+
+// Forget implements [contract.Keeper].
+func (k logKeeper) Forget(_ context.Context, o contract.Owner) error {
+	return os.RemoveAll(filepath.Join(k.c.logsRoot(), o.Slug))
 }
 
 // newRun keeps the log of a unit's previous run, when history is on, and records that a new run starts now. It runs

@@ -467,15 +467,29 @@ func (c *Core) dropForwarder(ctx context.Context, p int) error {
 	return nil
 }
 
-// dropCheckouts removes the forwarders that serve a workspace.
-func (c *Core) dropCheckouts(ctx context.Context, workspaceID string) error {
-	rows, err := c.store.Q().ListCheckoutsOf(ctx, workspaceID)
+// checkoutKeeper keeps the forwarders that serve a workspace on the ports of its template (lo checkout).
+type checkoutKeeper struct{ c *Core }
+
+var _ contract.Releaser = checkoutKeeper{}
+
+// Release implements [contract.Releaser]: the forwarders go while the units that they serve are still there, and
+// one that does not go refuses the removal.
+func (k checkoutKeeper) Release(ctx context.Context, o contract.Owner) error {
+	return k.drop(ctx, o.ID)
+}
+
+// Forget implements [contract.Keeper]: a forwarder that another lo made since the release goes too.
+func (k checkoutKeeper) Forget(ctx context.Context, o contract.Owner) error { return k.drop(ctx, o.ID) }
+
+// drop removes the forwarders that serve the workspace with the ID id.
+func (k checkoutKeeper) drop(ctx context.Context, id string) error {
+	rows, err := k.c.store.Q().ListCheckoutsOf(ctx, id)
 	if err != nil {
 		return fmt.Errorf("read checkouts: %w", err)
 	}
 
 	for _, r := range rows {
-		if err = c.dropForwarder(ctx, int(r.Port)); err != nil {
+		if err = k.c.dropForwarder(ctx, int(r.Port)); err != nil {
 			return err
 		}
 	}

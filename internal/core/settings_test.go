@@ -33,7 +33,7 @@ func TestSetProxyRefusesBadValuesWithoutWriting(t *testing.T) {
 		Host: "{service}.{workspace}", IP: "loopback", DNSPort: 7053,
 	}
 
-	c := core.New(settings, t.TempDir(), nil, nil)
+	c := core.New(settings, t.TempDir(), nil, do.New())
 
 	for _, tc := range []struct {
 		field  string
