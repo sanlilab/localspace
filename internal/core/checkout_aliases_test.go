@@ -91,7 +91,9 @@ func freePort(t *testing.T) int {
 
 // aliasShop is two workspaces of a template whose front end has the alias sso.acme.com, with their fronts running.
 type aliasShop struct {
-	t             *testing.T
+	t *testing.T
+	// i is the injector of the core: what a module would provide, a test provides in it.
+	i             do.Injector
 	c             *core.Core
 	proxy         *routeProxy
 	store         *state.Store
@@ -111,6 +113,7 @@ func newAliasShop(t *testing.T) *aliasShop {
 	}
 
 	i := do.New()
+	s.i = i
 	do.ProvideNamedValue[contract.Engine](i, "engine.native", liveEngine{})
 	do.ProvideNamedValue[contract.Engine](i, "engine.docker", liveEngine{})
 	do.ProvideNamedValue[contract.Proxy](i, "proxy.caddy", s.proxy)

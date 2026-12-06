@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/samber/do/v2"
+
 	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/port"
@@ -35,7 +37,7 @@ func TestProxySettingsFollowTheConfigFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	c := New(settings, t.TempDir(), nil, nil)
+	c := New(settings, t.TempDir(), nil, do.New())
 
 	for _, step := range []struct{ content, want string }{
 		{"proxy:\n  domain: second\n", "second"},
@@ -108,7 +110,7 @@ func TestAStoppedProxyLeavesTheFallbackPortsForTheConfiguredOnes(t *testing.T) {
 	c := New(config.Fixed(config.Settings{
 		Ports: "21000-21999",
 		Proxy: config.ProxySettings{HTTPPort: configured.HTTP, HTTPSPort: configured.HTTPS},
-	}), t.TempDir(), store, nil)
+	}), t.TempDir(), store, do.New())
 
 	running := statusProxy{status: contract.ProxyStatus{State: contract.UnitRunning, Ports: fallback}}
 

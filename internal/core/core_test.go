@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/samber/do/v2"
+
 	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core"
@@ -31,7 +33,7 @@ func TestTemplateInTwoDirectoriesIsRefused(t *testing.T) {
 		}
 	}
 
-	_, err := core.New(config.Fixed(config.Settings{Templates: []string{team, local}}), "", nil, nil).
+	_, err := core.New(config.Fixed(config.Settings{Templates: []string{team, local}}), "", nil, do.New()).
 		ValidateTemplate(t.Context(), "shopping")
 
 	var e *contract.Error

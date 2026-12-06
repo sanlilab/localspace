@@ -21,7 +21,6 @@ import (
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/ref"
 	"github.com/sanlilab/localspace/internal/core/source"
-	"github.com/sanlilab/localspace/internal/core/state"
 	"github.com/sanlilab/localspace/internal/core/state/db"
 	"github.com/sanlilab/localspace/internal/core/template"
 )
@@ -584,23 +583,29 @@ func provided[T any](c *Core, prefix, name, what string) (T, error) {
 	return v, nil
 }
 
-// installed lists the provided services whose names start with prefix, without it.
-func (c *Core) installed(prefix string) []string {
+// services lists the provided services whose names start with prefix, sorted.
+func (c *Core) services(prefix string) []string {
 	var names []string
 
 	for _, s := range c.i.ListProvidedServices() {
-		if name, ok := strings.CutPrefix(s.Service, prefix); ok {
-			names = append(names, name)
+		if strings.HasPrefix(s.Service, prefix) {
+			names = append(names, s.Service)
 		}
 	}
 
 	slices.Sort(names)
 
+	return names
+}
+
+// installed lists the provided services whose names start with prefix, without it.
+func (c *Core) installed(prefix string) []string {
+	names := c.services(prefix)
 	if len(names) == 0 {
 		return []string{"none"}
 	}
 
-	return names
+	return lo.Map(names, func(name string, _ int) string { return strings.TrimPrefix(name, prefix) })
 }
 
 // kinds are the installed resource providers, built in or from plugins, as the template checker sees them.
@@ -859,11 +864,11 @@ func (c *Core) Remove(ctx context.Context, name string, force bool) (contract.Re
 		return contract.Removal{}, err
 	}
 
-	unlock, err := state.Lock(ctx, c.home, row.ID)
+	h, err := c.lock(ctx, row)
 	if err != nil {
 		return contract.Removal{}, err
 	}
-	defer unlock()
+	defer h.release()
 
 	if !force {
 		if err = c.checkUnsaved(ctx, row.ID, "workspace "+name); err != nil {
@@ -875,39 +880,62 @@ func (c *Core) Remove(ctx context.Context, name string, force bool) (contract.Re
 		}
 	}
 
-	c.recordBeforeRemove(ctx, row)
-
-	removal := contract.Removal{Workspace: name, RemovedWorktrees: []string{}, DroppedResources: []string{}}
-
-	if err = c.dropCheckouts(ctx, row.ID); err != nil {
-		return removal, err
-	}
-
-	if removal.DroppedResources, err = c.removeUnits(ctx, row); err != nil {
-		return removal, err
-	}
-
-	if err = c.stopUnusedShared(ctx, row, nil); err != nil {
-		return removal, err
-	}
-
-	if removal.RemovedWorktrees, err = c.removeWorktrees(ctx, row.ID, force); err != nil {
-		return removal, err
-	}
-
-	if err = c.store.Tx(ctx, func(q *db.Queries) error { return forget(ctx, q, row) }); err != nil {
-		return removal, err
-	}
-
-	if err = c.forgetSnapshots(row.ID); err != nil {
-		return removal, err
-	}
-
-	return removal, c.applyRoutes(ctx)
+	return c.removeHeld(ctx, h, force, func(q *db.Queries) error { return forgetRows(ctx, q, row) })
 }
 
-// forget deletes every row of a workspace; its events stay as the audit log.
-func forget(ctx context.Context, q *db.Queries, row db.Workspace) error {
+// removeHeld removes what h holds, once the checks of the caller let it: the keepers release it, its units and
+// resources go, the shared instances that it leaves unused stop, its owned worktrees go, the keepers forget it,
+// and forgetRows deletes its rows. An error before the rows go leaves it in place, to be removed again.
+func (c *Core) removeHeld(
+	ctx context.Context,
+	h hold,
+	force bool,
+	forgetRows func(*db.Queries) error,
+) (contract.Removal, error) {
+	removal := contract.Removal{Workspace: h.row.Name, RemovedWorktrees: []string{}, DroppedResources: []string{}}
+	life := c.lifecycle(h)
+
+	err := life.release(ctx, force)
+	if err != nil {
+		return removal, err
+	}
+
+	units, err := c.store.Q().ListUnits(ctx, h.row.ID)
+	if err != nil {
+		return removal, fmt.Errorf("read units: %w", err)
+	}
+
+	life.stopping(ctx, slices.DeleteFunc(units, func(u db.Unit) bool { return !stops(u, nil) }))
+
+	if removal.DroppedResources, err = c.removeUnits(ctx, h.row); err != nil {
+		return removal, err
+	}
+
+	if err = c.stopUnusedShared(ctx, h.row, nil); err != nil {
+		return removal, err
+	}
+
+	if removal.RemovedWorktrees, err = c.removeWorktrees(ctx, h.row.ID, force); err != nil {
+		return removal, err
+	}
+
+	// Before the rows go: they still hold the slug, so no new workspace of the name has anything under it to lose,
+	// and a removal that is cut short here is one that runs again.
+	left := life.forget(ctx)
+
+	if err = c.store.Tx(ctx, forgetRows); err != nil {
+		return removal, errors.Join(err, left)
+	}
+
+	if left = errors.Join(left, c.applyRoutes(ctx)); left != nil {
+		return removal, fmt.Errorf("removed %s, but: %w", h.row.Name, left)
+	}
+
+	return removal, nil
+}
+
+// forgetRows deletes every row of a workspace; its events stay as the audit log.
+func forgetRows(ctx context.Context, q *db.Queries, row db.Workspace) error {
 	for _, del := range []func(context.Context, string) error{
 		q.DeleteUnits, q.DeleteResources, q.DeleteSources, q.DeletePortsByOwner, q.DeleteWorkspace,
 	} {

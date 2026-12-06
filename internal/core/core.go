@@ -103,9 +103,15 @@ type Core struct {
 }
 
 // New returns a core for the machine settings, keeping its files in home and its state in store, which whoever
-// opened it closes; it reaches engines, resources, secret stores and the proxy through the injector i.
+// opened it closes; it reaches engines, resources, secret stores, the proxy and the keepers of modules through the
+// injector i.
 func New(settings *config.Live, home string, store *state.Store, i do.Injector) *Core {
-	return &Core{settings: settings, home: home, store: store, i: i, free: hostFree, remoteWait: remoteWait}
+	// The injector that a provider gets remembers that the core is being built. The core looks services up long
+	// after that, so through it one that was built with the core would look like a circle. The root does not
+	// remember.
+	return &Core{
+		settings: settings, home: home, store: store, i: i.RootScope(), free: hostFree, remoteWait: remoteWait,
+	}
 }
 
 // ValidateTemplate implements [contract.Core].

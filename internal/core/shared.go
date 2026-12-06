@@ -16,7 +16,6 @@ import (
 	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/ref"
-	"github.com/sanlilab/localspace/internal/core/state"
 	"github.com/sanlilab/localspace/internal/core/state/db"
 	"github.com/sanlilab/localspace/internal/core/template"
 )
@@ -539,20 +538,21 @@ func (c *Core) otherRunningUsers(ctx context.Context, sharedID, except string) (
 }
 
 func (c *Core) stopShared(ctx context.Context, inst db.SharedInstance, consumer db.Workspace) error {
-	unlock, err := state.Lock(ctx, c.home, inst.ID)
+	h, err := c.lock(ctx, sharedRow(inst, consumer))
 	if err != nil {
 		return err
 	}
-	defer unlock()
+	defer h.release()
 
 	units, err := c.store.Q().ListUnits(ctx, inst.ID)
 	if err != nil {
 		return fmt.Errorf("read units of %s: %w", inst.ID, err)
 	}
 
-	row := sharedRow(inst, consumer)
+	c.lifecycle(h).stopping(ctx, lo.Filter(units, func(u db.Unit, _ int) bool { return stops(u, nil) }))
+
 	for _, u := range units {
-		if err = c.stopUnit(ctx, row, u); err != nil {
+		if err = c.stopUnit(ctx, h.row, u); err != nil {
 			return err
 		}
 	}
@@ -708,11 +708,11 @@ func (c *Core) SharedRemove(ctx context.Context, name string, force bool) (contr
 
 	inst := matches[0]
 
-	unlock, err := state.Lock(ctx, c.home, inst.ID)
+	h, err := c.lock(ctx, sharedRow(inst, db.Workspace{}))
 	if err != nil {
 		return contract.Removal{}, err
 	}
-	defer unlock()
+	defer h.release()
 
 	users, err := c.store.Q().ListSharedUsers(ctx, inst.ID)
 	if err != nil {
@@ -726,46 +726,26 @@ func (c *Core) SharedRemove(ctx context.Context, name string, force bool) (contr
 			name, strings.Join(names, ", "))
 	}
 
-	return c.removeShared(ctx, inst, force)
-}
-
-func (c *Core) removeShared(ctx context.Context, inst db.SharedInstance, force bool) (contract.Removal, error) {
-	name := inst.Service + "@" + inst.Ref
-	row := sharedRow(inst, db.Workspace{})
-
 	if !force {
-		if err := c.checkUnsaved(ctx, inst.ID, "shared instance "+name); err != nil {
+		if err = c.checkUnsaved(ctx, inst.ID, "shared instance "+name); err != nil {
 			return contract.Removal{}, err
 		}
 	}
 
-	removal := contract.Removal{Workspace: name, RemovedWorktrees: []string{}, DroppedResources: []string{}}
+	return c.removeHeld(ctx, h, force, func(q *db.Queries) error { return forgetSharedRows(ctx, q, h.row) })
+}
 
-	var err error
-	if removal.DroppedResources, err = c.removeUnits(ctx, row); err != nil {
-		return removal, err
-	}
-
-	if removal.RemovedWorktrees, err = c.removeWorktrees(ctx, inst.ID, force); err != nil {
-		return removal, err
-	}
-
-	err = c.store.Tx(ctx, func(q *db.Queries) error {
-		for _, del := range []func(context.Context, string) error{
-			q.DeleteUnits, q.DeleteResources, q.DeleteSources, q.DeletePortsByOwner, q.DeleteSharedInstance,
-		} {
-			if delErr := del(ctx, inst.ID); delErr != nil {
-				return fmt.Errorf("forget shared instance %s: %w", name, delErr)
-			}
+// forgetSharedRows deletes every row of a shared instance.
+func forgetSharedRows(ctx context.Context, q *db.Queries, row db.Workspace) error {
+	for _, del := range []func(context.Context, string) error{
+		q.DeleteUnits, q.DeleteResources, q.DeleteSources, q.DeletePortsByOwner, q.DeleteSharedInstance,
+	} {
+		if err := del(ctx, row.ID); err != nil {
+			return fmt.Errorf("forget shared instance %s: %w", row.Name, err)
 		}
-
-		return nil
-	})
-	if err != nil {
-		return removal, err
 	}
 
-	return removal, c.applyRoutes(ctx)
+	return nil
 }
 
 // sourceFor returns the resolved source of a service's repository. An image service has none: its image stands

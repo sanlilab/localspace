@@ -405,13 +405,12 @@ func (c *Core) SnapshotRemove(ctx context.Context, workspace, name string) error
 	return nil
 }
 
-// forgetSnapshots deletes every snapshot of a workspace that is removed.
-func (c *Core) forgetSnapshots(id string) error {
-	if err := os.RemoveAll(c.snapshotRoot(id)); err != nil {
-		return fmt.Errorf("remove the snapshots of %s: %w", id, err)
-	}
+// snapshotKeeper keeps the snapshots of a workspace; see [Core.snapshotRoot].
+type snapshotKeeper struct{ c *Core }
 
-	return nil
+// Forget implements [contract.Keeper].
+func (k snapshotKeeper) Forget(_ context.Context, o contract.Owner) error {
+	return os.RemoveAll(k.c.snapshotRoot(o.ID))
 }
 
 // Restore implements [contract.Core]. Everything that can refuse does so before a service stops: the snapshot, the

@@ -1163,7 +1163,7 @@ func (c *Core) downHeld(ctx context.Context, h hold, services []string) error {
 	}
 
 	units = slices.DeleteFunc(units, func(u db.Unit) bool { return !stops(u, services) })
-	c.recordBeforeStop(ctx, row, units)
+	c.lifecycle(h).stopping(ctx, units)
 
 	for _, u := range units {
 		if err = c.stopUnit(ctx, row, u); err != nil {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -82,26 +83,54 @@ func (c *Core) RecordUsage(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// recordBeforeStop records the memory of units a down is about to stop, so a machine where no long-running command
-// records still learns what its workspaces use.
-func (c *Core) recordBeforeStop(ctx context.Context, row db.Workspace, units []db.Unit) {
-	if c.recording() {
-		_ = c.recordMemory(ctx, map[string]db.Workspace{row.ID: row}, units)
-	}
-}
+// usageKeeper takes the last measures of a workspace before lo down and lo rm stop its units and before it goes, so
+// a machine where no long-running command records still learns what its workspaces use. A shared instance belongs to
+// no template, so nothing of one is recorded, as in [Core.RecordUsage].
+type usageKeeper struct{ c *Core }
 
-// recordBeforeRemove records what a workspace about to be removed uses, its worktrees and volumes included: the last
-// chance to learn their size.
-func (c *Core) recordBeforeRemove(ctx context.Context, row db.Workspace) {
-	if !c.recording() {
+var (
+	_ contract.StopObserver = usageKeeper{}
+	_ contract.Releaser     = usageKeeper{}
+)
+
+// Stopping implements [contract.StopObserver]: the memory of the units that are about to stop.
+func (k usageKeeper) Stopping(ctx context.Context, o contract.Owner, units []string) {
+	row, ok := k.workspace(ctx, o)
+	if !ok {
 		return
 	}
 
-	if units, err := c.store.Q().ListUnits(ctx, row.ID); err == nil {
-		c.recordBeforeStop(ctx, row, units)
+	all, err := k.c.store.Q().ListUnits(ctx, o.ID)
+	if err != nil {
+		return
 	}
 
-	_ = c.recordDisk(ctx, row)
+	stopping := lo.Filter(all, func(u db.Unit, _ int) bool { return slices.Contains(units, u.Name) })
+	_ = k.c.recordMemory(ctx, map[string]db.Workspace{row.ID: row}, stopping)
+}
+
+// Release implements [contract.Releaser]: what the worktrees and volumes of the workspace hold, the last chance to
+// learn their size. It refuses no removal.
+func (k usageKeeper) Release(ctx context.Context, o contract.Owner) error {
+	if row, ok := k.workspace(ctx, o); ok {
+		_ = k.c.recordDisk(ctx, row)
+	}
+
+	return nil
+}
+
+// Forget implements [contract.Keeper]. The samples stay: the averages of the template are made of them.
+func (usageKeeper) Forget(context.Context, contract.Owner) error { return nil }
+
+// workspace is the row of o while usage is recorded; none for a shared instance.
+func (k usageKeeper) workspace(ctx context.Context, o contract.Owner) (db.Workspace, bool) {
+	if o.Shared || !k.c.recording() {
+		return db.Workspace{}, false
+	}
+
+	row, err := k.c.store.Q().GetWorkspaceByID(ctx, o.ID)
+
+	return row, err == nil
 }
 
 // recordMemory measures the units that ran long enough, of the workspaces whose memory was not recorded lately, and
