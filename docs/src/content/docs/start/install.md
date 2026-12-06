@@ -1,33 +1,37 @@
 ---
 title: Install
-description: Install lo on macOS, Linux or Windows, set up the machine, and make sure that the installation works.
+description: Install lo on macOS, Linux, or Windows, set up your machine, and check that the installation works.
 ---
 
-This page tells how to install localspace and how to set up your machine for it. You do these tasks one time for each machine.
+This page shows you how to install localspace and set up your machine. You do this once for each machine.
 
 ## Requirements
 
-localspace runs on macOS, Linux and Windows, on amd64 and arm64 processors. Windows has some limits, which this page lists. These programs must be on your machine:
+localspace runs on macOS, Linux, and Windows, on amd64 and arm64 processors. Windows has some limits, which are listed in [Install lo on Windows](#install-lo-on-windows).
 
-- `git`, because each source of a workspace is a git branch or checkout.
-- Docker, for the services with a Dockerfile and for resources such as Postgres and Redis. OrbStack, Docker Desktop, colima or any `docker` CLI context works.
+You need these programs:
 
-The proxy for public URLs runs in a container. The DNS server of localspace also runs in a container. Docker must run when you start a workspace with an exposed service.
+- `git`. Each source of a workspace is a git branch or checkout.
+- Docker. It runs the services that have a Dockerfile, and resources such as Postgres and Redis. OrbStack, Docker Desktop, colima, or any other `docker` CLI context works.
+
+The proxy that serves the public URLs and the DNS server of localspace both run in containers. Docker must be running when you start a workspace that exposes a service.
 
 ## Install lo with brew
 
-On macOS and Linux, Homebrew installs `lo`. The tap is this repository, so you add it with its address one time. Then you install the formula.
+On macOS and Linux, install `lo` with Homebrew. The tap is this repository, so you add it by its address once, then install the formula.
 
 ```sh
 brew tap sanlilab/localspace https://github.com/sanlilab/localspace
 brew install localspace
 ```
 
-The formula installs `localspace` and the `lo` link in the `bin` directory of Homebrew. It has a build for macOS and Linux, on amd64 and arm64. To update `lo`, run `brew upgrade localspace`.
+The formula installs `localspace` and the `lo` link into the `bin` directory of Homebrew. It has builds for macOS and Linux, on amd64 and arm64.
+
+To update `lo`, run `brew upgrade localspace`.
 
 ## Install lo from a release
 
-If you do not use Homebrew, the script below downloads the release for your system, makes sure that the checksum is correct, and installs `lo` in `~/.local/bin`.
+If you do not use Homebrew, use this script. It downloads the release for your system, verifies the checksum, and installs `lo` into `~/.local/bin`.
 
 ```bash
 os=$(uname -s | tr A-Z a-z); arch=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
@@ -40,13 +44,13 @@ ln -sf localspace ~/.local/bin/lo
 
 1. Run the script in a terminal.
 2. Make sure that `~/.local/bin` is in your `PATH`.
-3. Run `lo version`. It prints the version of `lo`.
+3. Run `lo version`. The command prints the version of `lo`.
 
-The file is named `localspace`, and `lo` is a link to it. The two names run the same program.
+The file is named `localspace`, and `lo` is a link to it. Both names run the same program.
 
 ## Install lo on Windows
 
-The release has a file for Windows, `localspace_windows_amd64.exe` or `localspace_windows_arm64.exe`. The script below runs in PowerShell. It downloads the file for your processor, makes sure that the checksum is correct, and installs `lo.exe` in `%LOCALAPPDATA%\localspace`.
+Each release has a file for Windows: `localspace_windows_amd64.exe` or `localspace_windows_arm64.exe`. This PowerShell script downloads the file for your processor, verifies the checksum, and installs `lo.exe` into `%LOCALAPPDATA%\localspace`.
 
 ```powershell
 $arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "amd64" }
@@ -62,69 +66,95 @@ Move-Item -Force "$dir\$file" "$dir\lo.exe"
 ```
 
 1. Run the script in PowerShell.
-2. Add `%LOCALAPPDATA%\localspace` to your `PATH`, then start a new terminal.
-3. Run `lo version`. It prints the version of `lo`.
+2. Add `%LOCALAPPDATA%\localspace` to your `PATH`, then open a new terminal.
+3. Run `lo version`. The command prints the version of `lo`.
+
+### Limits on Windows
 
 The Windows version is new. Its unit tests run in CI on a Windows machine, but a full workspace is not tested there. These parts do not work on Windows:
 
-- Commands run through `/bin/sh`, and Windows does not have it. Services that run as host processes do not start. The `setup`, `ready` and `check` commands do not run.
-- `lo setup`, `lo proxy dns setup` and `lo proxy trust` do nothing for the system. The names in the `.lo` domain do not go to your machine, and your system does not trust the certificates of the proxy.
-- The terminals in the dashboard do not open.
-- `lo ui` does not open the browser. Open the address that it prints.
-- The `pm2` plugin is not available.
+- **Host processes.** localspace runs commands through `/bin/sh`, which Windows does not have. Services that run as host processes do not start, and the `setup`, `ready`, and `check` commands do not run.
+- **Machine setup.** `lo setup`, `lo proxy dns setup`, and `lo proxy trust` change nothing on the system. Names in the `.lo` domain do not resolve to your machine, and your system does not trust the certificates of the proxy.
+- **Dashboard terminals.** The terminals in the dashboard do not open.
+- **Browser launch.** `lo ui` does not open the browser. Open the address that it prints.
+- **pm2.** The `pm2` plugin is not available.
 
-Services with an image or a Dockerfile, and the resources, use the `docker` command. Docker Desktop for Windows supplies it.
+Services that have an image or a Dockerfile, and all resources, work. They use the `docker` command, which Docker Desktop for Windows provides.
 
 ## Set up the machine
 
-Public URLs such as `https://storefront.shop-a.lo` must work on your machine. For this, two settings are necessary. The names in the `.lo` domain must go to your machine. Your system must trust the certificates of the proxy. `lo setup` does the two tasks.
+Public URLs such as `https://storefront.shop-a.lo` need two things on your machine:
+
+- Names in the `.lo` domain must resolve to your machine.
+- Your system must trust the certificates of the proxy.
+
+`lo setup` does both.
 
 1. Run `lo setup`.
-2. Enter your password at the `sudo` prompt. `lo` shows the commands that `sudo` runs before it runs them.
+2. At the `sudo` prompt, enter your password. Before `sudo` runs a command, `lo` shows you that command.
 
-`lo setup` does these tasks:
+`sudo` asks for your password once. With it, `lo setup` makes these changes:
 
-- It writes the resolver file of the domain, so that the names in the `.lo` domain go to the DNS server of localspace. The DNS server runs in a container.
+- It writes the resolver file of the domain. Names in the `.lo` domain then go to the DNS server of localspace, which runs in a container.
 - It adds the local certificate authority of the proxy to the trust store of your system.
 
-`sudo` prompts for your password one time for the two tasks. If your machine is set up, `lo setup` prints `This machine is set up.` and changes nothing.
+If your machine is already set up, `lo setup` prints `This machine is set up.` and changes nothing.
 
 :::note
-The proxy makes its certificate authority when it starts for the first time. If `lo setup` prints that the certificate authority is not there at this time, run `lo up` for a workspace with an exposed service, then run `lo setup` again.
+The proxy creates its certificate authority the first time it starts. If `lo setup` reports that the certificate authority does not exist yet, run `lo up` for a workspace that exposes a service, then run `lo setup` again.
 :::
 
-If a browser continues to warn about certificates, restart the browser. Firefox has a separate trust store and does not use the trust store of your system.
+If a browser still warns about certificates, restart the browser. Firefox has its own trust store and does not use the trust store of your system.
 
-After the `sudo` tasks, `lo setup` shows two prompts when it runs in a terminal. Each prompt has the answer yes as its default.
+### Choose crash recovery and notifications
 
-- `Start services again when they crash, also after this computer restarts? [Y/n]`. Yes installs the supervisor as a service of your login. The service starts when you log in and starts again when it exits. The prompt does not show when the service is installed, or when your system cannot run one.
-- `Show a notification when a service crashes, turns unhealthy or uses too much memory? [Y/n]`. The answer goes to the `notify` setting. The prompt does not show when the setting is in `config.yaml`.
+After the `sudo` steps, `lo setup` asks two questions when it runs in a terminal. The default answer to both is yes.
 
-The flags `--supervise`, `--no-supervise`, `--notify` and `--no-notify` give the answers, so that `lo setup` shows no prompt. You can change the two choices after the setup. Use `lo supervise --install` and `lo supervise --uninstall` for the service. The **Supervisor** page of the dashboard has a switch for each choice. See [keep a service running](/localspace/guides/debug/#keep-a-service-running).
+| Question                                                                                     | What yes does                                                                                                 | When the question is skipped                                     |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `Start services again when they crash, also after this computer restarts? [Y/n]`             | Installs the supervisor as a login service. The service starts when you log in, and starts again if it exits. | The service is already installed, or your system cannot run one. |
+| `Show a notification when a service crashes, turns unhealthy or uses too much memory? [Y/n]` | Saves the answer in the `notify` setting.                                                                     | The setting is already in `config.yaml`.                         |
 
-To change the domain or the other proxy settings, see [machine settings](/localspace/reference/config/).
+To answer without a prompt, pass `--supervise` or `--no-supervise`, and `--notify` or `--no-notify`.
+
+You can change both choices later:
+
+- For the service, run `lo supervise --install` or `lo supervise --uninstall`.
+- In the dashboard, the **Supervisor** page has a switch for each choice.
+
+For details, see [Keep a service running](/localspace/guides/debug/#keep-a-service-running). To change the domain or other proxy settings, see [Machine settings](/localspace/reference/config/).
 
 ## Update lo
 
-Run `lo self-update` to replace `lo` with the newest release:
+To replace `lo` with the newest release, run `lo self-update`:
 
 ```sh
 lo self-update
 ```
 
-The command downloads the file for your system and checks it against `checksums.txt` of the release. It runs the new file one time, and then it replaces the file of `lo`. It also replaces each plugin that you installed, when the release has a build of that plugin.
+The command downloads the file for your system and verifies it against the `checksums.txt` of the release. It runs the new file once, then replaces the file of `lo`. It also replaces each plugin that you installed, if the release has a build of that plugin.
 
-After the update, restart `lo ui serve`. If `lo supervise` runs as a service of your login, the command restarts it. If it runs in a terminal, restart it there.
+After the update, restart `lo ui serve`. If `lo supervise` runs as a login service, the command restarts it for you. If `lo supervise` runs in a terminal, restart it there.
 
-- To see if a newer release is out, and change nothing, run `lo self-update --check`.
-- If Homebrew installed `lo`, the command does not replace it. Run `brew upgrade localspace`.
-- To see the version of `lo` and the directories that it uses, run `lo about`. With `--check`, the command also sends a request to GitHub for the newest release.
+- To see whether a newer release is out without changing anything, run `lo self-update --check`.
+- If Homebrew installed `lo`, `lo self-update` does not replace it. Run `brew upgrade localspace`.
+- To see the version of `lo` and the directories that it uses, run `lo about`. With `--check`, the command also asks GitHub for the newest release.
 
-A command looks for a newer release at its end, but only one time in 24 hours. If a newer release is out, it prints one line on stderr, for example `lo v0.5.1 is available (you have v0.5.0): lo self-update`. The line is not in JSON output, and it does not show when stderr is not a terminal. To turn it off, set `updates.check` to `false` in the [machine settings](/localspace/reference/config/#updates), or set the variable `LOCALSPACE_NO_UPDATE_CHECK` to `1`. A development build does not look for a release.
+### Update notices
+
+At most once every 24 hours, a command checks for a newer release when it finishes. If one is out, the command prints one line on stderr, for example:
+
+```text
+lo v0.5.1 is available (you have v0.5.0): lo self-update
+```
+
+The line is not part of JSON output, and it does not appear when stderr is not a terminal. A development build does not check for releases.
+
+To turn the check off, set `updates.check` to `false` in the [machine settings](/localspace/reference/config/#updates), or set the variable `LOCALSPACE_NO_UPDATE_CHECK` to `1`.
 
 ## Add shell completion
 
-`lo completion <shell>` prints a completion script for `bash`, `zsh`, `fish` or `powershell`. The script completes the names of commands and flags. It also completes the names of workspaces, services and templates.
+`lo completion <shell>` prints a completion script for `bash`, `zsh`, `fish`, or `powershell`. The script completes the names of commands, flags, workspaces, services, and templates.
 
 To use completion in the current shell only, load the script:
 
@@ -132,7 +162,7 @@ To use completion in the current shell only, load the script:
 source <(lo completion zsh)
 ```
 
-To use completion in each new shell, write the script to the place where your shell reads completions. These commands are for zsh. Use `lo completion <shell> --help` for the other shells.
+To use completion in every new shell, write the script to the directory where your shell reads completions. These commands are for zsh. For the other shells, run `lo completion <shell> --help`.
 
 ```sh
 # macOS
@@ -142,25 +172,25 @@ lo completion zsh > $(brew --prefix)/share/zsh/site-functions/_lo
 lo completion zsh > "${fpath[1]}/_lo"
 ```
 
-Start a new shell to load the script. If completion is not on in your zsh, add `autoload -U compinit; compinit` to `~/.zshrc`.
+Open a new shell to load the script. If completion is not turned on in your zsh, add `autoload -U compinit; compinit` to `~/.zshrc`.
 
 ## Check the installation
 
-Run `lo doctor` to make sure that the installation works:
+To check that the installation works, run `lo doctor`:
 
 ```sh
 lo doctor
 ```
 
-The command runs the checks of each module. Each line starts with `ok` or shows the problem that the check found. The checks include these items:
+Each line of the output starts with `ok` or shows the problem that the check found. The checks include these:
 
 - `git` runs.
 - The machine settings file is valid.
 - Each template is valid.
-- The checkout of each recorded source is there.
+- The checkout of each recorded source exists.
 - The Docker daemon answers.
 
-`lo doctor` exits with code 1 if one check fails.
+If a check fails, `lo doctor` exits with code 1.
 
 ## Next step
 
