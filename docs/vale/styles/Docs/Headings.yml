@@ -6,3 +6,7 @@ scope: heading
 match: $sentence
 indicators:
   - ":"
+exceptions:
+  - I
+  - Docker
+  - Compose

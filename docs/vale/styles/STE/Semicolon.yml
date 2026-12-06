@@ -1,9 +1,0 @@
-# STE 8.1: do not use the semicolon.
-extends: existence
-message: "Do not use a semicolon. Write two sentences (STE 8.1)."
-link: https://sanlilab.github.io/localspace/contribute/write-docs/#punctuation
-level: error
-nonword: true
-scope: text
-tokens:
-  - ";"

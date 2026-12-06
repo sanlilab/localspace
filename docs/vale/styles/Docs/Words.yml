@@ -1,0 +1,14 @@
+# Words that talk down to the reader, pad the sentence, or need Latin to read.
+extends: substitution
+message: "Write '%s', not '%s'."
+link: /#words
+level: error
+ignorecase: true
+swap:
+  "utili[sz]es?|utili[sz]ed": use
+  "in order to": to
+  "e\\.g\\.": for example
+  "i\\.e\\.": that is
+  "etc\\.": a full list
+  "simply|easily|obviously|of course": (nothing)
+  please: (nothing)

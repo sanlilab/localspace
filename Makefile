@@ -7,7 +7,7 @@ LDFLAGS := -X main.version=$(VERSION)
 DASHBOARD := internal/modules/ui/dashboard
 # The documentation site: Starlight, deployed to GitHub Pages.
 DOCS := docs
-# The prose Vale checks against Simplified Technical English (.vale.ini).
+# The prose Vale checks against the writing rules (.vale.ini).
 PROSE := README.md CONTRIBUTING.md $(DOCS)/src/content internal/guide/use.md internal/guide/template.md internal/modules/mcp/instructions.md
 
 .PHONY: help build dashboard docs docs-dev docs-cli docs-lint check-docs types test test-integration lint dupes fmt check check-go check-dashboard vuln tidy generate proto hooks release
@@ -65,7 +65,7 @@ docs-dev: $(DOCS)/node_modules
 docs-cli:
 	UPDATE_CLI_DOCS=1 go test ./cmd/localspace -run TestCLIReference -count=1
 
-## docs-lint: check the prose against Simplified Technical English (Vale, .vale.ini)
+## docs-lint: check the prose against the writing rules (Vale, .vale.ini)
 docs-lint:
 	vale $(PROSE)
 
@@ -98,7 +98,7 @@ fmt: $(DASHBOARD)/node_modules
 	cd sdk && golangci-lint fmt ./...
 	cd $(DASHBOARD) && pnpm format
 
-## check: what CI runs: fails on unformatted code, lint findings, copied code, type errors, failing tests or prose that is not STE
+## check: what CI runs: fails on unformatted code, lint findings, copied code, type errors, failing tests or prose that breaks the writing rules
 check: check-go check-dashboard check-docs dupes
 
 ## check-go: check's Go part (both modules): format, lint (also as built for Windows), tests with -race; needs no Node

@@ -78,7 +78,7 @@ An internal reference has a different value for each consumer. Use `public_url` 
 3. If the file has problems, lo prints one line for each problem, as `<file>:<line>:<column>: <message>`. The exit code is 1. With `--json`, the `problems` list has `line`, `column`, `path` and `message`.
 4. Correct each problem. Run the command again until it prints `is valid`.
 
-These are the problems that you will see:
+These are the problems that you can see:
 
 - `unknown field "prot"`: the field name is not correct.
 - `expose needs a port`: a service with `expose: true` has no `port`.
