@@ -1,3 +1,5 @@
+import { usePaged } from "@/components/data-table/paged.hook"
+import { Pager } from "@/components/data-table/pager.block"
 import { RotateCwIcon } from "lucide-react"
 
 import type * as c from "@/types/api"
@@ -28,9 +30,12 @@ function Side({ value, secret }: { value: string; secret: boolean }) {
  * ChangesTab lists what a running service started with that its template, its secrets or the sources of its external
  * parts now give other values, and restarts it to apply them.
  */
+const noChanges: c.Change[] = []
+
 export function ChangesTab({ workspace, service }: { workspace: string; service: c.ServiceState }) {
   const { restart } = useServiceActions(workspace, service.name)
-  const changes = service.changes ?? []
+  const changes = service.changes ?? noChanges
+  const paged = usePaged(changes)
 
   if (changes.length === 0) {
     return (
@@ -70,7 +75,7 @@ export function ChangesTab({ workspace, service }: { workspace: string; service:
           </TableRow>
         </TableHeader>
         <TableBody>
-          {changes.map((ch) => {
+          {paged.rows.map((ch) => {
             const secret = ch.was === masked || ch.now === masked
 
             return (
@@ -87,6 +92,7 @@ export function ChangesTab({ workspace, service }: { workspace: string; service:
           })}
         </TableBody>
       </Table>
+      <Pager {...paged.pager} noun="changes" />
     </>
   )
 }

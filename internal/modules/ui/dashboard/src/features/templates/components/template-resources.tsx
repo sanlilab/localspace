@@ -1,3 +1,5 @@
+import { usePaged } from "@/components/data-table/paged.hook"
+import { Pager } from "@/components/data-table/pager.block"
 import { LockIcon, ServerIcon, SproutIcon, UsersIcon } from "lucide-react"
 
 import * as c from "@/types/api"
@@ -11,39 +13,44 @@ import { UsedBy } from "@/features/templates/components/used-by"
 
 /** TemplateResources lists a template's resources as the services table lists services: who uses each, its version, and how it is isolated. */
 export function TemplateResources({ template: t }: { template: c.TemplateSummary }) {
+  const paged = usePaged(t.resources)
+
   return (
-    <Table className="table-fixed">
-      <UnitTableHead name="Resource" source="Used by" detail="Version" usage={t.usage !== undefined} />
-      <TableBody>
-        {t.resources.map((r) => (
-          <TableRow key={r.name}>
-            <TableCell>
-              <UnitCell framework={r.kind} name={r.name} truncate />
-            </TableCell>
-            <TableCell>
-              <UsedBy names={r.usedBy} services={t.services} />
-            </TableCell>
-            <TableCell className="text-muted-foreground tabular-nums">
-              {r.version !== undefined && (
-                <span title={r.defaultVersion === true ? "The template names no version" : undefined}>
-                  {r.version}
-                  {r.defaultVersion === true && <span className="ml-1.5 text-xs">default</span>}
-                </span>
+    <>
+      <Table className="table-fixed">
+        <UnitTableHead name="Resource" source="Used by" detail="Version" usage={t.usage !== undefined} />
+        <TableBody>
+          {paged.rows.map((r) => (
+            <TableRow key={r.name}>
+              <TableCell>
+                <UnitCell framework={r.kind} name={r.name} truncate />
+              </TableCell>
+              <TableCell>
+                <UsedBy names={r.usedBy} services={t.services} />
+              </TableCell>
+              <TableCell className="text-muted-foreground tabular-nums">
+                {r.version !== undefined && (
+                  <span title={r.defaultVersion === true ? "The template names no version" : undefined}>
+                    {r.version}
+                    {r.defaultVersion === true && <span className="ml-1.5 text-xs">default</span>}
+                  </span>
+                )}
+              </TableCell>
+              {t.usage && (
+                <>
+                  <AverageCell usage={t.usage} unit={r.name} kind={c.UsageMemory} />
+                  <AverageCell usage={t.usage} unit={r.name} kind={c.UsageVolume} />
+                </>
               )}
-            </TableCell>
-            {t.usage && (
-              <>
-                <AverageCell usage={t.usage} unit={r.name} kind={c.UsageMemory} />
-                <AverageCell usage={t.usage} unit={r.name} kind={c.UsageVolume} />
-              </>
-            )}
-            <TableCell>
-              <ResourceTags resource={r} />
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+              <TableCell>
+                <ResourceTags resource={r} />
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      <Pager {...paged.pager} noun="resources" />
+    </>
   )
 }
 

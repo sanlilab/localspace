@@ -1,3 +1,5 @@
+import { usePaged } from "@/components/data-table/paged.hook"
+import { Pager } from "@/components/data-table/pager.block"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { KeyRoundIcon } from "lucide-react"
 import { useForm } from "react-hook-form"
@@ -23,6 +25,25 @@ const schema = z.object({
 type Form = z.infer<typeof schema>
 
 /** SecretsPage is `lo secret ls` and `lo secret set`: paths are shown, values never are. */
+function SecretPaths({ paths }: { paths: string[] }) {
+  const paged = usePaged(paths)
+
+  return (
+    <>
+      <Table>
+        <TableBody>
+          {paged.rows.map((p) => (
+            <TableRow key={p}>
+              <TableCell className="font-mono text-xs">{p}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      <Pager {...paged.pager} noun="secrets" />
+    </>
+  )
+}
+
 export function SecretsPage() {
   const secrets = useSecrets()
   const form = useForm<Form>({
@@ -48,15 +69,7 @@ export function SecretsPage() {
                   Store one with the form.
                 </EmptyState>
               ) : (
-                <Table>
-                  <TableBody>
-                    {paths.map((p) => (
-                      <TableRow key={p}>
-                        <TableCell className="font-mono text-xs">{p}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                <SecretPaths paths={paths} />
               )
             }
           </Skeleton>
