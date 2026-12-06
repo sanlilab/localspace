@@ -130,13 +130,13 @@ func (c *Core) stopOverMemory(
 	rules template.RestartRules,
 	used, limit uint64,
 ) bool {
-	row, u, unlock, ok := c.holdUnit(ctx, row, u)
+	h, u, ok := c.holdUnit(ctx, row, u)
 	if !ok {
 		return false
 	}
-	defer unlock()
+	defer h.release()
 
-	if u.Status != contract.UnitRunning || c.stopUnit(ctx, row, u) != nil {
+	if u.Status != contract.UnitRunning || c.stopUnit(ctx, h.row, u) != nil {
 		return false
 	}
 
@@ -148,10 +148,10 @@ func (c *Core) stopOverMemory(
 	}
 
 	if c.setUnitStatus(ctx, nil, u, status, typ, msg) == nil {
-		c.notify(ctx, row.Name+": "+msg)
+		c.notify(ctx, h.row.Name+": "+msg)
 	}
 
-	_ = c.runningStatus(ctx, row)
+	_ = c.runningStatus(ctx, h.row)
 
 	return true
 }

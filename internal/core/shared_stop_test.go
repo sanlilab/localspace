@@ -134,6 +134,12 @@ func startShop(t *testing.T, c *core.Core, name string) {
 		t.Fatal(err)
 	}
 
+	upAll(t, c, name)
+}
+
+func upAll(t *testing.T, c *core.Core, name string) {
+	t.Helper()
+
 	up, err := c.Up(t.Context(), contract.UpRequest{Name: name})
 	if err != nil || len(up.Failed) > 0 {
 		t.Fatalf("up %s: failed %v, %v", name, up.Failed, err)
@@ -168,8 +174,12 @@ func rewriteShopTemplate(t *testing.T, c *core.Core, change func(template string
 // `lo down --service` stops a shared instance once no service that still runs needs it: cms keeps db through
 // depends_on and admin keeps search through a reference. A shared service stops by name, as a service that the
 // workspace runs itself does, and `lo down` stops them all.
+//
+//nolint:paralleltest,tparallel // the cases run in order on one workspace
 func TestDownStopsTheSharedInstancesItLeavesUnused(t *testing.T) {
 	t.Parallel()
+
+	c, engine := sharingShop(t)
 
 	for _, tc := range []struct {
 		name     string
@@ -184,9 +194,8 @@ func TestDownStopsTheSharedInstancesItLeavesUnused(t *testing.T) {
 		{"every service", nil, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			c, engine := sharingShop(t)
+			// What the case before stopped runs again.
+			upAll(t, c, "shop-a")
 
 			if _, err := c.Down(t.Context(), "shop-a", tc.services, false); err != nil {
 				t.Fatal(err)
@@ -260,10 +269,13 @@ func TestDownOfAServiceKeepsSharedInstancesWhenTheTemplateDoesNotSayWhoNeedsThem
 // `lo restart --service` stops and starts what it names and nothing else: not the shared instances that other
 // services need, and not the one that the restarted service needs. A shared service restarts by name, and
 // `lo restart` restarts them all.
+//
+//nolint:paralleltest,tparallel // the cases run in order on one workspace
 func TestRestartStopsOnlyWhatItRestarts(t *testing.T) {
 	t.Parallel()
 
 	everything := []string{"admin", "cms", "db", "orders", "search"}
+	c, engine := sharingShop(t)
 
 	for _, tc := range []struct {
 		name     string
@@ -276,10 +288,6 @@ func TestRestartStopsOnlyWhatItRestarts(t *testing.T) {
 		{"every service", nil, everything},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			c, engine := sharingShop(t)
-
 			res, err := c.Restart(t.Context(), contract.UpRequest{Name: "shop-a", Services: tc.services})
 			if err != nil || len(res.Failed) > 0 {
 				t.Fatalf("restart: failed %v, %v", res.Failed, err)

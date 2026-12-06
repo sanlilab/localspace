@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/sanlilab/localspace/internal/contract"
-	"github.com/sanlilab/localspace/internal/core/state"
 	"github.com/sanlilab/localspace/internal/core/state/db"
 )
 
@@ -18,7 +17,7 @@ import (
 // A workspace another operation holds (lo up, down, set, rm) is returned as recorded: that operation keeps its
 // records current, and a unit it has just stopped would otherwise be recorded here as exited, which reads as a crash.
 func (c *Core) reconcile(ctx context.Context, row db.Workspace) (db.Workspace, error) {
-	unlock, ok, err := state.TryLock(c.home, row.ID)
+	h, ok, err := c.tryLock(row)
 	if err != nil {
 		return row, err
 	}
@@ -26,17 +25,19 @@ func (c *Core) reconcile(ctx context.Context, row db.Workspace) (db.Workspace, e
 	if !ok {
 		return row, nil
 	}
-	defer unlock()
+	defer h.release()
 
-	return c.reconcileHeld(ctx, row)
+	return c.reconcileHeld(ctx, h)
 }
 
 // reconcileHeld is [Core.reconcile] for a caller that already holds the workspace's lock. Holding it, no other
 // operation runs on the workspace, so a status only a running operation records (a starting workspace; a starting,
 // stopping or restarting unit) is one a killed lo left, and reads what the engine says now.
-func (c *Core) reconcileHeld(ctx context.Context, row db.Workspace) (db.Workspace, error) {
+func (c *Core) reconcileHeld(ctx context.Context, h hold) (db.Workspace, error) {
+	row := h.row
+
 	if strings.HasPrefix(row.ID, sharedPrefix) {
-		return row, c.reconcileSharedHeld(ctx, row)
+		return row, c.reconcileSharedHeld(ctx, h)
 	}
 
 	sources, err := c.store.Q().ListSources(ctx, row.ID)
@@ -96,7 +97,9 @@ func (c *Core) reconcileHeld(ctx context.Context, row db.Workspace) (db.Workspac
 
 // reconcileSharedHeld is [Core.reconcileHeld] for a shared instance, which has no broken state: its units are read
 // as a workspace's are, and its status follows them.
-func (c *Core) reconcileSharedHeld(ctx context.Context, row db.Workspace) error {
+func (c *Core) reconcileSharedHeld(ctx context.Context, h hold) error {
+	row := h.row
+
 	units, err := c.store.Q().ListUnits(ctx, row.ID)
 	if err != nil {
 		return fmt.Errorf("read units: %w", err)
