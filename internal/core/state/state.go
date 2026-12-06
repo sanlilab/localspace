@@ -23,6 +23,9 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
+// ServiceName is the name the state is provided under in the kernel's injector.
+const ServiceName = "store"
+
 const (
 	lockWait  = 60 * time.Second
 	lockRetry = 100 * time.Millisecond

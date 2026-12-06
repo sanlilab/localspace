@@ -76,7 +76,7 @@ func uiCommand(i do.Injector) *cobra.Command {
 		Short: "Open the web dashboard, and start lo ui serve if it is not running",
 		Args:  cobra.NoArgs,
 		RunE: kernel.Handle(
-			func(cmd *cobra.Command, _ []string) (opened, error) { return open(cmd.Context(), port) },
+			func(cmd *cobra.Command, _ []string) (opened, error) { return open(cmd.Context(), i, port) },
 			func(w io.Writer, o opened) error {
 				_, err := fmt.Fprintf(w, "dashboard: %s\n", o.URL)
 
@@ -93,7 +93,7 @@ func uiCommand(i do.Injector) *cobra.Command {
 	}
 
 	cmd.PersistentFlags().IntVar(&port, "port", 0, "the port on 127.0.0.1 (default: ui.port of config.yaml, or 7090)")
-	cmd.AddCommand(serve, codeCommand(&port), sessionsCommand(&port), tokenCommand(&port))
+	cmd.AddCommand(serve, codeCommand(i, &port), sessionsCommand(i, &port), tokenCommand(i, &port))
 
 	return cmd
 }
@@ -114,17 +114,18 @@ func filesOf(home string) paths {
 }
 
 // uiSettings are the ui settings of config.yaml, with --port in place of ui.port when given.
-func uiSettings(flagPort int) (config.UISettings, error) {
-	settings, err := config.Load()
+func uiSettings(i do.Injector, flagPort int) (config.UISettings, error) {
+	settings, err := config.LiveOf(i)
 	if err != nil {
 		return config.UISettings{}, err
 	}
 
+	ui := settings.Get().UI
 	if flagPort != 0 {
-		settings.UI.Port = flagPort
+		ui.Port = flagPort
 	}
 
-	return settings.UI, nil
+	return ui, nil
 }
 
 // ensureToken returns the per-install token, creating it readable by the user only.
@@ -148,14 +149,14 @@ func ensureToken(file string) (string, error) {
 
 // serve runs the dashboard until the command's context ends: one server per home, held by a lock.
 func serve(cmd *cobra.Command, i do.Injector, flagPort int) error {
-	set, err := uiSettings(flagPort)
+	set, err := uiSettings(i, flagPort)
 	if err != nil {
 		return err
 	}
 
 	port := set.Port
 
-	home, err := config.EnsureHome()
+	home, err := config.EnsureHomeOf(i)
 	if err != nil {
 		return err
 	}
@@ -283,8 +284,8 @@ func recordUsage(ctx context.Context, core contract.Core) {
 
 // open starts lo ui serve in the background unless it runs, waits until it answers, and opens the browser with the
 // token in the URL's fragment, which the page turns into its session.
-func open(ctx context.Context, flagPort int) (opened, error) {
-	url, files, err := ensureServer(ctx, flagPort)
+func open(ctx context.Context, i do.Injector, flagPort int) (opened, error) {
+	url, files, err := ensureServer(ctx, i, flagPort)
 	if err != nil {
 		return opened{URL: url}, err
 	}
@@ -309,8 +310,8 @@ func open(ctx context.Context, flagPort int) (opened, error) {
 
 // ensureServer starts lo ui serve in the background unless it runs, and waits until it answers; it returns the
 // server's loopback URL and the files it shares.
-func ensureServer(ctx context.Context, flagPort int) (string, paths, error) {
-	home, err := config.EnsureHome()
+func ensureServer(ctx context.Context, i do.Injector, flagPort int) (string, paths, error) {
+	home, err := config.EnsureHomeOf(i)
 	if err != nil {
 		return "", paths{}, err
 	}
@@ -323,7 +324,7 @@ func ensureServer(ctx context.Context, flagPort int) (string, paths, error) {
 	}
 
 	if port == 0 {
-		set, setErr := uiSettings(flagPort)
+		set, setErr := uiSettings(i, flagPort)
 		if setErr != nil {
 			return "", files, setErr
 		}

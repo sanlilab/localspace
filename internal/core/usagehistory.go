@@ -35,9 +35,13 @@ const (
 // averages are a template's recorded averages: kind → unit → bytes.
 type averages map[string]map[string]contract.UnitAverage
 
+func (c *Core) recording() bool {
+	return c.settings.Get().Usage.Records()
+}
+
 // RecordUsage implements [contract.Core].
 func (c *Core) RecordUsage(ctx context.Context) error {
-	if !c.recording.Load() {
+	if !c.recording() {
 		return nil
 	}
 
@@ -81,7 +85,7 @@ func (c *Core) RecordUsage(ctx context.Context) error {
 // recordBeforeStop records the memory of units a down is about to stop, so a machine where no long-running command
 // records still learns what its workspaces use.
 func (c *Core) recordBeforeStop(ctx context.Context, row db.Workspace, units []db.Unit) {
-	if c.recording.Load() {
+	if c.recording() {
 		_ = c.recordMemory(ctx, map[string]db.Workspace{row.ID: row}, units)
 	}
 }
@@ -89,7 +93,7 @@ func (c *Core) recordBeforeStop(ctx context.Context, row db.Workspace, units []d
 // recordBeforeRemove records what a workspace about to be removed uses, its worktrees and volumes included: the last
 // chance to learn their size.
 func (c *Core) recordBeforeRemove(ctx context.Context, row db.Workspace) {
-	if !c.recording.Load() {
+	if !c.recording() {
 		return
 	}
 
@@ -242,7 +246,7 @@ func dirSize(ctx context.Context, dir string) (int64, error) {
 
 // averages reads the recorded averages, by template.
 func (c *Core) averages(ctx context.Context) (map[string]averages, error) {
-	if !c.recording.Load() {
+	if !c.recording() {
 		return map[string]averages{}, nil // with recording off nothing is shown or asked
 	}
 
@@ -417,11 +421,9 @@ func hostFree(ctx context.Context, path string) (uint64, uint64, error) {
 
 // SetUsage implements [contract.Core].
 func (c *Core) SetUsage(ctx context.Context, u contract.UsageConfig) (contract.Settings, error) {
-	if err := config.SaveUsage(config.UsageSettings{Record: &u.Record}); err != nil {
+	if err := c.settings.SaveUsage(config.UsageSettings{Record: &u.Record}); err != nil {
 		return contract.Settings{}, err
 	}
-
-	c.recording.Store(u.Record)
 
 	return c.Settings(ctx)
 }

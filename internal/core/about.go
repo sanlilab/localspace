@@ -4,12 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"time"
 
 	"github.com/samber/do/v2"
 
-	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/kernel"
 	"github.com/sanlilab/localspace/internal/release"
@@ -26,14 +24,9 @@ func (c *Core) About(ctx context.Context, check bool) (contract.About, error) {
 		return contract.About{}, err
 	}
 
-	dir, err := config.Dir()
-	if err != nil {
-		return contract.About{}, err
-	}
-
 	about := contract.About{
 		Version: v.Version, Commit: v.Commit, Go: v.Go, OS: v.OS, Arch: v.Arch,
-		Home: c.home, Config: filepath.Join(dir, "config.yaml"),
+		Home: c.home, Config: c.settings.File(),
 	}
 
 	if !check {

@@ -31,7 +31,7 @@ func (c *Core) placeClones(name string, t template.Template) {
 		}
 
 		if root == "" {
-			root = cmp.Or(c.dirSettings().ReposOf(name), c.defaultRepos())
+			root = cmp.Or(c.settings.Get().Dirs.ReposOf(name), c.defaultRepos())
 		}
 
 		r.Path = filepath.Join(root, source.ParseRemote(r.URL).Name)
@@ -42,31 +42,15 @@ func (c *Core) placeClones(name string, t template.Template) {
 // worktreesRoot is where localspace makes the worktrees of the owner in dirName, made from the template called tmpl:
 // the worktree directory of the template, else of the machine, else worktrees/ in the home.
 func (c *Core) worktreesRoot(tmpl, dirName string) string {
-	return filepath.Join(cmp.Or(c.dirSettings().WorktreesOf(tmpl), c.defaultWorktrees()), dirName)
+	return filepath.Join(cmp.Or(c.settings.Get().Dirs.WorktreesOf(tmpl), c.defaultWorktrees()), dirName)
 }
 
 func (c *Core) defaultRepos() string     { return filepath.Join(c.home, "repos") }
 func (c *Core) defaultWorktrees() string { return filepath.Join(c.home, "worktrees") }
 
-// dirSettings are the dirs settings as they are now: config.yaml, read again so that a lo ui serve or lo mcp that
-// runs for days follows a change made in the dashboard or by hand.
-func (c *Core) dirSettings() config.DirSettings {
-	c.proxyMu.RLock()
-	file, mem := c.configFile, c.settings.Dirs
-	c.proxyMu.RUnlock()
-
-	if file != "" {
-		if s, err := config.LoadFile(file); err == nil {
-			return s.Dirs
-		}
-	}
-
-	return mem
-}
-
 // dirsConfig is the dirs settings as the settings page shows them.
 func (c *Core) dirsConfig() contract.DirsConfig {
-	d := c.dirSettings()
+	d := c.settings.Get().Dirs
 	templates := make(map[string]contract.TemplateDirs, len(d.Templates))
 
 	for name, t := range d.Templates {
@@ -100,18 +84,9 @@ func (c *Core) SetDirs(ctx context.Context, in contract.DirsConfig) (contract.Se
 		set.Templates[name] = dirs
 	}
 
-	expanded, err := set.Expanded()
-	if err != nil {
-		return contract.Settings{}, contract.Errorf(contract.Invalid, "%w", err)
-	}
-
-	if err = config.SaveDirs(set); err != nil {
+	if err := c.settings.SaveDirs(set); err != nil {
 		return contract.Settings{}, err
 	}
-
-	c.proxyMu.Lock()
-	c.settings.Dirs = expanded
-	c.proxyMu.Unlock()
 
 	return c.Settings(ctx)
 }

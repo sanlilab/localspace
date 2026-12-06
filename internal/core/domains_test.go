@@ -35,11 +35,10 @@ services:
 // first New refuses and records nothing, the approved one adds the domain with the template that asked, and a later
 // workspace of any template under that domain asks nothing.
 func TestTemplateDomainsAreAddedOnlyWithApproval(t *testing.T) {
-	cfg := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", cfg)
+	t.Parallel()
 
 	web := newRepo(t, t.TempDir(), "web")
-	c := newCore(t, withProcessEngine(), "shop", shopWithHost(web, "front.{workspace}.acme.com"))
+	c, _, file := newCoreOnFile(t, withProcessEngine(), "shop", shopWithHost(web, "front.{workspace}.acme.com"))
 
 	_, err := c.New(t.Context(), contract.NewRequest{Name: "shop-a", Template: "shop"})
 
@@ -56,7 +55,7 @@ func TestTemplateDomainsAreAddedOnlyWithApproval(t *testing.T) {
 		t.Fatalf("a refused New left %v (%v)", got, listErr)
 	}
 
-	if saved, loadErr := config.Load(); loadErr != nil || len(saved.DNS.Domains) != 0 {
+	if saved, loadErr := config.LoadFile(file); loadErr != nil || len(saved.DNS.Domains) != 0 {
 		t.Fatalf("a refused New saved %+v (%v)", saved.DNS, loadErr)
 	}
 
@@ -67,7 +66,7 @@ func TestTemplateDomainsAreAddedOnlyWithApproval(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	saved, err := config.Load()
+	saved, err := config.LoadFile(file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +83,7 @@ func TestTemplateDomainsAreAddedOnlyWithApproval(t *testing.T) {
 // A name without {workspace} is one name for all workspaces, and two of them cannot answer to it: the second start
 // is refused, naming the workspace that holds it.
 func TestAFixedHostIsRefusedWhileAnotherWorkspaceRunsIt(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Parallel()
 
 	web := newRepo(t, t.TempDir(), "web")
 	c, home := newCoreAt(t, withProcessEngine(), "shop", shopWithHost(web, "front.acme.com"))

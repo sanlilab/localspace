@@ -33,7 +33,7 @@ func selfUpdateCommand(i do.Injector) *cobra.Command {
 				return selfupdate.Result{}, err
 			}
 
-			home, err := config.Home()
+			home, err := config.HomeOf(i)
 			if err != nil {
 				return selfupdate.Result{}, err
 			}

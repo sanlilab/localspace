@@ -10,27 +10,11 @@ import (
 	"github.com/sanlilab/localspace/internal/core/state/db"
 )
 
-// contextPattern is the context_pattern setting as it is now: config.yaml, read again so that a process that runs
-// for days follows a change made in the dashboard or by hand.
-func (c *Core) contextPattern() string {
-	c.proxyMu.RLock()
-	file, mem := c.configFile, c.settings.ContextPattern
-	c.proxyMu.RUnlock()
-
-	if file != "" {
-		if s, err := config.LoadFile(file); err == nil {
-			return s.ContextPattern
-		}
-	}
-
-	return mem
-}
-
 // branchContext is the development context a worktree workspace on branch gets: the first match of the
 // context_pattern setting in the branch name, empty when there is no pattern, no match, or a match that is not a
 // context.
 func (c *Core) branchContext(branch string) string {
-	pattern := c.contextPattern()
+	pattern := c.settings.Get().ContextPattern
 	if pattern == "" {
 		return ""
 	}
@@ -54,13 +38,9 @@ func (c *Core) SetContext(ctx context.Context, cfg contract.ContextConfig) (cont
 		return contract.Settings{}, contract.Errorf(contract.Invalid, "%w", err)
 	}
 
-	if err := config.SaveContextPattern(cfg.Pattern); err != nil {
+	if err := c.settings.SaveContextPattern(cfg.Pattern); err != nil {
 		return contract.Settings{}, err
 	}
-
-	c.proxyMu.Lock()
-	c.settings.ContextPattern = cfg.Pattern
-	c.proxyMu.Unlock()
 
 	return c.Settings(ctx)
 }

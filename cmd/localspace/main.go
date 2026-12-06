@@ -58,6 +58,7 @@ func run(ctx context.Context) int {
 func newKernel(opts kernel.Options, plugins pluginhost.Module) (*kernel.Kernel, error) {
 	return kernel.New(
 		opts,
+		config.Module{},
 		core.Module{},
 		secretfile.Module(),
 		docker.Module(),

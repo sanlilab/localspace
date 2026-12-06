@@ -127,7 +127,7 @@ func (c *Core) ensureServer(
 		return contract.Provision{}, err
 	}
 
-	lo, hi, err := port.ParseRange(c.settings.Ports)
+	lo, hi, err := port.ParseRange(c.settings.Get().Ports)
 	if err != nil {
 		return contract.Provision{}, err
 	}

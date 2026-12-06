@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -76,10 +77,9 @@ services:
 	i := do.New()
 	do.ProvideNamedValue[contract.Engine](i, "engine.native", &fleetEngine{running: map[string]bool{}})
 
-	c := core.New(config.Settings{Templates: []string{dir}}, home, store, i)
-	t.Cleanup(func() { _ = c.Shutdown(t.Context()) })
+	t.Cleanup(func() { _ = store.Shutdown(context.WithoutCancel(t.Context())) })
 
-	return c
+	return core.New(config.Fixed(config.Settings{Templates: []string{dir}}), home, store, i)
 }
 
 func mustNew(t *testing.T, c *core.Core, name, tmpl string, picks map[string]string) {

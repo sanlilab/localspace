@@ -342,10 +342,21 @@ func envsecretPlugin(t *testing.T) kernel.Module {
 	return pluginhost.Module{Dir: dir, Env: []string{"LOCALSPACE_SECRET_STRAPI_APP_KEYS=k1"}}
 }
 
+// turnOn sets the MCP switch as another lo does, such as the dashboard's.
 func turnOn(t *testing.T, on bool) {
 	t.Helper()
 
-	if err := config.SaveMCP(config.MCPSettings{Enabled: on}); err != nil {
+	file, err := config.Path()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	settings, err := config.Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err = settings.SaveMCP(config.MCPSettings{Enabled: on}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -356,7 +367,8 @@ func refusedWhileOff(t *testing.T) {
 
 	var out bytes.Buffer
 
-	k, err := kernel.New(kernel.Options{Stdin: strings.NewReader(""), Stdout: &out, Stderr: &out}, lomcp.Module{})
+	k, err := kernel.New(kernel.Options{Stdin: strings.NewReader(""), Stdout: &out, Stderr: &out},
+		config.Module{}, lomcp.Module{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -408,7 +420,7 @@ func startMCP(t *testing.T, modules ...kernel.Module) *mcp.ClientSession {
 	var stderr bytes.Buffer
 
 	k, err := kernel.New(kernel.Options{Stdin: toServer, Stdout: fromServer, Stderr: &stderr},
-		append([]kernel.Module{lomcp.Module{}}, modules...)...)
+		append([]kernel.Module{config.Module{}, lomcp.Module{}}, modules...)...)
 	if err != nil {
 		t.Fatal(err)
 	}

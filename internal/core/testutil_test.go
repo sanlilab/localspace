@@ -66,26 +66,53 @@ func newCoreAt(t *testing.T, i do.Injector, name, yaml string) (*core.Core, stri
 func newCoreWith(t *testing.T, i do.Injector, settings config.Settings, name, yaml string) (*core.Core, string) {
 	t.Helper()
 
-	home, templates := t.TempDir(), t.TempDir()
+	settings.Templates = []string{writeTemplate(t, t.TempDir(), name, yaml)}
 
-	if err := os.MkdirAll(filepath.Join(templates, name), 0o750); err != nil {
+	return coreOn(t, i, config.Fixed(settings))
+}
+
+// newCoreOnFile is [newCoreAt] for a core that follows a config.yaml, as a lo that runs does; it also returns that
+// file. Nothing has written the file yet, so the template is in the directory templates beside it, the default.
+func newCoreOnFile(t *testing.T, i do.Injector, name, yaml string) (*core.Core, string, string) {
+	t.Helper()
+
+	dir := t.TempDir()
+	file := filepath.Join(dir, "config.yaml")
+	writeTemplate(t, filepath.Join(dir, "templates"), name, yaml)
+
+	settings, err := config.Open(file)
+	if err != nil {
 		t.Fatal(err)
 	}
 
-	if err := os.WriteFile(filepath.Join(templates, name, "localspace.yaml"), []byte(yaml), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	c, home := coreOn(t, i, settings)
+
+	return c, home, file
+}
+
+// writeTemplate writes yaml as the template called name in the template directory dir, which it returns.
+func writeTemplate(t *testing.T, dir, name, yaml string) string {
+	t.Helper()
+
+	write(t, filepath.Join(dir, name, "localspace.yaml"), yaml)
+
+	return dir
+}
+
+// coreOn returns a core with the machine settings settings, and its home, which holds its state.
+func coreOn(t *testing.T, i do.Injector, settings *config.Live) (*core.Core, string) {
+	t.Helper()
+
+	home := t.TempDir()
 
 	store, err := state.Open(t.Context(), filepath.Join(home, "localspace.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	settings.Templates = []string{templates}
-	c := core.New(settings, home, store, i)
-	t.Cleanup(func() { _ = c.Shutdown(t.Context()) })
+	t.Cleanup(func() { _ = store.Shutdown(context.WithoutCancel(t.Context())) })
 
-	return c, home
+	return core.New(settings, home, store, i), home
 }
 
 // processEngine stands in for engine.native where a test starts nothing.

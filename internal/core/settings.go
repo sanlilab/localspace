@@ -40,8 +40,8 @@ func (c *Core) Settings(ctx context.Context) (contract.Settings, error) {
 
 	return contract.Settings{
 		Proxy: contract.ProxyConfig(set), DNS: dns, Example: c.example(ctx, set), CA: ca, Restart: restart,
-		Usage: contract.UsageConfig{Record: c.recording.Load()}, Notify: c.notifyConfig(),
-		Context: contract.ContextConfig{Pattern: c.contextPattern()}, Dirs: c.dirsConfig(),
+		Usage: contract.UsageConfig{Record: c.recording()}, Notify: c.notifyConfig(),
+		Context: contract.ContextConfig{Pattern: c.settings.Get().ContextPattern}, Dirs: c.dirsConfig(),
 		Supervisor: c.supervisorService(), PortNotes: c.portNotes(ctx, c.proxyPorts(ctx)),
 	}, nil
 }
@@ -59,12 +59,10 @@ func (c *Core) SetProxy(ctx context.Context, in contract.ProxyConfig) (contract.
 		return contract.Settings{}, err
 	}
 
-	err := config.SaveProxy(next)
+	err := c.settings.SaveProxy(next)
 	if err != nil {
 		return contract.Settings{}, err
 	}
-
-	c.setProxySettings(next)
 
 	moved := next.HTTPPort != old.HTTPPort || next.HTTPSPort != old.HTTPSPort
 	if moved {

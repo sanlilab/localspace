@@ -68,7 +68,7 @@ func (Module) Name() string { return ServiceName }
 func (m Module) Register(r *kernel.Registrar) error {
 	dir := m.Dir
 	if dir == "" {
-		home, err := config.Home()
+		home, err := config.HomeOf(r.Injector())
 		if err != nil {
 			return err
 		}

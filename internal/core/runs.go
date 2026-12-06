@@ -19,7 +19,7 @@ const maxLogLine = 1 << 20
 
 // history is where earlier runs' logs are kept.
 func (c *Core) history() loghistory.Store {
-	return loghistory.Store{Root: c.logsRoot(), Keep: c.settings.Logs.Keep}
+	return loghistory.Store{Root: c.logsRoot(), Keep: c.settings.Get().Logs.Keep}
 }
 
 // newRun keeps the log of a unit's previous run, when history is on, and records that a new run starts now. It runs
@@ -35,7 +35,7 @@ func (c *Core) newRun(
 ) {
 	now := time.Now().UTC()
 
-	if c.settings.Logs.KeepsHistory() && h != nil {
+	if c.settings.Get().Logs.KeepsHistory() && h != nil {
 		started, err := time.Parse(time.RFC3339, unit.StartedAt)
 		if err != nil {
 			started = now.Add(-time.Second) // a run from before start times were recorded
