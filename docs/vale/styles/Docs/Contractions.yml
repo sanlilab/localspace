@@ -1,7 +1,7 @@
-# STE 4.2: do not use contractions.
+# Write contractions in full: the text is easier to read for people whose first language is not English.
 extends: existence
-message: "Write '%s' in full (STE 4.2)."
-link: https://sanlilab.github.io/localspace/contribute/write-docs/#sentences
+message: "Write '%s' in full."
+link: /#sentences
 level: error
 ignorecase: true
 tokens:

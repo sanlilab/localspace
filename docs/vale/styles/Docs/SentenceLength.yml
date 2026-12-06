@@ -1,0 +1,8 @@
+# A long sentence usually carries two thoughts. This is a warning, not an error: a long sentence with one thought is fine.
+extends: occurrence
+message: "This sentence has more than 35 words. Does it carry two thoughts?"
+link: /#sentences
+level: warning
+scope: sentence
+max: 35
+token: "[\\w'’-]+"

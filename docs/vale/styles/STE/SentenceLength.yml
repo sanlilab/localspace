@@ -1,9 +1,0 @@
-# STE 5.1 and 6.3: a procedural sentence has 20 words or fewer, a descriptive sentence 25 or fewer. Vale cannot
-# tell the two apart, so this rule enforces 25; the style guide asks for 20 in steps.
-extends: occurrence
-message: "Write sentences of 25 words or fewer (STE 6.3). Steps take 20 (STE 5.1)."
-link: https://sanlilab.github.io/localspace/contribute/write-docs/#sentences
-level: error
-scope: sentence
-max: 25
-token: "[\\w'’-]+"
