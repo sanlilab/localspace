@@ -484,7 +484,12 @@ func infoOf(p *process, users map[string][]string) contract.Plugin {
 
 // pluginCommand is `lo plugin ls`, `lo plugin install` and `lo plugin rm`.
 func (h *host) pluginCommand() *cobra.Command {
-	parent := &cobra.Command{Use: "plugin", Short: "List, install and remove plugins"}
+	parent := &cobra.Command{
+		Use:   "plugin",
+		Short: "List, install and remove plugins (experimental)",
+		Long: "List, install and remove plugins. Plugins are experimental. The plugin protocol and the SDK can change " +
+			"between releases. A plugin that works with this lo can stop working with the next release.",
+	}
 
 	ls := &cobra.Command{
 		Use:   "ls",

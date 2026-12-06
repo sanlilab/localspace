@@ -1,13 +1,13 @@
 ---
 title: lo plugin
-description: "List, install and remove plugins."
+description: "List, install and remove plugins (experimental)."
 sidebar:
   label: plugin
 ---
 
 <!-- Generated from lo's commands by `make docs-cli`. Change the command, not this file. -->
 
-List, install and remove plugins.
+List, install and remove plugins. Plugins are experimental. The plugin protocol and the SDK can change between releases. A plugin that works with this lo can stop working with the next release.
 
 ## Usage
 
