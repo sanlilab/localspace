@@ -49,7 +49,7 @@ export function ServicesStep({ template, branches, loading, sharable, control }:
 
             return (
               <TableRow key={name} className="hover:bg-transparent">
-                <TableCell className="pr-10">
+                <TableCell className="pr-10 align-top">
                   <label htmlFor={`pick-${name}`} className="flex items-center gap-2">
                     <Skeleton loading={loading} label={`Loading ${name}`}>
                       <RepoAvatar remote={repo?.remote} name={name} />
@@ -57,7 +57,7 @@ export function ServicesStep({ template, branches, loading, sharable, control }:
                     <span className="text-sm font-medium">{name}</span>
                   </label>
                 </TableCell>
-                <TableCell className="w-80">
+                <TableCell className="w-80 align-top">
                   <Skeleton loading={loading} label={`Loading the branches of ${name}`}>
                     <Controller
                       control={control}
@@ -75,7 +75,7 @@ export function ServicesStep({ template, branches, loading, sharable, control }:
                   </Skeleton>
                   {repo?.problem && <FieldError>{repo.problem}</FieldError>}
                 </TableCell>
-                <TableCell className="w-96 pl-10">
+                <TableCell className="w-96 pl-10 align-top">
                   <div className="flex flex-col gap-2">
                     {services.map((s) => (
                       <ShareCell

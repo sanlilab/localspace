@@ -51,7 +51,7 @@ export function SourcesTab({ workspace }: { workspace: c.Workspace }) {
                 {s.location}
                 {s.owned ? ", owned" : ""} {s.worktree ?? s.path}
               </TableCell>
-              <TableCell>{s.services.join(", ")}</TableCell>
+              <TableCell className="max-w-96 whitespace-normal">{s.services.join(", ")}</TableCell>
               <TableCell>
                 <SetDialog
                   workspace={workspace}
