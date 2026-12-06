@@ -18,6 +18,7 @@ The **Settings** page of the dashboard edits the same file. It edits the section
 | `engines`         | mapping                    | `docker` and `native`             | The engines that run services. See [engines](#engines).                                                 |
 | `ports`           | string                     | `20000-29999`                     | The range of host ports. See [ports](#ports).                                                           |
 | `proxy`           | mapping                    | See [proxy](#proxy)               | The proxy that serves the public URLs.                                                                  |
+| `dns`             | mapping                    | See [DNS](#dns)                   | The extra domains that the DNS server answers.                                                          |
 | `templates`       | list of paths              | `templates` next to `config.yaml` | The directories that hold templates. See [templates](#templates).                                       |
 | `dirs`            | mapping                    | See [dirs](#dirs)                 | The directories for clones and worktrees.                                                               |
 | `secrets`         | string                     | `file`                            | The secret store. See [secrets](#secrets).                                                              |

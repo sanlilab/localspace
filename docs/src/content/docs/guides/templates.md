@@ -31,7 +31,7 @@ To list the templates in all the directories, run `lo template ls`. For each tem
 
 ## Write a template
 
-1. Create the directory and the file:
+1. Create the directory of the template. The file `localspace.yaml` of the next steps goes in this directory:
 
    ```sh
    mkdir -p ~/.localspace/templates/shop

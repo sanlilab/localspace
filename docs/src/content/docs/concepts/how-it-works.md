@@ -59,7 +59,7 @@ sequenceDiagram
 ### Before anything starts
 
 1. `lo up` locks the workspace and compares the records with the machine. An engine can report that a unit stopped, or a worktree can be gone. If a source directory is gone, the status is `broken`, and `lo up` stops and prints the command that repairs it.
-2. `lo up` compares the memory and disk that the units need with the free memory and free disk of the machine. For the need of a unit, it uses the average of the earlier runs. If the machine is short, `lo up` shows a prompt. To start without the prompt, use `--yes`.
+2. `lo up` compares the memory and disk that the units need with the free memory and free disk of the machine. For the need of a unit, it uses the average of the earlier runs. If the machine is short, `lo up` shows a prompt. To start without the prompt, use `--yes`. Without a terminal, `lo up` cannot ask, so it stops with an error. A coding agent gets the same refusal from the `up` tool.
 3. `lo up` adds the units that were added to the template after `lo new`, and sets the status to `starting`.
 4. `lo up` allocates a host port for each unit that listens. The port comes from the range in the machine settings. It is free on the machine at that moment, and no other workspace holds it. The workspace keeps the port until `lo rm`.
 

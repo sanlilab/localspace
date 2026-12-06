@@ -36,7 +36,7 @@ A program called the supervisor does this work. One supervisor runs on a machine
 - `lo supervise` runs it in a terminal.
 - `lo supervise --install` installs it as a login service. The service starts when you log in, and starts again if it exits.
 
-The login service is a launchd agent on macOS and a systemd user unit on Linux. Windows has no login service, so run `lo supervise` in a terminal there. To remove the service, run `lo supervise --uninstall`. `lo setup` also offers to install it, and the **Supervisor** page of the dashboard has a switch for it.
+The login service is a launchd agent on macOS and a systemd user unit on Linux. Windows has no login service, so run `lo supervise` in a terminal there. To remove the service, run `lo supervise --uninstall`. `lo setup` also offers to install it, and the **Supervisor** section of **Settings** in the dashboard has a switch for it.
 
 The supervisor also watches the shared instances. A service of a shared instance follows the `restart`, `health`, and `limits` of the template service that it runs. Its events go to the history of the shared instance.
 

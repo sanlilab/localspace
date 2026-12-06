@@ -90,7 +90,7 @@ If your repositories are in other directories or use other ports, change the tem
    - It starts the services and waits until each one is ready.
 
    :::note
-   If your machine has less free memory or disk than the workspace used before, `lo up` refuses to start and names the resource that is short. To start the workspace anyway, run `lo up shop-a --yes`.
+   If your machine has less free memory or disk than the workspace used before, `lo up` names the resource that is short and asks whether to start anyway. To skip the question, run `lo up shop-a --yes`.
    :::
 
 5. List the workspaces.

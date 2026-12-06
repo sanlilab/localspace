@@ -101,7 +101,7 @@ Public URLs such as `https://storefront.shop-a.lo` need two things on your machi
 If your machine is already set up, `lo setup` prints `This machine is set up.` and changes nothing.
 
 :::note
-The proxy creates its certificate authority the first time it starts. If `lo setup` reports that the certificate authority does not exist yet, run `lo up` for a workspace that exposes a service, then run `lo setup` again.
+The proxy creates its certificate authority when it first serves an HTTPS URL. If `lo setup` reports that the certificate authority does not exist yet, run `lo up` for a workspace that exposes a service, then run `lo setup` again.
 :::
 
 If a browser still warns about certificates, restart the browser. Firefox has its own trust store and does not use the trust store of your system.
@@ -120,7 +120,7 @@ To answer without a prompt, pass `--supervise` or `--no-supervise`, and `--notif
 You can change both choices later:
 
 - For the service, run `lo supervise --install` or `lo supervise --uninstall`.
-- In the dashboard, the **Supervisor** page has a switch for each choice.
+- In the dashboard, the **Supervisor** section of **Settings** has a switch for each choice.
 
 For details, see [Keep a service running](/localspace/guides/debug/#keep-a-service-running). To change the domain or other proxy settings, see [Machine settings](/localspace/reference/config/).
 

@@ -22,7 +22,7 @@ A source is the place where the code of a service comes from in a workspace. For
 An owned worktree holds unsaved work if it contains either of these:
 
 - Uncommitted changes, or files that git does not track.
-- Commits that are on no remote.
+- Commits that no branch, tag, or remote holds. These are commits on a detached HEAD.
 
 These commands refuse to remove an owned worktree that holds unsaved work:
 
@@ -32,7 +32,7 @@ These commands refuse to remove an owned worktree that holds unsaved work:
 | `lo set`       | The owned worktree that a new ref replaces |
 | `lo shared rm` | The owned worktrees of a shared instance   |
 
-When a command refuses, it removes nothing. It returns the error code `conflict` and shows each path with its unsaved work. Commit and push the work, then run the command again.
+When a command refuses, it removes nothing. It returns the error code `conflict` and shows each path with its unsaved work. Commit the work to a branch, then run the command again.
 
 `lo up` also protects unsaved work. A source that uses the default ref is a snapshot of `origin`, and `lo up` moves the snapshot to a new commit only if the snapshot has no unsaved work.
 

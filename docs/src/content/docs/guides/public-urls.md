@@ -191,7 +191,7 @@ With `http_port: 80` and `https_port: 443`, the URLs have no port, for example `
 | Docker on Linux that runs as root             | Yes.                                                                      |
 | Rootless Docker                               | No. Lower `net.ipv4.ip_unprivileged_port_start`, or use ports above 1024. |
 
-If the engine cannot publish the port, the proxy does not start, and the error names the port.
+If the engine cannot publish a port below 1024, the proxy uses `7080` or `7443` in its place. If the proxy cannot start on those ports either, it does not start, and the error names the port.
 
 ## Related
 
