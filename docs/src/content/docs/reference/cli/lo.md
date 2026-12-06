@@ -46,7 +46,7 @@ lo
 | [lo module](/localspace/reference/cli/lo-module/) | Inspect the modules built into lo. |
 | [lo new](/localspace/reference/cli/lo-new/) | Resolve a workspace's sources and resources and record it. |
 | [lo open](/localspace/reference/cli/lo-open/) | Open a service's public URL in the browser. |
-| [lo plugin](/localspace/reference/cli/lo-plugin/) | List, install and remove plugins. |
+| [lo plugin](/localspace/reference/cli/lo-plugin/) | List, install and remove plugins (experimental). |
 | [lo proxy](/localspace/reference/cli/lo-proxy/) | Work with the proxy that serves public URLs. |
 | [lo restart](/localspace/reference/cli/lo-restart/) | Stop and start the units of a workspace, or only the named services, and make new containers. |
 | [lo restore](/localspace/reference/cli/lo-restore/) | Replace the data of a workspace's resources with a snapshot. |
