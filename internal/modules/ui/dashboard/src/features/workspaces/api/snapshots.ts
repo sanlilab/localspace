@@ -8,10 +8,13 @@ export function useSnapshots(workspace: string) {
   return useQuery({ queryKey: keys.snapshots(workspace), queryFn: () => api.snapshots(workspace) })
 }
 
-/** useTakeSnapshot is `lo snapshot`: the data of every resource is saved under a name, the time when it is empty. */
+/**
+ * useTakeSnapshot is `lo snapshot`: the data of the named resources, or of every resource when none is named, is
+ * saved under a name, the time when it is empty.
+ */
 export function useTakeSnapshot(workspace: string) {
   return useAct(
-    (name: string) => api.snapshot(workspace, name),
+    ({ name, resources }: { name: string; resources: string[] }) => api.snapshot(workspace, name, resources),
     (s) => {
       const skipped = s.resources.filter((r) => r.skipped).map((r) => r.name)
 
