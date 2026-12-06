@@ -44,7 +44,7 @@ func (e *remoteEngine) Shutdown(ctx context.Context) error { return e.p.Shutdown
 
 func (e *remoteEngine) Runs() []contract.RunKind {
 	var runs []contract.RunKind
-	_ = e.call(context.Background(), "Runs", sdk.Args{}, &runs)
+	_ = e.p.ask(sdk.PointEngine, e.name, "Runs", sdk.Args{}, &runs)
 
 	return runs
 }
@@ -58,7 +58,7 @@ func (e *remoteEngine) Endpoint(ctx context.Context) (string, error) {
 
 func (e *remoteEngine) HostAlias() string {
 	var alias string
-	_ = e.call(context.Background(), "HostAlias", sdk.Args{}, &alias)
+	_ = e.p.ask(sdk.PointEngine, e.name, "HostAlias", sdk.Args{}, &alias)
 
 	return alias
 }
@@ -126,7 +126,7 @@ func (e *remoteEngine) Capacity(ctx context.Context, endpoint string) (contract.
 // Limits implements [contract.Limiter]. A plugin's engine that does not tell holds units to none of their limits.
 func (e *remoteEngine) Limits(kind contract.RunKind) contract.LimitSupport {
 	var out contract.LimitSupport
-	if err := e.call(context.Background(), "Limits", sdk.Args{Run: sdk.RunKind(kind)}, &out); err != nil {
+	if err := e.p.ask(sdk.PointEngine, e.name, "Limits", sdk.Args{Run: sdk.RunKind(kind)}, &out); err != nil {
 		return contract.LimitSupport{Memory: contract.LimitNone, CPU: contract.LimitNone}
 	}
 
@@ -196,7 +196,7 @@ func (x *remoteProxy) Apply(ctx context.Context, routes []contract.Route, ports 
 
 func (x *remoteProxy) URL(host string, tls bool, ports contract.ProxyPorts) string {
 	var url string
-	_ = x.p.invoke(context.Background(), sdk.PointProxy, x.name, "URL",
+	_ = x.p.ask(sdk.PointProxy, x.name, "URL",
 		sdk.Args{Host: host, TLS: tls, Ports: convert[sdk.ProxyPorts](ports)}, &url)
 
 	return url
@@ -211,7 +211,7 @@ func (x *remoteProxy) Status(ctx context.Context) (contract.ProxyStatus, error) 
 
 func (x *remoteProxy) Upstream(loopback string, hostPort int) contract.Address {
 	var a contract.Address
-	_ = x.p.invoke(context.Background(), sdk.PointProxy, x.name, "Upstream",
+	_ = x.p.ask(sdk.PointProxy, x.name, "Upstream",
 		sdk.Args{Loopback: loopback, HostPort: hostPort}, &a)
 
 	return a
@@ -246,28 +246,34 @@ func provisionArg(p contract.Provision) *sdk.Provision {
 
 func (r *remoteResource) Isolations() []contract.Isolation {
 	var out []contract.Isolation
-	_ = r.call(context.Background(), "Isolations", sdk.Args{}, &out)
+	_ = r.p.ask(sdk.PointResource, r.name, "Isolations", sdk.Args{}, &out)
 
 	return out
 }
 
 func (r *remoteResource) DefaultPort() int {
 	var p int
-	_ = r.call(context.Background(), "DefaultPort", sdk.Args{}, &p)
+	_ = r.p.ask(sdk.PointResource, r.name, "DefaultPort", sdk.Args{}, &p)
 
 	return p
 }
 
 func (r *remoteResource) Instance(s contract.ResourceSpec, home string) (*contract.Unit, error) {
 	var u *contract.Unit
-	err := r.call(context.Background(), "Instance", sdk.Args{Spec: convertPtr[sdk.ResourceSpec](s), Home: home}, &u)
+	err := r.p.ask(
+		sdk.PointResource,
+		r.name,
+		"Instance",
+		sdk.Args{Spec: convertPtr[sdk.ResourceSpec](s), Home: home},
+		&u,
+	)
 
 	return u, err
 }
 
 func (r *remoteResource) SharedServer(version int) (*contract.Unit, error) {
 	var u *contract.Unit
-	err := r.call(context.Background(), "SharedServer", sdk.Args{Version: version}, &u)
+	err := r.p.ask(sdk.PointResource, r.name, "SharedServer", sdk.Args{Version: version}, &u)
 
 	return u, err
 }
@@ -285,7 +291,7 @@ func (r *remoteResource) Provide(
 
 func (r *remoteResource) Attributes() []string {
 	var out []string
-	_ = r.call(context.Background(), "Attributes", sdk.Args{}, &out)
+	_ = r.p.ask(sdk.PointResource, r.name, "Attributes", sdk.Args{}, &out)
 
 	return out
 }
@@ -296,7 +302,7 @@ func (r *remoteResource) References(
 	a contract.Address,
 ) map[string]string {
 	var refs map[string]string
-	_ = r.call(context.Background(), "References", sdk.Args{
+	_ = r.p.ask(sdk.PointResource, r.name, "References", sdk.Args{
 		Spec: convertPtr[sdk.ResourceSpec](s), Details: d, Address: convertPtr[sdk.Address](a),
 	}, &refs)
 

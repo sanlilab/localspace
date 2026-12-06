@@ -37,9 +37,11 @@ import (
 const ServiceName = contract.PluginsService
 
 const (
-	filePrefix    = release.PluginPrefix
-	cacheFile     = ".describe-cache.json"
-	startTimeout  = 10 * time.Second
+	filePrefix   = release.PluginPrefix
+	cacheFile    = ".describe-cache.json"
+	startTimeout = 10 * time.Second
+	// askTimeout is how long lo waits for what it asks a plugin without a context; see [process.ask].
+	askTimeout    = 5 * time.Second
 	cacheFileMode = 0o600
 	// busyTries and busyWait bound how long a start waits out ETXTBSY; see [process.start].
 	busyTries = 10
@@ -445,6 +447,16 @@ func (p *process) invoke(ctx context.Context, point, name, method string, args s
 	}
 
 	return nil
+}
+
+// ask is [process.invoke] for the methods that the contract gives no context: what a provider says of itself, such
+// as an engine's host alias or a resource's default port, which a built-in answers from memory. The core asks them
+// in the middle of a command, so a plugin that stopped answering gets askTimeout, not the command for good.
+func (p *process) ask(point, name, method string, args sdk.Args, out any) error {
+	ctx, cancel := context.WithTimeout(context.Background(), askTimeout)
+	defer cancel()
+
+	return p.invoke(ctx, point, name, method, args, out)
 }
 
 // stream calls a streaming method and copies its output to w.

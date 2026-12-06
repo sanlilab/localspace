@@ -18,7 +18,14 @@ type engine struct{}
 
 func (engine) Runs() []sdk.RunKind                                 { return []sdk.RunKind{sdk.RunProcess} }
 func (engine) Endpoint(context.Context) (string, error)            { return "", nil }
-func (engine) HostAlias() string                                   { return "" }
+func (engine) HostAlias() string {
+	// A plugin that stopped answering: what lo asks without a deadline of its own must still come back.
+	if os.Getenv("TESTENGINE_HANGS") != "" {
+		select {}
+	}
+
+	return "test.internal"
+}
 func (engine) Start(context.Context, sdk.Unit) (sdk.Handle, error) { return sdk.Handle{}, nil }
 func (engine) Status(context.Context, sdk.Unit, sdk.Handle) (string, error) {
 	return sdk.UnitMissing, nil
