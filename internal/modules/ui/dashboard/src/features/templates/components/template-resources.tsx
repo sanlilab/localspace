@@ -24,7 +24,12 @@ export function TemplateResources({ template: t }: { template: c.TemplateSummary
               <UsedBy names={r.usedBy} services={t.services} />
             </TableCell>
             <TableCell className="text-muted-foreground tabular-nums">
-              {r.version === undefined ? "" : String(r.version)}
+              {r.version !== undefined && (
+                <span title={r.defaultVersion === true ? "The template names no version" : undefined}>
+                  {r.version}
+                  {r.defaultVersion === true && <span className="ml-1.5 text-xs">default</span>}
+                </span>
+              )}
             </TableCell>
             {t.usage && (
               <>

@@ -70,3 +70,8 @@ type Resource interface {
 	// Drop removes what Provide created, after checking that the live resource still carries its marker.
 	Drop(ctx context.Context, r ResourceSpec, p Provision, details map[string]string) error
 }
+
+// Versioned is a resource kind with major versions: a resource that names no version runs DefaultVersion.
+type Versioned interface {
+	DefaultVersion() int
+}

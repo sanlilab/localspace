@@ -1012,6 +1012,10 @@ export interface Provision {
  * Resource provides one kind of resource.
  */
 export type Resource = any;
+/**
+ * Versioned is a resource kind with major versions: a resource that names no version runs DefaultVersion.
+ */
+export type Versioned = any;
 
 //////////
 // source: secret.go
@@ -1692,9 +1696,14 @@ export interface TemplateResource {
   name: string;
   kind: string;
   /**
-   * Version is the major version the template asks for; 0 when it leaves it to the provider.
+   * Version is the major version the resource runs: the one the template asks for, else the kind's default; 0 for a
+   * kind without versions.
    */
   version?: number /* int */;
+  /**
+   * DefaultVersion says the template names no version, so the resource runs the kind's default.
+   */
+  defaultVersion?: boolean;
   /**
    * UsedBy are the services that refer to the resource in their env or mount it.
    */

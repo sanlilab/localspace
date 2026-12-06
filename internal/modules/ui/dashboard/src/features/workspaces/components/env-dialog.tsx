@@ -1,4 +1,4 @@
-import { EyeIcon, EyeOffIcon, VariableIcon } from "lucide-react"
+import { EyeIcon, EyeOffIcon, BracesIcon } from "lucide-react"
 import { useState } from "react"
 import { Skeleton } from "skullet/react"
 
@@ -47,7 +47,7 @@ export function EnvDialog({
         // In a page's header the button stands with Open in and Start, so it reads like them.
         <DialogTrigger asChild>
           <Button variant="outline">
-            <VariableIcon data-icon="inline-start" className={tone.env} />
+            <BracesIcon data-icon="inline-start" className={tone.env} />
             Env
           </Button>
         </DialogTrigger>
@@ -61,7 +61,7 @@ export function EnvDialog({
                 aria-label={`Env of ${service}`}
                 className={cn(tone.env, "hover:bg-muted")}
               >
-                <VariableIcon />
+                <BracesIcon />
               </Button>
             </DialogTrigger>
           </TooltipTrigger>

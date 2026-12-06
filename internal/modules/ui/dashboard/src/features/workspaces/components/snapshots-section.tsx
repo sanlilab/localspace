@@ -37,8 +37,8 @@ export function SnapshotsSection({ workspace }: { workspace: string }) {
   const [taking, setTaking] = useState(false)
 
   return (
-    <section className="mt-6 flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
+    <section className="flex flex-col gap-2 border-t pt-4">
+      <div className="flex items-center justify-between gap-2 px-(--card-spacing)">
         <h3 className="text-sm font-medium">Snapshots</h3>
         <Button
           variant="outline"
@@ -52,7 +52,7 @@ export function SnapshotsSection({ workspace }: { workspace: string }) {
         </Button>
       </div>
       {snapshots.data?.length === 0 && (
-        <p className="text-sm text-muted-foreground">
+        <p className="px-(--card-spacing) text-sm text-muted-foreground">
           No snapshots. A snapshot saves the data of the resources, to put it back later.
         </p>
       )}

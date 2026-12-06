@@ -6,8 +6,22 @@ import { SetDialog } from "@/features/workspaces/components/set-dialog"
 import type * as c from "@/types/api"
 import { hasSources } from "@/utils/remote-pick"
 
-/** WhereButton opens the choice of where a service or resource runs: here, on a remote, or at a URL. */
+/**
+ * WhereButton opens the choice of where a service or resource runs: here, on a remote, or at a URL. Only a unit
+ * whose template lists remotes can move off this machine from the dashboard, or one that runs elsewhere already and
+ * can come back.
+ */
 export function WhereButton({ workspace, unit }: { workspace: c.Workspace; unit: string }) {
+  const template = (useTemplates().data ?? []).find((t) => t.name === workspace.template)
+  const remotes = [...(template?.services ?? []), ...(template?.resources ?? [])].find((u) => u.name === unit)?.remotes
+  const elsewhere = [...workspace.services, ...workspace.resources].some(
+    (u) => u.name === unit && u.remote !== undefined
+  )
+
+  if ((remotes === undefined || remotes.length === 0) && !elsewhere) {
+    return null
+  }
+
   return (
     <SetDialog
       workspace={workspace}

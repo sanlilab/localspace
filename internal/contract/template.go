@@ -193,8 +193,11 @@ type RepoBranches struct {
 type TemplateResource struct {
 	Name string `json:"name"`
 	Kind string `json:"kind"`
-	// Version is the major version the template asks for; 0 when it leaves it to the provider.
+	// Version is the major version the resource runs: the one the template asks for, else the kind's default; 0 for a
+	// kind without versions.
 	Version int `json:"version,omitzero"`
+	// DefaultVersion says the template names no version, so the resource runs the kind's default.
+	DefaultVersion bool `json:"defaultVersion,omitempty"`
 	// UsedBy are the services that refer to the resource in their env or mount it.
 	UsedBy []string `json:"usedBy"`
 	// Seeded says the template fills it from a file or a command when it is made.

@@ -66,6 +66,9 @@ type Resource struct{ resourcekit.ServerIsolations }
 // DefaultPort implements [contract.Resource].
 func (Resource) DefaultPort() int { return defaultPort }
 
+// DefaultVersion implements [contract.Versioned].
+func (Resource) DefaultVersion() int { return defaultVersion }
+
 func release(v int) resourcekit.Release {
 	return resourcekit.NewRelease("postgres", v, defaultVersion)
 }

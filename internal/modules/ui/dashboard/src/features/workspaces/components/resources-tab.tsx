@@ -14,7 +14,6 @@ import { ResetResource } from "@/features/workspaces/components/reset-resource"
 import { SnapshotsSection } from "@/features/workspaces/components/snapshots-section"
 import { UsageCells, usageColumns, usageOf, type UsageRow } from "@/features/workspaces/components/usage-cell"
 import { Through } from "@/features/workspaces/components/resource-through"
-import { VolumesTable } from "@/features/workspaces/components/volumes-table"
 import { useOpenUnit } from "@/features/workspaces/hooks/use-open-unit"
 import { stopRowClick } from "@/utils/rows"
 
@@ -25,6 +24,28 @@ function isolationLabel(r: c.ResourceState) {
   }
 
   return r.isolation === "database" ? "database on a shared server" : "own container"
+}
+
+/** RunsIn is where a resource runs: its remote, the services that mount a volume, or where its data lives. */
+function RunsIn({ resource: r }: { resource: c.ResourceState }) {
+  if (r.remote) {
+    return <RemoteLink remote={r.remote} />
+  }
+
+  if (r.kind !== "volume") {
+    return isolationLabel(r)
+  }
+
+  if (r.mountedBy === undefined || r.mountedBy.length === 0) {
+    return "mounted in no service"
+  }
+
+  return r.mountedBy.map((m) => (
+    <div key={m.service} className="flex items-baseline gap-2">
+      <span className="font-medium text-foreground">{m.service}</span>
+      <span className="font-mono text-xs">{m.path}</span>
+    </div>
+  ))
 }
 
 interface ResourceRow {
@@ -63,7 +84,10 @@ interface ResourcesTabProps {
   uses?: c.ResourceUse[]
 }
 
-/** ResourcesTab is a workspace's resources, or a service's: servers with status and usage, then volumes. */
+/**
+ * ResourcesTab is a workspace's resources, or a service's, in one table that the search and the filters narrow:
+ * servers with their status and usage, and volumes with where they are mounted. Then the workspace's snapshots.
+ */
 export function ResourcesTab({ workspace, resources = workspace.resources, uses }: ResourcesTabProps) {
   const usage = useUsage()
   const ownerOf = useOwnerId(workspace.id)
@@ -71,80 +95,88 @@ export function ResourcesTab({ workspace, resources = workspace.resources, uses 
   const sizes = useDataSizes(workspace.name)
   const [resetting, setResetting] = useState<string | null>(null)
 
-  // Volumes hold data and run nothing: no status, usage or logs, so they get a table of their own.
-  const servers = resources.filter((r) => r.kind !== "volume")
-  const volumes = resources.filter((r) => r.kind === "volume")
   const use = (r: c.ResourceState) => uses?.find((u) => u.resource === r.name)
-  const resettingVolume = volumes.some((v) => v.name === resetting)
+  const resettingVolume = resources.some((r) => r.name === resetting && r.kind === "volume")
 
   return (
     <>
-      {(servers.length > 0 || volumes.length === 0) && (
-        <DataTable
-          data={servers.map((resource) => ({
-            resource,
-            bytes: sizes.data?.find((d) => d.resource === resource.name)?.bytes,
-            usage: usageOf((metric) => usage.unit(ownerOf(resource.shared), resource.name, metric)),
-          }))}
-          columns={uses ? columnsWithUses : columns}
-          search={search}
-          facets={facets}
-          rowId={(r) => r.resource.name}
-          defaultSort={{ id: "name", desc: false }}
-          noun="resources"
-          actions
-          renderRow={(row) => {
-            const r = row.resource
+      <DataTable
+        data={resources.map((resource) => ({
+          resource,
+          bytes: sizes.data?.find((d) => d.resource === resource.name)?.bytes,
+          usage: usageOf((metric) => usage.unit(ownerOf(resource.shared), resource.name, metric)),
+        }))}
+        columns={uses ? columnsWithUses : columns}
+        search={search}
+        facets={facets}
+        rowId={(r) => r.resource.name}
+        defaultSort={{ id: "name", desc: false }}
+        noun="resources"
+        actions
+        renderRow={(row) => {
+          const r = row.resource
+          // A volume holds data and runs nothing: no usage, logs or page of its own.
+          const volume = r.kind === "volume"
+          const plain = volume || Boolean(r.remote)
 
-            return (
-              <TableRow
-                className="cursor-pointer"
-                onClick={() => {
-                  open(r.name)
-                }}
-              >
+          return (
+            <TableRow
+              className={volume ? undefined : "cursor-pointer"}
+              onClick={
+                volume
+                  ? undefined
+                  : () => {
+                      open(r.name)
+                    }
+              }
+            >
+              <TableCell>
+                <ResourceName resource={r} />
+              </TableCell>
+              {uses && (
                 <TableCell>
-                  <ResourceName resource={r} />
+                  {/* A resource without a use lists nothing: Through of no variables and no mount. */}
+                  <Through use={use(r) ?? { resource: r.name }} />
                 </TableCell>
-                {uses && (
-                  <TableCell>
-                    {/* A resource without a use lists nothing: Through of no variables and no mount. */}
-                    <Through use={use(r) ?? { resource: r.name }} />
-                  </TableCell>
+              )}
+              <TableCell className="text-muted-foreground" onClick={r.remote ? stopRowClick : undefined}>
+                <RunsIn resource={r} />
+              </TableCell>
+              <TableCell>
+                <StatusBadge status={r.status} />
+              </TableCell>
+              {plain ? <NoUsageCells /> : <UsageCells row={row.usage} />}
+              <TableCell>
+                {r.remote ? (
+                  <span className="text-muted-foreground">–</span>
+                ) : (
+                  <div className="flex flex-col">
+                    {!(volume && r.shared) && <DataSize resource={r} sizes={sizes.data} loading={sizes.isPending} />}
+                    {volume && (
+                      <span className="text-xs text-muted-foreground">
+                        {r.shared ? `shared with ${r.shared}` : "kept across down, removed with the workspace"}
+                      </span>
+                    )}
+                  </div>
                 )}
-                <TableCell className="text-muted-foreground" onClick={r.remote ? stopRowClick : undefined}>
-                  {r.remote ? <RemoteLink remote={r.remote} /> : isolationLabel(r)}
-                </TableCell>
-                <TableCell>
-                  <StatusBadge status={r.status} />
-                </TableCell>
-                {r.remote ? <NoUsageCells /> : <UsageCells row={row.usage} />}
-                <TableCell>
-                  {r.remote ? (
-                    <span className="text-muted-foreground">–</span>
-                  ) : (
-                    <DataSize resource={r} sizes={sizes.data} loading={sizes.isPending} />
-                  )}
-                </TableCell>
-                <TableCell onClick={stopRowClick}>
-                  {!r.remote && (
-                    <ResourceActions
-                      resource={r}
-                      onReset={() => {
-                        setResetting(r.name)
-                      }}
-                      onOpen={(tab) => {
-                        open(r.name, tab)
-                      }}
-                    />
-                  )}
-                </TableCell>
-              </TableRow>
-            )
-          }}
-        />
-      )}
-      {volumes.length > 0 && <VolumesTable workspace={workspace.name} volumes={volumes} onReset={setResetting} />}
+              </TableCell>
+              <TableCell onClick={stopRowClick}>
+                {!r.remote && (
+                  <ResourceActions
+                    resource={r}
+                    onReset={() => {
+                      setResetting(r.name)
+                    }}
+                    onOpen={(tab) => {
+                      open(r.name, tab)
+                    }}
+                  />
+                )}
+              </TableCell>
+            </TableRow>
+          )
+        }}
+      />
       {/* A service's page lists the resources it reaches; snapshots belong to the whole workspace. */}
       {!uses && <SnapshotsSection workspace={workspace.name} />}
       <ResetResource

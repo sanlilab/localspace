@@ -46,6 +46,9 @@ type Resource struct{ resourcekit.ServerIsolations }
 // DefaultPort implements [contract.Resource].
 func (Resource) DefaultPort() int { return defaultPort }
 
+// DefaultVersion implements [contract.Versioned].
+func (Resource) DefaultVersion() int { return defaultVersion }
+
 func container(rel resourcekit.Release) resourcekit.Container {
 	return resourcekit.Container{Image: rel.Image, Port: defaultPort, Data: "/data/db"}
 }

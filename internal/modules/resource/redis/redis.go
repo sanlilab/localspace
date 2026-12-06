@@ -55,6 +55,9 @@ func (Resource) SharedServer(v int) (*contract.Unit, error) {
 	return container(rel).Shared(rel.Server), nil
 }
 
+// DefaultVersion implements [contract.Versioned].
+func (Resource) DefaultVersion() int { return defaultVersion }
+
 func options(s contract.Server, db int) (*goredis.Options, error) {
 	if s.URL != "" {
 		opts, err := goredis.ParseURL(s.URL)

@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"iter"
@@ -157,15 +158,16 @@ func (c *Core) summarize(
 		r := t.Resources[n]
 		users := append([]string{}, uses[n]...)
 		s.Resources = append(s.Resources, contract.TemplateResource{
-			Name:         n,
-			Kind:         r.Kind,
-			Version:      r.Version,
-			UsedBy:       users,
-			Seeded:       r.Seed.File != "" || r.Seed.Run != "",
-			ReadonlyRole: r.ReadonlyRole,
-			Isolation:    isolationOf(r, c.defaultIsolation(r.Kind)),
-			Shareable:    r.Image == "" && c.canIsolate(r.Kind, contract.Database),
-			Image:        r.Image,
+			Name:           n,
+			Kind:           r.Kind,
+			Version:        cmp.Or(r.Version, c.defaultVersion(r.Kind)),
+			DefaultVersion: r.Version == 0 && c.defaultVersion(r.Kind) > 0,
+			UsedBy:         users,
+			Seeded:         r.Seed.File != "" || r.Seed.Run != "",
+			ReadonlyRole:   r.ReadonlyRole,
+			Isolation:      isolationOf(r, c.defaultIsolation(r.Kind)),
+			Shareable:      r.Image == "" && c.canIsolate(r.Kind, contract.Database),
+			Image:          r.Image,
 			Shared: len(users) > 0 &&
 				!slices.ContainsFunc(users, func(u string) bool { return !t.Services[u].Shared }),
 			Remotes:       templateRemotes(r.Remotes),
@@ -304,4 +306,19 @@ func limitsOf(svc template.Service) *contract.Limits {
 	}
 
 	return &contract.Limits{Memory: memory, CPUs: cpus}
+}
+
+// defaultVersion is the major version a resource of kind runs when its template names none; 0 for a kind without
+// versions, or one no provider serves.
+func (c *Core) defaultVersion(kind string) int {
+	p, err := c.resource(kind)
+	if err != nil {
+		return 0
+	}
+
+	if v, ok := p.(contract.Versioned); ok {
+		return v.DefaultVersion()
+	}
+
+	return 0
 }
