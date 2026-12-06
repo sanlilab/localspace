@@ -3,16 +3,10 @@ import { useState } from "react"
 
 import type * as c from "@/types/api"
 import { Confirm } from "@/components/confirm-dialog"
+import { usePaged } from "@/components/data-table/paged.hook"
+import { Pager } from "@/components/data-table/pager.block"
 import { Since } from "@/components/since"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,23 +15,25 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Input } from "@/components/ui/input"
-import { BusyIcon } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { removeSnapshot, restoreSnapshot, useSnapshots, useTakeSnapshot } from "@/features/workspaces/api/snapshots"
+import { removeSnapshot, restoreSnapshot, useSnapshots } from "@/features/workspaces/api/snapshots"
+import { TakeSnapshot } from "@/features/workspaces/components/take-snapshot.dialog"
 import { formatBytes } from "@/lib/usage"
 
 /** pending is the change a snapshot's menu asked for, until the user confirms it. */
 type Pending = { kind: "restore"; snapshot: string; resources: string[] } | { kind: "remove"; snapshot: string }
 
+const noSnapshots: c.Snapshot[] = []
+
 /** SnapshotsSection lists a workspace's snapshots, `lo snapshot ls`, with Take snapshot, a restore menu and delete. */
-export function SnapshotsSection({ workspace }: { workspace: string }) {
+export function SnapshotsSection({ workspace, resources }: { workspace: string; resources: c.ResourceState[] }) {
   const snapshots = useSnapshots(workspace)
+  const paged = usePaged(snapshots.data ?? noSnapshots)
   const [pending, setPending] = useState<Pending | null>(null)
   const [taking, setTaking] = useState(false)
 
   return (
-    <section className="flex flex-col gap-2 border-t pt-4">
+    <section className="flex flex-col gap-3 border-t pt-4">
       <div className="flex items-center justify-between gap-2 px-(--card-spacing)">
         <h3 className="text-sm font-medium">Snapshots</h3>
         <Button
@@ -68,13 +64,14 @@ export function SnapshotsSection({ workspace }: { workspace: string }) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {snapshots.data.map((s) => (
+            {paged.rows.map((s) => (
               <SnapshotRow key={s.name} snapshot={s} onPick={setPending} />
             ))}
           </TableBody>
         </Table>
       )}
-      <TakeSnapshot workspace={workspace} open={taking} onOpenChange={setTaking} />
+      <Pager {...paged.pager} noun="snapshots" />
+      <TakeSnapshot workspace={workspace} resources={resources} open={taking} onOpenChange={setTaking} />
       {pending && (
         <Confirm
           open
@@ -174,57 +171,5 @@ function SnapshotRow({ snapshot: s, onPick }: { snapshot: c.Snapshot; onPick: (p
         </div>
       </TableCell>
     </TableRow>
-  )
-}
-
-interface TakeSnapshotProps {
-  workspace: string
-  open: boolean
-  onOpenChange: (open: boolean) => void
-}
-
-/** TakeSnapshot asks for a name, and saves the data of every resource; without a name it is the time. */
-function TakeSnapshot({ workspace, open, onOpenChange }: TakeSnapshotProps) {
-  const [name, setName] = useState("")
-  const take = useTakeSnapshot(workspace)
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault()
-            take.mutate(name.trim(), {
-              onSuccess: () => {
-                setName("")
-                onOpenChange(false)
-              },
-            })
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>Take a snapshot</DialogTitle>
-            <DialogDescription>
-              It saves the data of every resource that runs. A resource that cannot be saved is skipped.
-            </DialogDescription>
-          </DialogHeader>
-          <Input
-            value={name}
-            onChange={(e) => {
-              setName(e.target.value)
-            }}
-            placeholder="Name, such as before-migration (the time when empty)"
-            aria-label="Snapshot name"
-          />
-          <DialogFooter>
-            <Button type="submit" disabled={take.isPending}>
-              <BusyIcon busy={take.isPending} data-icon="inline-start" />
-              Take snapshot
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
   )
 }

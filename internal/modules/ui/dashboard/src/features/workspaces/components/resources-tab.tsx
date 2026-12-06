@@ -178,7 +178,7 @@ export function ResourcesTab({ workspace, resources = workspace.resources, uses 
         }}
       />
       {/* A service's page lists the resources it reaches; snapshots belong to the whole workspace. */}
-      {!uses && <SnapshotsSection workspace={workspace.name} />}
+      {!uses && <SnapshotsSection workspace={workspace.name} resources={workspace.resources} />}
       <ResetResource
         workspace={workspace.name}
         resource={resetting ?? ""}
