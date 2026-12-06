@@ -1,3 +1,5 @@
+import { usePaged } from "@/components/data-table/paged.hook"
+import { Pager } from "@/components/data-table/pager.block"
 import { GitBranchIcon, TriangleAlertIcon } from "lucide-react"
 import { useState } from "react"
 import { Skeleton } from "skullet/react"
@@ -16,6 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 export function CommitsTab({ workspace, service }: { workspace: string; service: string }) {
   const history = useSourceHistory(workspace, service)
   const [open, setOpen] = useState<string>()
+  const paged = usePaged(history.data?.commits ?? sampleHistory.commits)
 
   if (history.error) {
     return (
@@ -26,7 +29,7 @@ export function CommitsTab({ workspace, service }: { workspace: string; service:
   }
 
   const loading = history.data === undefined
-  const { source, unsaved, commits } = history.data ?? sampleHistory
+  const { source, unsaved } = history.data ?? sampleHistory
   const checkout = source.path ?? source.worktree
 
   return (
@@ -76,7 +79,7 @@ export function CommitsTab({ workspace, service }: { workspace: string; service:
             </TableRow>
           </TableHeader>
           <TableBody>
-            {commits.map((cm) => (
+            {paged.rows.map((cm) => (
               <TableRow
                 key={cm.sha}
                 className="cursor-pointer"
@@ -101,6 +104,7 @@ export function CommitsTab({ workspace, service }: { workspace: string; service:
             ))}
           </TableBody>
         </Table>
+        <Pager {...paged.pager} noun="commits" />
         <CommitDialog
           workspace={workspace}
           service={service}

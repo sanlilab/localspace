@@ -12,6 +12,8 @@ import {
 import { ArrowDownIcon, ArrowUpIcon, ChevronsUpDownIcon, SearchXIcon } from "lucide-react"
 import { Fragment, useRef, useState, type ReactNode } from "react"
 
+import { Pager } from "@/components/data-table/pager.block"
+import { defaultPageSize, pagingOf } from "@/components/data-table/paging.util"
 import { Toolbar, type FacetMenu } from "@/components/data-table/toolbar"
 import { useTableSearch } from "@/components/data-table/search"
 import { EmptyState } from "@/components/empty-state"
@@ -76,8 +78,8 @@ interface DataTableProps<T> {
 const noFacets: never[] = []
 
 /**
- * DataTable is the table of the dashboard: its headers sort, a search field and facet menus narrow it, and the sort
- * and the filters live in the URL, so a reload or a link keeps them. The sorting is TanStack Table's; the filtering
+ * DataTable is the table of the dashboard: its headers sort, a search field and facet menus narrow it, a pager under
+ * it moves between its pages, and the sort, the filters and the page live in the URL, so a reload or a link keeps them. The sorting is TanStack Table's; the filtering
  * runs here, over the rows the page already has. Live updates re-sort the rows, except while one is hovered, focused
  * with the keyboard or has its menu open: the rows hold their order until the pointer leaves.
  */
@@ -104,6 +106,7 @@ export function DataTable<T>({
       facets.every((f, i) => chosen[i] === undefined || f.value(row) === chosen[i])
   )
 
+  const paging = pagingOf(rows.length, url.number("page"), url.number("per"))
   const sorting = sortingOf(url.get("sort"), url.get("dir"), columns, defaultSort)
   const defs = columns.map((c) => columnDef(c))
   // The table's functions are not memoized, which is right: they are only called while rendering, below.
@@ -116,7 +119,11 @@ export function DataTable<T>({
     onSortingChange: (updater: Updater<SortingState>) => {
       const next = (typeof updater === "function" ? updater(sorting) : updater)[0] ?? defaultSort
       const isDefault = next.id === defaultSort.id && next.desc === defaultSort.desc
-      url.set({ sort: isDefault ? undefined : next.id, dir: isDefault ? undefined : next.desc ? "desc" : "asc" })
+      url.set({
+        sort: isDefault ? undefined : next.id,
+        dir: isDefault ? undefined : next.desc ? "desc" : "asc",
+        page: undefined,
+      })
     },
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
@@ -133,11 +140,11 @@ export function DataTable<T>({
     options: options(f, data, chosen[i]),
     value: chosen[i],
     onChange: (value) => {
-      url.set({ [f.id]: value })
+      url.set({ [f.id]: value, page: undefined })
     },
   }))
   const clear = () => {
-    url.set({ q: undefined, ...Object.fromEntries(facets.map((f) => [f.id, undefined])) })
+    url.set({ q: undefined, page: undefined, ...Object.fromEntries(facets.map((f) => [f.id, undefined])) })
   }
   const key = `${sorting[0]?.id ?? ""}:${String(sorting[0]?.desc)}:${query}:${chosen.join(",")}`
 
@@ -148,7 +155,7 @@ export function DataTable<T>({
           placeholder={search?.placeholder}
           query={query}
           onQuery={(q) => {
-            url.set({ q: q === "" ? undefined : q })
+            url.set({ q: q === "" ? undefined : q, page: undefined })
           }}
           facets={menus}
           filtered={filtered}
@@ -172,11 +179,21 @@ export function DataTable<T>({
               {actions && <TableHead className="w-0" />}
             </TableRow>
           </TableHeader>
-          <Body rows={table.getRowModel().rows} orderKey={key}>
+          <Body rows={table.getRowModel().rows} orderKey={key} start={paging.start} end={paging.end}>
             {renderRow}
           </Body>
         </Table>
       )}
+      <Pager
+        paging={paging}
+        noun={noun}
+        onPage={(page) => {
+          url.set({ page: page === 1 ? undefined : page })
+        }}
+        onSize={(size) => {
+          url.set({ per: size === defaultPageSize ? undefined : size, page: undefined })
+        }}
+      />
     </div>
   )
 }
@@ -273,6 +290,9 @@ interface BodyProps<T> {
   rows: Row<T>[]
   /** orderKey names the sort and filters: when it changes the rows are free to move, whatever is hovered. */
   orderKey: string
+  /** start and end are the rows of the page, counted in the order shown. */
+  start: number
+  end: number
   children: (row: T) => ReactNode
 }
 
@@ -280,7 +300,7 @@ interface BodyProps<T> {
  * Body shows the rows in the order the table sorted them, except that, while the pointer is over them, a key has
  * focus or a menu in a row is open, they keep the order they had when that began; the new order shows once it ends.
  */
-function Body<T>({ rows, orderKey, children }: BodyProps<T>) {
+function Body<T>({ rows, orderKey, start, end, children }: BodyProps<T>) {
   const body = useRef<HTMLTableSectionElement>(null)
   const hovered = useRef(false)
   const [held, setHeld] = useState<{ key: string; ids: string[] } | null>(null)
@@ -323,7 +343,7 @@ function Body<T>({ rows, orderKey, children }: BodyProps<T>) {
         setTimeout(sync, 0)
       }}
     >
-      {shown.map((row) => (
+      {shown.slice(start, end).map((row) => (
         <Fragment key={row.id}>{children(row.original)}</Fragment>
       ))}
     </TableBody>

@@ -1,3 +1,5 @@
+import { usePaged } from "@/components/data-table/paged.hook"
+import { Pager } from "@/components/data-table/pager.block"
 import * as c from "@/types/api"
 import { RepoSource } from "@/components/repo-source"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
@@ -11,33 +13,38 @@ import { UsedBy } from "@/features/templates/components/used-by"
  * services' and resources' tables.
  */
 export function TemplateRepos({ template: t }: { template: c.TemplateSummary }) {
-  return (
-    <Table className="table-fixed">
-      <UnitTableHead name="Repo" source="Used by" detail="" usage={t.usage !== undefined} />
-      <TableBody>
-        {t.repos.map((repo) => {
-          const services = t.services.filter((s) => s.repo === repo)
+  const paged = usePaged(t.repos)
 
-          return (
-            <TableRow key={repo}>
-              <TableCell>
-                <RepoSource repo={repo} remote={services.find((s) => s.remote)?.remote} />
-              </TableCell>
-              <TableCell>
-                <UsedBy names={services.map((s) => s.name)} services={t.services} />
-              </TableCell>
-              <TableCell />
-              {t.usage && (
-                <>
-                  <TableCell />
-                  <AverageCell usage={t.usage} unit={repo} kind={c.UsageWorktree} />
-                </>
-              )}
-              <TableCell />
-            </TableRow>
-          )
-        })}
-      </TableBody>
-    </Table>
+  return (
+    <>
+      <Table className="table-fixed">
+        <UnitTableHead name="Repo" source="Used by" detail="" usage={t.usage !== undefined} />
+        <TableBody>
+          {paged.rows.map((repo) => {
+            const services = t.services.filter((s) => s.repo === repo)
+
+            return (
+              <TableRow key={repo}>
+                <TableCell>
+                  <RepoSource repo={repo} remote={services.find((s) => s.remote)?.remote} />
+                </TableCell>
+                <TableCell>
+                  <UsedBy names={services.map((s) => s.name)} services={t.services} />
+                </TableCell>
+                <TableCell />
+                {t.usage && (
+                  <>
+                    <TableCell />
+                    <AverageCell usage={t.usage} unit={repo} kind={c.UsageWorktree} />
+                  </>
+                )}
+                <TableCell />
+              </TableRow>
+            )
+          })}
+        </TableBody>
+      </Table>
+      <Pager {...paged.pager} noun="repos" />
+    </>
   )
 }
