@@ -2,6 +2,8 @@ import { PlusIcon, XIcon } from "lucide-react"
 import { Skeleton } from "skullet/react"
 import { useState } from "react"
 
+import { usePaged } from "@/components/data-table/paged.hook"
+import { Pager } from "@/components/data-table/pager.block"
 import { useSettings } from "@/api/settings"
 import { useTemplates } from "@/api/templates"
 import { Button } from "@/components/ui/button"
@@ -52,6 +54,7 @@ function DirsForm({ dirs }: { dirs: c.DirsConfig }) {
   const [repos, setRepos] = useState(dirs.repos)
   const [worktrees, setWorktrees] = useState(dirs.worktrees)
   const [rows, setRows] = useState(() => rowsOf(dirs.templates))
+  const paged = usePaged(rows)
 
   const value: c.DirsConfig = {
     repos,
@@ -110,14 +113,18 @@ function DirsForm({ dirs }: { dirs: c.DirsConfig }) {
           These directories replace the ones above for the workspaces of the template.
         </FieldDescription>
         <TemplateRows
-          rows={rows}
+          rows={paged.rows}
           fallback={{ repos: repos || dirs.defaultRepos, worktrees: worktrees || dirs.defaultWorktrees }}
           onChange={change}
         />
+        <Pager {...paged.pager} noun="templates" className="px-2" />
         <AddTemplate
           taken={rows.map((r) => r.template)}
           onAdd={(template) => {
-            setRows(rowsOf({ ...value.templates, [template]: { repos: "", worktrees: "" } }))
+            const next = rowsOf({ ...value.templates, [template]: { repos: "", worktrees: "" } })
+            setRows(next)
+            // The new row is in name order: show the page it is on.
+            paged.pager.onPage(Math.floor(next.findIndex((r) => r.template === template) / paged.pager.paging.size) + 1)
           }}
         />
       </FieldSet>

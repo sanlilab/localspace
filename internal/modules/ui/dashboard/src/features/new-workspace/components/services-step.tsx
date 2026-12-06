@@ -116,7 +116,7 @@ function Sources({ template, branches, loading, control }: SourcesProps) {
           })}
         </TableBody>
       </Table>
-      <Pager {...paged.pager} noun="repos" className="px-0" />
+      <Pager {...paged.pager} noun="repos" className="px-2" />
     </>
   )
 }
@@ -202,7 +202,7 @@ function Services({ template, sharable, control }: ServicesProps) {
           </TableBody>
         </Table>
       )}
-      <Pager {...paged.pager} noun="services" className="px-0" />
+      <Pager {...paged.pager} noun="services" className="px-2" />
     </>
   )
 }

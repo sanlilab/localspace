@@ -1,5 +1,7 @@
 import { Controller, type Control } from "react-hook-form"
 
+import { usePaged } from "@/components/data-table/paged.hook"
+import { Pager } from "@/components/data-table/pager.block"
 import { ExternalChoice } from "@/components/external-choice"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import type { Form } from "@/features/new-workspace/utils/form"
@@ -12,6 +14,7 @@ import { autoChoice, hasSources } from "@/utils/remote-pick"
  */
 export function ExternalParts({ template, control }: { template: c.TemplateSummary; control: Control<Form> }) {
   const parts = (template.external ?? []).filter((e) => hasSources(e))
+  const paged = usePaged(parts)
 
   if (parts.length === 0) {
     return null
@@ -24,7 +27,7 @@ export function ExternalParts({ template, control }: { template: c.TemplateSumma
         What the services use from outside the workspace. Auto tries the template&apos;s sources in order. A workspace
         already on this machine, a remote or a URL replaces that order for this workspace.
       </p>
-      <Table className="w-auto">
+      <Table>
         <TableHeader>
           <TableRow>
             <TableHead>Part</TableHead>
@@ -32,7 +35,7 @@ export function ExternalParts({ template, control }: { template: c.TemplateSumma
           </TableRow>
         </TableHeader>
         <TableBody>
-          {parts.map((e) => (
+          {paged.rows.map((e) => (
             <TableRow key={e.name} className="hover:bg-transparent">
               <TableCell className="pr-10 align-top">
                 <label htmlFor={`external-${e.name}`} className="text-sm font-medium">
@@ -59,6 +62,7 @@ export function ExternalParts({ template, control }: { template: c.TemplateSumma
           ))}
         </TableBody>
       </Table>
+      <Pager {...paged.pager} noun="external parts" className="px-2" />
     </div>
   )
 }
