@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/docker/go-units"
 
@@ -36,18 +37,33 @@ func (e Engine) Stats(ctx context.Context, endpoint string, handles []contract.H
 		return out, nil
 	}
 
-	// A container that is gone fails the whole call, so measure the others one at a time then.
+	// A container that is gone fails the whole call, so measure the others one at a time then, all at once: each
+	// call samples for about two seconds.
 	stdout, err := e.run(ctx, endpoint, nil, nil, args...)
 	if err != nil {
-		var b strings.Builder
+		var (
+			wg  sync.WaitGroup
+			mu  sync.Mutex
+			all strings.Builder
+		)
 
 		for id := range byID {
-			if one, oneErr := e.run(ctx, endpoint, nil, nil, append(args[:5:5], id)...); oneErr == nil {
-				b.WriteString(one + "\n")
-			}
+			wg.Go(func() {
+				one, oneErr := e.run(ctx, endpoint, nil, nil, append(args[:5:5], id)...)
+				if oneErr != nil {
+					return
+				}
+
+				mu.Lock()
+				defer mu.Unlock()
+
+				all.WriteString(one + "\n")
+			})
 		}
 
-		stdout = b.String()
+		wg.Wait()
+
+		stdout = all.String()
 	}
 
 	for line := range strings.Lines(stdout) {

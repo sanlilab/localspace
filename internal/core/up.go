@@ -200,6 +200,7 @@ func (c *Core) upHeldWith(
 
 	c.warnUnwatched(ru, ownServices(l, services))
 	c.warnLimits(ru, ownServices(l, services))
+	c.warnUntrustedCA(ctx, ru)
 
 	ws, err := c.settle(ctx, l)
 

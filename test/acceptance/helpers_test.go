@@ -4,6 +4,7 @@ package acceptance_test
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -58,8 +59,9 @@ func newEnv(t *testing.T) *env {
 	build(t, e.bin, "./cmd/localspace", "", "")
 
 	// Nothing here is pinned to the ports or Docker names of a localspace running on the same machine: the proxy
-	// takes a free port from the range when 7080 is busy, and this home's Docker objects carry its own suffix. They
-	// go with the test, networks too: Docker has room for about 30 bridge networks, and leftovers exhaust it.
+	// takes 80 and 443, else 7080 and 7443, else free ports of the range, and this home's Docker objects carry its own
+	// suffix. They go with the test, networks too: Docker has room for about 30 bridge networks, and leftovers exhaust
+	// it.
 	t.Cleanup(func() {
 		ctx := context.WithoutCancel(t.Context())
 		proxy := contract.OwnerName(config.Scope(e.home, "proxy"))
@@ -98,8 +100,11 @@ func (e *env) viaProxy(ws, svc, path string) string {
 
 	var last string
 
+	// A URL on the standard port names none.
+	port := cmp.Or(u.Port(), map[string]string{"http": "80", "https": "443"}[u.Scheme])
+
 	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(300 * time.Millisecond) {
-		body, getErr := e.get(u.JoinPath(path).String(), u.Port())
+		body, getErr := e.get(u.JoinPath(path).String(), port)
 		if getErr == nil {
 			return body
 		}

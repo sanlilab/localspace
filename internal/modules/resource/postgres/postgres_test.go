@@ -51,7 +51,7 @@ func TestReadonlyRoleSelectsButCannotInsert(t *testing.T) {
 	}
 
 	spec := contract.ResourceSpec{
-		Owner: "test0002", Name: "booking-db", Kind: "postgres", Version: 16, Seed: seed, ReadonlyRole: true,
+		Owner: "test0004", Name: "booking-db", Kind: "postgres", Version: 16, Seed: seed, ReadonlyRole: true,
 		Isolation: contract.Instance,
 	}
 

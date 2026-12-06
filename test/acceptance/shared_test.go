@@ -5,6 +5,7 @@ package acceptance_test
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -47,13 +48,19 @@ resources:
 `, e.root))
 	writeFile(t, filepath.Join(e.templates, "pair", "seed.sql"), seed)
 
+	// Customer containers of a localspace in real use on this machine are not this test's.
+	all := func() []string {
+		return strings.Fields(docker(t, "ps", "-q", "--filter", "label=localspace.unit=customer"))
+	}
+	others := all()
+
 	for _, ws := range []string{"shop-a", "shop-b"} {
 		e.must("new", ws, "--template", "pair", "--share", "customer")
 		e.must("up", ws)
 	}
 
 	customers := func() []string {
-		return strings.Fields(docker(t, "ps", "-q", "--filter", "label=localspace.unit=customer"))
+		return slices.DeleteFunc(all(), func(id string) bool { return slices.Contains(others, id) })
 	}
 
 	if got := customers(); len(got) != 1 {

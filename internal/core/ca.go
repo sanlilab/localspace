@@ -87,3 +87,32 @@ func caTrusted(ctx context.Context, goos, path string) bool {
 		return false
 	}
 }
+
+// warnUntrustedCA tells the user that browsers refuse the HTTPS URLs of the workspace: the proxy's CA is not trusted
+// on this machine, as after the first start of the proxy, or after its data volume was removed (docker system prune
+// --volumes) and it made a new CA.
+func (c *Core) warnUntrustedCA(ctx context.Context, ru *run) {
+	set := c.proxySettings()
+	if set.Address != config.AddressDomain || !ru.l.t.TLS(set.HTTPS) || !exposes(ru.l) {
+		return
+	}
+
+	t, err := c.TrustCA(ctx)
+	if err != nil || caTrusted(ctx, runtime.GOOS, t.Path) {
+		return
+	}
+
+	ru.warnings = append(ru.warnings,
+		"browsers do not trust the HTTPS URLs: this machine does not trust the proxy's CA; run lo setup")
+}
+
+// exposes reports whether a service of l has a public URL.
+func exposes(l *loaded) bool {
+	for _, s := range l.t.Services {
+		if s.Expose {
+			return true
+		}
+	}
+
+	return false
+}

@@ -528,6 +528,12 @@ context   %s
 		return err
 	}
 
+	if line := describeCA(s.CA, p.HTTPS); line != "" {
+		if _, err = fmt.Fprintf(w, "certs     %s\n", line); err != nil {
+			return err
+		}
+	}
+
 	for _, n := range s.PortNotes {
 		_, _ = fmt.Fprintf(w, "ports     %s\n", n)
 	}
@@ -541,6 +547,20 @@ context   %s
 	}
 
 	return err
+}
+
+// describeCA is the state of the proxy's CA on this machine; empty when no public URL is HTTPS.
+func describeCA(ca *contract.CAStatus, https bool) string {
+	switch {
+	case ca == nil && https:
+		return "the proxy makes its CA when it first runs"
+	case ca == nil || !ca.Needed:
+		return ""
+	case ca.Trusted:
+		return "this machine trusts the proxy's CA"
+	default:
+		return "this machine does not trust the proxy's CA, so browsers refuse the HTTPS URLs; run lo setup"
+	}
 }
 
 func writeDNSStatus(w io.Writer, d contract.DNSStatus) error {
