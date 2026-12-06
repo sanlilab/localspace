@@ -1,83 +1,100 @@
 ---
 title: Introduction
-description: An overview of localspace, the problem that it solves, the template and workspace model, and the scenarios for it.
+description: What localspace is, why it exists, how templates and workspaces fit together, and what you can do with it.
 ---
 
-localspace runs isolated copies of a system that has many repositories, side by side on one machine. The command is `lo`.
+localspace runs isolated copies of a multi-repository system side by side on one machine. The command is `lo`.
 
 ## Overview
 
-localspace is a command-line tool, `lo`, with a web dashboard. You tell localspace one time how your system runs: the repositories, the programs and the databases. Then localspace starts separate copies of the system on your machine. Each copy has its branches, ports, databases, environment variables and URLs. The copies share no data unless you [share a service](/localspace/guides/shared-services/), and one copy does not stop a different copy.
+localspace is a command-line tool with a web dashboard. You describe your system once, and localspace runs as many isolated copies of it as you need. You, a reviewer, and each of your coding agents can work in separate copies at the same time. Stopping or breaking one copy does not affect the others.
 
-localspace is not a deployment tool, and it is not a cluster manager such as Kubernetes. It runs on your machine, for development, review and tests. It does not replace the build tools or the dev servers of your repositories. It starts them with the correct branch, ports and env.
+localspace is not a deployment tool or a cluster manager like Kubernetes. It runs on your machine, for development, review, and testing. It does not replace the build tools or dev servers of your repositories. It starts them with the right branch, ports, and environment variables.
 
-## The problem
+## Why I built localspace
 
-A system has a frontend, some APIs and their databases. Each part is in a separate repository. You can run the system one time with no trouble. It is hard to run the system two times at the same time.
+I build several side projects at SanliLab, and I work on them with coding agents. Often, several agents work on different tasks in the same project at the same time. Each task needs its own services and branches.
 
-- The ports collide.
-- The copies share one database.
-- Each repository must be on the correct branch.
-- Each copy must have separate environment variables and URLs.
+That is where the trouble started. Each agent started and stopped services on its own. An agent that fixed a bug in the frontend started the frontend, but I could not tell which backend it talked to. Another agent changed the backend, but I could not tell which frontend used it. I had no good way to see what ran where, and for which task.
 
-A reviewer, a coding agent and you can all want a copy of the system at the same time. The reviewer checks a branch. The agent tests a change. You work on a feature. Without localspace, they wait for each other or they break the data of each other.
+Agents write a lot of my code, but I still check the details of the products that matter. Some of them earn money, and all of them have real users. So I test each change by hand and read its logs. I cannot do that when I do not know which backend the frontend in front of me talks to.
 
-### The difference from Docker Compose
+Git worktrees solved half of the problem: each agent got its own copy of the code. But the running services, ports, and databases were still shared. I wanted each task to have its own copy of the whole system, running side by side with the others. I could not find a tool that did this, so I built localspace, for myself and for other developers who have the same problem.
 
-A Compose file is usually in one repository, and it is for one copy of one stack. A system with many repositories has a different structure in each project. Some projects use the same microservices. To run a second copy with Compose, you must change the project name and the port mappings manually. Compose does not select a branch for each repository, and it does not make git worktrees.
+Now each task runs in its own workspace. The frontend of a workspace talks to the backend of the same workspace. I can open any workspace in the browser, test it by hand, and see the logs of all of them in one place.
 
-A template tells how the full system runs, across all its repositories, in one location. localspace then runs separate copies of it. localspace also uses Docker: a service with a Dockerfile runs as a container, and the resources run on Docker.
+## Templates and workspaces
 
-## The model
+You describe your system once, in a **template**. A template is a directory with a `localspace.yaml` file that lists:
 
-localspace gives the system one description, as a **template**. A template is a directory with a `localspace.yaml` file. The file lists these items:
+- The **repositories** of the system.
+- The **services**: the programs that run from those repositories.
+- The **resources**: the databases and other stores that the services use.
 
-- The repositories of the system.
-- The services, which are the programs that run from the repositories.
-- The resources, which are the databases and other stores that the services use.
+From one template, you can create any number of **workspaces**. A workspace is a named copy of the system, and you choose the branch for each of its services. Each workspace gets its own:
 
-You make any number of **workspaces** from one template. A workspace is a named copy of the system. For each workspace, you select the branch of each service. localspace gives the workspace these separate items:
-
-- A git worktree for each branch, so that the branches do not collide.
+- Git worktree for each branch, so that branches never collide.
 - Host ports that no other workspace uses.
-- A database or other resource for each resource of the template.
+- Databases and other resources.
 - Environment variables that point to the services and resources of the same workspace.
-- Public URLs, for example `https://storefront.shop-a.lo`.
+- Public URLs, such as `https://storefront.shop-a.lo`.
+
+The services of a workspace talk only to each other:
 
 ```mermaid
 flowchart LR
-  T["Template<br/>localspace.yaml"] --> A["Workspace shop-a<br/>all services on main"]
-  T --> B["Workspace shop-b<br/>storefront on feature/new-checkout"]
-  A --> AW["Worktrees"]
-  A --> AP["Ports and URLs"]
-  A --> AD["Databases"]
-  B --> BW["Worktrees"]
-  B --> BP["Ports and URLs"]
-  B --> BD["Databases"]
+  subgraph A["Workspace shop-a, on main"]
+    AS["storefront"] --> AO["orders"] --> AD[("orders-db")]
+  end
+  subgraph B["Workspace shop-b, on feature/new-checkout"]
+    BS["storefront"] --> BO["orders"] --> BD[("orders-db")]
+  end
 ```
 
-A workspace is a record until you start it. `lo new` records the workspace and `lo up` makes the worktrees, ports, databases and env, and starts the services. `lo down` stops the workspace and keeps its data. `lo rm` removes the workspace.
+Creating a workspace does not start anything. `lo new` only saves it. `lo up` creates the worktrees, ports, databases, and environment variables, then starts the services. `lo down` stops the workspace and keeps its data. `lo rm` stops the workspace, deletes its databases and other resources, and removes the worktrees that it created.
 
 :::note
-A repository can also carry a `.localspace.yaml` file. In that case, `lo up` runs the worktree that you are in, with no template. [Run one repository](/localspace/start/one-repository/) tells how.
+A repository can also contain its own `.localspace.yaml` file. Then you can run `lo up` inside any worktree of that repository, without a template. See [Run one repository](/localspace/start/one-repository/).
 :::
+
+### Not everything needs its own copy
+
+Some parts of a system are heavy, slow to start, or do not run on your machine at all. You do not have to copy them into each workspace:
+
+- **Shared services.** A service that does not depend on anything workspace-specific can run as one instance that several workspaces use. See [Shared services](/localspace/guides/shared-services/).
+- **Remote services.** A service can run on staging, on a test server, or at a third party, such as a payment sandbox. Each workspace chooses whether to run the service locally or to use one of its remote deployments. See [Use services that run elsewhere](/localspace/guides/remote-services/).
+- **Linked workspaces.** A workspace can use a service from a workspace of a different template. For example, a frontend workspace can use the backend workspace that runs the same branch. See [Connect workspaces of different templates](/localspace/guides/linked-workspaces/).
+
+## Compared with Docker Compose
+
+A Compose file usually lives in one repository and describes one copy of one stack. In a multi-repository system, each project has a different structure, and several projects can use the same microservices. To run a second copy with Compose, you have to change the project name and the port mappings by hand. Compose also does not pick a branch for each repository, and it does not create git worktrees.
+
+A localspace template describes the whole system, across all its repositories, in one place. localspace then runs as many isolated copies of it as you need. localspace still uses Docker: a service with a Dockerfile runs as a container, and databases and other resources run on Docker.
 
 ## Scenarios
 
-The examples use the template `shop` from the [first workspace](/localspace/start/first-workspace/) tutorial. It has a `storefront` service, an `orders` service and an `orders-db` database.
+The examples use the `shop` template from the [first workspace](/localspace/start/first-workspace/) tutorial. It has a `storefront` service, an `orders` service, and an `orders-db` database.
+
+### Give each coding agent its own copy
+
+Three coding agents work on three tickets in parallel. Each agent starts its own workspace through MCP, reads its logs, and runs its tests. The tests use the database of that workspace, so they do not touch your data. localspace does not restrict an agent to one workspace, so tell each agent which workspace to use. See the [guide for coding agents](/localspace/guides/coding-agents/).
+
+```sh
+claude mcp add --scope user localspace -- lo mcp
+```
 
 ### Work on two tickets at the same time
 
-You work on a feature in the workspace `shop-a`. An urgent bug comes in. Start a second workspace on `main` for the bug. The feature workspace continues to run, and its data does not change.
+You are working on a feature in the `shop-a` workspace when an urgent bug comes in. Start a second workspace on `main` for the fix. Your feature workspace keeps running, and its data stays as it is.
 
 ```sh
 lo new hotfix --template shop
 lo up hotfix
 ```
 
-### Review a pull request and keep your work
+### Review a pull request without losing your work
 
-A colleague sends you the branch `feature/new-checkout` for review. Start a workspace for the branch and test it in the browser. Remove the workspace after the review.
+A colleague asks you to review the `feature/new-checkout` branch. Start a workspace on that branch and test it in the browser. Remove the workspace when you are done.
 
 ```sh
 lo new review --template shop storefront=feature/new-checkout
@@ -86,17 +103,9 @@ lo open review storefront
 lo rm review
 ```
 
-### Give each coding agent a separate copy
-
-Three coding agents work on three tickets in parallel. Each agent starts a workspace through MCP, reads its logs and runs its tests. The tests of each workspace use the database of that workspace, so they do not change your data. localspace does not limit an agent to one workspace. Tell each agent the name of its workspace. See the [guide for coding agents](/localspace/guides/coding-agents/).
-
-```sh
-claude mcp add --scope user localspace -- lo mcp
-```
-
 ### Compare main and a branch side by side
 
-A branch makes a page slow, or it changes an API response. Run one workspace on `main` and one workspace on the branch. Open their URLs next to each other, or send the same request to the two.
+A branch makes a page slower, or it changes an API response. Run one workspace on `main` and another on the branch. Open their URLs next to each other, or send the same request to both.
 
 ```sh
 lo new before --template shop
@@ -106,18 +115,15 @@ lo up after
 lo ls
 ```
 
-### Test a database migration
-
-A branch adds a migration. In the tutorial template, the `orders` service runs its migrations before each start. Thus `lo up` runs the migration in the workspace of the branch. If the migration breaks the data, reset only that database from its seed. The databases of the other workspaces do not change.
+The same pair of workspaces lets you test a database migration. In the tutorial template, the `orders` service runs its migrations each time it starts, so `lo up after` applies the migration of the branch. If the migration breaks the data, reset only that database from its seed. The database of `before` does not change.
 
 ```sh
-lo up after
 lo db reset after orders-db
 ```
 
-### Run an application with fixed ports
+### Run an app that needs fixed ports
 
-An OAuth provider accepts only `http://localhost:3000` as its callback address. Give the ports of the template, such as 3000 and 5432, to one workspace. The other workspaces continue to run on their ports. See [Fixed ports](/localspace/guides/fixed-ports/).
+Some tools work only with a fixed address. For example, an OAuth provider can accept only `http://localhost:3000` as its callback URL. Give the original ports of the template, such as 3000 and 5432, to one workspace. The other workspaces keep running on their own ports. See [Fixed ports](/localspace/guides/fixed-ports/).
 
 ```sh
 lo checkout shop-a
@@ -128,4 +134,4 @@ lo checkout shop-a
 1. [Install localspace](/localspace/start/install/) on your machine.
 2. [Run your first workspace](/localspace/start/first-workspace/) from a template.
 3. [Run one repository](/localspace/start/one-repository/) without a template.
-4. Read [how localspace works](/localspace/concepts/how-it-works/) for the reason behind the model.
+4. Read [how localspace works](/localspace/concepts/how-it-works/) to understand the model in more depth.

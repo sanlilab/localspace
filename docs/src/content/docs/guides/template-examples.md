@@ -1,29 +1,31 @@
 ---
 title: Template examples
-description: Complete templates to copy for a web app with a database, a monorepo, containers, shared services, remotes, external parts, custom hosts and branches.
+description: Complete templates to copy for a web app with a database, a monorepo, containers, shared services, remotes, external parts, custom hosts, and branches.
 ---
 
-This page gives complete templates for common systems. Each example is correct, and you can copy it. Change the paths, the names and the commands for your code. For each field, see the [template reference](/localspace/reference/template/). To learn how to write a template, see the [templates guide](/localspace/guides/templates/).
+This page has complete templates for common systems. Each example is valid, and you can copy it. Change the paths, the names, and the commands to match your code.
+
+For a description of every field, see the [template reference](/localspace/reference/template/). To learn how to write a template, see the [templates guide](/localspace/guides/templates/).
 
 ## Use an example
 
-1. Save the YAML as `localspace.yaml` in a directory with the name of the template, for example `~/.localspace/templates/shopping/localspace.yaml`.
+1. Save the YAML as `localspace.yaml` in a directory that has the name of the template, for example `~/.localspace/templates/shopping/localspace.yaml`.
 2. Change each path in `repos:` to a git repository on your machine.
 3. Run `lo template validate <template>`. The command starts nothing.
-4. Make a workspace and start it:
+4. Create a workspace and start it:
 
    ```sh
    lo new <workspace> --template <template>
    lo up <workspace>
    ```
 
-The first example is different. It is a `.localspace.yaml` file in a repository, and it has no `repos:`.
+The first example is the exception. It is a `.localspace.yaml` file in a repository, and it has no `repos:`.
 
-The tables in the examples show the values that the services get with the default machine settings. A value in angle brackets, such as `<port>`, is different in each workspace.
+The tables in the examples show the values that the services get with the default machine settings. A value in angle brackets, such as `<port>`, differs in each workspace.
 
 ## One repository with a web service and a database
 
-A small system has one repository. The file `.localspace.yaml` is at the root of the repository, and `lo up` runs it in a git worktree. The workspace has the name of the branch. This example uses `setup`, `command`, a seed file and two references.
+A small system has one repository. The file `.localspace.yaml` is at the root of the repository, and `lo up` runs it in a git worktree. The workspace takes the name of the branch. This example uses `setup`, `command`, a seed file, and two references.
 
 ```yaml title=".localspace.yaml"
 services:
@@ -42,7 +44,7 @@ resources:
     seed: db/seed.sql
 ```
 
-Commit the file and `db/seed.sql`, so that each worktree has them. Then start a workspace for a branch:
+Commit the file and `db/seed.sql` so that each worktree has them. Then start a workspace for a branch:
 
 ```sh
 git worktree add ../shop-feature-x -b feature/x
@@ -50,7 +52,7 @@ cd ../shop-feature-x
 lo up
 ```
 
-The workspace is `feature-x`. Run `lo down` in the same worktree to stop it. See [run one repository](/localspace/start/one-repository/).
+The workspace is named `feature-x`. To stop it, run `lo down` in the same worktree. See [run one repository](/localspace/start/one-repository/).
 
 | Variable       | Value in the workspace `feature-x`                        |
 | -------------- | --------------------------------------------------------- |
@@ -60,7 +62,7 @@ The workspace is `feature-x`. Run `lo down` in the same worktree to stop it. See
 
 ## Web, API and worker in three repositories
 
-A larger system has one repository for each part. This template has a web app, an API and a worker. The API and the worker use the same Postgres database and the same Redis server. The example uses `depends_on`, `${api.internal_url}` and `${api.public_url}`.
+A larger system has one repository for each part. This template has a web app, an API, and a worker. The API and the worker use the same Postgres database and the same Redis server. The example uses `depends_on`, `${api.internal_url}`, and `${api.public_url}`.
 
 ```yaml title="localspace.yaml"
 defaults:
@@ -113,7 +115,7 @@ resources:
     kind: redis
 ```
 
-The server code of `web` calls the API with the internal URL. The browser cannot reach an internal URL, so `NEXT_PUBLIC_API_URL` has the public URL.
+The server code of `web` calls the API with the internal URL. The browser cannot reach an internal URL, so `NEXT_PUBLIC_API_URL` holds the public URL.
 
 `depends_on` sets the start order: `db` and `cache`, then `api`, then `web` and `worker`. The seed command runs in `api` after its `setup`.
 
@@ -131,7 +133,7 @@ lo up shop-a
 
 ## A monorepo with pnpm and Turborepo
 
-All the code is in one repository, and the services are two applications in it. The two services use `repo: shop` with a different `dir`. They run from the same worktree.
+All the code is in one repository, and the services are two applications in it. Both services use `repo: shop`, each with its own `dir`, and they run from the same worktree.
 
 ```yaml title="localspace.yaml"
 defaults:
@@ -168,7 +170,7 @@ resources:
     kind: postgres
 ```
 
-A monorepo installs its packages one time at the root. `install: false` removes the install step that localspace finds for the directory of each service. The `setup` of `api` installs at the root and builds the shared package.
+A monorepo installs its packages once, at the root. `install: false` removes the install step that localspace finds for the directory of each service. The `setup` of `api` installs at the root and builds the shared package.
 
 `web` has no `setup`. It starts after `api`, so the packages are in place, and only one install runs in the worktree.
 
@@ -179,7 +181,7 @@ lo up shop-a
 
 ## Containers next to processes
 
-A system can have a service that you do not write, such as a PDF renderer. Run it from an `image`. A service from the repository of your system can also run as a container, if the repository has a Dockerfile.
+A system can include a service that you do not write, such as a PDF renderer. Run it from an `image`. A service from one of your own repositories can also run as a container if the repository has a Dockerfile.
 
 ```yaml title="localspace.yaml"
 defaults:
@@ -216,11 +218,13 @@ services:
     ready: /health
 ```
 
-`gotenberg` runs from a prebuilt image. It has no `repo`, so you cannot select a branch for it. `reports` runs as a container that localspace builds from the Dockerfile of the repository. The template has no `build` field.
+`gotenberg` runs from a prebuilt image. It has no `repo`, so you cannot select a branch for it.
+
+`reports` runs as a container that localspace builds from the Dockerfile of the repository. The template has no `build` field.
 
 When you switch the branch of `reports` with `lo set`, the service rebuilds if `Dockerfile` or `go.sum` changed.
 
-`api` runs as a process when its repository has no Dockerfile. The address of `gotenberg` is different for each consumer:
+`api` runs as a process when its repository has no Dockerfile. The address of `gotenberg` depends on the consumer:
 
 | Consumer               | `PDF_URL`                 |
 | ---------------------- | ------------------------- |
@@ -229,7 +233,7 @@ When you switch the branch of `reports` with `lo set`, the service rebuilds if `
 
 ## A shared service
 
-A heavy service that does not change between workspaces can run one time for all of them. The author of the template marks it `shareable`. Each workspace selects if it shares the service.
+A heavy service that does not change between workspaces can run once for all of them. The author of the template marks it `shareable`, and each workspace then chooses whether to share the service.
 
 ```yaml title="localspace.yaml"
 defaults:
@@ -259,7 +263,7 @@ resources:
     kind: postgres
 ```
 
-`customer-db` is only for `customer`, so it belongs to the shared instance. Two workspaces then share the service and its data:
+Only `customer` uses `customer-db`, so the database belongs to the shared instance. Two workspaces then share the service and its data:
 
 ```sh
 lo new shop-a --template shop-shared --share customer
@@ -269,13 +273,13 @@ lo up shop-b
 lo shared ls
 ```
 
-`lo shared ls` shows one instance, `customer@main`, with the workspaces `shop-a` and `shop-b`. In the two workspaces, `CUSTOMER_URL` is the address of that instance.
+`lo shared ls` shows one instance, `customer@main`, with the workspaces `shop-a` and `shop-b`. In both workspaces, `CUSTOMER_URL` is the address of that instance.
 
-To share the service in each new workspace, write `shared: true` in place of `shareable: true`. To run a separate copy in one workspace, use `--own customer`. See [shared services](/localspace/guides/shared-services/) for the rules.
+To share the service in every new workspace, write `shared: true` instead of `shareable: true`. To run a separate copy in one workspace, use `--own customer`. See [shared services](/localspace/guides/shared-services/) for the rules.
 
 ## A service with a remote
 
-A service can also run on staging. The template lists the remote, and each workspace selects where the service runs. This example uses `remotes`, `default` and `attrs` with a secret.
+A service can also run somewhere else, such as on staging. The template lists the remote, and each workspace selects where the service runs. This example uses `remotes`, `default`, and `attrs` with a secret.
 
 ```yaml title="localspace.yaml"
 defaults:
@@ -308,7 +312,7 @@ services:
       BOOKING_API_KEY: ${booking.api_key}
 ```
 
-`attrs` of a service gives the value that the attribute has on your machine. Each remote must give the same attribute, so `payment` works with each choice.
+The `attrs` of a service set the value that each attribute has on your machine. Each remote must provide the same attribute, so that `payment` works with every choice.
 
 1. Store the secret of the remote. The command reads the value from the standard input:
 
@@ -316,7 +320,7 @@ services:
    printf '%s' '<key>' | lo secret set booking/staging_key
    ```
 
-2. Select where `booking` runs when you make the workspace:
+2. Select where `booking` runs when you create the workspace:
 
    ```sh
    lo new shop-staging --template shop-remote
@@ -336,7 +340,7 @@ localspace does not start or stop a remote. See [use services that run elsewhere
 
 ## A database on a remote
 
-A workspace can read a database on a test server, with no local database. The URL has a password, so keep it in a secret. A resource with a remote gives `url`, `host`, `port` and `name` from that URL.
+A workspace can read a database on a test server and have no local database. The URL contains a password, so keep it in a secret. A resource with a remote takes `url`, `host`, `port`, and `name` from that URL.
 
 ```yaml title="localspace.yaml"
 defaults:
@@ -368,22 +372,22 @@ resources:
    printf '%s' 'postgres://<user>:<password>@db.staging.acme.com:5432/orders' | lo secret set orders-db/staging_url
    ```
 
-2. Make the workspaces:
+2. Create the workspaces:
 
    ```sh
    lo new orders-local --template orders-remote-db
    lo new orders-staging --template orders-remote-db orders-db=remote:staging
    ```
 
-`orders-local` has a local database that starts from `seeds/orders.sql`. In `orders-staging`, `DATABASE_URL` is the URL of the secret, and `lo env` shows `********`. localspace does not seed or reset a remote database.
+`orders-local` has a local database that is seeded from `seeds/orders.sql`. In `orders-staging`, `DATABASE_URL` is the URL in the secret, and `lo env` shows `********`. localspace does not seed or reset a remote database.
 
 :::caution
-Use a database user that can only read. A service that writes to the remote database changes the data of staging.
+Use a database user that can only read. A service that writes to the remote database changes the staging data.
 :::
 
 ## External parts
 
-Some parts are not services of the template, and they have no local copy. Examples are the sandbox of a payment provider and a search API. List them in the top-level `external:`. A reference reads them with their name, as for a service.
+Some parts of a system are not services of the template and have no local copy, for example the sandbox of a payment provider or a search API. These are external parts. List them in the top-level `external:`. A reference reads an external part by its name, in the same way as a service.
 
 ```yaml title="localspace.yaml"
 defaults:
@@ -417,7 +421,7 @@ external:
       api_key: ${secret:search/sandbox_key}
 ```
 
-`url` gives `${stripe.url}`. Each name in `attrs` gives an attribute, such as `${stripe.key}`. A variable that has a secret shows as `********` in `lo env`.
+`url` provides `${stripe.url}`. Each name in `attrs` provides an attribute, such as `${stripe.key}`. A variable that holds a secret shows as `********` in `lo env`.
 
 Each part in this example is one remote, so it has a URL. The name of a part must not be the name of a service or a resource.
 
@@ -431,7 +435,7 @@ See [remotes and external parts](/localspace/guides/remote-services/#remotes-and
 
 ## Two templates that are linked
 
-A backend and a frontend have separate templates. A frontend workspace uses the backend workspace that runs the same branch, and uses the backend on `main` if there is none. `start: true` starts a backend workspace that is stopped.
+In this example, a backend and a frontend have separate templates. A frontend workspace uses the backend workspace that runs the same branch. If no such workspace exists, it uses the backend on `main`. `start: true` starts a backend workspace that is stopped.
 
 ```yaml title="~/.localspace/templates/backend/localspace.yaml"
 defaults:
@@ -481,7 +485,7 @@ services:
       PUBLIC_API_URL: ${api.public_url}
 ```
 
-`web` reads `api` as it reads a service of the same template. `API_URL` is the host and the host port of the backend service. `PUBLIC_API_URL` is the public URL of that service for a browser. `API_KEY` is the value in the `attrs` of `api`.
+`web` reads `api` in the same way as a service of its own template. `API_URL` is the host and the host port of the backend service. `PUBLIC_API_URL` is the public URL of that service for a browser. `API_KEY` is the value in the `attrs` of `api`.
 
 ```sh
 lo new backend-main --template backend
@@ -490,11 +494,11 @@ lo new frontend-x --template frontend --match feature-x
 lo up frontend-x
 ```
 
-`lo up frontend-x` starts `api` in `backend-x`, then starts `web`. If there is no `backend-x`, it starts `api` in `backend-main`. See [connect workspaces of different templates](/localspace/guides/linked-workspaces/).
+`lo up frontend-x` starts `api` in `backend-x`, then starts `web`. If `backend-x` does not exist, it starts `api` in `backend-main`. See [connect workspaces of different templates](/localspace/guides/linked-workspaces/).
 
 ## Custom host names
 
-A service can have a public URL in a domain that you select. Some systems must have this, for example for a cookie or an OAuth redirect. List the domain in `domains:` and give the service a `host`.
+A service can have a public URL in a domain that you choose. Some systems need this, for example for a cookie or an OAuth redirect. List the domain in `domains:` and give the service a `host`.
 
 ```yaml title="localspace.yaml"
 domains: [dev.acme.com]
@@ -525,14 +529,16 @@ services:
       API_URL: ${api.public_url}
 ```
 
-`{workspace}` gives each workspace a separate name, so workspaces run side by side. A template cannot change the name resolution of your machine alone. Approve the domain one time:
+`{workspace}` gives each workspace its own name, so workspaces can run at the same time.
+
+A template cannot change the name resolution of your machine by itself. Approve the domain once:
 
 ```sh
 lo proxy dns add dev.acme.com
 lo proxy dns setup
 ```
 
-You can also add `--yes` to `lo new`. Then make the workspace:
+Alternatively, add `--yes` to `lo new`. Then create the workspace:
 
 ```sh
 lo new shop-a --template shop-domain
@@ -545,11 +551,11 @@ lo up shop-a
 | `CORS_ORIGIN`   | `https://front.shop-a.dev.acme.com` |
 | `COOKIE_DOMAIN` | `.shop-a.dev.acme.com`              |
 
-The names are only for your machine. See [a name in a domain that you select](/localspace/guides/public-urls/#a-name-in-a-domain-that-you-select).
+The names work only on your machine. See [a name in a domain that you select](/localspace/guides/public-urls/#a-name-in-a-domain-that-you-select).
 
 ## Repositories on different branches
 
-The repositories of a system do not always use the same default branch. Give each repository a `ref`, and `defaults.ref` is the value for the rest.
+The repositories of a system do not always use the same default branch. Give each such repository a `ref`. The other repositories use `defaults.ref`.
 
 ```yaml title="localspace.yaml"
 defaults:
@@ -583,7 +589,7 @@ services:
       API_URL: ${api.public_url}
 ```
 
-A new workspace runs `api` from `main`, `web` from `develop` and `admin` from `release/next`. Use `--match` to put the repositories that have a branch for one ticket on that branch:
+A new workspace runs `api` from `main`, `web` from `develop`, and `admin` from `release/next`. To put the repositories that have a branch for one ticket on that branch, use `--match`:
 
 ```sh
 lo template branches shop-refs --match feature-x
@@ -591,12 +597,14 @@ lo new shop-b --template shop-refs --match feature-x
 lo new shop-c --template shop-refs web=feature/other
 ```
 
-`--match feature-x` selects the one branch of each repository that has the word `feature-x` as a complete part of its name, such as `feature-x` or `fix/feature-x`. A repository with no such branch keeps its default ref. If a repository has more than one such branch, `lo new` fails and lists them. A pair, such as `web=feature/other`, selects a branch for one repository. See [select branches](/localspace/guides/branches/).
+In each repository, `--match feature-x` selects the one branch that has the word `feature-x` as a complete part of its name, such as `feature-x` or `fix/feature-x`. A repository with no such branch keeps its default ref. If a repository has more than one such branch, `lo new` fails and lists them.
+
+A pair, such as `web=feature/other`, selects a branch for one repository. See [select branches](/localspace/guides/branches/).
 
 ## Related
 
 - [Write a template](/localspace/guides/templates/) shows how to build a template step by step.
-- [Template reference](/localspace/reference/template/) gives each field.
-- [References](/localspace/reference/references/) gives each `${...}` form.
-- [Use services that run elsewhere](/localspace/guides/remote-services/) tells how remotes and external parts work.
-- [Connect workspaces of different templates](/localspace/guides/linked-workspaces/) tells how an external part reaches a service of a different workspace.
+- [Template reference](/localspace/reference/template/) describes each field.
+- [References](/localspace/reference/references/) describes each `${...}` form.
+- [Use services that run elsewhere](/localspace/guides/remote-services/) explains how remotes and external parts work.
+- [Connect workspaces of different templates](/localspace/guides/linked-workspaces/) explains how an external part reaches a service of another workspace.

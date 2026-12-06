@@ -22,19 +22,19 @@ import { Card, CardGrid } from "@astrojs/starlight/components"
 
 <CardGrid>
   <Card title="Workspaces from one template">
-    A `localspace.yaml` file lists the repositories, the services and the resources. `lo up` makes the worktrees, the
-    ports, the databases and the env, and starts all the services.
+    A `localspace.yaml` file lists the repositories, services, and resources. `lo up` creates the worktrees, ports,
+    databases, and environment variables, then starts all the services.
   </Card>
   <Card title="Your work is safe">
-    localspace removes only the worktrees that it made. It refuses to remove a worktree with uncommitted or unpushed
-    work.
+    localspace removes only the worktrees that it created. It refuses to remove a worktree that has uncommitted or
+    unpushed work.
   </Card>
   <Card title="Containers and processes">
-    A service with a Dockerfile runs as a container. Each other service runs as a host process. localspace finds how a
-    repository runs.
+    A service with a Dockerfile runs as a container. Every other service runs as a host process. localspace detects how
+    a repository runs.
   </Card>
   <Card title="Resources for each workspace">
-    Postgres, Redis, MongoDB, S3 and volumes. Each workspace gets a separate instance or a separate database on a shared
+    Postgres, Redis, MongoDB, S3, and volumes. Each workspace gets its own instance, or its own database on a shared
     server.
   </Card>
   <Card title="Public URLs over HTTPS">
@@ -42,14 +42,14 @@ import { Card, CardGrid } from "@astrojs/starlight/components"
     certificate authority.
   </Card>
   <Card title="A web dashboard">
-    `lo ui` shows all workspaces live, with logs, shells, CPU and memory. It does the same operations as the CLI.
+    `lo ui` shows all workspaces live, with logs, shells, CPU, and memory. It can do everything that the CLI does.
   </Card>
   <Card title="Built for coding agents">
-    `lo skill` prints the guide for an agent. `lo mcp` serves the operations of `lo` as MCP tools.
+    `lo skill` prints a guide for agents. `lo mcp` serves the operations of `lo` as MCP tools.
   </Card>
   <Card title="Plugins">
-    Plugins add engines, resource kinds, secret stores, proxies, commands and MCP tools through gRPC. The pm2 engine
-    plugin is in each release.
+    Plugins add engines, resource kinds, secret stores, proxies, commands, and MCP tools over gRPC. The pm2 engine
+    plugin comes with each release.
   </Card>
 </CardGrid>
 

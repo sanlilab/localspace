@@ -1,42 +1,42 @@
 ---
 title: Use localspace with coding agents
-description: Give a coding agent a separate workspace through the lo skill guide or the lo MCP server.
+description: Give a coding agent its own workspace through the lo skill guide or the lo MCP server.
 ---
 
-A coding agent can run and test its change in a workspace. The workspace has separate ports, databases and env, so the agent does not collide with you or with other agents.
+A coding agent can run and test its change in a workspace. The workspace has its own ports, databases, and environment variables, so the agent does not collide with you or with other agents.
 
 localspace gives an agent two ways to work:
 
 - `lo skill` prints a guide. The agent reads it and runs `lo` commands.
-- `lo mcp` is an MCP server. The agent calls the operations of localspace as tools, and each tool checks its arguments. The tool `guide` gives the same guide.
+- `lo mcp` is an MCP server. The agent calls the operations of localspace as tools, and each tool checks its arguments. The `guide` tool returns the same guide.
 
-You can use the two ways together.
+You can use both together.
 
 ## Give the guide to the agent
 
-1. Run `lo skill` to read the guide.
+1. To read the guide yourself, run `lo skill`.
 2. Tell the agent to run `lo skill` before it uses localspace.
 
-The guide tells the agent how to find its workspace and how to start it. It also tells how to read logs, how to run tests and how to clean up. It shows where the templates are, how to select branches with `--match`, and the effect of each `--force`. `lo skill --json` prints the same text in the `markdown` field.
+The guide explains how the agent finds its workspace, starts it, reads logs, runs tests, and cleans up. It also shows where the templates are, how to select branches with `--match`, and what each `--force` does. `lo skill --json` prints the same text in the `markdown` field.
 
-An agent that uses MCP has no shell for this. The server tells it to call the tool `guide` before it uses localspace.
+An agent that uses MCP has no shell to run `lo skill` in. The server tells it to call the `guide` tool before it uses localspace.
 
 ## Give the template guide to the agent
 
 An agent can also write or change a template, or the `.localspace.yaml` file of a repository. For this work, `lo skill template` prints a second guide.
 
-1. Run `lo skill template` to read the guide.
+1. To read the guide yourself, run `lo skill template`.
 2. Tell the agent to run `lo skill template` before it writes a template.
 
-The guide tells where templates live and which fields the file has. It gives the syntax of the references, and it has short examples. It tells the agent to check the file with `lo template validate <name>` and to read the [template reference](/localspace/reference/template/) for all fields. `lo skill template --json` prints the text in the `markdown` field. An unknown topic fails with the code `invalid`.
+The guide explains where templates live, which fields the file has, and how references are written, with short examples. It tells the agent to check the file with `lo template validate <name>` and to read the [template reference](/localspace/reference/template/) for all fields. `lo skill template --json` prints the text in the `markdown` field. An unknown topic fails with the code `invalid`.
 
-An agent that uses MCP calls the tool `guide` with `topic` set to `template`. The tool `templates` checks a template with `template`, or the `.localspace.yaml` of a repository with `dir`. In the CLI, the agent runs `lo template validate <name>` or `lo template validate <path>`.
+An agent that uses MCP calls the `guide` tool with `topic` set to `template`. The `templates` tool checks a template with `template`, or the `.localspace.yaml` of a repository with `dir`. In the CLI, the agent runs `lo template validate <name>` or `lo template validate <path>`.
 
 ## Turn on the MCP server
 
-The MCP server is off by default. It lets an agent start and stop workspaces and run commands in services. You decide to give that power to agents. When the server is off, `lo mcp` stops and prints an error.
+The MCP server is off by default. It lets an agent start and stop workspaces and run commands in services, so you decide whether to give agents that power. While the server is off, `lo mcp` stops and prints an error.
 
-Use one of these two ways:
+To turn the server on, use one of these two ways:
 
 - Open the dashboard, go to **Settings** and **MCP**, and turn on **Serve coding agents**.
 - Add this to `config.yaml`:
@@ -46,11 +46,11 @@ mcp:
   enabled: true
 ```
 
-To turn the server off, use the same switch. Sessions that run at that time refuse each call immediately.
+To turn the server off, use the same switch. Sessions that are running at that moment refuse every call immediately.
 
 ## Register the server in the agent
 
-The agent starts `lo mcp` for each session, as a stdio server. Register the command one time. While a session runs, `lo mcp` also starts the [supervisor](/localspace/guides/debug/#keep-a-service-running), if no supervisor runs.
+The agent starts `lo mcp` for each session, as a stdio server. You register the command once. While a session runs, `lo mcp` also starts the [supervisor](/localspace/guides/debug/#keep-a-service-running) if no supervisor is running.
 
 1. Run the command for your agent:
 
@@ -77,15 +77,15 @@ If the client does not get the `PATH` of your shell, write the full path of `lo`
 
 Worktree mode is the shortest path for an agent. The agent works in a git worktree of a repository that has a `.localspace.yaml` file.
 
-1. In the worktree, run `lo up`, or call the tool `up` with `dir` set to the worktree.
-2. localspace makes a workspace with the name of the branch, and `feature/x` becomes `feature-x`.
+1. In the worktree, run `lo up`, or call the `up` tool with `dir` set to the worktree.
+2. localspace creates a workspace named after the branch. `feature/x` becomes `feature-x`.
 3. The workspace runs the code of the worktree in place. It does not copy the code.
 
-If the repository has no `.localspace.yaml`, the agent makes a workspace from a template. It runs `lo new <name> --template <template> <service>=<branch>` and then `lo up <name>`. The tools are `new_workspace` and `up`. See [branches](/localspace/guides/branches/) and [templates](/localspace/guides/templates/).
+If the repository has no `.localspace.yaml`, the agent creates a workspace from a template. It runs `lo new <name> --template <template> <service>=<branch>` and then `lo up <name>`. The matching tools are `new_workspace` and `up`. See [branches](/localspace/guides/branches/) and [templates](/localspace/guides/templates/).
 
 ## Run and test
 
-The agent uses these commands and tools in a work cycle:
+In a work cycle, the agent uses these commands and tools:
 
 | Task                        | Command        | Tool                       |
 | --------------------------- | -------------- | -------------------------- |
@@ -100,14 +100,14 @@ The agent uses these commands and tools in a work cycle:
 | Restore the data            | `lo restore`   | `db_reset` with `snapshot` |
 | Stop it                     | `lo down`      | `down`                     |
 
-`up` waits until each service is ready. The result lists the units that did not start in `failed`. See [MCP tools](/localspace/reference/mcp/) for all tools.
+`up` waits until each service is ready. In the result, `failed` lists the units that did not start. A unit is a service or a resource server. For all tools, see [MCP tools](/localspace/reference/mcp/).
 
 ## Handle the start guard
 
-If the machine has less free memory or disk than the workspace used on average, `up` refuses and starts nothing. This is the start guard. It prevents a start that makes the machine slow.
+If the machine has less free memory or disk than the workspace used on average, `up` refuses and starts nothing. This is the start guard. It prevents a start that would make the machine slow.
 
-1. The agent shows the message to you. The message tells which resource is short.
-2. You decide if the workspace must start anyway.
+1. The agent shows the message to you. The message says which resource is short.
+2. You decide whether the workspace must start anyway.
 3. If you agree, the agent calls `up` again with `anyway: true`. In the CLI, the agent runs `lo up <workspace> --yes`.
 
 The agent must not use `anyway` or `--yes` without your agreement. If localspace has no usage data, or if you turn off **Usage history**, the guard does not refuse.
@@ -120,25 +120,27 @@ When a call fails, the tool result is an error. The CLI with `--json` prints the
 { "error": { "code": "conflict", "message": "..." } }
 ```
 
-| Code          | Meaning                                                                | Action of the agent                                     |
-| ------------- | ---------------------------------------------------------------------- | ------------------------------------------------------- |
-| `invalid`     | The request or the template is incorrect.                              | Corrects the arguments or the template.                 |
-| `not_found`   | The workspace, the template, the service or the resource is not there. | Finds the name with `workspaces`.                       |
-| `conflict`    | The state refuses the request.                                         | Reads the message. It does not work around the refusal. |
-| `unavailable` | Docker, a git remote or a plugin is down.                              | Reports it.                                             |
+Each error has one of these codes:
 
-See [errors](/localspace/reference/errors/) for more.
+| Code          | Meaning                                                       | What the agent does                                     |
+| ------------- | ------------------------------------------------------------- | ------------------------------------------------------- |
+| `invalid`     | The request or the template is incorrect.                     | Corrects the arguments or the template.                 |
+| `not_found`   | The workspace, template, service, or resource does not exist. | Finds the name with `workspaces`.                       |
+| `conflict`    | The state refuses the request.                                | Reads the message. It does not work around the refusal. |
+| `unavailable` | Docker, a git remote, or a plugin is down.                    | Reports it.                                             |
+
+For more, see [errors](/localspace/reference/errors/).
 
 ## Keep your work safe
 
-The rules of localspace protect unsaved work. They apply to agents too.
+The rules of localspace protect unsaved work, and they apply to agents too.
 
-- `remove_workspace` and `lo rm` refuse if a worktree that localspace made holds uncommitted or unpushed work. The agent must commit and push, and then call again.
-- localspace does not touch a worktree that it did not make. An agent must not remove such a worktree.
+- `remove_workspace` and `lo rm` refuse if a worktree that localspace created holds uncommitted or unpushed work. The agent must commit and push, then call again.
+- localspace does not touch a worktree that it did not create. An agent must not remove such a worktree.
 - Each `--force` deletes or breaks something. The guide tells the agent to run it only after you agree.
-- The only MCP tool with a force option is `down`. It stops a workspace that other workspaces use. `remove_workspace` and `set` have none.
-- A test run can leave untracked files in a checkout, such as `__pycache__`. `lo rm` counts them as unsaved work. The agent deletes them first.
-- The tool `service` masks the values of secrets in the env that it gives.
+- The only MCP tool with a force option is `down`. It stops a workspace that other workspaces use. `remove_workspace` and `set` have no force option.
+- A test run can leave untracked files in a checkout, such as `__pycache__`. `lo rm` counts them as unsaved work, so the agent deletes them first.
+- The `service` tool masks the values of secrets in the environment variables that it returns.
 - Each tool has an effect: it reads, it changes, or it destroys. The client uses the effect to prompt you before it calls a tool that can lose data.
 
 :::caution
@@ -147,7 +149,7 @@ Do not give an agent permission to run `lo rm --force`. It deletes work that you
 
 ## Plugin tools
 
-A plugin can add tools to the MCP server. They show in the list of the **MCP** section, with the name of the plugin. A plugin that you install while a session runs adds its tools to the next session. See [write a plugin](/localspace/plugins/write/).
+A plugin can add tools to the MCP server. They appear in the list in the **MCP** section, with the name of the plugin. If you install a plugin while a session runs, its tools are available from the next session. See [write a plugin](/localspace/plugins/write/).
 
 ## Related
 

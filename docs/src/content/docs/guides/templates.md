@@ -1,15 +1,15 @@
 ---
 title: Write a template
-description: List the repositories, services and resources of a system in a template, and check it before you start a workspace.
+description: Describe the repositories, services, and resources of a system in a template, and validate it before you start a workspace.
 ---
 
-A template is the description of a system. You write it one time. It lists the repositories, the services that run from them, and the resources that the services use. Then `lo new` makes any number of workspaces from it.
+A template describes a system. You write it once: it lists the repositories, the services that run from them, and the resources that the services use. After that, `lo new` creates any number of workspaces from it.
 
-This guide shows how to write a template, and how localspace finds out how each service runs. For each field, see the [template reference](/localspace/reference/template/). For complete templates that you can copy, see the [template examples](/localspace/guides/template-examples/).
+This guide shows you how to write a template and explains how localspace works out how each service runs. For a description of every field, see the [template reference](/localspace/reference/template/). For complete templates that you can copy, see the [template examples](/localspace/guides/template-examples/).
 
 ## Where templates live
 
-A template is a directory that holds one file with the name `localspace.yaml`. The name of the directory is the name of the template.
+A template is a directory that contains one file named `localspace.yaml`. The name of the directory is the name of the template.
 
 ```text
 ~/.localspace/templates/
@@ -19,7 +19,7 @@ A template is a directory that holds one file with the name `localspace.yaml`. T
       orders.sql.gz
 ```
 
-The `templates:` machine setting gives the list of template directories. The default is the `templates` directory next to `config.yaml`, that is `~/.localspace/templates`. localspace refuses a template name that it finds in more than one directory.
+The `templates:` machine setting lists the template directories. The default is the `templates` directory next to `config.yaml`, which is `~/.localspace/templates`. If the same template name appears in more than one directory, localspace refuses it.
 
 ```yaml title="~/.localspace/config.yaml"
 templates:
@@ -27,17 +27,17 @@ templates:
   - ~/work/templates
 ```
 
-Run `lo template ls` to list the templates in all the directories. For each template, it shows the number of services and resources, the number of problems, and the directory. If it finds no template, it prints the directories that it searched.
+To list the templates in all the directories, run `lo template ls`. For each template, the command shows the number of services and resources, the number of problems, and the directory. If it finds no template, it prints the directories that it searched.
 
 ## Write a template
 
-1. Make the directory and the file:
+1. Create the directory and the file:
 
    ```sh
    mkdir -p ~/.localspace/templates/shop
    ```
 
-2. List the repositories in `repos:`. Each key is a name that the services use. Each value is the path of a git repository on this machine.
+2. List the repositories in `repos:`. Each key is a name that the services use, and each value is the path of a git repository on this machine.
 
    ```yaml title="localspace.yaml"
    defaults:
@@ -48,7 +48,7 @@ Run `lo template ls` to list the templates in all the directories. For each temp
      orders-api: ~/code/orders-api
    ```
 
-3. Set `defaults.ref`. It is the branch that a service takes when nothing else selects one. If the template has no `defaults.ref` and you select no branch, `lo new` fails. A repo that uses a different branch can set its `ref`:
+3. Set `defaults.ref`. This is the branch that a service uses when nothing else selects one. If the template has no `defaults.ref` and you select no branch, `lo new` fails. A repository that uses another branch can set its own `ref`:
 
    ```yaml title="localspace.yaml"
    repos:
@@ -57,7 +57,7 @@ Run `lo template ls` to list the templates in all the directories. For each temp
        ref: release/next
    ```
 
-4. Add the services. Each service names its `repo`. Set `port` to the port that the service listens on. Set `expose: true` if the browser must reach the service through a public URL.
+4. Add the services. Each service names its `repo`. Set `port` to the port that the service listens on, and set `expose: true` if the browser must reach the service through a public URL.
 
    ```yaml title="localspace.yaml"
    services:
@@ -96,9 +96,9 @@ Run `lo template ls` to list the templates in all the directories. For each temp
    lo template validate shop
    ```
 
-   The command starts nothing. It prints each problem as `file:line:column: message`, in the form that editors use to jump to the line. If the template is correct, it tells you that the template is valid.
+   The command starts nothing. It prints each problem as `file:line:column: message`, which is the form that editors use to jump to the line. If the template has no problems, the command reports that the template is valid.
 
-7. Make a workspace from the template:
+7. Create a workspace from the template:
 
    ```sh
    lo new shop-a --template shop
@@ -106,36 +106,38 @@ Run `lo template ls` to list the templates in all the directories. For each temp
    ```
 
 :::note
-Service names and resource names become host names. Use only lowercase letters, digits and dashes. A service and a resource cannot have the same name.
+Service names and resource names become host names. Use only lowercase letters, digits, and dashes. A service and a resource cannot have the same name.
 :::
 
 ## Fields of a service
 
-| Field        | Use                                                                                                                                                     |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `repo`       | The key in `repos:` that the code comes from.                                                                                                           |
-| `dir`        | A directory in the repository, for a monorepo. It must stay in the repository.                                                                          |
-| `port`       | The port that the service listens on.                                                                                                                   |
-| `expose`     | Gives the service a public URL. It is only possible with a `port`.                                                                                      |
-| `env`        | The variables of the service. Values can hold references.                                                                                               |
-| `setup`      | A command that runs before each start of the service, after the install that localspace found.                                                          |
-| `install`    | The install step of a process, in place of the install that localspace found. `false` removes the install step.                                         |
-| `command`    | The command that starts the service. Use it for a service that runs as a process.                                                                       |
-| `run`        | `container` or `process`. See [How a service runs](#how-a-service-runs).                                                                                |
-| `image`      | A prebuilt image, as an alternative to code from a repository.                                                                                          |
-| `ready`      | How localspace tests that the service is ready. The default is the port. A path that starts with `/` is an HTTP request. Other text is a shell command. |
-| `depends_on` | The services and resources that the service must have to start. See [Start order](#start-order).                                                        |
-| `watch`      | The files that make localspace install again and start the service again when they change. See [Follow dependency files](#follow-dependency-files).     |
+The following table describes the most common fields of a service.
 
-localspace sets `PORT` in the environment of each service that has a `port`. A process listens on a host port that localspace selects, and gets that number in `PORT`.
+| Field        | Use                                                                                                                                                                    |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `repo`       | The key in `repos:` that the code comes from.                                                                                                                          |
+| `dir`        | A directory in the repository, for a monorepo. It must stay inside the repository.                                                                                     |
+| `port`       | The port that the service listens on.                                                                                                                                  |
+| `expose`     | Gives the service a public URL. It requires a `port`.                                                                                                                  |
+| `env`        | The environment variables of the service. Values can contain references.                                                                                               |
+| `setup`      | A command that runs before each start of the service, after the install step that localspace found.                                                                    |
+| `install`    | The install step of a process. It replaces the install step that localspace found. `false` removes the install step.                                                   |
+| `command`    | The command that starts the service. Use it for a service that runs as a process.                                                                                      |
+| `run`        | `container` or `process`. See [How a service runs](#how-a-service-runs).                                                                                               |
+| `image`      | A prebuilt image, as an alternative to code from a repository.                                                                                                         |
+| `ready`      | How localspace checks that the service is ready. The default is the port. A path that starts with `/` is an HTTP request. Any other text is a shell command.           |
+| `depends_on` | The services and resources that the service needs before it can start. See [Start order](#start-order).                                                                |
+| `watch`      | The files that, when they change, cause localspace to install the dependencies again and restart the service. See [Follow dependency files](#follow-dependency-files). |
 
-A service with an `image` has no source. It cannot have `repo`, `dir`, `setup`, `install`, `rebuild_on` or `on_switch`, and it always runs as a container.
+localspace sets `PORT` in the environment of each service that has a `port`. A process listens on a host port that localspace selects, and it gets that number in `PORT`.
 
-For the other fields, such as `mounts`, `shareable`, `on_switch` and `rebuild_on`, see the [template reference](/localspace/reference/template/).
+A service with an `image` has no source, which is the code that a service runs from. It cannot have `repo`, `dir`, `setup`, `install`, `rebuild_on`, or `on_switch`, and it always runs as a container.
+
+For the other fields, such as `mounts`, `shareable`, `on_switch`, and `rebuild_on`, see the [template reference](/localspace/reference/template/).
 
 ## References
 
-A value in `env` can hold a reference in the form `${...}`. localspace replaces it for each workspace and for each consumer. A container and a host process get the address that works for each of them.
+A value in `env` can contain a reference in the form `${...}`. localspace resolves it for each workspace and for each consumer, so a container and a host process each get the address that works for them.
 
 | Reference                | Value                                                                         |
 | ------------------------ | ----------------------------------------------------------------------------- |
@@ -143,14 +145,14 @@ A value in `env` can hold a reference in the form `${...}`. localspace replaces 
 | `${orders.public_url}`   | The public URL of the service `orders`. The service must have `expose: true`. |
 | `${orders-db.url}`       | An attribute of a resource.                                                   |
 | `${secret:stripe/key}`   | A secret. See [Store secrets](/localspace/guides/secrets/).                   |
-| `${env:HOME}`            | A variable of the environment of `lo`.                                        |
+| `${env:HOME}`            | A variable from the environment of `lo`.                                      |
 | `${workspace.name}`      | The name of the workspace.                                                    |
 
-The template checker tests each reference. A reference to a service or resource that is not in the template, or to an attribute that it does not have, is a problem. See the full list in the [references reference](/localspace/reference/references/).
+The template checker tests each reference. It reports a problem for a reference to a service or resource that is not in the template, or to an attribute that the service or resource does not have. For the full list, see the [references reference](/localspace/reference/references/).
 
 ### Start order
 
-`lo up` starts a service after the services that it references. Some references are only addresses, for example a webhook URL. To tell localspace which services a service must have, list them in `depends_on`:
+`lo up` starts a service after the services that it references. However, some references are only addresses, for example a webhook URL. To declare which services a service needs, list them in `depends_on`:
 
 ```yaml title="localspace.yaml"
 services:
@@ -162,24 +164,24 @@ services:
       ADMIN_URL: ${admin.public_url}
 ```
 
-A service with `depends_on` starts after the items in the list, and its other references do not change the order. `lo up --service orders` also starts `pricing` and `orders-db`. If `pricing` fails, `orders` does not start. See [dependencies](/localspace/reference/template/#dependencies).
+A service with `depends_on` starts after the entries in the list, and its other references do not change the order. `lo up --service orders` also starts `pricing` and `orders-db`. If `pricing` fails, `orders` does not start. See [dependencies](/localspace/reference/template/#dependencies).
 
 ## How a service runs
 
-A service runs as a container or as a host process. You do not have to select one. localspace looks at the source of the service:
+A service runs as a container or as a host process. You do not have to choose. localspace looks at the source of the service, which is the code that the service runs from, and applies these rules:
 
 - If you set `run: process`, the service runs as a process.
 - If you set `run: container`, the source must have a `Dockerfile`. If it does not, `lo new` fails.
-- If you set no `run` and the source has a `Dockerfile` in its directory, the service runs as a container.
-- If you set no `run` and there is no `Dockerfile`, the service runs as a process.
+- If you do not set `run` and the source has a `Dockerfile` in its directory, the service runs as a container.
+- If you do not set `run` and there is no `Dockerfile`, the service runs as a process.
 
 The container engine runs containers and the process engine runs processes. See [Engines](/localspace/guides/engines/).
 
-localspace selects how a service runs when it makes the workspace. It reads the source that the service runs from. It reads the source again when `lo set` changes that source.
+localspace decides how a service runs when it creates the workspace, based on the source that the service runs from. It reads the source again when `lo set` changes that source.
 
 ### Options of a container
 
-A container service can have the options of a compose file: `platform`, `entrypoint`, `args`, `working_dir`, `publish`, `volumes` and `cap_add`. Use `oneshot: true` for a job that runs to completion, such as a migration. The services that list it in `depends_on` start after it stops with the exit code 0.
+A container service can use the options of a compose file: `platform`, `entrypoint`, `args`, `working_dir`, `publish`, `volumes`, and `cap_add`. For a job that runs to completion, such as a migration, use `oneshot: true`. The services that list the job in `depends_on` start after it stops with exit code 0.
 
 ```yaml
 services:
@@ -196,24 +198,24 @@ services:
       - { source: ./config, target: /app/config, read_only: true }
 ```
 
-`api` publishes the port 9090 on a host port that localspace selects. A process reads that port with `${api.ports.9090}`. See [container options](/localspace/reference/template/#container-options).
+`api` publishes port 9090 on a host port that localspace selects. A process reads that port with `${api.ports.9090}`. See [container options](/localspace/reference/template/#container-options).
 
 ### Change the template of a workspace
 
-`lo up` and `lo restart` read `run`, `command`, `install` and `setup` from the template again each time they start a service that does not run. When you change one of these fields, the next start of the service uses the new value. The workspace keeps its worktrees and its data, so `lo rm` and `lo new` are not necessary.
+Each time `lo up` or `lo restart` starts a service that is not running, it reads `run`, `command`, `install`, and `setup` from the template again. When you change one of these fields, the next start of the service uses the new value. The workspace keeps its worktrees and its data, so you do not need `lo rm` and `lo new`.
 
-A service that runs keeps its command until it restarts. `lo up` then shows a warning. To see the difference, run `lo diff <workspace>`. To apply the change, run `lo restart <workspace> --service <service>`.
+A service that is running keeps its command until it restarts, and `lo up` shows a warning. To see the difference, run `lo diff <workspace>`. To apply the change, run `lo restart <workspace> --service <service>`.
 
 ### Services without a command
 
-A process must have a command. If the template gives no `command`, localspace looks in the directory of the service and finds how it runs. This is discovery.
+A process must have a command. If the template gives no `command`, localspace looks in the directory of the service and works out how it runs. This is called discovery.
 
-Discovery reads these files, in this order. The first match decides.
+Discovery reads these files in this order, and the first match decides:
 
 1. `composer.json` with `laravel/framework`: Laravel.
 2. `package.json`: Node.
 3. `go.mod`: Go.
-4. `pyproject.toml`, `requirements.txt` or `manage.py`: Python.
+4. `pyproject.toml`, `requirements.txt`, or `manage.py`: Python.
 5. `Gemfile`: Ruby.
 6. `composer.json`: PHP.
 
@@ -233,11 +235,14 @@ For Node, discovery selects the package manager from `packageManager` in `packag
 | Express   | `express`        |
 | Fastify   | `fastify`        |
 
-For the other languages, discovery finds these frameworks: Django, Flask and FastAPI for Python, Rails for Ruby, and Laravel for PHP. A Go service with a `main.go`, or with one `main` package in `cmd/`, runs with `go run`.
+For the other languages, discovery finds these frameworks: Django, Flask, and FastAPI for Python, Rails for Ruby, and Laravel for PHP. A Go service with a `main.go`, or with one `main` package in `cmd/`, runs with `go run`.
 
-Discovery finds two commands. The install step installs the dependencies, for example `pnpm install --frozen-lockfile`, `composer install` or `bundle install`. The start command starts the service with the port in `$PORT`.
+Discovery finds two commands:
 
-The `setup` of the template runs after the install step, before each start. Use it for a step such as a migration. Do not write the install again.
+- The install step installs the dependencies, for example `pnpm install --frozen-lockfile`, `composer install`, or `bundle install`.
+- The start command starts the service with the port in `$PORT`.
+
+The `setup` of the template runs after the install step, before each start. Use it for a step such as a migration. Do not repeat the install in it.
 
 ```yaml title="localspace.yaml"
 services:
@@ -247,7 +252,7 @@ services:
     setup: pnpm prisma migrate deploy
 ```
 
-If the install step of discovery does not work for a repo, set `install`. A command replaces the install step. `install: false` removes it, and `setup` does all the work, for example an install at the root of a monorepo.
+If the install step that discovery finds does not work for a repository, set `install`. A command replaces the install step. `install: false` removes it, and `setup` then does all the work, for example an install at the root of a monorepo.
 
 ```yaml title="localspace.yaml"
 services:
@@ -258,18 +263,18 @@ services:
     setup: cd ../.. && pnpm install --frozen-lockfile
 ```
 
-A value in the template always wins. If you set `command`, localspace does not use the command that discovery found. If discovery finds no command to start a process, `lo new` fails and tells you to set `command`.
+A value in the template always wins. If you set `command`, localspace does not use the command that discovery found. If discovery finds no command to start a process, `lo new` fails and asks you to set `command`.
 
 :::tip
-Run `lo template validate` after each change. It finds an unknown field, an incorrect reference or a missing seed file before you start a workspace. To check the `.localspace.yaml` of a repository, give the path of the repository: `lo template validate <path>`.
+Run `lo template validate` after each change. It finds an unknown field, an incorrect reference, or a missing seed file before you start a workspace. To check the `.localspace.yaml` of a repository, pass the path of the repository: `lo template validate <path>`.
 :::
 
 ## Follow dependency files
 
-A lockfile changes when you pull or switch a branch. localspace can install the dependencies again and start only the services that the change reaches. A supervisor does this work. It runs when you use `lo ui`, `lo supervise` or `lo mcp`.
+A lockfile changes when you pull or switch branches. localspace can install the dependencies again and restart only the services that the change affects. A supervisor does this work. It runs when you use `lo ui`, `lo supervise`, or `lo mcp`.
 
-1. Do nothing for a service that has a lockfile that discovery knows, such as `pnpm-lock.yaml` or `uv.lock`. The service watches it.
-2. To watch other files, list them in `watch`. The patterns start at the directory of the service:
+1. For a service that has a lockfile that discovery knows, such as `pnpm-lock.yaml` or `uv.lock`, do nothing. The service watches that lockfile.
+2. To watch other files, list them in `watch`. The patterns are relative to the directory of the service:
 
    ```yaml
    services:
@@ -281,11 +286,11 @@ A lockfile changes when you pull or switch a branch. localspace can install the 
 3. To turn the watch off, write `watch: false`.
 4. Change the lockfile. After 2 seconds, the activity of the workspace in the dashboard shows `pnpm-lock.yaml changed; reinstalled and restarted web`.
 
-If the install fails, the service stops and shows `failed`. The event has the end of the output. Correct the problem, then run `lo restart <workspace> --service <service>`.
+If the install fails, the service stops and shows `failed`. The event contains the end of the output. Fix the problem, then run `lo restart <workspace> --service <service>`.
 
 ### Share a package between services
 
-Many services can use one package in a repository. List the package in `packages`:
+Several services can use one package in a repository. List the package in `packages`:
 
 ```yaml
 repos:
@@ -297,13 +302,15 @@ packages:
     consumers: [api, worker]
 ```
 
-A change in a source file of the package starts `api` and `worker` again. A change in its `pyproject.toml` or its lockfile also installs their dependencies again. `lo up` warns when a consumer runs an installed copy of the package and not the checkout of the workspace. It also warns when the Python version of the consumer is not one that the package supports. See the [template reference](/localspace/reference/template/#packages).
+A change in a source file of the package restarts `api` and `worker`. A change in its `pyproject.toml` or its lockfile also installs their dependencies again.
+
+`lo up` warns when a consumer runs an installed copy of the package instead of the checkout of the workspace. It also warns when the Python version of the consumer is not one that the package supports. See the [template reference](/localspace/reference/template/#packages).
 
 ## Draft a template from your repositories
 
-`lo init` writes a first draft of a template. It is experimental. Review the result before you use it.
+`lo init` writes a first draft of a template. The command is experimental, so review the result before you use it.
 
-1. Go to a directory that holds your git repositories, or that is one of them.
+1. Go to a directory that contains your git repositories, or that is one of them.
 2. Run the command:
 
    ```sh
@@ -315,13 +322,13 @@ A change in a source file of the package starts `api` and `worker` again. A chan
 3. Open the file. Each guess has a `# lo init:` comment. Correct the guesses and delete the comments.
 4. Run `lo template validate shop`.
 
-If you give no `--name`, the template takes the name of the current directory. Use `--dry-run` to print the draft and write no file. Use `--force` to replace a template that has the same name.
+If you do not pass `--name`, the template takes the name of the current directory. To print the draft without writing a file, use `--dry-run`. To replace a template that has the same name, use `--force`.
 
 ## Related
 
-- [Template examples](/localspace/guides/template-examples/) gives complete templates to copy.
-- [Template reference](/localspace/reference/template/) gives each field.
-- [References](/localspace/reference/references/) gives each `${...}` form.
+- [Template examples](/localspace/guides/template-examples/) has complete templates to copy.
+- [Template reference](/localspace/reference/template/) describes each field.
+- [References](/localspace/reference/references/) describes each `${...}` form.
 - [Select branches](/localspace/guides/branches/) shows how a workspace selects the source of each service.
-- [Resources](/localspace/guides/resources/) tells how resources work.
-- [One repository](/localspace/start/one-repository/) shows a template in a `.localspace.yaml` in a repository.
+- [Resources](/localspace/guides/resources/) explains how resources work.
+- [One repository](/localspace/start/one-repository/) shows a template in a `.localspace.yaml` file in a repository.
