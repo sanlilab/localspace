@@ -2,6 +2,9 @@ import { EyeIcon, EyeOffIcon, BracesIcon } from "lucide-react"
 import { useState } from "react"
 import { Skeleton } from "skullet/react"
 
+import type * as c from "@/types/api"
+import { usePaged } from "@/components/data-table/paged.hook"
+import { Pager } from "@/components/data-table/pager.block"
 import { tone } from "@/components/row-action"
 import { Button } from "@/components/ui/button"
 import {
@@ -22,6 +25,31 @@ import { cn } from "cn"
  * EnvDialog shows a service's resolved env, as `lo env`; secrets stay masked until revealed. labeled makes its button
  * an outlined "Env" button, as in a page's header, rather than a row's icon.
  */
+/** Vars are the variables of an env, a page at a time. */
+function Vars({ vars }: { vars: c.EnvVar[] }) {
+  const paged = usePaged(vars)
+
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      {/* A plain scrolling box: Radix's ScrollArea takes its height from its parent, which a dialog does not fix, so a
+          page of long values ran past the dialog's bottom. */}
+      <div className="max-h-[60vh] overflow-y-auto rounded-md border">
+        <Table>
+          <TableBody>
+            {paged.rows.map((v) => (
+              <TableRow key={v.name}>
+                <TableCell className="font-mono text-xs">{v.name}</TableCell>
+                <TableCell className="font-mono text-xs break-all whitespace-normal">{v.value}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      <Pager {...paged.pager} noun="variables" className="border-t-0 px-2 pt-0" />
+    </div>
+  )
+}
+
 export function EnvDialog({
   workspace,
   service,
@@ -85,22 +113,7 @@ export function EnvDialog({
           {reveal ? "Mask secrets" : "Reveal secrets"}
         </Button>
         <Skeleton data={env.data} sample={sampleEnv} label="Loading the env">
-          {(vars) => (
-            // A plain scrolling box: Radix's ScrollArea takes its height from its parent, which a dialog does not
-            // fix, so a long env ran past the dialog's bottom.
-            <div className="max-h-[60vh] overflow-y-auto rounded-md border">
-              <Table>
-                <TableBody>
-                  {vars.map((v) => (
-                    <TableRow key={v.name}>
-                      <TableCell className="font-mono text-xs">{v.name}</TableCell>
-                      <TableCell className="font-mono text-xs break-all whitespace-normal">{v.value}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
+          {(vars) => <Vars vars={vars} />}
         </Skeleton>
       </DialogContent>
     </Dialog>

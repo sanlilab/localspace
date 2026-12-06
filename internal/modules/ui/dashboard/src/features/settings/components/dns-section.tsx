@@ -4,6 +4,8 @@ import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 
+import { usePaged } from "@/components/data-table/paged.hook"
+import { Pager } from "@/components/data-table/pager.block"
 import { useRefreshSettings } from "@/api/settings"
 import { TerminalSession } from "@/components/terminal/shell-view"
 import { TextField } from "@/components/text-field"
@@ -114,6 +116,8 @@ function Notes({ notes }: { notes: string[] }) {
 
 /** Domains is one row per domain the DNS server answers, with what each needs from the user. */
 function Domains({ dns, onRun }: { dns: c.DNSStatus; onRun: (path: string, command: string) => void }) {
+  const paged = usePaged(dns.domains)
+
   return (
     <div className="flex flex-col gap-3">
       <Table>
@@ -129,11 +133,12 @@ function Domains({ dns, onRun }: { dns: c.DNSStatus; onRun: (path: string, comma
           </TableRow>
         </TableHeader>
         <TableBody>
-          {dns.domains.map((d) => (
+          {paged.rows.map((d) => (
             <DomainRow key={d.name} domain={d} setup={dns.setup} onRun={onRun} />
           ))}
         </TableBody>
       </Table>
+      <Pager {...paged.pager} noun="domains" className="px-2" />
       {!dns.resolver && dns.setup !== "" && (
         <p className="text-sm text-muted-foreground">
           Setting up writes a resolver file for each domain that needs one, with sudo and your password, once. From your

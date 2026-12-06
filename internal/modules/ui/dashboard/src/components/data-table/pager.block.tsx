@@ -11,7 +11,10 @@ interface PagerProps {
   noun: string
   onPage: (page: number) => void
   onSize: (size: number) => void
-  /** className replaces the padding at the sides, which is a card's: a table outside a card names its own. */
+  /**
+   * className replaces the padding at the sides, which is a card's. A table that does not run to a card's edges keeps
+   * its cells' padding, px-2, and its pager says so.
+   */
   className?: string
 }
 
