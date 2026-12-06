@@ -7,7 +7,7 @@ import { ChangesTab } from "@/features/workspaces/components/changes-tab"
 import { CommitsTab } from "@/features/workspaces/components/commits-tab"
 import { HistoryTab } from "@/features/workspaces/components/history-tab"
 import {
-  DependsOnTab,
+  RefersToTab,
   ResourceUsedByTab,
   ServiceUsedByTab,
   UsesTab,
@@ -40,10 +40,10 @@ export function UnitTabs({ workspace: w, unit, tab, onTab }: UnitTabsProps) {
     <Tabs value={tab} onValueChange={onTab}>
       <TabsList>
         <TabsTrigger value="logs">Logs</TabsTrigger>
-        {unit.kind === "service" && <TabsTrigger value="depends-on">Depends on</TabsTrigger>}
+        {unit.kind === "service" && <TabsTrigger value="refers-to">Refers to</TabsTrigger>}
         {unit.kind === "service" && <TabsTrigger value="resources">Resources</TabsTrigger>}
         {changes > 0 && <TabsTrigger value="changes">Changes ({changes})</TabsTrigger>}
-        <TabsTrigger value="used-by">Used by</TabsTrigger>
+        <TabsTrigger value="used-by">{unit.kind === "service" ? "Referred by" : "Used by"}</TabsTrigger>
         <TabsTrigger value="history">Earlier runs</TabsTrigger>
         {commits && <TabsTrigger value="commits">Commits</TabsTrigger>}
         {terminal && (
@@ -59,9 +59,9 @@ export function UnitTabs({ workspace: w, unit, tab, onTab }: UnitTabsProps) {
       </TabsContent>
       {unit.kind === "service" && (
         <>
-          <TabsContent value="depends-on">
+          <TabsContent value="refers-to">
             <TabCard flush>
-              <DependsOnTab workspace={w} service={unit.state} />
+              <RefersToTab workspace={w} service={unit.state} />
             </TabCard>
           </TabsContent>
           <TabsContent value="resources">

@@ -9,8 +9,8 @@ import { Through } from "@/features/workspaces/components/resource-through"
 
 /**
  * Related is a service tied to the unit a table is about, and through what. service is missing for one that has no
- * state in the workspace yet, such as a shared service before its first start; dependsOn marks one the template lists
- * in depends_on.
+ * state in the workspace yet, such as a shared service before its first start; order says how depends_on in the
+ * template orders its start against the unit, such as "starts before api".
  */
 export interface Related {
   name: string
@@ -18,7 +18,7 @@ export interface Related {
   /** remote is a remote of the template that has no service here, such as a third party's API. */
   remote?: c.RemoteUnit
   use: c.ResourceUse
-  dependsOn?: boolean
+  order?: string
 }
 
 /** UsersTable lists the services tied to a unit, through what, and how each is doing. */
@@ -33,7 +33,7 @@ export function UsersTable({ workspace, users }: { workspace: c.Workspace; users
         </TableRow>
       </TableHeader>
       <TableBody>
-        {users.map(({ name, service: s, remote: top, use, dependsOn }) => (
+        {users.map(({ name, service: s, remote: top, use, order }) => (
           <TableRow key={name}>
             <TableCell>
               <UnitCell
@@ -60,10 +60,10 @@ export function UsersTable({ workspace, users }: { workspace: c.Workspace; users
               <div className="flex flex-col gap-1">
                 <Through use={use} />
                 {top && isExternalPart(top) && <ExternalCell remote={top} />}
-                {dependsOn === true && (
+                {order !== undefined && (
                   <span className="flex items-baseline gap-2">
                     <code className="font-mono text-xs">depends_on</code>
-                    <span className="text-xs text-muted-foreground">starts first</span>
+                    <span className="text-xs text-muted-foreground">{order}</span>
                   </span>
                 )}
               </div>
