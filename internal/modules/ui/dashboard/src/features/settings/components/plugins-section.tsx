@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { PuzzleIcon, Trash2Icon } from "lucide-react"
+import { PuzzleIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react"
 import { useForm } from "react-hook-form"
 import { Skeleton } from "skullet/react"
 import { z } from "zod"
@@ -19,8 +19,8 @@ import { Section } from "@/features/settings/components/section"
 
 /**
  * PluginsSection is `lo plugin ls`, `lo plugin install` and `lo plugin rm`: what each installed plugin provides and
- * the commands it adds, a form that installs one, and a confirmed removal. A plugin is chosen where it is used
- * (config.yaml's engines, a template's kind), not here.
+ * the commands it adds, why lo does not use one, a form that installs one, and a confirmed removal. A plugin is chosen
+ * where it is used (config.yaml's engines, a template's kind), not here.
  */
 export function PluginsSection() {
   const plugins = usePlugins()
@@ -79,6 +79,12 @@ function PluginList({ plugins }: { plugins: c.Plugin[] }) {
             <p className="text-sm text-muted-foreground">
               Used by <span className="font-medium text-foreground">{p.usedBy.join(", ")}</span>; remove those first to
               remove it.
+            </p>
+          )}
+          {p.problem !== undefined && (
+            <p className="flex items-start gap-1.5 text-sm text-amber-600 dark:text-amber-400">
+              <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+              <span className="break-all">Not used: {p.problem}</span>
             </p>
           )}
         </li>

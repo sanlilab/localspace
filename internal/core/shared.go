@@ -435,11 +435,25 @@ func (c *Core) setSharedStatus(ctx context.Context, l *loaded) error {
 	return c.recordSharedStatus(ctx, l.row.ID, status)
 }
 
-// stopUnusedShared stops the shared instances of a workspace that no other running workspace uses.
-func (c *Core) stopUnusedShared(ctx context.Context, ws db.Workspace) error {
+// stopUnusedShared stops the shared instances of ws that a stop of services (every service when none) leaves
+// unused, unless another running workspace uses them. A stop of every service leaves them all unused. A stop of
+// some leaves unused the instances of the shared services it names, as a stop by name of a service that the
+// workspace runs itself stops that service, and those that no service of ws still needs.
+func (c *Core) stopUnusedShared(ctx context.Context, ws db.Workspace, services []string) error {
 	instances, err := c.store.Q().ListSharedOf(ctx, ws.ID)
 	if err != nil {
 		return fmt.Errorf("read shared instances: %w", err)
+	}
+
+	if len(services) > 0 && len(instances) > 0 {
+		needed, neededErr := c.sharedStillNeeded(ctx, ws)
+		if neededErr != nil {
+			return neededErr
+		}
+
+		instances = slices.DeleteFunc(instances, func(inst db.SharedInstance) bool {
+			return !slices.Contains(services, inst.Service) && needed(inst.Service)
+		})
 	}
 
 	for _, inst := range instances {
@@ -458,6 +472,49 @@ func (c *Core) stopUnusedShared(ctx context.Context, ws db.Workspace) error {
 	}
 
 	return nil
+}
+
+// sharedStillNeeded tells, for a shared service, whether a service of ws still needs its instance: one that runs, or
+// one that a restart is about to start again. When the template no longer says what those services need, every
+// instance counts as needed, so that one stops only once nothing can need it.
+func (c *Core) sharedStillNeeded(ctx context.Context, ws db.Workspace) (func(service string) bool, error) {
+	units, err := c.store.Q().ListUnits(ctx, ws.ID)
+	if err != nil {
+		return nil, fmt.Errorf("read units: %w", err)
+	}
+
+	var live []string
+
+	for _, u := range units {
+		if u.Kind == kindService && (unitRuns(u.Status) || u.Status == contract.UnitRestarting) {
+			live = append(live, u.Name)
+		}
+	}
+
+	if len(live) == 0 {
+		return func(string) bool { return false }, nil
+	}
+
+	wanted, known := c.sharedNeeds(ws, live)
+
+	return func(service string) bool { return !known || wanted[service] }, nil
+}
+
+// sharedNeeds are the services whose shared instances a start of services would need, which is what they need while
+// they run; false when the template of ws no longer loads or no longer has one of them. That is no error of a stop,
+// which must work on a workspace whose template is broken.
+func (c *Core) sharedNeeds(ws db.Workspace, services []string) (map[string]bool, bool) {
+	t, err := c.loadTemplate(ws.TemplateDir, ws.TemplateFile, modeOf(ws))
+	if err != nil {
+		return nil, false
+	}
+
+	needing, _, err := selection(t, services)
+	if err != nil {
+		return nil, false
+	}
+
+	return sharedWanted(t, needing), true
 }
 
 func (c *Core) otherRunningUsers(ctx context.Context, sharedID, except string) ([]string, error) {

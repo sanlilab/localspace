@@ -87,59 +87,264 @@ func buildExample(t *testing.T, dir, name string) {
 	buildPlugin(t, dir, name, filepath.Join("..", "..", "..", "sdk"), "./examples/envsecret")
 }
 
-// A plugin must reach lo as a provider the core invokes by name and as a command; two plugins claiming the same
-// provider must stop lo from starting rather than one silently winning.
+// startLo returns a function that starts lo with modules and runs one command line, as each `lo` in a shell does,
+// and returns its exit code and output. lo must start whatever the plugins directory holds.
+func startLo(t *testing.T, modules ...kernel.Module) func(args ...string) (int, string) {
+	t.Helper()
+
+	return func(args ...string) (int, string) {
+		t.Helper()
+
+		var out bytes.Buffer
+
+		k, err := kernel.New(kernel.Options{Stdout: &out, Stderr: &out}, modules...)
+		if err != nil {
+			t.Fatalf("lo does not start: %v", err)
+		}
+
+		return k.Run(t.Context(), args), out.String()
+	}
+}
+
+// A plugin must reach lo as a provider the core invokes by name and as a command. When two plugins claim the same
+// provider, lo uses neither rather than let one silently win, and still starts, so that it can say so and remove
+// one.
 func TestPluginsProvideServicesAndCommandsAndMayNotCollide(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
 	buildExample(t, dir, "lo-plugin-envsecret")
 
-	var out bytes.Buffer
+	lo := startLo(t, pluginhost.Module{Dir: dir, Env: []string{"LOCALSPACE_SECRET_STRAPI_APP_KEYS=k1"}}, probe{})
 
-	k, err := kernel.New(kernel.Options{Stdout: &out, Stderr: &out}, pluginhost.Module{Dir: dir, Env: []string{
-		"LOCALSPACE_SECRET_STRAPI_APP_KEYS=k1",
-	}}, probe{})
-	if err != nil {
-		t.Fatal(err)
+	if code, out := lo("probe"); code != 0 || !strings.Contains(out, "k1") {
+		t.Fatalf("secret through secret.env: exit %d, %q", code, out)
 	}
 
-	if code := k.Run(t.Context(), []string{"probe"}); code != 0 || !strings.Contains(out.String(), "k1") {
-		t.Fatalf("secret through secret.env: exit %d, %q", code, out.String())
+	if code, out := lo("hello"); code != 0 || out != "hello from envsecret\n" {
+		t.Fatalf("lo hello: exit %d, %q", code, out)
 	}
 
-	out.Reset()
-
-	if code := k.Run(t.Context(), []string{"hello"}); code != 0 || out.String() != "hello from envsecret\n" {
-		t.Fatalf("lo hello: exit %d, %q", code, out.String())
-	}
-
-	if err = os.Link(
+	if err := os.Link(
 		filepath.Join(dir, "lo-plugin-envsecret"),
 		filepath.Join(dir, "lo-plugin-envsecret2"),
 	); err != nil {
 		t.Fatal(err)
 	}
 
-	_, err = kernel.New(kernel.Options{}, pluginhost.Module{Dir: dir})
-	if err == nil || !strings.Contains(err.Error(), "secret.env") {
-		t.Fatalf("two plugins providing secret.env: got %v", err)
+	if code, out := lo("probe"); code == 0 {
+		t.Fatalf("secret.env resolved although two plugins provide it: %q", out)
+	}
+
+	if code, out := lo("plugin", "ls"); code != 0 || strings.Count(out, "not used: ") != 2 ||
+		!strings.Contains(out, "secret.env, which the installed plugin envsecret2 provides too") ||
+		!strings.Contains(out, "secret.env, which the installed plugin envsecret provides too") {
+		t.Fatalf("two plugins providing secret.env: exit %d, %s", code, out)
+	}
+
+	if code, out := lo("plugin", "rm", "envsecret2"); code != 0 {
+		t.Fatalf("removing one of two plugins that provide secret.env: exit %d, %s", code, out)
+	}
+
+	if code, out := lo("probe"); code != 0 || !strings.Contains(out, "k1") {
+		t.Fatalf("secret through the plugin that is left: exit %d, %q", code, out)
 	}
 }
 
-// An MCP tool takes an arguments object, and the MCP server panics on any other input schema: a plugin declaring
-// one must be refused before `lo mcp` could start with it.
+// A file in the plugins directory that is no plugin must not keep lo from starting: lo runs without it, says so in
+// `lo plugin ls` and `lo doctor`, and removes it. lo starts the file again only when it is asked for the plugins.
+func TestAFileThatIsNoPluginDoesNotKeepLoFromStarting(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	buildExample(t, dir, "lo-plugin-envsecret")
+
+	runs := filepath.Join(t.TempDir(), "runs")
+	body := "#!/bin/sh\necho run >> '" + runs + "'\nexit 1\n"
+
+	if err := os.WriteFile(filepath.Join(dir, "lo-plugin-broken"), []byte(body), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	started := func() int {
+		b, _ := os.ReadFile(runs)
+
+		return bytes.Count(b, []byte("run"))
+	}
+
+	lo := startLo(t, pluginhost.Module{Dir: dir, Env: []string{"LOCALSPACE_SECRET_STRAPI_APP_KEYS=k1"}}, probe{})
+
+	for range 2 {
+		if code, out := lo("probe"); code != 0 || !strings.Contains(out, "k1") {
+			t.Fatalf("the plugin beside the broken one: exit %d, %q", code, out)
+		}
+	}
+
+	if n := started(); n != 1 {
+		t.Errorf("two starts of lo ran the broken plugin %d times, want once", n)
+	}
+
+	if code, out := lo("plugin", "ls"); code != 0 || !strings.Contains(out, "lo-plugin-broken\n") ||
+		strings.Count(out, "not used: ") != 1 {
+		t.Fatalf("lo plugin ls beside a broken plugin: exit %d, %s", code, out)
+	}
+
+	if n := started(); n != 2 {
+		t.Errorf("after lo plugin ls the broken plugin ran %d times, want twice: the list tries it again", n)
+	}
+
+	if code, out := lo("doctor"); code == 0 || !strings.Contains(out, "FAIL  pluginhost: plugins: ") ||
+		!strings.Contains(out, "broken") {
+		t.Fatalf("lo doctor beside a broken plugin: exit %d, %s", code, out)
+	}
+
+	if code, out := lo("plugin", "rm", "broken"); code != 0 {
+		t.Fatalf("removing the broken plugin: exit %d, %s", code, out)
+	}
+
+	if _, err := os.Stat(filepath.Join(dir, "lo-plugin-broken")); !os.IsNotExist(err) {
+		t.Fatalf("the removed plugin is still there: %v", err)
+	}
+
+	if code, out := lo("doctor"); code != 0 {
+		t.Fatalf("lo doctor without the broken plugin: exit %d, %s", code, out)
+	}
+}
+
+// A plugin that adds a command lo already has, or that provides what lo has built in, must not keep lo from
+// starting: lo does not use it and says why, and the command stays lo's.
+func TestAPluginThatClaimsWhatLoHasIsNotUsed(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name    string
+		module  kernel.Module
+		problem string
+	}{
+		{"a command", helloModule{}, `the command "hello"`},
+		{"a provider", builtinSecret{}, "secret.env"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			dir := t.TempDir()
+			buildExample(t, dir, "lo-plugin-envsecret")
+
+			lo := startLo(t, tc.module, pluginhost.Module{Dir: dir})
+
+			if code, out := lo("plugin", "ls"); code != 0 || !strings.Contains(out, "not used: ") ||
+				!strings.Contains(out, tc.problem) {
+				t.Fatalf("lo plugin ls: exit %d, %s", code, out)
+			}
+
+			if _, out := lo("hello"); strings.Contains(out, "envsecret") {
+				t.Fatalf("lo hello ran the command of a plugin that lo does not use: %s", out)
+			}
+
+			again := filepath.Join(dir, "lo-plugin-envsecret")
+			if code, out := lo("plugin", "install", again); code == 0 || !strings.Contains(out, tc.problem) {
+				t.Fatalf("installing it again, over itself: exit %d, %s", code, out)
+			}
+		})
+	}
+}
+
+// A plugin answers lo over gRPC, and one built without this sdk may declare what the sdk never does: a provider of
+// an extension point that this lo does not have, as a newer sdk has, or one command twice. Neither it nor two
+// plugins that add the same command may keep lo from starting.
+func TestAPluginThatDeclaresWhatLoCannotTakeIsNotUsed(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name    string
+		plugins []string
+		env     string
+		problem string
+	}{
+		{"an extension point of another lo", []string{"raw"}, "RAWPLUGIN_PROVIDES=future.thing", "future.thing"},
+		{"one command twice", []string{"raw"}, "RAWPLUGIN_COMMANDS=twice twice", `the command "twice" twice`},
+		{"a command of another plugin", []string{"raw", "raw2"}, "RAWPLUGIN_COMMANDS=same", "adds too"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			dir := t.TempDir()
+			for _, name := range tc.plugins {
+				buildPlugin(t, dir, "lo-plugin-"+name, ".", "./testdata/rawplugin")
+			}
+
+			lo := startLo(t, pluginhost.Module{Dir: dir, Env: []string{tc.env}})
+
+			if code, out := lo("plugin", "ls"); code != 0 || strings.Count(out, "not used: ") != len(tc.plugins) ||
+				!strings.Contains(out, tc.problem) {
+				t.Fatalf("lo plugin ls: exit %d, %s", code, out)
+			}
+		})
+	}
+}
+
+// lo uses a plugin for each extension point that a provider may have. rawplugin declares no tool.
+func TestAPluginOfEachExtensionPointIsUsed(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	buildPlugin(t, dir, "lo-plugin-raw", ".", "./testdata/rawplugin")
+
+	provides := []string{"engine.raw", "resource.raw", "secret.raw", "proxy.raw"}
+	lo := startLo(t, pluginhost.Module{Dir: dir, Env: []string{"RAWPLUGIN_PROVIDES=" + strings.Join(provides, " ")}})
+
+	code, out := lo("plugin", "ls")
+	if code != 0 || strings.Contains(out, "not used: ") || !strings.Contains(out, strings.Join(provides, ", ")) {
+		t.Fatalf("lo plugin ls: exit %d, %s", code, out)
+	}
+}
+
+// The plugins directory itself may be unusable, as a file in its place is. lo still starts, without plugins, and
+// `lo plugin ls` and `lo doctor` say why.
+func TestAnUnusablePluginsDirectoryDoesNotKeepLoFromStarting(t *testing.T) {
+	t.Parallel()
+
+	dir := filepath.Join(t.TempDir(), "plugins")
+	if err := os.WriteFile(dir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	lo := startLo(t, pluginhost.Module{Dir: dir})
+
+	if code, out := lo("plugin", "ls"); code == 0 || !strings.Contains(out, dir) {
+		t.Fatalf("lo plugin ls with a file as the plugins directory: exit %d, %s", code, out)
+	}
+
+	if code, out := lo("doctor"); code == 0 || !strings.Contains(out, "FAIL  pluginhost: plugins: ") {
+		t.Fatalf("lo doctor with a file as the plugins directory: exit %d, %s", code, out)
+	}
+}
+
+// builtinSecret provides secret.env as a built-in module of lo does, which the envsecret example plugin provides
+// too.
+type builtinSecret struct{}
+
+func (builtinSecret) Name() string { return "builtinsecret" }
+
+func (builtinSecret) Register(r *kernel.Registrar) error {
+	do.ProvideNamedValue(r.Injector(), "secret.env", "built in")
+
+	return nil
+}
+
+// An MCP tool takes an arguments object, and the MCP server panics on any other input schema: lo must not use a
+// plugin declaring one, so that `lo mcp` never starts with it.
 func TestPluginToolMustTakeAnObject(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
 	buildPlugin(t, dir, "lo-plugin-testengine", ".", "./testdata/testengine")
 
-	_, err := kernel.New(kernel.Options{}, pluginhost.Module{
-		Dir: dir, Env: []string{`TESTENGINE_TOOL_SCHEMA={"type":"string"}`},
-	})
-	if err == nil || !strings.Contains(err.Error(), "input schema") {
-		t.Fatalf("a tool taking a string: got %v", err)
+	lo := startLo(t, pluginhost.Module{Dir: dir, Env: []string{`TESTENGINE_TOOL_SCHEMA={"type":"string"}`}})
+
+	if code, out := lo("plugin", "ls"); code != 0 || !strings.Contains(out, "not used: ") ||
+		!strings.Contains(out, "input schema") {
+		t.Fatalf("a tool taking a string: exit %d, %s", code, out)
 	}
 }
 
@@ -410,8 +615,11 @@ func TestAPluginInstalledWhileLoRunsIsUsableAtOnce(t *testing.T) {
 	built := t.TempDir()
 	buildExample(t, built, "lo-plugin-envsecret")
 
+	buildPlugin(t, built, "lo-plugin-raw", ".", "./testdata/rawplugin")
+
 	binary := filepath.Join(built, "lo-plugin-envsecret")
 	env := []string{"LOCALSPACE_SECRET_STRAPI_APP_KEYS=k1"}
+	gone := "could not find service `secret.env`"
 	install := func(ctx context.Context, p contract.Plugins, _ string) error {
 		_, err := p.Install(ctx, contract.PluginInstall{Source: binary})
 
@@ -441,7 +649,25 @@ func TestAPluginInstalledWhileLoRunsIsUsableAtOnce(t *testing.T) {
 			_, err := p.Remove(ctx, "envsecret")
 
 			return err
-		}, "could not find service `secret.env`"},
+		}, gone},
+		{"used, then a copy of it turns up: the one in use keeps what it provides", besideInstalled(binary,
+			func(file string) error { return os.Link(binary, file+"2") }), "k1"},
+		{"used, then removed by another lo process", besideInstalled(binary, os.Remove), gone},
+		{"used, then replaced by another lo process with a newer copy", besideInstalled(binary,
+			func(file string) error {
+				later := time.Now().Add(time.Hour)
+
+				return os.Chtimes(file, later, later)
+			}), "k1"},
+		{"used, then replaced by another lo process with a plugin that provides no secret store", besideInstalled(binary,
+			func(file string) error {
+				if err := os.Remove(file); err != nil {
+					return err
+				}
+
+				return os.Link(filepath.Join(built, "lo-plugin-raw"), file)
+			}), gone},
+		{"two copies turn up, and lo uses neither until one is removed", twoCopiesThenOne(binary), "k1"},
 	} {
 		dir := t.TempDir()
 
@@ -457,6 +683,52 @@ func TestAPluginInstalledWhileLoRunsIsUsableAtOnce(t *testing.T) {
 			(code == 0) != (tc.want == "k1") {
 			t.Errorf("%s: exit %d, %q; want %q", tc.name, code, out.String(), tc.want)
 		}
+	}
+}
+
+// besideInstalled installs the plugin binary through lo, changes its file as another lo process does, and lists the
+// plugins, which is when a running lo sees the change.
+func besideInstalled(
+	binary string,
+	change func(file string) error,
+) func(ctx context.Context, p contract.Plugins, dir string) error {
+	return func(ctx context.Context, p contract.Plugins, dir string) error {
+		if _, err := p.Install(ctx, contract.PluginInstall{Source: binary}); err != nil {
+			return err
+		}
+
+		if err := change(filepath.Join(dir, "lo-plugin-envsecret")); err != nil {
+			return err
+		}
+
+		_, err := p.List(ctx)
+
+		return err
+	}
+}
+
+// twoCopiesThenOne puts the plugin binary into the plugins directory under two names, checks that lo uses neither,
+// and removes one.
+func twoCopiesThenOne(binary string) func(ctx context.Context, p contract.Plugins, dir string) error {
+	return func(ctx context.Context, p contract.Plugins, dir string) error {
+		for _, name := range []string{"lo-plugin-envsecret", "lo-plugin-envsecret2"} {
+			if err := os.Link(binary, filepath.Join(dir, name)); err != nil {
+				return err
+			}
+		}
+
+		listed, err := p.List(ctx)
+		if err != nil {
+			return err
+		}
+
+		if slices.ContainsFunc(listed, func(pl contract.Plugin) bool { return pl.Problem == "" }) {
+			return errors.New("lo uses one of two plugins that provide the same secret store")
+		}
+
+		_, err = p.Remove(ctx, "envsecret2")
+
+		return err
 	}
 }
 
@@ -537,6 +809,23 @@ func TestAPluginInUseIsNotRemoved(t *testing.T) {
 
 	if _, err := os.Stat(filepath.Join(dir, "lo-plugin-envsecret")); err != nil {
 		t.Fatalf("the plugin in use is gone: %v", err)
+	}
+
+	// A copy that claims the same provider leaves lo using neither. Nothing runs on a plugin that lo does not use,
+	// so the copy is removed by the name the list gives it, and the plugin that is left is in use again.
+	if err := os.Link(
+		filepath.Join(built, "lo-plugin-envsecret"),
+		filepath.Join(dir, "lo-plugin-envsecret.bak"),
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	if code, out := lo("plugin", "rm", "envsecret.bak"); code != 0 {
+		t.Fatalf("plugin rm of a copy that lo does not use: exit %d, %s", code, out)
+	}
+
+	if code, out := lo("plugin", "rm", "envsecret"); code == 0 || !bytes.Contains(out, []byte("shop-a")) {
+		t.Fatalf("plugin rm of the plugin in use, once its copy is gone: exit %d, %s", code, out)
 	}
 }
 

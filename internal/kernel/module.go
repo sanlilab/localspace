@@ -26,6 +26,7 @@ type CheckFunc func(ctx context.Context, i do.Injector) error
 // Registrar collects what one module declares while it registers.
 type Registrar struct {
 	injector do.Injector
+	claimed  Commands
 	commands []*cobra.Command
 	checks   []check
 }
@@ -45,6 +46,13 @@ func (r *Registrar) Injector() do.Injector {
 // Command adds a top-level command, with its subcommands, to the CLI.
 func (r *Registrar) Command(c *cobra.Command) {
 	r.commands = append(r.commands, c)
+}
+
+// Claimed returns the top-level commands that lo has before this module adds its own: the kernel's and those of
+// the modules registered before it. lo does not start when a module adds one of them again, so a module whose
+// commands come from outside lo, as the plugins' do, leaves those out.
+func (r *Registrar) Claimed() Commands {
+	return r.claimed
 }
 
 // Check adds a check that `lo doctor` runs.

@@ -18,6 +18,9 @@ type Plugin struct {
 	// UsedBy are the workspaces and shared instances whose units or resources run on what it provides; a plugin
 	// in use is not removed.
 	UsedBy []string `json:"usedBy"`
+	// Problem says why lo does not use the plugin: the file is no plugin of this lo, or it claims a provider or a
+	// command that lo or another plugin has. It is empty for a plugin lo uses; one with a problem provides nothing.
+	Problem string `json:"problem,omitempty"`
 }
 
 // UsersService is the injector name of the [ProviderUsers] the core provides.

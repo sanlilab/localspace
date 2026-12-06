@@ -825,6 +825,11 @@ export interface Plugin {
    * in use is not removed.
    */
   usedBy: string[];
+  /**
+   * Problem says why lo does not use the plugin: the file is no plugin of this lo, or it claims a provider or a
+   * command that lo or another plugin has. It is empty for a plugin lo uses; one with a problem provides nothing.
+   */
+  problem?: string;
 }
 /**
  * UsersService is the injector name of the [ProviderUsers] the core provides.

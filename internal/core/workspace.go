@@ -882,7 +882,7 @@ func (c *Core) Remove(ctx context.Context, name string, force bool) (contract.Re
 		return removal, err
 	}
 
-	if err = c.stopUnusedShared(ctx, row); err != nil {
+	if err = c.stopUnusedShared(ctx, row, nil); err != nil {
 		return removal, err
 	}
 

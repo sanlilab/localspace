@@ -1178,7 +1178,7 @@ func (c *Core) Down(ctx context.Context, name string, services []string, force b
 }
 
 // downHeld stops the units of services (every unit when none) of a workspace the caller holds, and the shared
-// instances it used that no other workspace runs with.
+// instances that this leaves unused; see [Core.stopUnusedShared].
 func (c *Core) downHeld(ctx context.Context, row db.Workspace, services []string) error {
 	units, err := c.store.Q().ListUnits(ctx, row.ID)
 	if err != nil {
@@ -1198,7 +1198,7 @@ func (c *Core) downHeld(ctx context.Context, row db.Workspace, services []string
 		return err
 	}
 
-	return c.stopUnusedShared(ctx, row)
+	return c.stopUnusedShared(ctx, row, services)
 }
 
 // stops reports whether a down of services (every unit when none) stops u: one of them that was ever started.
