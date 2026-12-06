@@ -24,7 +24,6 @@ import (
 	"github.com/sanlilab/localspace/internal/core/env"
 	"github.com/sanlilab/localspace/internal/core/port"
 	"github.com/sanlilab/localspace/internal/core/ready"
-	"github.com/sanlilab/localspace/internal/core/state"
 	"github.com/sanlilab/localspace/internal/core/state/db"
 	"github.com/sanlilab/localspace/internal/core/template"
 	"github.com/sanlilab/localspace/internal/hostproc"
@@ -59,51 +58,23 @@ type run struct {
 
 // Up implements [contract.Core].
 func (c *Core) Up(ctx context.Context, r contract.UpRequest) (contract.UpResult, error) {
-	row, unlock, err := c.hold(ctx, r.Name)
+	h, err := c.hold(ctx, r.Name)
 	if err != nil {
 		return contract.UpResult{}, err
 	}
-	defer unlock()
+	defer h.release()
 
-	return c.upHeld(ctx, row, r, nil)
-}
-
-// hold takes the lock of workspace name and brings its records in line with the machine, refusing a broken one; the
-// caller runs unlock when done.
-func (c *Core) hold(ctx context.Context, name string) (db.Workspace, func(), error) {
-	row, err := c.workspaceRow(ctx, name)
-	if err != nil {
-		return row, nil, err
-	}
-
-	unlock, err := state.Lock(ctx, c.home, row.ID)
-	if err != nil {
-		return row, nil, err
-	}
-
-	if row, err = c.reconcileHeld(ctx, row); err != nil {
-		unlock()
-
-		return row, nil, err
-	}
-
-	if row.Status == contract.StatusBroken {
-		unlock()
-
-		return row, nil, c.brokenError(ctx, row)
-	}
-
-	return row, unlock, nil
+	return c.upHeld(ctx, h, r, nil)
 }
 
 // upHeld is [Core.Up] for a caller that holds the workspace; restarting names the units a restart stopped.
 func (c *Core) upHeld(
 	ctx context.Context,
-	row db.Workspace,
+	h hold,
 	r contract.UpRequest,
 	restarting map[string]bool,
 ) (contract.UpResult, error) {
-	return c.upHeldWith(ctx, row, r, restarting, startOptions{})
+	return c.upHeldWith(ctx, h, r, restarting, startOptions{})
 }
 
 // startOptions are what a caller that starts services again tells the start about them.
@@ -117,11 +88,13 @@ type startOptions struct {
 // upHeldWith is [Core.upHeld] with opts.
 func (c *Core) upHeldWith(
 	ctx context.Context,
-	row db.Workspace,
+	h hold,
 	r contract.UpRequest,
 	restarting map[string]bool,
 	opts startOptions,
 ) (contract.UpResult, error) {
+	row := h.row
+
 	l, err := c.load(ctx, row)
 	if err != nil {
 		return contract.UpResult{}, err
@@ -212,27 +185,29 @@ func (c *Core) upHeldWith(
 // Restart implements [contract.Core]: down, then up, under one hold of the workspace, so no read in between finds
 // the units it stopped anything but restarting.
 func (c *Core) Restart(ctx context.Context, r contract.UpRequest) (contract.UpResult, error) {
-	row, unlock, err := c.hold(ctx, r.Name)
+	h, err := c.hold(ctx, r.Name)
 	if err != nil {
 		return contract.UpResult{}, err
 	}
-	defer unlock()
+	defer h.release()
 
-	return c.restartHeld(ctx, row, r)
+	return c.restartHeld(ctx, h, r)
 }
 
 // restartHeld is [Core.Restart] for a caller that holds the workspace.
-func (c *Core) restartHeld(ctx context.Context, row db.Workspace, r contract.UpRequest) (contract.UpResult, error) {
-	return c.restartHeldWith(ctx, row, r, startOptions{})
+func (c *Core) restartHeld(ctx context.Context, h hold, r contract.UpRequest) (contract.UpResult, error) {
+	return c.restartHeldWith(ctx, h, r, startOptions{})
 }
 
 // restartHeldWith is [Core.restartHeld] with opts.
 func (c *Core) restartHeldWith(
 	ctx context.Context,
-	row db.Workspace,
+	h hold,
 	r contract.UpRequest,
 	opts startOptions,
 ) (contract.UpResult, error) {
+	row := h.row
+
 	// Before anything stops: a restart that cannot start again leaves the service running.
 	if err := c.checkRestart(ctx, row, r.Services); err != nil {
 		return contract.UpResult{}, err
@@ -246,11 +221,11 @@ func (c *Core) restartHeldWith(
 		return contract.UpResult{}, err
 	}
 
-	if err = c.downHeld(ctx, row, r.Services); err != nil {
+	if err = c.downHeld(ctx, h, r.Services); err != nil {
 		return contract.UpResult{}, err
 	}
 
-	return c.upHeldWith(ctx, row, r, restarting, opts)
+	return c.upHeldWith(ctx, h, r, restarting, opts)
 }
 
 // markRestarting records the units a down of services (every unit when none) stops as restarting.
@@ -1153,11 +1128,11 @@ func (c *Core) Down(ctx context.Context, name string, services []string, force b
 		return contract.Workspace{}, err
 	}
 
-	unlock, err := state.Lock(ctx, c.home, row.ID)
+	h, err := c.lock(ctx, row)
 	if err != nil {
 		return contract.Workspace{}, err
 	}
-	defer unlock()
+	defer h.release()
 
 	if !force {
 		if err = c.checkUsers(ctx, row, services); err != nil {
@@ -1165,7 +1140,7 @@ func (c *Core) Down(ctx context.Context, name string, services []string, force b
 		}
 	}
 
-	if err = c.downHeld(ctx, row, services); err != nil {
+	if err = c.downHeld(ctx, h, services); err != nil {
 		return contract.Workspace{}, err
 	}
 
@@ -1179,7 +1154,9 @@ func (c *Core) Down(ctx context.Context, name string, services []string, force b
 
 // downHeld stops the units of services (every unit when none) of a workspace the caller holds, and the shared
 // instances that this leaves unused; see [Core.stopUnusedShared].
-func (c *Core) downHeld(ctx context.Context, row db.Workspace, services []string) error {
+func (c *Core) downHeld(ctx context.Context, h hold, services []string) error {
+	row := h.row
+
 	units, err := c.store.Q().ListUnits(ctx, row.ID)
 	if err != nil {
 		return fmt.Errorf("read units: %w", err)

@@ -111,3 +111,64 @@ resources:
 		t.Errorf("snapshots = %+v, %v; want the one called before", listed, err)
 	}
 }
+
+// A restore of a resource that a running service uses stops that service, puts the data back and starts the service
+// again, under the lock of the workspace; it leaves a service that does not use the resource alone.
+func TestRestoreStopsAndStartsTheServicesThatUseTheResource(t *testing.T) {
+	t.Parallel()
+
+	files := savedResource{data: map[string]string{"files": "v1"}}
+	engine := newProbeEngine()
+
+	i := do.New()
+	do.ProvideNamedValue[contract.Engine](i, "engine.native", engine)
+	do.ProvideNamedValue[contract.Engine](i, contract.DockerEngineService, containerEngine{})
+	do.ProvideNamedValue[contract.Resource](i, "resource.volume", files)
+
+	c, home := newCoreAt(t, i, "shopping", fmt.Sprintf(`
+defaults: {ref: develop}
+repos: {app: %s}
+services:
+  app: {repo: app, run: process, command: "true", env: {FILES: "${files.name}"}}
+  other: {repo: app, run: process, command: "true"}
+resources:
+  files: {kind: volume}
+`, newRepo(t, t.TempDir(), "app")))
+	engine.home = home
+
+	if _, err := c.New(t.Context(), contract.NewRequest{Name: "shop-a", Template: "shopping"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := c.Up(t.Context(), contract.UpRequest{Name: "shop-a"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := c.Snapshot(t.Context(), contract.SnapshotRequest{Workspace: "shop-a", Name: "before"}); err != nil {
+		t.Fatal(err)
+	}
+
+	files.data["files"] = "v2"
+	app, other := engine.changed("app"), engine.changed("other")
+
+	if _, err := c.Restore(t.Context(), contract.RestoreRequest{Workspace: "shop-a", Name: "before"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if files.data["files"] != "v1" {
+		t.Errorf("files hold %q after the restore, want v1", files.data["files"])
+	}
+
+	if got := engine.changed("app") - app; got != 2 || serviceOf(t, c, "app").Status != contract.UnitRunning {
+		t.Errorf("app changed %d times and reads %s, want a stop and a start that leave it running",
+			got, serviceOf(t, c, "app").Status)
+	}
+
+	if got := engine.changed("other") - other; got != 0 {
+		t.Errorf("other, which does not use files, changed %d times", got)
+	}
+
+	if got := engine.takeUnheld(); len(got) > 0 {
+		t.Errorf("changed without the lock of the workspace: %v", got)
+	}
+}

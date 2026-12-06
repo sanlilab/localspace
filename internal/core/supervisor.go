@@ -479,38 +479,21 @@ func needsRestart(u db.Unit, unhealthy bool) bool {
 	return u.Status == contract.UnitExited || u.Status == contract.UnitMissing
 }
 
-// tryHold takes the workspace of row and brings it in line with the machine; false when another operation holds
-// it, which leaves what the caller would do to the next look.
-func (c *Core) tryHold(ctx context.Context, row db.Workspace) (db.Workspace, func(), bool) {
-	unlock, ok, err := state.TryLock(c.home, row.ID)
-	if err != nil || !ok {
-		return row, nil, false
-	}
-
-	if row, err = c.reconcileHeld(ctx, row); err != nil || row.Status == contract.StatusBroken {
-		unlock()
-
-		return row, nil, false
-	}
-
-	return row, unlock, true
-}
-
 // holdUnit is [Core.tryHold] that also returns the unit u as it is now.
-func (c *Core) holdUnit(ctx context.Context, row db.Workspace, u db.Unit) (db.Workspace, db.Unit, func(), bool) {
-	row, unlock, ok := c.tryHold(ctx, row)
+func (c *Core) holdUnit(ctx context.Context, row db.Workspace, u db.Unit) (hold, db.Unit, bool) {
+	h, ok := c.tryHold(ctx, row)
 	if !ok {
-		return row, u, nil, false
+		return hold{}, u, false
 	}
 
 	u, err := c.store.Q().GetUnit(ctx, db.GetUnitParams{Owner: u.Owner, Name: u.Name})
 	if err != nil {
-		unlock()
+		h.release()
 
-		return row, u, nil, false
+		return hold{}, u, false
 	}
 
-	return row, u, unlock, true
+	return h, u, true
 }
 
 // restartNow starts service u again, through the restart a user would ask for, and records it.
@@ -525,17 +508,17 @@ func (s *supervisor) restartNow(
 ) {
 	c := s.c
 
-	row, u, unlock, ok := c.holdUnit(ctx, row, u)
+	h, u, ok := c.holdUnit(ctx, row, u)
 	if !ok {
 		return
 	}
-	defer unlock()
+	defer h.release()
 
 	if !needsRestart(u, unhealthy) {
 		return
 	}
 
-	err := c.restartUnitHeld(ctx, row, u)
+	err := c.restartUnitHeld(ctx, h, u)
 
 	w.restarts = append(w.restarts, time.Now())
 	w.due, w.fails, w.probed = time.Time{}, 0, time.Time{}
@@ -546,7 +529,7 @@ func (s *supervisor) restartNow(
 	}
 
 	// Starting a unit clears what was counted, so the count comes after it.
-	_ = c.change(ctx, nil, row.ID, contract.EventUnitRestarted, u.Name, msg, func(q *db.Queries) error {
+	_ = c.change(ctx, nil, h.row.ID, contract.EventUnitRestarted, u.Name, msg, func(q *db.Queries) error {
 		return q.SetUnitRestarted(ctx, db.SetUnitRestartedParams{
 			Restarts: u.Restarts + 1, RestartedAt: sql.NullInt64{Int64: time.Now().UnixMilli(), Valid: true},
 			Owner: u.Owner, Name: u.Name,
@@ -566,18 +549,18 @@ func (s *supervisor) giveUp(
 ) {
 	c := s.c
 
-	row, u, unlock, ok := c.holdUnit(ctx, row, u)
+	h, u, ok := c.holdUnit(ctx, row, u)
 	if !ok {
 		return
 	}
-	defer unlock()
+	defer h.release()
 
 	if !needsRestart(u, unhealthy) {
 		return
 	}
 
 	if u.Status == contract.UnitRunning {
-		if err := c.stopUnit(ctx, row, u); err != nil {
+		if err := c.stopUnit(ctx, h.row, u); err != nil {
 			return
 		}
 	}
@@ -588,23 +571,25 @@ func (s *supervisor) giveUp(
 	}
 
 	msg := fmt.Sprintf("%s restarted %d times in %s; %s (lo logs %s %s, lo runs %s %s)",
-		u.Name, len(w.restarts), compact(rules.Window), keeps, row.Name, u.Name, row.Name, u.Name)
+		u.Name, len(w.restarts), compact(rules.Window), keeps, h.row.Name, u.Name, h.row.Name, u.Name)
 
 	if c.setUnitStatus(ctx, nil, u, contract.UnitFailed, contract.EventUnitFailed, msg) == nil {
 		c.notify(ctx, fmt.Sprintf("%s: %s failed after %d restarts in %s; %s",
-			row.Name, u.Name, len(w.restarts), compact(rules.Window), keeps))
+			h.row.Name, u.Name, len(w.restarts), compact(rules.Window), keeps))
 	}
 
-	_ = c.runningStatus(ctx, row)
+	_ = c.runningStatus(ctx, h.row)
 
 	*w = watch{}
 }
 
-// restartUnitHeld starts service u of row again, which the caller holds: a workspace's as a user's restart would, a
-// shared instance's by stopping it and starting only it.
-func (c *Core) restartUnitHeld(ctx context.Context, row db.Workspace, u db.Unit) error {
+// restartUnitHeld starts service u of what h holds again: a workspace's as a user's restart would, a shared
+// instance's by stopping it and starting only it.
+func (c *Core) restartUnitHeld(ctx context.Context, h hold, u db.Unit) error {
+	row := h.row
+
 	if !strings.HasPrefix(row.ID, sharedPrefix) {
-		_, err := c.restartHeld(ctx, row, contract.UpRequest{Name: row.Name, Services: []string{u.Name}})
+		_, err := c.restartHeld(ctx, h, contract.UpRequest{Name: row.Name, Services: []string{u.Name}})
 
 		return err
 	}
@@ -632,7 +617,7 @@ func (c *Core) restartUnitHeld(ctx context.Context, row db.Workspace, u db.Unit)
 		return err
 	}
 
-	return c.upOneSharedHeld(ctx, inst, cl, &run{}, []string{u.Name})
+	return c.upOneSharedHeld(ctx, h, inst, cl, &run{}, []string{u.Name})
 }
 
 // consumerOf is a workspace that uses shared instance inst, whose template says how the instance runs.

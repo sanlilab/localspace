@@ -383,13 +383,13 @@ type depTask struct {
 func (s *supervisor) applyDeps(ctx context.Context, row db.Workspace, w *depWatch) bool {
 	c := s.c
 
-	row, unlock, ok := c.tryHold(ctx, row)
+	h, ok := c.tryHold(ctx, row)
 	if !ok {
 		return false
 	}
-	defer unlock()
+	defer h.release()
 
-	l, err := c.load(ctx, row)
+	l, err := c.load(ctx, h.row)
 	if err != nil {
 		return false
 	}
@@ -412,7 +412,7 @@ func (s *supervisor) applyDeps(ctx context.Context, row db.Workspace, w *depWatc
 		}
 	}
 
-	c.restartDeps(ctx, l, paths, tasks, restart)
+	c.restartDeps(ctx, h, l, paths, tasks, restart)
 
 	return true
 }
@@ -552,8 +552,15 @@ func (c *Core) failInstall(ctx context.Context, l *loaded, t depTask, why string
 	_ = c.runningStatus(ctx, l.row)
 }
 
-// restartDeps starts the services names again, which hold the workspace, and records each as an event.
-func (c *Core) restartDeps(ctx context.Context, l *loaded, paths map[string]string, tasks []depTask, names []string) {
+// restartDeps starts the services names again, of the workspace that h holds, and records each as an event.
+func (c *Core) restartDeps(
+	ctx context.Context,
+	h hold,
+	l *loaded,
+	paths map[string]string,
+	tasks []depTask,
+	names []string,
+) {
 	if len(names) == 0 {
 		return
 	}
@@ -582,7 +589,7 @@ func (c *Core) restartDeps(ctx context.Context, l *loaded, paths map[string]stri
 		}
 	}
 
-	res, err := c.restartHeldWith(ctx, l.row, contract.UpRequest{Name: l.row.Name, Services: names}, opts)
+	res, err := c.restartHeldWith(ctx, h, contract.UpRequest{Name: l.row.Name, Services: names}, opts)
 
 	for _, name := range names {
 		msg := fmt.Sprintf("%s changed; %s %s", tasksLabels(tasks, name), did[name], name)

@@ -344,19 +344,20 @@ func sharedWanted(t template.Template, services []string) map[string]bool {
 }
 
 func (c *Core) upOneShared(ctx context.Context, inst db.SharedInstance, consumer *loaded, ru *run) error {
-	unlock, err := state.Lock(ctx, c.home, inst.ID)
+	h, err := c.lock(ctx, sharedRow(inst, consumer.row))
 	if err != nil {
 		return err
 	}
-	defer unlock()
+	defer h.release()
 
-	return c.upOneSharedHeld(ctx, inst, consumer, ru, nil)
+	return c.upOneSharedHeld(ctx, h, inst, consumer, ru, nil)
 }
 
 // upOneSharedHeld starts shared instance inst, which the caller holds: all its services and resources, or, with
 // only, those services and no resource.
 func (c *Core) upOneSharedHeld(
 	ctx context.Context,
+	_ hold,
 	inst db.SharedInstance,
 	consumer *loaded,
 	ru *run,

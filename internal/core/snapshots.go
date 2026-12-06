@@ -418,18 +418,18 @@ func (c *Core) forgetSnapshots(id string) error {
 // resources and where they run. The services that use the resources go down, the data is put back, and the services
 // that ran start again.
 func (c *Core) Restore(ctx context.Context, r contract.RestoreRequest) (contract.Snapshot, error) {
-	row, unlock, err := c.hold(ctx, r.Workspace)
+	h, err := c.hold(ctx, r.Workspace)
 	if err != nil {
 		return contract.Snapshot{}, err
 	}
-	defer unlock()
+	defer h.release()
 
-	snap, err := c.readSnapshot(row, r.Name)
+	snap, err := c.readSnapshot(h.row, r.Name)
 	if err != nil {
 		return snap, err
 	}
 
-	l, err := c.load(ctx, row)
+	l, err := c.load(ctx, h.row)
 	if err != nil {
 		return snap, err
 	}
@@ -443,7 +443,7 @@ func (c *Core) Restore(ctx context.Context, r contract.RestoreRequest) (contract
 		return plan.result(snap), contract.Errorf(contract.Invalid, "nothing to restore: %s", skippedList(plan.skipped))
 	}
 
-	if err = c.restoreSteps(ctx, row, l, plan, snap.Name); err != nil {
+	if err = c.restoreSteps(ctx, h, l, plan, snap.Name); err != nil {
 		return snap, err
 	}
 
@@ -594,7 +594,9 @@ func (c *Core) runningUsers(l *loaded, restored []contract.SnapshotResource) []s
 }
 
 // restoreSteps stops the plan's services, puts each resource back and starts the services again.
-func (c *Core) restoreSteps(ctx context.Context, row db.Workspace, l *loaded, plan restorePlan, snapshot string) error {
+func (c *Core) restoreSteps(ctx context.Context, h hold, l *loaded, plan restorePlan, snapshot string) error {
+	row := h.row
+
 	var restarting map[string]bool
 
 	if len(plan.consumers) > 0 {
@@ -608,7 +610,7 @@ func (c *Core) restoreSteps(ctx context.Context, row db.Workspace, l *loaded, pl
 			return err
 		}
 
-		if err = c.downHeld(ctx, row, plan.consumers); err != nil {
+		if err = c.downHeld(ctx, h, plan.consumers); err != nil {
 			return err
 		}
 	}
@@ -626,7 +628,7 @@ func (c *Core) restoreSteps(ctx context.Context, row db.Workspace, l *loaded, pl
 		return nil
 	}
 
-	res, err := c.upHeld(ctx, row, contract.UpRequest{Name: row.Name, Services: plan.consumers}, restarting)
+	res, err := c.upHeld(ctx, h, contract.UpRequest{Name: row.Name, Services: plan.consumers}, restarting)
 	if err != nil {
 		return err
 	}
