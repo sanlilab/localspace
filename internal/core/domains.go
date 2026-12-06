@@ -50,13 +50,7 @@ func (c *Core) saveDNS(next config.DNSSettings) error {
 		return err
 	}
 
-	if err := config.SaveDNS(next); err != nil {
-		return err
-	}
-
-	c.setDNSSettings(next)
-
-	return nil
+	return c.settings.SaveDNS(next)
 }
 
 // AddDNSDomain implements [contract.Core].

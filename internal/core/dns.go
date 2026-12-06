@@ -399,7 +399,7 @@ func (c *Core) startDNS(ctx context.Context, set config.ProxySettings, old *dnsR
 		}
 	}
 
-	lo, hi, err := port.ParseRange(c.settings.Ports)
+	lo, hi, err := port.ParseRange(c.settings.Get().Ports)
 	if err != nil {
 		return err
 	}

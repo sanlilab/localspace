@@ -162,10 +162,14 @@ func templateCommand(i do.Injector) *cobra.Command {
 				}
 
 				// The text output tells where to add one; the JSON stays the empty list.
-				settings, err := config.Load()
-				searched = settings.Templates
+				settings, err := config.LiveOf(i)
+				if err != nil {
+					return list, err
+				}
 
-				return list, err
+				searched = settings.Get().Templates
+
+				return list, nil
 			}),
 			func(w io.Writer, list []contract.TemplateSummary) error {
 				if len(list) == 0 {

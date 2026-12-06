@@ -10,40 +10,18 @@ import (
 	"github.com/sanlilab/localspace/internal/contract"
 )
 
-// notifySettings are the notification settings as they are now: config.yaml, read again so that a supervisor that
-// runs for days follows a change made in the dashboard or by hand.
-func (c *Core) notifySettings() config.NotifySettings {
-	c.proxyMu.RLock()
-	file, mem := c.configFile, c.settings.Notify
-	c.proxyMu.RUnlock()
-
-	if file != "" {
-		if s, err := config.LoadFile(file); err == nil {
-			return s.Notify
-		}
-	}
-
-	return mem
-}
-
 // notify shows text as a desktop notification, when the settings have them on. It does not wait for the notification.
 func (c *Core) notify(ctx context.Context, text string) {
-	if c.notifier != nil && c.notifySettings().On() {
+	if c.notifier != nil && c.settings.Get().Notify.On() {
 		c.notifier(ctx, text)
 	}
 }
 
 // SetNotify implements [contract.Core].
 func (c *Core) SetNotify(ctx context.Context, n contract.NotifyConfig) (contract.Settings, error) {
-	set := config.NotifySettings{Enabled: &n.Enabled}
-
-	if err := config.SaveNotify(set); err != nil {
+	if err := c.settings.SaveNotify(config.NotifySettings{Enabled: &n.Enabled}); err != nil {
 		return contract.Settings{}, err
 	}
-
-	c.proxyMu.Lock()
-	c.settings.Notify = set
-	c.proxyMu.Unlock()
 
 	return c.Settings(ctx)
 }
@@ -83,7 +61,7 @@ func appleScriptEscape(s string) string {
 
 // notifyConfig is the notification setting as the settings page shows it.
 func (c *Core) notifyConfig() contract.NotifyConfig {
-	n := c.notifySettings()
+	n := c.settings.Get().Notify
 
 	return contract.NotifyConfig{Enabled: n.On(), Set: n.Enabled != nil}
 }

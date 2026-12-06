@@ -28,24 +28,19 @@ func registerChecks(r *kernel.Registrar) {
 		return nil
 	})
 
-	r.Check("config", func(context.Context, do.Injector) error {
-		_, err := config.Load()
+	r.Check("config", func(_ context.Context, i do.Injector) error {
+		_, err := config.LiveOf(i)
 
 		return err
 	})
 
 	r.Check("templates", func(_ context.Context, i do.Injector) error {
-		settings, err := config.Load()
-		if err != nil {
-			return err
-		}
-
 		c, err := coreOf(i)
 		if err != nil {
 			return err
 		}
 
-		return checkTemplates(settings.Templates, c.kinds())
+		return checkTemplates(c.settings.Get().Templates, c.kinds())
 	})
 
 	r.Check("worktrees", func(ctx context.Context, i do.Injector) error {

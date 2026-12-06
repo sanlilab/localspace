@@ -58,7 +58,7 @@ func (Module) Register(r *kernel.Registrar) error {
 			"on in the dashboard's Settings › MCP, or with `mcp: {enabled: true}` in `config.yaml`.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := ensureEnabled(); err != nil {
+			if err := ensureEnabled(i); err != nil {
 				return err
 			}
 
@@ -128,7 +128,7 @@ func newServer(i do.Injector) (*mcp.Server, error) {
 		s.AddTool(&mcp.Tool{
 			Name: spec.Name, Description: spec.Description, InputSchema: spec.InputSchema,
 			Annotations: annotations(spec.Effect),
-		}, handler(t))
+		}, handler(i, t))
 	}
 
 	return s, nil
@@ -172,24 +172,19 @@ func tools(i do.Injector) ([]contract.Tool, error) {
 }
 
 // ensureEnabled refuses while the server is off in the machine settings.
-func ensureEnabled() error {
-	s, err := config.Load()
+func ensureEnabled(i do.Injector) error {
+	settings, err := config.LiveOf(i)
 	if err != nil {
 		return err
 	}
 
-	if s.MCP.Enabled {
+	if settings.Get().MCP.Enabled {
 		return nil
-	}
-
-	file, err := config.Path()
-	if err != nil {
-		return err
 	}
 
 	return contract.Errorf(contract.Conflict,
 		"lo's MCP server is off; turn it on in the dashboard's Settings › MCP, or set mcp: {enabled: true} in %s",
-		file)
+		settings.File())
 }
 
 // info implements [contract.MCP].
@@ -199,7 +194,12 @@ type info struct {
 
 // SetEnabled implements [contract.MCP].
 func (n info) SetEnabled(ctx context.Context, enabled bool) (contract.MCPInfo, error) {
-	if err := config.SaveMCP(config.MCPSettings{Enabled: enabled}); err != nil {
+	settings, err := config.LiveOf(n.i)
+	if err != nil {
+		return contract.MCPInfo{}, err
+	}
+
+	if err = settings.SaveMCP(config.MCPSettings{Enabled: enabled}); err != nil {
 		return contract.MCPInfo{}, err
 	}
 
@@ -208,7 +208,7 @@ func (n info) SetEnabled(ctx context.Context, enabled bool) (contract.MCPInfo, e
 
 // Info implements [contract.MCP]: the tools come from the plugins' descriptions, so no plugin starts.
 func (n info) Info(ctx context.Context) (contract.MCPInfo, error) {
-	settings, err := config.Load()
+	settings, err := config.LiveOf(n.i)
 	if err != nil {
 		return contract.MCPInfo{}, err
 	}
@@ -245,7 +245,7 @@ func (n info) Info(ctx context.Context) (contract.MCPInfo, error) {
 	}
 
 	out := contract.MCPInfo{
-		Enabled: settings.MCP.Enabled, Command: exe, Tools: make([]contract.MCPTool, 0, len(ts)),
+		Enabled: settings.Get().MCP.Enabled, Command: exe, Tools: make([]contract.MCPTool, 0, len(ts)),
 	}
 
 	for _, t := range ts {
@@ -261,10 +261,10 @@ func (n info) Info(ctx context.Context) (contract.MCPInfo, error) {
 
 // handler calls t while the server is on. Its failure is the tool's error result, which the agent reads, as
 // `lo --json` prints one: {"error": {"code", "message"}}.
-func handler(t contract.Tool) mcp.ToolHandler {
+func handler(i do.Injector, t contract.Tool) mcp.ToolHandler {
 	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		// Turned off while this session runs: the setting holds at once, not at the client's next start.
-		if err := ensureEnabled(); err != nil {
+		if err := ensureEnabled(i); err != nil {
 			return errorResult(err), nil
 		}
 

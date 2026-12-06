@@ -45,8 +45,12 @@ func Relocate() (Relocation, bool, error) {
 		return Relocation{}, false, fmt.Errorf("read %s: %w", from, err)
 	}
 
-	to, err := EnsureHome()
+	to, err := Home()
 	if err != nil {
+		return Relocation{}, false, err
+	}
+
+	if err = makeHome(to); err != nil {
 		return Relocation{}, false, err
 	}
 

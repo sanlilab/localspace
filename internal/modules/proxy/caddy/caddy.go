@@ -52,7 +52,7 @@ const (
 // Module plugs the proxy, which runs on the docker engine, into the kernel.
 func Module() kernel.Module {
 	return kernel.ProvideLazy(ServiceName, func(i do.Injector) (contract.Proxy, error) {
-		home, err := config.Home()
+		home, err := config.HomeOf(i)
 		if err != nil {
 			return nil, err
 		}

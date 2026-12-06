@@ -49,24 +49,20 @@ func TestProxyDomainTakesSeveralLabelsThatFit(t *testing.T) {
 // A domain a template asked for is recorded with it, and one added by hand is a bare name; saving them must keep the
 // rest of config.yaml and read back as written.
 func TestSaveDNSKeepsTheRestAndRecordsTheTemplate(t *testing.T) {
-	cfg := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", cfg)
+	t.Parallel()
 
-	file := filepath.Join(cfg, "localspace", "config.yaml")
-	if err := os.MkdirAll(filepath.Dir(file), 0o750); err != nil {
-		t.Fatal(err)
-	}
+	file := filepath.Join(t.TempDir(), "config.yaml")
 
 	if err := os.WriteFile(file, []byte("# mine\nports: 21000-21999 # keep\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
 	want := config.DNSSettings{Domains: []config.DNSDomain{{Name: "acme.com", Template: "shop"}, {Name: "foo.bar.com"}}}
-	if err := config.SaveDNS(want); err != nil {
+	if err := open(t, file).SaveDNS(want); err != nil {
 		t.Fatal(err)
 	}
 
-	got, err := config.Load()
+	got, err := config.LoadFile(file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,20 +86,16 @@ func TestSaveDNSKeepsTheRestAndRecordsTheTemplate(t *testing.T) {
 
 // config.yaml is edited by hand, so a bad domain in it must stop lo with the setting's name, not be dropped.
 func TestLoadRefusesABadDNSDomain(t *testing.T) {
-	cfg := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", cfg)
+	t.Parallel()
 
-	file := filepath.Join(cfg, "localspace", "config.yaml")
-	if err := os.MkdirAll(filepath.Dir(file), 0o750); err != nil {
-		t.Fatal(err)
-	}
+	file := filepath.Join(t.TempDir(), "config.yaml")
 
 	for _, body := range []string{"dns:\n  domains: [com]\n", "dns:\n  domains: [acme.com, acme.com]\n", "dns:\n  domains: [lo]\n"} {
 		if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
 
-		if _, err := config.Load(); err == nil || !strings.Contains(err.Error(), "dns.domains") {
+		if _, err := config.LoadFile(file); err == nil || !strings.Contains(err.Error(), "dns.domains") {
 			t.Errorf("%q: got %v", body, err)
 		}
 	}

@@ -14,6 +14,7 @@ import (
 
 	"github.com/samber/lo"
 
+	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/discover"
 	"github.com/sanlilab/localspace/internal/core/require"
@@ -80,7 +81,7 @@ func templateDirs(dirs []string) iter.Seq2[string, string] {
 func (c *Core) Templates(ctx context.Context) ([]contract.TemplateSummary, error) {
 	out := []contract.TemplateSummary{}
 
-	for name, tdir := range templateDirs(c.settings.Templates) {
+	for name, tdir := range templateDirs(c.settings.Get().Templates) {
 		t, report, loadErr := c.readTemplate(tdir, filepath.Join(tdir, template.FileName), template.TemplateMode)
 		if loadErr != nil {
 			return nil, loadErr
@@ -165,7 +166,7 @@ func (c *Core) summarize(
 			UsedBy:         users,
 			Seeded:         r.Seed.File != "" || r.Seed.Run != "",
 			ReadonlyRole:   r.ReadonlyRole,
-			Isolation:      isolationOf(r, c.defaultIsolation(r.Kind)),
+			Isolation:      isolationOf(r, defaultIsolation(c.settings.Get().Resources[r.Kind])),
 			Shareable:      r.Image == "" && c.canIsolate(r.Kind, contract.Database),
 			Image:          r.Image,
 			Shared: len(users) > 0 &&
@@ -178,13 +179,10 @@ func (c *Core) summarize(
 	return s
 }
 
-// defaultIsolation is what a resource of kind gets when lo new names none: this machine's default, else instance.
-func (c *Core) defaultIsolation(kind string) contract.Isolation {
-	if iso := contract.Isolation(c.settings.Resources[kind].Isolation); iso != "" {
-		return iso
-	}
-
-	return contract.Instance
+// defaultIsolation is what a resource gets when lo new names none: the default that the machine's settings for its
+// kind give, else instance.
+func defaultIsolation(machine config.ResourceDefaults) contract.Isolation {
+	return cmp.Or(contract.Isolation(machine.Isolation), contract.Instance)
 }
 
 // canIsolate says the provider of kind supports iso; false when no provider is installed for it.

@@ -8,7 +8,6 @@ import (
 	"maps"
 	"net"
 	"net/url"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,89 +21,15 @@ import (
 	"github.com/sanlilab/localspace/internal/core/state/db"
 )
 
-// proxySettings are the proxy part of the machine settings as they are now: SetProxy replaces them while the ui
-// module's core runs, and a core that watches config.yaml reads them again when the file changes.
+// proxySettings are the proxy part of the machine settings as they are now.
 func (c *Core) proxySettings() config.ProxySettings {
-	c.reloadProxySettings()
-
-	c.proxyMu.RLock()
-	defer c.proxyMu.RUnlock()
-
-	return c.settings.Proxy.WithDefaults()
+	return c.settings.Get().Proxy.WithDefaults()
 }
 
-// fileStamp tells one version of a file from another.
-type fileStamp struct {
-	modNanos, size int64
-}
-
-func stampOf(path string) fileStamp {
-	info, err := os.Stat(path)
-	if err != nil {
-		return fileStamp{}
-	}
-
-	return fileStamp{modNanos: info.ModTime().UnixNano(), size: info.Size()}
-}
-
-// watchConfig makes the core read the proxy and DNS settings from file again whenever it changes: a long-running core (lo ui
-// serve, lo mcp) then shows settings edited by hand or by another lo without a restart.
-func (c *Core) watchConfig(file string) {
-	c.proxyMu.Lock()
-	defer c.proxyMu.Unlock()
-
-	c.configFile, c.configStamp = file, stampOf(file)
-}
-
-// reloadProxySettings reads the proxy and DNS settings again when the watched config.yaml changed. A file that does not load,
-// such as one saved halfway through an edit, keeps the settings in force.
-func (c *Core) reloadProxySettings() {
-	c.proxyMu.RLock()
-	file, last := c.configFile, c.configStamp
-	c.proxyMu.RUnlock()
-
-	if file == "" {
-		return
-	}
-
-	now := stampOf(file)
-	if now == last {
-		return
-	}
-
-	s, err := config.LoadFile(file)
-
-	c.proxyMu.Lock()
-	defer c.proxyMu.Unlock()
-
-	c.configStamp = now
-	if err == nil {
-		c.settings.Proxy, c.settings.DNS = s.Proxy, s.DNS
-	}
-}
-
-func (c *Core) setProxySettings(p config.ProxySettings) {
-	c.proxyMu.Lock()
-	defer c.proxyMu.Unlock()
-
-	c.settings.Proxy = p
-}
-
-// dnsSettings are the DNS part of the machine settings as they are now, read again like the proxy's.
+// dnsSettings are the DNS part of the machine settings as they are now, with a list of domains that the caller may
+// change.
 func (c *Core) dnsSettings() config.DNSSettings {
-	c.reloadProxySettings()
-
-	c.proxyMu.RLock()
-	defer c.proxyMu.RUnlock()
-
-	return config.DNSSettings{Domains: slices.Clone(c.settings.DNS.Domains)}
-}
-
-func (c *Core) setDNSSettings(d config.DNSSettings) {
-	c.proxyMu.Lock()
-	defer c.proxyMu.Unlock()
-
-	c.settings.DNS = d
+	return config.DNSSettings{Domains: slices.Clone(c.settings.Get().DNS.Domains)}
 }
 
 // proxy returns the proxy the machine settings name.
@@ -276,7 +201,7 @@ func (c *Core) reserveProxyPorts(ctx context.Context, p contract.Proxy, move boo
 		return contract.ProxyPorts{}, err
 	}
 
-	lo, hi, err := port.ParseRange(c.settings.Ports)
+	lo, hi, err := port.ParseRange(c.settings.Get().Ports)
 	if err != nil {
 		return contract.ProxyPorts{}, err
 	}
@@ -522,7 +447,7 @@ func (c *Core) applyProxy(ctx context.Context, move bool) (int, error) {
 // fallBackFromPrivileged records the fallback ports in place of ports below 1024 that the proxy failed to start on,
 // and returns the ports to try again with; moved is false when no port was below 1024 or nothing could move.
 func (c *Core) fallBackFromPrivileged(ctx context.Context, ports contract.ProxyPorts) (contract.ProxyPorts, bool) {
-	lo, hi, err := port.ParseRange(c.settings.Ports)
+	lo, hi, err := port.ParseRange(c.settings.Get().Ports)
 	if err != nil {
 		return ports, false
 	}

@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/samber/do/v2"
@@ -34,32 +33,35 @@ type Module struct{}
 // Name implements [kernel.Module].
 func (Module) Name() string { return ServiceName }
 
-// Register provides the core and adds its commands.
+// Register provides the state and the core, and adds the core's commands.
 func (Module) Register(r *kernel.Registrar) error {
+	do.ProvideNamed(r.Injector(), state.ServiceName, func(i do.Injector) (*state.Store, error) {
+		home, err := config.EnsureHomeOf(i)
+		if err != nil {
+			return nil, err
+		}
+
+		return state.Open(context.Background(), filepath.Join(home, "localspace.db"))
+	})
 	do.ProvideNamed(r.Injector(), ServiceName, func(i do.Injector) (contract.Core, error) {
-		file, err := config.Path()
+		// The settings come first: a config.yaml that lo refuses stops it before it makes anything.
+		settings, err := config.LiveOf(i)
 		if err != nil {
 			return nil, err
 		}
 
-		settings, err := config.LoadFile(file)
+		home, err := config.HomeOf(i)
 		if err != nil {
 			return nil, err
 		}
 
-		home, err := config.EnsureHome()
-		if err != nil {
-			return nil, err
-		}
-
-		store, err := state.Open(context.Background(), filepath.Join(home, "localspace.db"))
+		store, err := do.InvokeNamed[*state.Store](i, state.ServiceName)
 		if err != nil {
 			return nil, err
 		}
 
 		c := New(settings, home, store, i)
 		c.notifier = desktopNotify
-		c.watchConfig(file)
 
 		if err = c.followMovedTemplates(context.Background()); err != nil {
 			return nil, err
@@ -82,16 +84,10 @@ func (Module) Register(r *kernel.Registrar) error {
 
 // Core implements [contract.Core].
 type Core struct {
-	settings config.Settings
-	// proxyMu guards settings.Proxy and settings.DNS, which SetProxy and the DNS domain commands replace, and the
-	// watched config file; read them through proxySettings and dnsSettings.
-	proxyMu sync.RWMutex
-	// configFile, when set, is config.yaml, whose proxy and dns sections are read again when configStamp no longer matches it.
-	configFile  string
-	configStamp fileStamp
-	home        string
-	store       *state.Store
-	i           do.Injector
+	settings *config.Live
+	home     string
+	store    *state.Store
+	i        do.Injector
 	// capacities caches each engine endpoint's capacity ("engine endpoint" → contract.Capacity).
 	capacities sync.Map
 	// remotes caches each repository's origin remote (repository directory → contract.Remote).
@@ -100,30 +96,16 @@ type Core struct {
 	reach sync.Map
 	// remoteWait is how long a start waits for a remote that a service depends on.
 	remoteWait time.Duration
-	// recording is whether usage is recorded: the settings' usage.record, as SetUsage last saved it.
-	recording atomic.Bool
 	// notifier shows a desktop notification; nil shows none, as in a core made for a test.
 	notifier func(ctx context.Context, text string)
 	// free is the memory the machine has available and what the filesystem of a path has free.
 	free func(ctx context.Context, path string) (uint64, uint64, error)
 }
 
-// New returns a core for the machine settings, keeping its files in home and its state in store; it reaches
-// engines, resources, secret stores and the proxy through the injector i.
-func New(settings config.Settings, home string, store *state.Store, i do.Injector) *Core {
-	c := &Core{settings: settings, home: home, store: store, i: i, free: hostFree, remoteWait: remoteWait}
-	c.recording.Store(settings.Usage.Records())
-
-	return c
-}
-
-// Shutdown closes the state; the kernel's injector calls it after every command.
-func (c *Core) Shutdown(ctx context.Context) error {
-	if c.store == nil {
-		return nil
-	}
-
-	return c.store.Shutdown(ctx)
+// New returns a core for the machine settings, keeping its files in home and its state in store, which whoever
+// opened it closes; it reaches engines, resources, secret stores and the proxy through the injector i.
+func New(settings *config.Live, home string, store *state.Store, i do.Injector) *Core {
+	return &Core{settings: settings, home: home, store: store, i: i, free: hostFree, remoteWait: remoteWait}
 }
 
 // ValidateTemplate implements [contract.Core].
@@ -195,7 +177,9 @@ func (c *Core) findTemplate(name string) (string, error) {
 
 	var found []string
 
-	for _, dir := range c.settings.Templates {
+	dirs := c.settings.Get().Templates
+
+	for _, dir := range dirs {
 		candidate := filepath.Join(dir, name)
 
 		_, err := os.Stat(filepath.Join(candidate, template.FileName))
@@ -214,7 +198,7 @@ func (c *Core) findTemplate(name string) (string, error) {
 			contract.NotFound,
 			"no template %q in %s",
 			name,
-			strings.Join(c.settings.Templates, ", "),
+			strings.Join(dirs, ", "),
 		)
 	case 1:
 		return found[0], nil

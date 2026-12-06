@@ -31,7 +31,7 @@ func TestTemplateInTwoDirectoriesIsRefused(t *testing.T) {
 		}
 	}
 
-	_, err := core.New(config.Settings{Templates: []string{team, local}}, "", nil, nil).
+	_, err := core.New(config.Fixed(config.Settings{Templates: []string{team, local}}), "", nil, nil).
 		ValidateTemplate(t.Context(), "shopping")
 
 	var e *contract.Error

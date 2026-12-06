@@ -475,6 +475,9 @@ func (c *Core) planResource(
 		return err
 	}
 
+	// Read once, so that the isolation and the server are of one version of the settings.
+	machine := c.settings.Get().Resources[r.Kind]
+
 	switch {
 	case r.Image != "" && iso == contract.Database:
 		return contract.Errorf(contract.Invalid,
@@ -483,7 +486,7 @@ func (c *Core) planResource(
 	case r.Image != "":
 		iso = contract.Instance
 	case iso == "":
-		iso = c.defaultIsolation(r.Kind)
+		iso = defaultIsolation(machine)
 	}
 
 	if !slices.Contains(provider.Isolations(), iso) {
@@ -492,7 +495,7 @@ func (c *Core) planResource(
 
 	server := ""
 	if iso == contract.Database {
-		server = c.settings.Resources[r.Kind].Server
+		server = machine.Server
 	}
 
 	plan.resources = append(plan.resources, db.InsertResourceParams{
@@ -526,9 +529,11 @@ type pinnedEngine struct {
 // pinEngine returns the engine the machine settings choose for kind, with its current endpoint, refusing an engine
 // that is not installed or does not run kind.
 func (c *Core) pinEngine(ctx context.Context, kind contract.RunKind) (pinnedEngine, error) {
-	name := c.settings.Engines.Container
+	engines := c.settings.Get().Engines
+
+	name := engines.Container
 	if kind == contract.RunProcess {
-		name = c.settings.Engines.Process
+		name = engines.Process
 	}
 
 	if name == "" {

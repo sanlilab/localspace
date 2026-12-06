@@ -30,13 +30,12 @@ func TestProxySettingsFollowTheConfigFile(t *testing.T) {
 
 	write("proxy:\n  domain: one\n")
 
-	settings, err := config.LoadFile(file)
+	settings, err := config.Open(file)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	c := New(settings, t.TempDir(), nil, nil)
-	c.watchConfig(file)
 
 	for _, step := range []struct{ content, want string }{
 		{"proxy:\n  domain: second\n", "second"},
@@ -106,10 +105,10 @@ func TestAStoppedProxyLeavesTheFallbackPortsForTheConfiguredOnes(t *testing.T) {
 		}
 	}
 
-	c := New(config.Settings{
+	c := New(config.Fixed(config.Settings{
 		Ports: "21000-21999",
 		Proxy: config.ProxySettings{HTTPPort: configured.HTTP, HTTPSPort: configured.HTTPS},
-	}, t.TempDir(), store, nil)
+	}), t.TempDir(), store, nil)
 
 	running := statusProxy{status: contract.ProxyStatus{State: contract.UnitRunning, Ports: fallback}}
 

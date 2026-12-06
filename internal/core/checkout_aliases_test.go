@@ -102,7 +102,6 @@ type aliasShop struct {
 
 const ssoAlias = "sso.acme.com"
 
-// newAliasShop needs XDG_CONFIG_HOME in a temporary directory, which the domains it approves go to.
 func newAliasShop(t *testing.T) *aliasShop {
 	t.Helper()
 
@@ -193,7 +192,7 @@ func (s *aliasShop) wantAlias(name string) {
 // An alias is a fixed name such as an SSO callback origin: every workspace keeps its own URL, and a checkout points
 // the alias at one of them, taking it from the one that had it without stopping that one.
 func TestCheckoutMovesAnAliasWithoutStoppingItsHolder(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Parallel()
 
 	s := newAliasShop(t)
 
@@ -234,7 +233,7 @@ func TestCheckoutMovesAnAliasWithoutStoppingItsHolder(t *testing.T) {
 // A full checkout moves the template's port with the alias, the workspace lists the alias it holds, and a release
 // frees both.
 func TestCheckoutMovesThePortWithTheAliasAndReleaseFreesBoth(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Parallel()
 
 	s := newAliasShop(t)
 
@@ -278,7 +277,7 @@ func TestCheckoutMovesThePortWithTheAliasAndReleaseFreesBoth(t *testing.T) {
 
 // A removed workspace frees the aliases it holds.
 func TestRemovingAWorkspaceFreesItsAlias(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Parallel()
 
 	s := newAliasShop(t)
 

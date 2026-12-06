@@ -30,7 +30,12 @@ func noticeAfter(w io.Writer) func(context.Context, kernel.Done) {
 			return
 		}
 
-		if settings, err := config.Load(); err != nil || !settings.Updates.Checks() {
+		file, err := config.Path()
+		if err != nil {
+			return
+		}
+
+		if settings, loadErr := config.LoadFile(file); loadErr != nil || !settings.Updates.Checks() {
 			return
 		}
 

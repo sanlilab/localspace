@@ -49,7 +49,7 @@ func TestTheConfigurationMovesIntoTheHome(t *testing.T) {
 		t.Fatalf("relocate: moved %v, %v", moved, err)
 	}
 
-	settings, err := config.Load()
+	settings, err := config.LoadFile(filepath.Join(home, ".localspace", "config.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}

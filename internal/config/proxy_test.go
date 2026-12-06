@@ -12,13 +12,9 @@ import (
 
 // The settings page rewrites only the proxy section: the rest of config.yaml, comments included, is the user's.
 func TestSaveProxyKeepsTheRestOfTheFile(t *testing.T) {
-	cfg := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", cfg)
+	t.Parallel()
 
-	file := filepath.Join(cfg, "localspace", "config.yaml")
-	if err := os.MkdirAll(filepath.Dir(file), 0o750); err != nil {
-		t.Fatal(err)
-	}
+	file := filepath.Join(t.TempDir(), "config.yaml")
 
 	before := "# my machine\nengines:\n  container: docker # keep\nproxy:\n  http_port: 9000\nports: 21000-21999\n"
 	if err := os.WriteFile(file, []byte(before), 0o600); err != nil {
@@ -26,11 +22,11 @@ func TestSaveProxyKeepsTheRestOfTheFile(t *testing.T) {
 	}
 
 	want := config.ProxySettings{Domain: "test", HTTPS: true}.WithDefaults()
-	if err := config.SaveProxy(want); err != nil {
+	if err := open(t, file).SaveProxy(want); err != nil {
 		t.Fatal(err)
 	}
 
-	got, err := config.Load()
+	got, err := config.LoadFile(file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,22 +46,26 @@ func TestSaveProxyKeepsTheRestOfTheFile(t *testing.T) {
 }
 
 // Saving one section must not undo another saved meanwhile: a proxy save that read mcp.enabled before the MCP
-// switch turned it on would otherwise write the old value back, and the switch would silently not hold.
+// switch turned it on would otherwise write the old value back, and the switch would silently not hold. Each save
+// is by a lo of its own, as the dashboard's and the command line's are.
 func TestConcurrentSavesKeepEachOthersSections(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Parallel()
 
+	file := filepath.Join(t.TempDir(), "config.yaml")
 	proxy := config.ProxySettings{Domain: "test", HTTPS: true}.WithDefaults()
 
 	var wg sync.WaitGroup
 
 	for range 20 {
+		one, other := open(t, file), open(t, file)
+
 		wg.Go(func() {
-			if err := config.SaveProxy(proxy); err != nil {
+			if err := one.SaveProxy(proxy); err != nil {
 				t.Error(err)
 			}
 		})
 		wg.Go(func() {
-			if err := config.SaveMCP(config.MCPSettings{Enabled: true}); err != nil {
+			if err := other.SaveMCP(config.MCPSettings{Enabled: true}); err != nil {
 				t.Error(err)
 			}
 		})
@@ -73,7 +73,7 @@ func TestConcurrentSavesKeepEachOthersSections(t *testing.T) {
 
 	wg.Wait()
 
-	got, err := config.Load()
+	got, err := config.LoadFile(file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,23 +85,19 @@ func TestConcurrentSavesKeepEachOthersSections(t *testing.T) {
 
 // HTTPS is the default only when config.yaml does not mention it: a file that says https: false keeps HTTP.
 func TestHTTPSDefaultsOnUnlessTheFileSaysOff(t *testing.T) {
-	cfg := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", cfg)
+	t.Parallel()
 
-	if s, err := config.Load(); err != nil || !s.Proxy.HTTPS {
+	file := filepath.Join(t.TempDir(), "config.yaml")
+
+	if s, err := config.LoadFile(file); err != nil || !s.Proxy.HTTPS {
 		t.Fatalf("no config.yaml: https=%v err=%v, want true", s.Proxy.HTTPS, err)
-	}
-
-	file := filepath.Join(cfg, "localspace", "config.yaml")
-	if err := os.MkdirAll(filepath.Dir(file), 0o750); err != nil {
-		t.Fatal(err)
 	}
 
 	if err := os.WriteFile(file, []byte("proxy:\n  https: false\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	if s, err := config.Load(); err != nil || s.Proxy.HTTPS {
+	if s, err := config.LoadFile(file); err != nil || s.Proxy.HTTPS {
 		t.Fatalf("https: false: https=%v err=%v, want false", s.Proxy.HTTPS, err)
 	}
 }

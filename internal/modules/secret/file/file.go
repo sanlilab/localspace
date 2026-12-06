@@ -28,8 +28,8 @@ const (
 
 // Module plugs the store and its doctor check into the kernel.
 func Module() kernel.Module {
-	return kernel.ProvideLazy(ServiceName, func(do.Injector) (contract.Secret, error) {
-		home, err := config.Home()
+	return kernel.ProvideLazy(ServiceName, func(i do.Injector) (contract.Secret, error) {
+		home, err := config.HomeOf(i)
 		if err != nil {
 			return nil, err
 		}
@@ -38,8 +38,8 @@ func Module() kernel.Module {
 	}, kernel.WithCheck("permissions", checkPermissions))
 }
 
-func checkPermissions(context.Context, do.Injector) error {
-	home, err := config.Home()
+func checkPermissions(_ context.Context, i do.Injector) error {
+	home, err := config.HomeOf(i)
 	if err != nil {
 		return err
 	}

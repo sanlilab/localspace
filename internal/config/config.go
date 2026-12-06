@@ -252,51 +252,50 @@ func defaultHome() (string, error) {
 	return filepath.Join(home, ".localspace"), nil
 }
 
-// EnsureHome creates [Home], readable by the user only, and returns it.
-func EnsureHome() (string, error) {
-	home, err := Home()
-	if err != nil {
-		return "", err
+// makeHome creates the localspace home at home, readable by the user only, unless it is there.
+func makeHome(home string) error {
+	if err := os.MkdirAll(home, homeMode); err != nil {
+		return fmt.Errorf("create %s: %w", home, err)
 	}
 
-	if err = os.MkdirAll(home, homeMode); err != nil {
-		return "", fmt.Errorf("create %s: %w", home, err)
-	}
-
-	return home, nil
-}
-
-// Load reads config.yaml from Dir; see [LoadFile].
-func Load() (Settings, error) {
-	file, err := Path()
-	if err != nil {
-		return Settings{}, err
-	}
-
-	return LoadFile(file)
+	return nil
 }
 
 // LoadFile reads the settings file at file. A missing file means the defaults; template directories default to
 // templates beside it, and a leading ~/ in them is the home directory.
 func LoadFile(file string) (Settings, error) {
+	text, err := read(file)
+	if err != nil {
+		return Settings{}, err
+	}
+
+	return parse(file, text)
+}
+
+// read is the content of the settings file at file; none when there is no file.
+func read(file string) ([]byte, error) {
+	text, err := os.ReadFile(file)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("read %s: %w", file, err)
+	}
+
+	return text, nil
+}
+
+// parse is the settings that text gives, the content of the settings file at file; see [LoadFile]. No text sets
+// nothing, which means the defaults.
+func parse(file string, text []byte) (Settings, error) {
 	dir := filepath.Dir(file)
 
 	// Decoding keeps what the file does not set, so the defaults that are not zero values go in first.
 	s := Settings{Proxy: ProxySettings{HTTPS: DefaultHTTPS}}
 
-	src, err := os.ReadFile(file)
+	dec := yaml.NewDecoder(bytes.NewReader(text))
+	dec.KnownFields(true)
 
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-	case err != nil:
-		return Settings{}, fmt.Errorf("read %s: %w", file, err)
-	default:
-		dec := yaml.NewDecoder(bytes.NewReader(src))
-		dec.KnownFields(true)
-
-		if decErr := dec.Decode(&s); decErr != nil && !errors.Is(decErr, io.EOF) {
-			return Settings{}, contract.Errorf(contract.Invalid, "%s: %w", file, decErr)
-		}
+	err := dec.Decode(&s)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return Settings{}, contract.Errorf(contract.Invalid, "%s: %w", file, err)
 	}
 
 	if s.UI.Port == 0 {

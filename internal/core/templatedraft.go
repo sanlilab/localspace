@@ -109,11 +109,12 @@ func (c *Core) draftTarget(name string, req draftRequest) (string, error) {
 		return "", contract.Errorf(contract.Invalid, "%q is not a template name", name)
 	}
 
-	if len(c.settings.Templates) == 0 {
+	dirs := c.settings.Get().Templates
+	if len(dirs) == 0 {
 		return "", contract.Errorf(contract.Invalid, "no template directory in the settings (templates:)")
 	}
 
-	for i, dir := range c.settings.Templates {
+	for i, dir := range dirs {
 		file := filepath.Join(dir, name, template.FileName)
 
 		_, err := os.Stat(file)
@@ -130,7 +131,7 @@ func (c *Core) draftTarget(name string, req draftRequest) (string, error) {
 		}
 	}
 
-	return filepath.Join(c.settings.Templates[0], name), nil
+	return filepath.Join(dirs[0], name), nil
 }
 
 func writeTemplate(dir string, src []byte) error {

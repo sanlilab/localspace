@@ -351,7 +351,7 @@ func (c *Core) prepareUp(ctx context.Context, l *loaded) error {
 
 // allocatePorts gives every unit of l that listens its host port.
 func (c *Core) allocatePorts(ctx context.Context, l *loaded) error {
-	lo, hi, err := port.ParseRange(c.settings.Ports)
+	lo, hi, err := port.ParseRange(c.settings.Get().Ports)
 	if err != nil {
 		return err
 	}

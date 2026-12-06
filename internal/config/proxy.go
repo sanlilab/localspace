@@ -162,43 +162,16 @@ const (
 	yamlIndent     = 2
 )
 
-// SaveProxy writes p as the proxy section of the settings file and keeps every other section, with its comments.
-func SaveProxy(p ProxySettings) error { return saveSection("proxy", p) }
-
-// SaveMCP writes m as the mcp section of the settings file and keeps every other section, with its comments.
-func SaveMCP(m MCPSettings) error { return saveSection("mcp", m) }
-
-// SaveDNS writes d as the dns section of the settings file and keeps every other section, with its comments.
-func SaveDNS(d DNSSettings) error { return saveSection("dns", d) }
-
-// SaveUsage writes u as the usage section of the settings file and keeps every other section, with its comments.
-func SaveUsage(u UsageSettings) error { return saveSection("usage", u) }
-
-// SaveNotify writes n as the notify section of the settings file and keeps every other section, with its comments.
-func SaveNotify(n NotifySettings) error { return saveSection("notify", n) }
-
-// SaveContextPattern writes pattern as the context_pattern key of the settings file and keeps every other section,
-// with its comments.
-func SaveContextPattern(pattern string) error { return saveSection("context_pattern", pattern) }
-
-// SaveDirs writes d as the dirs section of the settings file and keeps every other section, with its comments.
-func SaveDirs(d DirSettings) error { return saveSection("dirs", d) }
-
-// saveSection writes v as the top-level key of the settings file, keeping the rest of it. A lock beside the file
-// holds from the read to the rename, across processes: two writers of different sections (the proxy settings, the
-// MCP switch) would otherwise each write back the other's section as it read it, undoing the other's change.
-func saveSection(key string, v any) error {
-	file, err := Path()
-	if err != nil {
-		return err
-	}
-
-	if err = os.MkdirAll(filepath.Dir(file), configDirMode); err != nil {
+// saveSection writes v as the top-level key of the settings file at file, keeping the rest of it. A lock beside the
+// file holds from the read to the rename, across processes: two writers of different sections (the proxy settings,
+// the MCP switch) would otherwise each write back the other's section as it read it, undoing the other's change.
+func saveSection(file, key string, v any) error {
+	if err := os.MkdirAll(filepath.Dir(file), configDirMode); err != nil {
 		return fmt.Errorf("create %s: %w", filepath.Dir(file), err)
 	}
 
 	lock := flock.New(file + ".lock")
-	if err = lock.Lock(); err != nil {
+	if err := lock.Lock(); err != nil {
 		return fmt.Errorf("lock %s: %w", file, err)
 	}
 

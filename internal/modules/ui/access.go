@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/samber/do/v2"
 	"github.com/spf13/cobra"
 
 	"github.com/sanlilab/localspace/internal/contract"
@@ -23,7 +24,7 @@ type codeResult struct {
 	URLs []string `json:"urls"`
 }
 
-func codeCommand(port *int) *cobra.Command {
+func codeCommand(i do.Injector, port *int) *cobra.Command {
 	return &cobra.Command{
 		Use:   "code",
 		Short: "Print a sign-in address for the dashboard on a different machine, with a code that works one time for 5 minutes",
@@ -32,12 +33,12 @@ func codeCommand(port *int) *cobra.Command {
 			func(cmd *cobra.Command, _ []string) (codeResult, error) {
 				var c SignInCode
 
-				local, err := adminCall(cmd.Context(), *port, http.MethodPost, "codes", &c)
+				local, err := adminCall(cmd.Context(), i, *port, http.MethodPost, "codes", &c)
 				if err != nil {
 					return codeResult{}, err
 				}
 
-				set, err := uiSettings(*port)
+				set, err := uiSettings(i, *port)
 				if err != nil {
 					return codeResult{}, err
 				}
@@ -66,7 +67,7 @@ func codeCommand(port *int) *cobra.Command {
 	}
 }
 
-func sessionsCommand(port *int) *cobra.Command {
+func sessionsCommand(i do.Injector, port *int) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "sessions",
 		Short: "List the browsers that are signed in to the dashboard",
@@ -74,7 +75,7 @@ func sessionsCommand(port *int) *cobra.Command {
 		RunE: kernel.Handle(
 			func(cmd *cobra.Command, _ []string) ([]SessionInfo, error) {
 				var list []SessionInfo
-				_, err := adminCall(cmd.Context(), *port, http.MethodGet, "sessions", &list)
+				_, err := adminCall(cmd.Context(), i, *port, http.MethodGet, "sessions", &list)
 
 				return list, err
 			},
@@ -100,7 +101,7 @@ func sessionsCommand(port *int) *cobra.Command {
 				}
 
 				var r removed
-				_, err := adminCall(cmd.Context(), *port, http.MethodDelete, path, &r)
+				_, err := adminCall(cmd.Context(), i, *port, http.MethodDelete, path, &r)
 
 				return r, err
 			},
@@ -130,7 +131,7 @@ func writeSessions(w io.Writer, list []SessionInfo) error {
 	return tw.Flush()
 }
 
-func tokenCommand(port *int) *cobra.Command {
+func tokenCommand(i do.Injector, port *int) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "token",
 		Short: "Work with the token that lo ui uses to sign in on this machine",
@@ -144,7 +145,7 @@ func tokenCommand(port *int) *cobra.Command {
 		RunE: kernel.Handle(
 			func(cmd *cobra.Command, _ []string) (health, error) {
 				var h health
-				_, err := adminCall(cmd.Context(), *port, http.MethodPost, "token", &h)
+				_, err := adminCall(cmd.Context(), i, *port, http.MethodPost, "token", &h)
 
 				return h, err
 			},
@@ -161,8 +162,8 @@ func tokenCommand(port *int) *cobra.Command {
 
 // adminCall starts lo ui serve unless it runs, then calls its admin route path with the install token and decodes
 // the answer into out; it returns the server's loopback URL.
-func adminCall(ctx context.Context, port int, method, path string, out any) (string, error) {
-	base, files, err := ensureServer(ctx, port)
+func adminCall(ctx context.Context, i do.Injector, port int, method, path string, out any) (string, error) {
+	base, files, err := ensureServer(ctx, i, port)
 	if err != nil {
 		return base, err
 	}

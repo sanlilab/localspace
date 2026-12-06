@@ -403,7 +403,7 @@ func (c *Core) resolveSecret(ctx context.Context, path string) (string, error) {
 
 // secrets returns the secret store the machine settings name.
 func (c *Core) secrets() (contract.Secret, error) {
-	name := c.settings.Secrets
+	name := c.settings.Get().Secrets
 	if name == "" {
 		name = defaultSecrets
 	}

@@ -47,14 +47,19 @@ func Module() kernel.Module {
 	return kernel.Provide[contract.Resource](ServiceName, Resource{}, kernel.WithCheck("psql", checkPsql))
 }
 
-func checkPsql(context.Context, do.Injector) error {
-	settings, err := config.Load()
-	if err != nil || settings.Resources["postgres"].Server == "" {
-		return err // seeds on a server localspace runs are loaded with that server's own psql
+func checkPsql(_ context.Context, i do.Injector) error {
+	settings, err := config.LiveOf(i)
+	if err != nil {
+		return err
+	}
+
+	server := settings.Get().Resources["postgres"].Server
+	if server == "" {
+		return nil // seeds on a server localspace runs are loaded with that server's own psql
 	}
 
 	if _, err = exec.LookPath("psql"); err != nil {
-		return fmt.Errorf("psql is needed to seed databases on %s: %w", settings.Resources["postgres"].Server, err)
+		return fmt.Errorf("psql is needed to seed databases on %s: %w", server, err)
 	}
 
 	return nil
