@@ -40,6 +40,7 @@ type Kernel struct {
 	opts     Options
 	injector *do.RootScope
 	modules  []*registered
+	own      []*cobra.Command // the kernel's commands
 	root     *cobra.Command
 	asJSON   bool // --json, parsed by root
 
@@ -76,6 +77,8 @@ func New(opts Options, modules ...Module) (*Kernel, error) {
 	k.current = kernelOwner
 	do.ProvideNamedValue(k.injector, VersionService, buildVersion(opts.Version))
 	k.current = ""
+
+	k.own = []*cobra.Command{k.versionCommand(), k.moduleCommand(), k.doctorCommand()}
 
 	if err := k.register(modules); err != nil {
 		return nil, err
@@ -180,7 +183,7 @@ func (k *Kernel) register(modules []Module) error {
 
 		seen[name] = true
 
-		reg := &Registrar{injector: k.injector}
+		reg := &Registrar{injector: k.injector, claimed: k.claimed()}
 		if err := k.registerOne(m, reg); err != nil {
 			return err
 		}

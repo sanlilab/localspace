@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"os"
 	"path"
@@ -35,18 +36,21 @@ type host struct {
 	injector do.Injector
 	// builtins are the services the built-in modules provide, which no plugin may provide.
 	builtins map[string]bool
+	// commands are the commands lo had when the plugins registered, with `lo plugin`, which no plugin may add.
+	commands map[string]bool
 
 	mu      sync.Mutex
 	plugins []*process
 }
 
 // List implements [contract.Plugins]: the plugins in the directory now, providing what one installed by another lo
-// process, such as `lo plugin install` beside `lo ui serve`, declares.
+// process, such as `lo plugin install` beside `lo ui serve`, declares. The list is where the problem of a plugin
+// shows, so it starts again the ones that were broken, in case what broke them is fixed.
 func (h *host) List(ctx context.Context) ([]contract.Plugin, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	if err := h.sync(); err != nil {
+	if err := h.sync(true); err != nil {
 		return nil, err
 	}
 
@@ -75,34 +79,28 @@ func (h *host) users(ctx context.Context) (map[string][]string, error) {
 	return u.ProviderUsers(ctx) //nolint:wrapcheck // the core's errors name what failed
 }
 
-// sync reads the plugins directory again and provides what a plugin that is new or changed since declares, unless
-// it collides with something; a plugin that collides is listed, and refused when lo next starts.
-func (h *host) sync() error {
-	found, err := discover(h.dir, h.env)
+// sync reads the plugins directory again and settles the plugins that are new or changed since; retry also starts
+// again the ones that were broken.
+func (h *host) sync(retry bool) error {
+	found, err := discover(h.dir, h.env, retry)
 	if err != nil {
 		return err
 	}
 
 	for i, f := range found {
-		old := h.byName(f.name)
-		if old != nil && old.desc.ModTime.Equal(f.desc.ModTime) && old.desc.Size == f.desc.Size {
+		if old := h.byName(f.name); old != nil && old.desc.same(f.desc) {
 			found[i] = old
-
-			continue
-		}
-
-		if h.collides(f.name, f.desc) == nil {
-			h.activate(f, old)
 		}
 	}
 
-	for _, gone := range h.plugins {
-		if !slices.ContainsFunc(found, func(p *process) bool { return p.name == gone.name }) {
-			h.unbind(gone)
+	for _, old := range h.plugins {
+		if !slices.Contains(found, old) {
+			h.unbind(old)
 		}
 	}
 
 	h.plugins = found
+	h.settle()
 
 	return nil
 }
@@ -117,56 +115,77 @@ func (h *host) byName(name string) *process {
 	return nil
 }
 
-// activate provides p's providers in place of what old, an earlier copy of the plugin, provided.
-func (h *host) activate(p, old *process) {
-	if old != nil {
-		h.unbind(old)
-	}
+// settle decides, for each plugin that lo does not use yet, whether it can, and provides what the ones it can use
+// declare. A plugin that is broken, or that conflicts with lo or with another installed plugin, is left out with
+// its problem. Two plugins that claim the same thing are both left out, rather than one silently winning; a plugin
+// that lo uses already keeps what it provides when another one claims it later.
+func (h *host) settle() {
+	for _, p := range h.plugins {
+		if p.used {
+			continue
+		}
 
-	for _, pr := range p.desc.Provides {
-		_ = bind(h.injector, p, pr)
+		if p.problem = p.desc.Broken; p.problem == "" {
+			p.problem = h.conflict(p.name, p.desc)
+		}
+
+		if p.problem != "" {
+			continue
+		}
+
+		for _, pr := range p.desc.Provides {
+			binder(pr.Point)(h.injector, p, pr)
+		}
+
+		p.used = true
 	}
 }
 
 // unbind withdraws p's providers, if it provides them, and stops its process, so a command that needs one says it
 // is not installed.
 func (h *host) unbind(p *process) {
-	if p.bound {
+	if p.used {
 		for _, pr := range p.desc.Provides {
 			_ = do.ShutdownNamed(h.injector, pr.service())
 		}
 
-		p.bound = false
+		p.used = false
 	}
 
 	_ = p.Shutdown(context.Background())
 }
 
-// bind provides pr of plugin p, replacing an earlier binding of the same service.
-func bind(i do.Injector, p *process, pr provided) error {
-	p.bound = true
-	service := pr.service()
-
-	switch pr.Point {
+// binder returns what provides pr of plugin p as the service that the core invokes, replacing an earlier binding of
+// that service; nil when this lo has no extension point called point.
+func binder(point string) func(i do.Injector, p *process, pr provided) {
+	switch point {
 	case sdk.PointEngine:
-		do.OverrideNamedValue[contract.Engine](i, service, &remoteEngine{p: p, name: pr.Name})
+		return func(i do.Injector, p *process, pr provided) {
+			do.OverrideNamedValue[contract.Engine](i, pr.service(), &remoteEngine{p: p, name: pr.Name})
+		}
 	case sdk.PointResource:
-		do.OverrideNamedValue[contract.Resource](i, service, &remoteResource{p: p, name: pr.Name})
+		return func(i do.Injector, p *process, pr provided) {
+			do.OverrideNamedValue[contract.Resource](i, pr.service(), &remoteResource{p: p, name: pr.Name})
+		}
 	case sdk.PointSecret:
-		do.OverrideNamedValue[contract.Secret](i, service, &remoteSecret{p: p, name: pr.Name})
+		return func(i do.Injector, p *process, pr provided) {
+			do.OverrideNamedValue[contract.Secret](i, pr.service(), &remoteSecret{p: p, name: pr.Name})
+		}
 	case sdk.PointProxy:
-		do.OverrideNamedValue[contract.Proxy](i, service, &remoteProxy{p: p, name: pr.Name})
+		return func(i do.Injector, p *process, pr provided) {
+			do.OverrideNamedValue[contract.Proxy](i, pr.service(), &remoteProxy{p: p, name: pr.Name})
+		}
 	case sdk.PointTool:
-		for _, t := range p.desc.Tools {
-			if t.Name == pr.Name {
-				do.OverrideNamedValue[contract.Tool](i, service, &remoteTool{p: p, spec: contract.ToolSpec(t)})
+		return func(i do.Injector, p *process, pr provided) {
+			for _, t := range p.desc.Tools {
+				if t.Name == pr.Name {
+					do.OverrideNamedValue[contract.Tool](i, pr.service(), &remoteTool{p: p, spec: contract.ToolSpec(t)})
+				}
 			}
 		}
 	default:
-		return fmt.Errorf("plugin %s provides %s, which is no extension point", p.path, service)
+		return nil
 	}
-
-	return nil
 }
 
 // Install implements [contract.Plugins]: an official plugin by name from the GitHub release of lo's version, or a
@@ -214,7 +233,7 @@ func (h *host) Install(ctx context.Context, req contract.PluginInstall) (contrac
 }
 
 // put writes the binary into the plugins directory as lo-plugin-<name> once it checks out: its sha256 matches sum
-// (when given), it answers localspace's handshake, and nothing else provides what it provides or has its commands.
+// (when given), it answers localspace's handshake, and nothing keeps lo from using it, as [host.conflict] tells.
 // The binary replaces an earlier one by rename, so a running copy of the old one, such as the pm2 plugin's shim,
 // keeps its file. Then its providers are provided.
 func (h *host) put(ctx context.Context, name string, body io.Reader, sum string) (contract.Plugin, error) {
@@ -260,8 +279,9 @@ func (h *host) put(ctx context.Context, name string, body io.Reader, sum string)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	if err = h.collides(name, d); err != nil {
-		return contract.Plugin{}, err
+	if conflict := h.conflict(name, d); conflict != "" {
+		return contract.Plugin{}, contract.Errorf(contract.Conflict, "plugin %s %s; nothing was installed", name,
+			conflict)
 	}
 
 	final := filepath.Join(h.dir, filePrefix+name)
@@ -273,11 +293,14 @@ func (h *host) put(ctx context.Context, name string, body io.Reader, sum string)
 		d.ModTime, d.Size = info.ModTime(), info.Size()
 	}
 
-	p.path, p.desc = final, d
-	old := h.byName(name)
-	h.activate(p, old)
+	if old := h.byName(name); old != nil {
+		h.unbind(old)
+		h.plugins = slices.DeleteFunc(h.plugins, func(q *process) bool { return q == old })
+	}
 
-	h.plugins = append(slices.DeleteFunc(h.plugins, func(q *process) bool { return q == old }), p)
+	p.path, p.desc = final, d
+	h.plugins = append(h.plugins, p)
+	h.settle()
 
 	users, err := h.users(ctx)
 	if err != nil {
@@ -287,63 +310,73 @@ func (h *host) put(ctx context.Context, name string, body io.Reader, sum string)
 	return infoOf(p, users), nil
 }
 
-// collides refuses a plugin that provides what a built-in or another installed plugin provides, or that adds a
-// command lo already has: lo would not start with both, so not even to remove the plugin.
-func (h *host) collides(name string, d description) error {
+// conflict says what keeps lo from using a plugin called name that declares d: a provider that lo has built in,
+// that another installed plugin provides too, or of an extension point that this lo does not have, or a command
+// that lo or another installed plugin has. It is empty when nothing does. Another plugin counts whether lo uses it
+// or not, so two that claim the same thing both conflict.
+func (h *host) conflict(name string, d description) string {
 	for _, pr := range d.Provides {
 		service := pr.service()
-		if h.builtins[service] {
-			return contract.Errorf(
-				contract.Conflict,
-				"plugin %s provides %s, which lo has built in; nothing was installed",
-				name,
-				service,
-			)
+
+		switch {
+		case binder(pr.Point) == nil:
+			return fmt.Sprintf("provides %s, which is no extension point of this lo", service)
+		case h.builtins[service]:
+			return fmt.Sprintf("provides %s, which lo has built in", service)
 		}
 
 		for _, other := range h.plugins {
 			if other.name != name && slices.Contains(other.desc.Provides, pr) {
-				return contract.Errorf(contract.Conflict,
-					"plugin %s provides %s, which the installed %s provides too; nothing was installed", name, service,
-					other.path)
+				return fmt.Sprintf("provides %s, which the installed plugin %s provides too", service, other.name)
 			}
 		}
 	}
 
-	taken := h.commandsBesides(name)
+	taken, own := h.commandsOfLo(name), map[string]bool{}
 
 	for _, c := range d.Commands {
-		if use := commandName(c.Use); taken[use] {
-			return contract.Errorf(contract.Conflict,
-				"plugin %s adds the command %q, which lo already has; nothing was installed", name, use)
+		use := commandName(c.Use)
+
+		if own[use] {
+			return fmt.Sprintf("adds the command %q twice", use)
+		}
+
+		own[use] = true
+
+		for _, other := range h.plugins {
+			if other.name != name && other.addsCommand(use) {
+				return fmt.Sprintf("adds the command %q, which the installed plugin %s adds too", use, other.name)
+			}
+		}
+
+		if taken[use] {
+			return fmt.Sprintf("adds the command %q, which lo already has", use)
 		}
 	}
 
-	return nil
+	return ""
 }
 
-// commandsBesides is every command name and alias of lo and of the installed plugins, but those of the plugin name,
-// which the new one replaces.
-func (h *host) commandsBesides(name string) map[string]bool {
+// commandsOfLo is every command name and alias that lo has apart from what the plugin called name added to it.
+func (h *host) commandsOfLo(name string) map[string]bool {
 	taken := map[string]bool{}
 
+	// Once lo has started, the kernel knows every command it has: lo's own, with those of modules registered after
+	// this one, and those that the plugins added when lo started.
 	if names, err := do.InvokeNamed[kernel.Commands](h.injector, kernel.CommandsService); err == nil {
 		for _, n := range names {
 			taken[n] = true
 		}
 	}
 
-	for _, p := range h.plugins {
-		for _, c := range p.desc.Commands {
-			taken[commandName(c.Use)] = true
-		}
-	}
-
+	// Among those, the ones that the plugin itself added are free: a new copy of it replaces them.
 	if p := h.byName(name); p != nil {
 		for _, c := range p.desc.Commands {
 			delete(taken, commandName(c.Use))
 		}
 	}
+
+	maps.Copy(taken, h.commands)
 
 	return taken
 }
@@ -357,17 +390,14 @@ func commandName(use string) string {
 
 // Remove implements [contract.Plugins]: the binary is deleted and its providers are withdrawn. A plugin something
 // still runs on, or whose resources something still has, is refused: a workspace keeps the engine it was created
-// with, so it would be left unable to start or stop.
+// with, so it would be left unable to start or stop. Any file that the list shows is removed by the name the list
+// gives it, whether lo uses it or not.
 func (h *host) Remove(ctx context.Context, name string) (contract.Plugin, error) {
-	if !pluginName.MatchString(name) {
-		return contract.Plugin{}, contract.Errorf(contract.Invalid, "%q is no plugin name", name)
-	}
-
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
 	// A plugin another lo process installed is known once the directory is read again.
-	if err := h.sync(); err != nil {
+	if err := h.sync(false); err != nil {
 		return contract.Plugin{}, err
 	}
 
@@ -391,22 +421,52 @@ func (h *host) Remove(ctx context.Context, name string) (contract.Plugin, error)
 		return contract.Plugin{}, fmt.Errorf("remove %s: %w", p.path, err)
 	}
 
+	info := infoOf(p, nil)
+
 	h.unbind(p)
 	h.plugins = slices.DeleteFunc(h.plugins, func(q *process) bool { return q == p })
+	// A plugin that only conflicted with this one is used from now on.
+	h.settle()
 
-	return infoOf(p, nil), nil
+	return info, nil
 }
 
-// infoOf is what the dashboard and `lo plugin ls` show of p, with what uses its providers.
+func (h *host) doctorCheck(ctx context.Context, _ do.Injector) error {
+	plugins, err := h.List(ctx)
+	if err != nil {
+		return err
+	}
+
+	var unused []string
+
+	for _, p := range plugins {
+		if p.Problem != "" {
+			unused = append(unused, fmt.Sprintf("%s (%s)", p.Name, p.Problem))
+		}
+	}
+
+	if len(unused) == 0 {
+		return nil
+	}
+
+	return fmt.Errorf("lo does not use %s; lo plugin rm removes one", strings.Join(unused, ", "))
+}
+
+// infoOf is what the dashboard and `lo plugin ls` show of p, with what uses its providers. Nothing uses those of a
+// plugin that lo does not use: they come from elsewhere, or from nowhere.
 func infoOf(p *process, users map[string][]string) contract.Plugin {
 	info := contract.Plugin{
 		Name: p.name, Path: p.path, Provides: []string{}, Commands: []string{}, Protocol: sdk.ProtocolVersion,
-		UsedBy: []string{},
+		UsedBy: []string{}, Problem: p.problem,
 	}
 
 	for _, pr := range p.desc.Provides {
 		service := pr.service()
 		info.Provides = append(info.Provides, service)
+
+		if !p.used {
+			continue
+		}
 
 		for _, u := range users[service] {
 			if !slices.Contains(info.UsedBy, u) {
@@ -496,6 +556,10 @@ func printPlugin(w io.Writer, prefix string, info contract.Plugin) error {
 		strings.Join(info.Provides, ", "), strings.Join(info.Commands, ", "))
 	if err == nil && len(info.UsedBy) > 0 {
 		_, err = fmt.Fprintf(w, "  used by: %s\n", strings.Join(info.UsedBy, ", "))
+	}
+
+	if err == nil && info.Problem != "" {
+		_, err = fmt.Fprintf(w, "  not used: %s\n", info.Problem)
 	}
 
 	return err

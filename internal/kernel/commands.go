@@ -122,7 +122,7 @@ func (k *Kernel) buildCommands() error {
 
 	owners := map[string]string{}
 
-	for _, c := range []*cobra.Command{k.versionCommand(), k.moduleCommand(), k.doctorCommand()} {
+	for _, c := range k.own {
 		if err := claim(owners, c, kernelOwner); err != nil {
 			return err
 		}
@@ -162,6 +162,24 @@ const CommandsService = "kernel.commands"
 
 // Commands are the names and aliases of lo's top-level commands, which a plugin installed later may not take.
 type Commands []string
+
+// claimed are the top-level commands that lo has so far: the two that cobra adds to every command tree, the
+// kernel's, and those of the modules registered until now.
+func (k *Kernel) claimed() Commands {
+	names := Commands{"help", "completion"}
+
+	for _, c := range k.own {
+		names = append(append(names, c.Name()), c.Aliases...)
+	}
+
+	for _, m := range k.modules {
+		for _, c := range m.reg.commands {
+			names = append(append(names, c.Name()), c.Aliases...)
+		}
+	}
+
+	return names
+}
 
 // claim records owner for the command's name and aliases, refusing any already claimed.
 func claim(owners map[string]string, c *cobra.Command, owner string) error {

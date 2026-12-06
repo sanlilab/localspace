@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -62,7 +63,8 @@ func (Module) Name() string { return ServiceName }
 
 // Register reads every plugin's description, launching a plugin only when it changed since the last time, and
 // provides what the plugins declare. Unlike other modules it does I/O while registering: commands must exist
-// before the command line is parsed.
+// before the command line is parsed. No plugin keeps lo from starting: lo does not use one that is broken or that
+// claims what lo or another plugin has, and `lo plugin ls` and `lo doctor` say why.
 func (m Module) Register(r *kernel.Registrar) error {
 	dir := m.Dir
 	if dir == "" {
@@ -74,32 +76,41 @@ func (m Module) Register(r *kernel.Registrar) error {
 		dir = filepath.Join(home, "plugins")
 	}
 
-	plugins, err := discover(dir, m.Env)
-	if err != nil {
-		return err
-	}
-
-	claimed, builtins := map[string]string{}, map[string]bool{}
-	for _, s := range r.Injector().ListProvidedServices() {
-		claimed[s.Service], builtins[s.Service] = "a built-in module", true
-	}
-
-	for _, p := range plugins {
-		if err = p.provide(r, claimed); err != nil {
-			return err
-		}
-	}
-
 	releases := m.Releases
 	if releases == "" {
 		releases = DefaultReleases
 	}
 
 	h := &host{
-		dir: dir, env: m.Env, releases: releases, injector: r.Injector(), builtins: builtins, plugins: plugins,
+		dir: dir, env: m.Env, releases: releases, injector: r.Injector(), builtins: map[string]bool{},
+		commands: map[string]bool{},
 	}
+
+	for _, s := range r.Injector().ListProvidedServices() {
+		h.builtins[s.Service] = true
+	}
+
+	own := h.pluginCommand()
+	for _, name := range slices.Concat(r.Claimed(), []string{own.Name()}, own.Aliases) {
+		h.commands[name] = true
+	}
+
+	// A directory that cannot be read leaves lo without plugins: `lo plugin ls` and `lo doctor` read it again, and
+	// say why.
+	h.plugins, _ = discover(dir, m.Env, false)
+	h.settle()
+
+	for _, p := range h.plugins {
+		if p.used {
+			for _, c := range p.commands() {
+				r.Command(c)
+			}
+		}
+	}
+
 	do.ProvideNamedValue[contract.Plugins](r.Injector(), ServiceName, h)
-	r.Command(h.pluginCommand())
+	r.Command(own)
+	r.Check("plugins", h.doctorCheck)
 
 	return nil
 }
@@ -112,6 +123,16 @@ type description struct {
 	Provides []provided    `json:"provides"`
 	Commands []commandSpec `json:"commands"`
 	Tools    []toolSpec    `json:"tools,omitempty"`
+	// Broken says why the file gave no description that lo accepts: it is no plugin of this lo, or it declares
+	// what lo refuses. It is cached like a description, so that lo starts the file again only when it changed or
+	// when it is asked for the plugins.
+	Broken string `json:"broken,omitempty"`
+}
+
+// same reports whether d and other describe the same file with the same result. The result counts because a file
+// that was broken can describe itself later without a change, as once what it needs is installed.
+func (d description) same(other description) bool {
+	return d.ModTime.Equal(other.ModTime) && d.Size == other.Size && d.Broken == other.Broken
 }
 
 type commandSpec struct {
@@ -137,8 +158,10 @@ type toolSpec struct {
 // toolName is what MCP clients and the models behind them accept as a tool's name.
 var toolName = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
 
-// discover lists the plugins in dir with their descriptions.
-func discover(dir string, env []string) ([]*process, error) {
+// discover lists the plugins in dir with their descriptions. A file that does not describe itself is listed as
+// broken. retry starts again the files that were broken the last time; without it, only a file that changed is
+// started.
+func discover(dir string, env []string, retry bool) ([]*process, error) {
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -162,19 +185,24 @@ func discover(dir string, env []string) ([]*process, error) {
 			continue
 		}
 
-		info, infoErr := e.Info()
-		if infoErr != nil {
-			return nil, fmt.Errorf("read plugin %s: %w", e.Name(), infoErr)
-		}
-
 		p := &process{path: filepath.Join(dir, e.Name()), name: strings.TrimPrefix(e.Name(), filePrefix), env: env}
 
-		d, cached := cache[p.path]
-		if !cached || !d.ModTime.Equal(info.ModTime()) || d.Size != info.Size() {
-			if d, err = p.describe(); err != nil {
-				return nil, err
-			}
+		info, infoErr := e.Info()
+		if errors.Is(infoErr, fs.ErrNotExist) {
+			// Removed since the directory was read, as `lo plugin rm` in another lo does.
+			continue
+		}
 
+		if infoErr != nil {
+			p.desc.Broken = oneLine(infoErr.Error())
+			plugins = append(plugins, p)
+
+			continue
+		}
+
+		d, cached := cache[p.path]
+		if !cached || !d.ModTime.Equal(info.ModTime()) || d.Size != info.Size() || (retry && d.Broken != "") {
+			d = p.described()
 			d.ModTime, d.Size = info.ModTime(), info.Size()
 			cache[p.path], changed = d, true
 		}
@@ -192,14 +220,29 @@ func discover(dir string, env []string) ([]*process, error) {
 	return plugins, nil
 }
 
+// oneLine is the first line of a message, with the next one when the first only introduces it, so that a problem
+// fits the line that lists it.
+func oneLine(msg string) string {
+	first, rest, _ := strings.Cut(strings.TrimSpace(msg), "\n")
+	first = strings.TrimSpace(first)
+
+	if next, _, _ := strings.Cut(strings.TrimSpace(rest), "\n"); next != "" && strings.HasSuffix(first, ":") {
+		return first + " " + strings.TrimSpace(next)
+	}
+
+	return first
+}
+
 // process is one plugin executable and, once a command needed it, its running process.
 type process struct {
 	path string
 	name string
 	env  []string
 	desc description
-	// bound is set once the plugin provides its providers: a plugin that collides is listed but provides nothing.
-	bound bool
+	// used is set while lo uses the plugin, which is while what it declares is provided. A plugin lo does not use
+	// is listed with the problem that keeps it out, and provides nothing.
+	used    bool
+	problem string
 
 	mu     sync.Mutex
 	client *plugin.Client
@@ -337,6 +380,16 @@ func (p *process) describe() (description, error) {
 	}
 
 	return d, nil
+}
+
+// described is what the plugin says it provides or, in Broken, why it did not say.
+func (p *process) described() description {
+	d, err := p.describe()
+	if err != nil {
+		return description{Broken: oneLine(strings.TrimPrefix(err.Error(), "plugin "+p.name+": "))}
+	}
+
+	return d
 }
 
 // objectSchema says whether b is a JSON Schema for an arguments object, the only input an MCP tool may take; the
@@ -565,23 +618,16 @@ func remoteError(plugin, code, message string) error {
 	}
 }
 
-// provide declares the plugin's providers and commands, refusing a name something else already claimed.
-func (p *process) provide(r *kernel.Registrar, claimed map[string]string) error {
-	for _, pr := range p.desc.Provides {
-		service := pr.service()
-		if other, taken := claimed[service]; taken {
-			return fmt.Errorf("%s is provided by both %s and plugin %s", service, other, p.path)
-		}
+func (p *process) addsCommand(name string) bool {
+	return slices.ContainsFunc(p.desc.Commands, func(c commandSpec) bool { return commandName(c.Use) == name })
+}
 
-		claimed[service] = "plugin " + p.path
-
-		if err := bind(r.Injector(), p, pr); err != nil {
-			return err
-		}
-	}
+// commands are the commands the plugin adds to lo. Each runs in the plugin, which stops when it ends.
+func (p *process) commands() []*cobra.Command {
+	out := make([]*cobra.Command, 0, len(p.desc.Commands))
 
 	for _, c := range p.desc.Commands {
-		r.Command(&cobra.Command{
+		out = append(out, &cobra.Command{
 			Use: c.Use, Short: c.Short + " (plugin " + p.name + ")", DisableFlagParsing: true,
 			RunE: func(cmd *cobra.Command, args []string) error {
 				defer func() { _ = p.Shutdown(context.WithoutCancel(cmd.Context())) }()
@@ -592,5 +638,5 @@ func (p *process) provide(r *kernel.Registrar, claimed map[string]string) error 
 		})
 	}
 
-	return nil
+	return out
 }

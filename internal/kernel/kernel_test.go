@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"slices"
 	"testing"
 
 	"github.com/samber/do/v2"
@@ -187,6 +188,41 @@ func TestCommandClaimedByTwoModulesIsRefused(t *testing.T) {
 	_, err := kernel.New(kernel.Options{}, module{"core", up}, module{"plugin.foo", up})
 	if err == nil || err.Error() != `command "up" is added by both core and plugin.foo` {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// A module whose commands come from outside lo, as the plugins' do, leaves out the ones lo already has, or lo would
+// not start. What the kernel tells it must be every command lo ends up with besides that module's own: a name
+// missing from it, such as one cobra adds, would let a plugin take it.
+func TestAModuleLearnsTheCommandsLoAlreadyHas(t *testing.T) {
+	t.Parallel()
+
+	var (
+		claimed kernel.Commands
+		i       do.Injector
+	)
+
+	_, err := kernel.New(kernel.Options{},
+		module{"core", func(r *kernel.Registrar) {
+			r.Command(&cobra.Command{Use: "up <name>", Aliases: []string{"start"}})
+		}},
+		module{"last", func(r *kernel.Registrar) {
+			claimed, i = r.Claimed(), r.Injector()
+			r.Command(&cobra.Command{Use: "own"})
+		}},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	all, err := do.InvokeNamed[kernel.Commands](i, kernel.CommandsService)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := slices.Sorted(slices.Values(append(slices.Clone(claimed), "own")))
+	if want := slices.Sorted(slices.Values(all)); !slices.Equal(got, want) {
+		t.Fatalf("the last module was told lo has %v, but with its own command lo has %v", claimed, want)
 	}
 }
 
