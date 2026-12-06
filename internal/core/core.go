@@ -73,10 +73,6 @@ func (Module) Register(r *kernel.Registrar) error {
 		return coreOf(i)
 	})
 
-	for _, c := range commands(r.Injector()) {
-		r.Command(c)
-	}
-
 	registerChecks(r)
 
 	return nil

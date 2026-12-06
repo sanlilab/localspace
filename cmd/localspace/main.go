@@ -13,6 +13,7 @@ import (
 	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/core"
 	"github.com/sanlilab/localspace/internal/kernel"
+	"github.com/sanlilab/localspace/internal/modules/cli"
 	"github.com/sanlilab/localspace/internal/modules/engine/docker"
 	"github.com/sanlilab/localspace/internal/modules/engine/native"
 	"github.com/sanlilab/localspace/internal/modules/mcp"
@@ -60,6 +61,7 @@ func newKernel(opts kernel.Options, plugins pluginhost.Module) (*kernel.Kernel, 
 		opts,
 		config.Module{},
 		core.Module{},
+		cli.Module{},
 		secretfile.Module(),
 		docker.Module(),
 		native.Module(),

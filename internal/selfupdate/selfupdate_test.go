@@ -14,8 +14,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/sanlilab/localspace/internal/core/selfupdate"
 	"github.com/sanlilab/localspace/internal/release"
+	"github.com/sanlilab/localspace/internal/selfupdate"
 )
 
 const (

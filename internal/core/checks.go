@@ -14,6 +14,7 @@ import (
 	"github.com/samber/do/v2"
 
 	"github.com/sanlilab/localspace/internal/config"
+	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/template"
 	"github.com/sanlilab/localspace/internal/kernel"
 )
@@ -63,7 +64,7 @@ func registerChecks(r *kernel.Registrar) {
 }
 
 func coreOf(i do.Injector) (*Core, error) {
-	c, err := invoke(i)
+	c, err := do.InvokeNamed[contract.Core](i, contract.CoreService)
 	if err != nil {
 		return nil, err
 	}

@@ -637,6 +637,10 @@ export interface GraphGroup {
   users?: string[];
 }
 /**
+ * NodeRemote is the [GraphNode] kind of a remote that has no local counterpart.
+ */
+export const NodeRemote = "remote";
+/**
  * GraphNode is one service or resource, with where it answers.
  */
 export interface GraphNode {
@@ -1166,6 +1170,10 @@ export interface ProxyConfig {
   dnsPort: number /* int */;
 }
 /**
+ * DNSSetupCommand is what someone runs, once, to send the names under the domains to the DNS server.
+ */
+export const DNSSetupCommand = "lo proxy dns setup";
+/**
  * DNSStatus says whether names under the domains reach this machine.
  */
 export interface DNSStatus {
@@ -1191,7 +1199,7 @@ export interface DNSStatus {
    */
   resolver: boolean;
   /**
-   * Setup is the one-time command that sets the resolvers up, `lo proxy dns setup`; empty when not needed or done.
+   * Setup is the one-time command that sets the resolvers up, [DNSSetupCommand]; empty when not needed or done.
    */
   setup: string;
   /**
@@ -1793,6 +1801,27 @@ export interface TemplateResource {
    */
   image?: string;
 }
+/**
+ * TemplateFileName is the template file inside a template's directory.
+ */
+export const TemplateFileName = "localspace.yaml";
+/**
+ * DraftRequest is what `lo init` asks for.
+ */
+export interface DraftRequest {
+  /**
+   * Dir is the directory whose repositories are drafted; Name the template's name, Dir's base name when empty.
+   */
+  dir: string;
+  name?: string;
+  force?: boolean;
+  dryRun?: boolean;
+}
+/**
+ * TemplateDrafter is a [Core] that drafts a template from the repositories on this machine. It is optional: only a
+ * core that reads the directories of whoever asks, as the one in the lo that they run does, can be one.
+ */
+export type TemplateDrafter = any;
 /**
  * TemplateDraft is what `lo init` drafted from the repositories under a directory: the template's YAML, every guess
  * in it marked with a `# lo init:` comment, and what validating it found.

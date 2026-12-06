@@ -173,7 +173,7 @@ func (g *graphBuilder) workspace(ws contract.Workspace) {
 		}
 
 		g.place(ws, group, "", contract.GraphNode{
-			Name: r.Name, Kind: kindRemote, Status: r.Status, Address: addr, Remote: &r,
+			Name: r.Name, Kind: contract.NodeRemote, Status: r.Status, Address: addr, Remote: &r,
 		})
 	}
 }

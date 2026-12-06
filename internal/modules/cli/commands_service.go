@@ -1,4 +1,4 @@
-package core
+package cli
 
 import (
 	"cmp"
@@ -286,7 +286,7 @@ func nodeLabels(g contract.Graph) map[string]string {
 	for _, group := range g.Groups {
 		for _, n := range group.Nodes {
 			switch {
-			case n.Kind == kindRemote:
+			case n.Kind == contract.NodeRemote:
 				labels[n.ID] = n.Name
 			case n.Remote != nil:
 				labels[n.ID] = n.Name + "@" + n.Remote.Label()

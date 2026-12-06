@@ -100,7 +100,7 @@ func (c *Core) unitRuns(ctx context.Context, l *loaded, u db.Unit) bool {
 
 // staleWarning says a service that runs started with other values than its template gives it now, by field.
 func staleWarning(l *loaded, name string, changes []contract.Change) string {
-	fields := changedFields(changes)
+	fields := contract.ChangedFields(changes)
 
 	if l.instance != nil {
 		return fmt.Sprintf("%s/%s runs with other values than its template gives it now: %s", l.row.Name, name, fields)

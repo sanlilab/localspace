@@ -1,4 +1,4 @@
-package core
+package cli
 
 import (
 	"fmt"
@@ -14,7 +14,7 @@ import (
 
 // initCommand is `lo init`: draft a template from the repositories under the current directory.
 func initCommand(i do.Injector) *cobra.Command {
-	var req draftRequest
+	var req contract.DraftRequest
 
 	cmd := &cobra.Command{
 		Use:   "init",
@@ -25,9 +25,15 @@ func initCommand(i do.Injector) *cobra.Command {
 		Args: cobra.NoArgs,
 		RunE: kernel.Handle(
 			func(cmd *cobra.Command, _ []string) (contract.TemplateDraft, error) {
-				c, err := coreOf(i)
+				c, err := invoke(i)
 				if err != nil {
 					return contract.TemplateDraft{}, err
+				}
+
+				drafter, ok := c.(contract.TemplateDrafter)
+				if !ok {
+					return contract.TemplateDraft{}, contract.Errorf(contract.Unavailable,
+						"this lo cannot draft a template from the directories of this machine")
 				}
 
 				if req.Dir, err = os.Getwd(); err != nil {
@@ -40,7 +46,7 @@ func initCommand(i do.Injector) *cobra.Command {
 				progress.warn()
 				req.Progress = progress.step
 
-				return c.draftTemplate(cmd.Context(), req)
+				return drafter.DraftTemplate(cmd.Context(), req)
 			},
 			writeDraft,
 		),
