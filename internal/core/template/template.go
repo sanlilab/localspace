@@ -29,7 +29,7 @@ import (
 )
 
 // FileName is the template file inside a template's directory.
-const FileName = "localspace.yaml"
+const FileName = contract.TemplateFileName
 
 // SharedPrefix starts the name of a file or a directory in a template directory that is not a template: shared files
 // that templates include, such as _shared/backend.yaml.

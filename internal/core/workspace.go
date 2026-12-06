@@ -30,7 +30,6 @@ const (
 	reservedSlug    = "shared"
 	kindService     = "service"
 	kindResource    = "resource"
-	kindRemote      = "remote"
 	defaultEngineC  = "docker"
 	defaultEngineP  = "native"
 	defaultSecrets  = "file"

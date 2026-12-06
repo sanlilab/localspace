@@ -43,6 +43,9 @@ type GraphGroup struct {
 	Users []string `json:"users,omitempty"`
 }
 
+// NodeRemote is the [GraphNode] kind of a remote that has no local counterpart.
+const NodeRemote = "remote"
+
 // GraphNode is one service or resource, with where it answers.
 type GraphNode struct {
 	// ID is "<group ID>/<name>".

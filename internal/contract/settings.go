@@ -26,6 +26,9 @@ type ProxyConfig struct {
 	DNSPort int    `json:"dnsPort"`
 }
 
+// DNSSetupCommand is what someone runs, once, to send the names under the domains to the DNS server.
+const DNSSetupCommand = "lo proxy dns setup"
+
 // DNSStatus says whether names under the domains reach this machine.
 type DNSStatus struct {
 	// Needed is false when no domain needs the DNS server: the domain is localhost, no domain is added, or ip mode
@@ -39,7 +42,7 @@ type DNSStatus struct {
 	Running bool `json:"running"`
 	// Resolver says the operating system sends every domain's queries to it.
 	Resolver bool `json:"resolver"`
-	// Setup is the one-time command that sets the resolvers up, `lo proxy dns setup`; empty when not needed or done.
+	// Setup is the one-time command that sets the resolvers up, [DNSSetupCommand]; empty when not needed or done.
 	Setup string `json:"setup"`
 	// Runs is what Setup runs with sudo to write the missing resolver files, shown so nobody types their password
 	// blind.

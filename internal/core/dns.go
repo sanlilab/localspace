@@ -29,8 +29,6 @@ const (
 	dnsDirMode = 0o755 // the container's user must read it; it holds no secrets
 	dnsFile    = 0o644
 	dnsConf    = "/etc/coredns"
-	// dnsSetupCommand is what someone runs, once, to send the domains' names to the DNS server.
-	dnsSetupCommand = "lo proxy dns setup"
 	// dnsLayout numbers the shape of the DNS container: one that runs without the reload plugin is replaced.
 	dnsLayout = 2
 	// containerResolv is the upstream a Corefile falls back to: the resolvers the container itself has.
@@ -533,7 +531,7 @@ func (c *Core) DNS(ctx context.Context) (contract.DNSStatus, error) {
 
 	if !status.Resolver {
 		if status.Runs = resolverSetup(runtime.GOOS, missing, p); status.Runs != "" {
-			status.Setup = dnsSetupCommand
+			status.Setup = contract.DNSSetupCommand
 		}
 	}
 

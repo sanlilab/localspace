@@ -1,4 +1,4 @@
-package core
+package cli
 
 import (
 	"bufio"
@@ -111,7 +111,7 @@ func dnsAddCmd(i do.Injector) *cobra.Command {
 			_, err := fmt.Fprintf(
 				cmd.OutOrStdout(),
 				"Run %s one time to send the names to the DNS server.\n",
-				dnsSetupCommand,
+				contract.DNSSetupCommand,
 			)
 
 			return err

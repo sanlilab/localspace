@@ -1,6 +1,9 @@
 package contract
 
-import "strconv"
+import (
+	"context"
+	"strconv"
+)
 
 // TemplateReport is the result of checking one template.
 type TemplateReport struct {
@@ -214,6 +217,28 @@ type TemplateResource struct {
 	DefaultRemote string           `json:"defaultRemote,omitempty"`
 	// Image replaces the kind's official image; such a resource always runs as its own instance.
 	Image string `json:"image,omitempty"`
+}
+
+// TemplateFileName is the template file inside a template's directory.
+const TemplateFileName = "localspace.yaml"
+
+// DraftRequest is what `lo init` asks for.
+type DraftRequest struct {
+	// Dir is the directory whose repositories are drafted; Name the template's name, Dir's base name when empty.
+	Dir    string `json:"dir"`
+	Name   string `json:"name,omitempty"`
+	Force  bool   `json:"force,omitempty"`
+	DryRun bool   `json:"dryRun,omitempty"`
+	// Progress receives each step twice: running, then finished. None when nil.
+	Progress func(DraftStep) `json:"-"`
+}
+
+// TemplateDrafter is a [Core] that drafts a template from the repositories on this machine. It is optional: only a
+// core that reads the directories of whoever asks, as the one in the lo that they run does, can be one.
+type TemplateDrafter interface {
+	// DraftTemplate drafts a template from the repositories in r.Dir and below, writes it into the first template
+	// directory, unless it is a dry run, and validates it as lo new would.
+	DraftTemplate(ctx context.Context, r DraftRequest) (TemplateDraft, error)
 }
 
 // TemplateDraft is what `lo init` drafted from the repositories under a directory: the template's YAML, every guess

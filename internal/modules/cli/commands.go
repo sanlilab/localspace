@@ -1,4 +1,4 @@
-package core
+package cli
 
 import (
 	"cmp"
@@ -16,7 +16,6 @@ import (
 
 	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
-	"github.com/sanlilab/localspace/internal/core/template"
 	"github.com/sanlilab/localspace/internal/kernel"
 )
 
@@ -263,7 +262,7 @@ func writeNoTemplates(w io.Writer, dirs []string) error {
 
 	for _, dir := range dirs {
 		if _, err := fmt.Fprintf(w, "no templates in %s; add %s\n", dir,
-			filepath.Join(dir, "<name>", template.FileName)); err != nil {
+			filepath.Join(dir, "<name>", contract.TemplateFileName)); err != nil {
 			return err
 		}
 	}
@@ -583,7 +582,7 @@ func serviceCells(s contract.ServiceState) (string, string) {
 	}
 
 	if len(s.Changes) > 0 {
-		addr += " (restart for " + changedFields(s.Changes) + ")"
+		addr += " (restart for " + contract.ChangedFields(s.Changes) + ")"
 	}
 
 	return string(s.Run) + limitsText(s.Limits), addr
@@ -598,7 +597,7 @@ func limitsText(l *contract.Limits) string {
 	var parts []string
 
 	if l.Memory > 0 {
-		parts = append(parts, bytesSize(l.Memory)+" max")
+		parts = append(parts, units.BytesSize(float64(l.Memory))+" max")
 	}
 
 	if l.CPUs > 0 {

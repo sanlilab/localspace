@@ -1,4 +1,4 @@
-package core
+package cli
 
 import (
 	"cmp"
@@ -119,15 +119,4 @@ func quoted(v string) string {
 	}
 
 	return fmt.Sprintf("%q", v)
-}
-
-// changedFields lists the fields of changes, as a table cell names what a restart changes.
-func changedFields(changes []contract.Change) string {
-	fields := make([]string, 0, len(changes))
-
-	for _, c := range changes {
-		fields = append(fields, c.Field)
-	}
-
-	return strings.Join(fields, ", ")
 }

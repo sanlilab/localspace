@@ -1,6 +1,9 @@
 package contract
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // Workspace is one copy of a template with its sources, services and resources.
 type Workspace struct {
@@ -157,6 +160,17 @@ type Change struct {
 	// A secret's value is [Masked] on each side that has one.
 	Was string `json:"was"`
 	Now string `json:"now"`
+}
+
+// ChangedFields lists the fields of changes, as a table cell or a warning names what a restart changes.
+func ChangedFields(changes []Change) string {
+	fields := make([]string, 0, len(changes))
+
+	for _, c := range changes {
+		fields = append(fields, c.Field)
+	}
+
+	return strings.Join(fields, ", ")
 }
 
 // ExternalUser is a service of a different workspace that reaches a service through its external part Part.

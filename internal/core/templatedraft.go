@@ -14,24 +14,15 @@ import (
 	"github.com/sanlilab/localspace/internal/core/template"
 )
 
-// draftRequest is what `lo init` asks for.
-type draftRequest struct {
-	// Dir is the directory whose repositories are drafted; Name the template's name, Dir's base name when empty.
-	Dir      string
-	Name     string
-	Force    bool
-	DryRun   bool
-	Progress draft.Progress
-}
+var _ contract.TemplateDrafter = (*Core)(nil)
 
 const (
 	templateDirMode  = 0o750
 	templateFileMode = 0o600
 )
 
-// draftTemplate drafts a template from the repositories in req.Dir and below, writes it into the
-// first template directory, unless it is a dry run, and validates it as lo new would.
-func (c *Core) draftTemplate(_ context.Context, req draftRequest) (contract.TemplateDraft, error) {
+// DraftTemplate implements [contract.TemplateDrafter].
+func (c *Core) DraftTemplate(_ context.Context, req contract.DraftRequest) (contract.TemplateDraft, error) {
 	name := req.Name
 	if name == "" {
 		name = filepath.Base(req.Dir)
@@ -104,7 +95,7 @@ func (c *Core) draftTemplate(_ context.Context, req draftRequest) (contract.Temp
 
 // draftTarget is the directory the template called name is written to: in the first template directory, refused
 // when a template of that name exists there and req does not force it, or exists in another template directory.
-func (c *Core) draftTarget(name string, req draftRequest) (string, error) {
+func (c *Core) draftTarget(name string, req contract.DraftRequest) (string, error) {
 	if name == "" || name == "." || name == ".." || filepath.Base(name) != name {
 		return "", contract.Errorf(contract.Invalid, "%q is not a template name", name)
 	}

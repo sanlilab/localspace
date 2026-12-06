@@ -1,4 +1,4 @@
-package core
+package cli
 
 import (
 	"fmt"
@@ -11,8 +11,8 @@ import (
 
 	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
-	"github.com/sanlilab/localspace/internal/core/selfupdate"
 	"github.com/sanlilab/localspace/internal/kernel"
+	"github.com/sanlilab/localspace/internal/selfupdate"
 )
 
 func selfUpdateCommand(i do.Injector) *cobra.Command {
