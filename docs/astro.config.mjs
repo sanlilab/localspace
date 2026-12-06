@@ -36,49 +36,98 @@ export default defineConfig({
         "./src/styles/pele.css",
       ],
       plugins: [starlightLinksValidator()],
+      // Each group answers one question about one part of the product. The labels are short nouns, and the pages keep
+      // their URLs, so a page can sit in a group that its folder does not name.
       sidebar: [
         {
           label: "Get started",
-          items: ["start/introduction", "start/install", "start/first-workspace", "start/one-repository"],
-        },
-        {
-          label: "Guides",
           items: [
-            "guides/templates",
-            "guides/template-examples",
-            "guides/branches",
-            "guides/resources",
-            "guides/public-urls",
-            "guides/fixed-ports",
-            "guides/shared-services",
-            "guides/remote-services",
-            "guides/linked-workspaces",
-            "guides/secrets",
-            "guides/debug",
-            "guides/dashboard",
-            "guides/remote-dashboard",
-            "guides/coding-agents",
-            "guides/engines",
+            { label: "Introduction", slug: "start/introduction" },
+            { label: "Install", slug: "start/install" },
+            { label: "Your first workspace", slug: "start/first-workspace" },
+            { label: "One repository", slug: "start/one-repository" },
           ],
         },
         {
-          label: "Concepts",
-          items: ["concepts/how-it-works", "concepts/safety", "concepts/architecture", "concepts/glossary"],
+          label: "Coding agents",
+          items: [
+            { label: "Agent setup", slug: "guides/coding-agents" },
+            { label: "MCP tools", slug: "reference/mcp" },
+          ],
+        },
+        {
+          label: "Templates",
+          items: [
+            { label: "Write a template", slug: "guides/templates" },
+            { label: "Databases and resources", slug: "guides/resources" },
+            { label: "Secrets", slug: "guides/secrets" },
+            { label: "Examples", slug: "guides/template-examples" },
+          ],
+        },
+        {
+          label: "Workspaces",
+          items: [
+            { label: "Workspace lifecycle", slug: "concepts/how-it-works" },
+            { label: "Branches", slug: "guides/branches" },
+            { label: "Logs and debugging", slug: "guides/debug" },
+            { label: "What gets removed", slug: "concepts/safety" },
+          ],
+        },
+        {
+          label: "Networking",
+          items: [
+            { label: "URLs and HTTPS", slug: "guides/public-urls" },
+            { label: "Fixed ports", slug: "guides/fixed-ports" },
+          ],
+        },
+        {
+          label: "Where services run",
+          items: [
+            {
+              label: "Engines",
+              collapsed: true,
+              items: [
+                { label: "Overview", slug: "guides/engines" },
+                { label: "Process", slug: "guides/engines/native" },
+                { label: "Docker", slug: "guides/engines/docker" },
+                { label: "pm2", slug: "guides/engines/pm2" },
+              ],
+            },
+            { label: "Shared services", slug: "guides/shared-services" },
+            { label: "Remote services", slug: "guides/remote-services" },
+            { label: "Services in other workspaces", slug: "guides/linked-workspaces" },
+          ],
+        },
+        {
+          label: "Dashboard",
+          items: [
+            { label: "Overview", slug: "guides/dashboard" },
+            { label: "Remote access", slug: "guides/remote-dashboard" },
+          ],
         },
         {
           label: "Reference",
+          collapsed: true,
           items: [
-            "reference/template",
-            "reference/references",
-            "reference/config",
-            "reference/files",
-            "reference/errors",
-            "reference/mcp",
+            { label: "Template file", slug: "reference/template" },
+            { label: "${...} references", slug: "reference/references" },
+            { label: "Machine settings", slug: "reference/config" },
+            { label: "Files and environment", slug: "reference/files" },
+            { label: "Errors", slug: "reference/errors" },
+            { label: "Glossary", slug: "concepts/glossary" },
             { label: "Commands", collapsed: true, items: [{ autogenerate: { directory: "reference/cli" } }] },
           ],
         },
-        { label: "Plugins", items: ["plugins/write"] },
-        { label: "Contribute", items: ["contribute/develop", "contribute/write-docs"] },
+        {
+          label: "Extend and contribute",
+          collapsed: true,
+          items: [
+            { label: "Write a plugin", slug: "plugins/write" },
+            { label: "Architecture", slug: "concepts/architecture" },
+            { label: "Develop localspace", slug: "contribute/develop" },
+            { label: "Write documentation", slug: "contribute/write-docs" },
+          ],
+        },
       ],
     }),
   ],
