@@ -2,13 +2,14 @@ package core
 
 import (
 	"context"
-	"net"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/internal/core/port"
 	"github.com/sanlilab/localspace/internal/core/state"
 	"github.com/sanlilab/localspace/internal/core/state/db"
 )
@@ -63,17 +64,20 @@ func (p statusProxy) Status(context.Context) (contract.ProxyStatus, error) { ret
 func freePorts(t *testing.T, n int) []int {
 	t.Helper()
 
+	// Below the ephemeral ranges (Linux from 32768, macOS from 49152): a port the kernel picked for a listener and let go
+	// can be the source port of another test's outgoing connection before this test reserves it.
+	const lo, hi = 12000, 20000
+
 	var ports []int
 
-	for range n {
-		l, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
+	for p := lo + rand.IntN(hi-lo-1000); len(ports) < n && p < hi; p++ {
+		if port.Free(t.Context(), p) {
+			ports = append(ports, p)
 		}
+	}
 
-		defer func() { _ = l.Close() }()
-
-		ports = append(ports, l.Addr().(*net.TCPAddr).Port) //nolint:forcetypeassert // a tcp listener
+	if len(ports) < n {
+		t.Fatalf("fewer than %d free ports below %d", n, hi)
 	}
 
 	return ports
