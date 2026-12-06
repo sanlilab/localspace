@@ -426,6 +426,55 @@ func TestPluginEngineExecsAndMeasures(t *testing.T) {
 	}
 }
 
+// The core asks an engine for some things without a context, such as its host alias, in the middle of a command. A
+// plugin that stopped answering must not hold that command for good: lo gives the answer up and goes on as if the
+// plugin had none.
+func TestAPluginThatDoesNotAnswerDoesNotHoldACommandForGood(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		env  []string
+		want string
+	}{
+		"a plugin that answers":         {want: "test.internal"},
+		"a plugin that does not answer": {env: []string{"TESTENGINE_HANGS=1"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			dir := t.TempDir()
+			buildPlugin(t, dir, "lo-plugin-testengine", ".", "./testdata/testengine")
+
+			run := func(_ context.Context, e contract.Engine) {
+				answer := make(chan string, 1)
+
+				go func() { answer <- e.HostAlias() }()
+
+				select {
+				case got := <-answer:
+					if got != tc.want {
+						t.Errorf("host alias %q, want %q", got, tc.want)
+					}
+				case <-time.After(20 * time.Second):
+					t.Error("lo still waits for the host alias after 20 seconds")
+				}
+			}
+
+			var out bytes.Buffer
+
+			k, err := kernel.New(kernel.Options{Stdout: &out, Stderr: &out},
+				pluginhost.Module{Dir: dir, Env: tc.env}, engineProbe{run: run})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if code := k.Run(t.Context(), []string{"engineprobe"}); code != 0 {
+				t.Fatalf("engineprobe: exit %d, %s", code, out.String())
+			}
+		})
+	}
+}
+
 // cancelledExecEnds cancels an exec whose command started a child and checks that both are gone.
 func cancelledExecEnds(ctx context.Context, t *testing.T, e contract.Engine) {
 	t.Helper()
