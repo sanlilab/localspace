@@ -176,13 +176,26 @@ func (m remoteMoves) resources(l *loaded) []string {
 	})
 }
 
-// applyMoves stops what moved away, keeping its worktree and data, and records the new choices and attributes.
-func (c *Core) applyMoves(ctx context.Context, l *loaded, m remoteMoves) error {
+// applyMoves stops what moved away, once life told the keepers, keeping its worktree and data, and records the new
+// choices and attributes.
+func (c *Core) applyMoves(ctx context.Context, life lifecycle, l *loaded, m remoteMoves) error {
+	var parking, running []db.Unit
+
 	for _, name := range m.toRemote {
 		if u, ok := l.units[name]; ok {
-			if err := c.parkUnit(ctx, l.row, u); err != nil {
-				return err
+			parking = append(parking, u)
+
+			if stops(u, nil) {
+				running = append(running, u)
 			}
+		}
+	}
+
+	life.stopping(ctx, running)
+
+	for _, u := range parking {
+		if err := c.parkUnit(ctx, l.row, u); err != nil {
+			return err
 		}
 	}
 

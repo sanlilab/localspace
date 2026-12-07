@@ -896,3 +896,72 @@ services:
 		}
 	}
 }
+
+// lo set tells the keepers of the units it stops, as lo down does: the one that moves to a remote, and the ones that
+// restart on the new ref of their repository. A unit that does not stop is not named.
+func TestAKeeperHearsOfTheStopsOfLoSet(t *testing.T) {
+	t.Parallel()
+
+	repo := newRepo(t, t.TempDir(), "app")
+	git(t, repo, "checkout", "--quiet", "-b", "feature")
+	write(t, filepath.Join(repo, "main.go"), "package main\n")
+	git(t, repo, "add", ".")
+	git(t, repo, "commit", "--quiet", "--message", "feature")
+	git(t, repo, "push", "--quiet", "origin", "feature")
+
+	engine := &fleetEngine{running: map[string]bool{}}
+	i := do.New()
+	do.ProvideNamedValue[contract.Engine](i, "engine.native", engine)
+
+	var heard []string
+
+	provideKeeper(i, "probe", heardKeeper{heard: func(step string, _ contract.Owner, units []string) {
+		heard = append(heard, fmt.Sprintf("%s %v", step, units))
+	}})
+
+	c := newCore(t, i, "shopping", fmt.Sprintf(`
+defaults: {ref: develop}
+repos: {app: %s}
+services:
+  web: {repo: app, run: process, command: "true", ready: "true"}
+  api:
+    repo: app
+    run: process
+    command: "true"
+    ready: "true"
+    remotes: {staging: {url: "https://api.staging.example.test"}}
+`, repo))
+	ctx := t.Context()
+
+	startShop := func() {
+		t.Helper()
+
+		if _, err := c.New(ctx, contract.NewRequest{Name: "shop-a", Template: "shopping"}); err != nil {
+			t.Fatal(err)
+		}
+
+		upAll(t, c, "shop-a")
+	}
+
+	set := func(picks map[string]string) []string {
+		t.Helper()
+
+		heard = nil
+
+		if _, err := c.Set(ctx, contract.SetRequest{Name: "shop-a", Picks: picks}); err != nil {
+			t.Fatal(err)
+		}
+
+		return heard
+	}
+
+	startShop()
+
+	if got := set(map[string]string{"api": "remote:staging"}); !slices.Equal(got, []string{"stopping [api]"}) {
+		t.Errorf("the move of api to a remote told the keeper %q, want the stop of api", got)
+	}
+
+	if got := set(map[string]string{"app": "feature"}); !slices.Equal(got, []string{"stopping [web]"}) {
+		t.Errorf("the switch of app to feature told the keeper %q, want the stop of web, which restarts", got)
+	}
+}
