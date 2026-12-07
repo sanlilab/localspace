@@ -182,17 +182,22 @@ func (g *gate) guard(next http.Handler) http.Handler {
 			return
 		}
 
+		ctx, cancel := context.WithCancel(r.Context())
+		defer cancel()
+
 		h, ok := g.sessions.use(cookieOf(r))
+
+		var untrack func()
+		if ok {
+			untrack, ok = g.sessions.track(h, cancel)
+		}
+
 		if !ok {
 			writeError(w, contract.Errorf(contract.Invalid, "%s", signInHint), http.StatusUnauthorized)
 
 			return
 		}
 
-		ctx, cancel := context.WithCancel(r.Context())
-		defer cancel()
-
-		untrack := g.sessions.track(h, cancel)
 		defer untrack()
 
 		next.ServeHTTP(w, r.WithContext(ctx))
