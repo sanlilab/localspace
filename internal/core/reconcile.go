@@ -17,7 +17,7 @@ import (
 // A workspace another operation holds (lo up, down, set, rm) is returned as recorded: that operation keeps its
 // records current, and a unit it has just stopped would otherwise be recorded here as exited, which reads as a crash.
 func (c *Core) reconcile(ctx context.Context, row db.Workspace) (db.Workspace, error) {
-	h, ok, err := c.tryLock(row)
+	h, ok, err := c.tryLock(ctx, row)
 	if err != nil {
 		return row, err
 	}

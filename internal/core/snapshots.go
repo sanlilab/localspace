@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/sanlilab/localspace/internal/contract"
-	"github.com/sanlilab/localspace/internal/core/state"
 	"github.com/sanlilab/localspace/internal/core/state/db"
 )
 
@@ -55,11 +54,11 @@ func (c *Core) Snapshot(ctx context.Context, r contract.SnapshotRequest) (contra
 			"snapshot name %q must hold lowercase letters, digits, dots, dashes and underscores", name)
 	}
 
-	unlock, err := state.Lock(ctx, c.home, row.ID)
+	h, err := c.lock(ctx, row)
 	if err != nil {
 		return contract.Snapshot{}, err
 	}
-	defer unlock()
+	defer h.release()
 
 	root := c.snapshotRoot(row.ID)
 	final := filepath.Join(root, name)
@@ -388,11 +387,11 @@ func (c *Core) SnapshotRemove(ctx context.Context, workspace, name string) error
 		return err
 	}
 
-	unlock, err := state.Lock(ctx, c.home, row.ID)
+	h, err := c.lock(ctx, row)
 	if err != nil {
 		return err
 	}
-	defer unlock()
+	defer h.release()
 
 	if _, err = c.readSnapshot(row, name); err != nil {
 		return err
