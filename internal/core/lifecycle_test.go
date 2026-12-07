@@ -204,14 +204,15 @@ func TestAKeeperThatRefusesARemovalKeepsTheWorkspaceWhole(t *testing.T) {
 }
 
 // A keeper that cannot forget a workspace does not keep it: the workspace is removed, the proxy drops its routes and
-// every other keeper forgets it. The error says that the workspace is removed and which keeper left something.
+// every other keeper forgets it. The removal is returned, with what the keeper left, and fails as unavailable: a
+// conflict would offer to remove the workspace again with force, and it is gone already.
 func TestAKeeperThatCannotForgetDoesNotKeepTheWorkspace(t *testing.T) {
 	t.Parallel()
 
 	s := newAliasShop(t)
 	s.checkout("shop-2", true)
 
-	denied := errors.New("the cache of the workspace cannot be deleted")
+	denied := contract.Errorf(contract.Conflict, "the cache of the workspace is in use")
 	provideKeeper(s.i, "cache", heardKeeper{heard: func(string, contract.Owner, []string) {}, forget: denied})
 
 	var after []string
@@ -220,15 +221,20 @@ func TestAKeeperThatCannotForgetDoesNotKeepTheWorkspace(t *testing.T) {
 		after = append(after, step)
 	}})
 
-	_, err := s.c.Remove(t.Context(), "shop-2", false)
-	if !errors.Is(err, denied) {
-		t.Fatalf("removal: %v, want what keeper.cache could not forget", err)
+	removal, err := s.c.Remove(t.Context(), "shop-2", false)
+	if err != nil {
+		t.Fatalf("removal: %v, want the removal with what is left", err)
 	}
 
-	for _, part := range []string{"removed shop-2, but: ", "keeper.cache: "} {
-		if !strings.Contains(err.Error(), part) {
-			t.Errorf("the error is %q, want %q in it", err, part)
-		}
+	if want := []string{"keeper.cache: " + denied.Error()}; removal.Workspace != "shop-2" ||
+		!slices.Equal(removal.Leftovers, want) {
+		t.Errorf("removal %+v, want shop-2 with leftovers %q", removal, want)
+	}
+
+	var e *contract.Error
+	if failure := removal.Failure(); !errors.As(failure, &e) || e.Code != contract.Unavailable ||
+		!strings.Contains(e.Message, "removed shop-2, but: keeper.cache: ") {
+		t.Errorf("failure %v, want unavailable: removed shop-2, but: keeper.cache: ...", failure)
 	}
 
 	if !slices.Contains(after, "forget") {
@@ -297,9 +303,10 @@ services:
 				t.Errorf("after the refused removal: %v, want the workspace in place", err)
 			}
 
-			_, err = c.Remove(t.Context(), "shop-a", true)
-			if err == nil || !strings.Contains(err.Error(), "removed shop-a, but: keeper.cache: ") {
-				t.Errorf("forced removal: %v, want it to say that keeper.cache did not hear of it", err)
+			removal, err := c.Remove(t.Context(), "shop-a", true)
+			if err != nil || removal.Failure() == nil ||
+				!strings.Contains(removal.Failure().Error(), "removed shop-a, but: keeper.cache: ") {
+				t.Errorf("forced removal: %v, %+v, want it to say that keeper.cache did not hear of it", err, removal)
 			}
 
 			if _, err = c.Get(t.Context(), "shop-a"); err == nil {

@@ -936,7 +936,8 @@ func (c *Core) Remove(ctx context.Context, name string, force bool) (contract.Re
 
 // removeHeld removes what h holds, once the checks of the caller let it: the keepers release it, its units and
 // resources go, the shared instances that it leaves unused stop, its owned worktrees go, the keepers forget it,
-// and forgetRows deletes its rows. An error before the rows go leaves it in place, to be removed again.
+// and forgetRows deletes its rows. An error before the rows go leaves it in place, to be removed again; what goes
+// wrong after is a leftover of the removal.
 func (c *Core) removeHeld(
 	ctx context.Context,
 	h hold,
@@ -978,11 +979,33 @@ func (c *Core) removeHeld(
 		return removal, errors.Join(err, left)
 	}
 
-	if left = errors.Join(left, c.applyRoutes(ctx)); left != nil {
-		return removal, fmt.Errorf("removed %s, but: %w", h.row.Name, left)
+	// The workspace is gone: what is left is told with the removal, which then fails, not in its place.
+	if routesErr := c.applyRoutes(ctx); routesErr != nil {
+		left = errors.Join(left, fmt.Errorf("routes: %w", routesErr))
 	}
 
+	removal.Leftovers = messages(left)
+
 	return removal, nil
+}
+
+// messages are the messages of the errors that err joins, one for each, in order; none for nil.
+func messages(err error) []string {
+	if err == nil {
+		return nil
+	}
+
+	joined, ok := err.(interface{ Unwrap() []error })
+	if !ok {
+		return []string{err.Error()}
+	}
+
+	var out []string
+	for _, e := range joined.Unwrap() {
+		out = append(out, messages(e)...)
+	}
+
+	return out
 }
 
 // removeEmptyParents removes the directories that held the worktrees, which the worktrees' removal left empty. One

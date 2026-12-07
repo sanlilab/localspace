@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 
+import type * as c from "@/types/api"
 import { useAct } from "@/hooks/use-act"
 import { useGuardedDown } from "@/hooks/use-guarded-down"
 import { useGuardedUp } from "@/hooks/use-guarded-start"
@@ -36,6 +37,13 @@ export function useWorkspaceActions(name: string) {
       (r) => (r.failed.length > 0 ? `${name}: ${r.failed.join(", ")} failed` : `${name} restarted`)
     ),
   }
+}
+
+/** removedMessage says what a removal did: the name removed, and what it left, which the user cleans up. */
+export function removedMessage(r: c.Removal) {
+  const left = r.leftovers ?? []
+
+  return left.length > 0 ? `${r.workspace} removed, but: ${left.join("; ")}` : `${r.workspace} removed`
 }
 
 /** removeWorkspace is lo rm; force removes worktrees that hold unsaved work too. */

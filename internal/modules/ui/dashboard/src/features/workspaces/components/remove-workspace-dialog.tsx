@@ -1,5 +1,5 @@
 import { Confirm } from "@/components/confirm-dialog"
-import { removeWorkspace } from "@/features/workspaces/api/workspaces"
+import { removedMessage, removeWorkspace } from "@/features/workspaces/api/workspaces"
 
 interface RemoveProps {
   name: string
@@ -20,7 +20,7 @@ export function RemoveWorkspace({ name, onRemoved, ...control }: RemoveProps) {
         const r = await removeWorkspace(name, force)
         onRemoved?.()
 
-        return `${r.workspace} removed`
+        return removedMessage(r)
       }}
     />
   )

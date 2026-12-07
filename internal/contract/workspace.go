@@ -244,6 +244,19 @@ type Removal struct {
 	Workspace        string   `json:"workspace"`
 	RemovedWorktrees []string `json:"removedWorktrees"`
 	DroppedResources []string `json:"droppedResources"`
+	// Leftovers are what lo could not clean up once the workspace was forgotten, each with what holds it, such as a
+	// keeper that could not forget it. The workspace is gone all the same.
+	Leftovers []string `json:"leftovers,omitempty"`
+}
+
+// Failure reports the leftovers, so `lo rm` exits non-zero after printing what it removed. It is no conflict: the
+// workspace is gone, and removing it again with force would find nothing.
+func (r Removal) Failure() error {
+	if len(r.Leftovers) == 0 {
+		return nil
+	}
+
+	return Errorf(Unavailable, "removed %s, but: %s", r.Workspace, strings.Join(r.Leftovers, "; "))
 }
 
 // SharedInstance is one instance of a service that several workspaces use.
