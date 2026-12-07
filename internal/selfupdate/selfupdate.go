@@ -220,11 +220,19 @@ func probe(ctx context.Context, file, tag string) error {
 		)
 	}
 
-	if want := strings.TrimPrefix(tag, "v"); !strings.Contains(out, want) {
+	if versionOf(out) != strings.TrimPrefix(tag, "v") {
 		return contract.Errorf(contract.Conflict, "the new lo says %q, not %s; nothing was changed", out, tag)
 	}
 
 	return nil
+}
+
+// versionOf is the version in what `lo version` prints, "localspace v1.2.3 (commit) go1.27 os/arch", without its v.
+func versionOf(out string) string {
+	_, rest, _ := strings.Cut(out, " ")
+	version, _, _ := strings.Cut(rest, " ")
+
+	return strings.TrimPrefix(version, "v")
 }
 
 // swap puts the new file in the place of exe.
