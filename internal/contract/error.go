@@ -44,3 +44,21 @@ func (e *Error) Error() string { return e.Message }
 func (e *Error) ErrorCode() string { return string(e.Code) }
 
 func (e *Error) Unwrap() error { return e.cause }
+
+// Forceable marks err as a refusal that the same request with force overrides: unsaved work that force deletes, or a
+// workspace that others use, which force stops anyway. A client offers force only after such a refusal. Force skips
+// every check of the kind at once, so after any other refusal it would also skip one the user was never shown.
+func Forceable(err error) error {
+	return forceable{err}
+}
+
+// IsForceable reports whether force overrides err; see [Forceable].
+func IsForceable(err error) bool {
+	_, ok := errors.AsType[forceable](err)
+
+	return ok
+}
+
+type forceable struct{ error }
+
+func (f forceable) Unwrap() error { return f.error }

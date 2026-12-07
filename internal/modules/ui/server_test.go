@@ -2,7 +2,9 @@ package ui_test
 
 import (
 	"context"
+	"encoding/json/v2"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -104,5 +106,72 @@ func TestPageCarriesDataOnlyWithASession(t *testing.T) {
 
 	if strings.Count(page, "</script>") != 1 {
 		t.Fatalf("a value ends the script element: %s", page)
+	}
+}
+
+// refusingCore refuses to remove a workspace: "unsaved" for work that force deletes, any other for a reason force
+// does not override.
+type refusingCore struct {
+	eventsCore
+}
+
+func (refusingCore) Remove(_ context.Context, name string, _ bool) (contract.Removal, error) {
+	if name == "unsaved" {
+		return contract.Removal{}, contract.Forceable(contract.Errorf(contract.Conflict, "%s has unsaved work", name))
+	}
+
+	return contract.Removal{}, contract.Errorf(contract.Conflict, "%s/repo is not a clone of the repo", name)
+}
+
+// The page offers to force a refused change only when force overrides that refusal. Force skips every such check, so
+// after another refusal, such as a clone directory that holds another repository, it would delete unsaved work that
+// the user was never shown.
+func TestOnlyARefusalThatForceOverridesIsMarkedForceable(t *testing.T) {
+	t.Parallel()
+
+	var lc net.ListenConfig
+
+	l, err := lc.Listen(t.Context(), "tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	port := l.Addr().(*net.TCPAddr).Port
+	srv := httptest.NewUnstartedServer(ui.NewHandler(ui.Options{
+		Core: refusingCore{}, Port: port, Token: "secret", Dist: fstest.MapFS{},
+	}))
+	srv.Listener = l
+	srv.Start()
+	t.Cleanup(srv.Close)
+
+	client := signIn(t, port, "secret")
+
+	for name, want := range map[string]bool{"unsaved": true, "clone": false} {
+		req, reqErr := http.NewRequestWithContext(
+			t.Context(),
+			http.MethodDelete,
+			dashboard(port, "/api/workspaces/"+name),
+			nil,
+		)
+		if reqErr != nil {
+			t.Fatal(reqErr)
+		}
+
+		res, doErr := client.Do(req)
+		if doErr != nil {
+			t.Fatal(doErr)
+		}
+
+		var body struct {
+			Forceable bool `json:"forceable"`
+		}
+
+		decodeErr := json.UnmarshalRead(res.Body, &body)
+		_ = res.Body.Close()
+
+		if decodeErr != nil || res.StatusCode != http.StatusConflict || body.Forceable != want {
+			t.Errorf("%s: status %d, forceable %v (%v), want 409 and forceable %v", name, res.StatusCode,
+				body.Forceable, decodeErr, want)
+		}
 	}
 }

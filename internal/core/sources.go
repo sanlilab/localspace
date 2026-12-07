@@ -83,9 +83,9 @@ func (c *Core) checkUnsaved(ctx context.Context, owner, what string) error {
 	}
 
 	if len(problems) > 0 {
-		return contract.Errorf(contract.Conflict,
+		return contract.Forceable(contract.Errorf(contract.Conflict,
 			"%s has work that is not saved anywhere else; commit it to a branch; --force deletes it:\n%s",
-			what, strings.Join(problems, "\n"))
+			what, strings.Join(problems, "\n")))
 	}
 
 	return nil

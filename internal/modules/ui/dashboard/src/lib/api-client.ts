@@ -8,18 +8,19 @@ export class ApiError extends Error {
   readonly code: string
   /** domains is set when the refusal is a template's domains that this machine has not approved. */
   readonly domains: c.DomainsError | undefined
+  /**
+   * forceable is a refusal that the same request with force overrides, such as unsaved work. Force skips every such
+   * check at once, so a page offers it only after one of these, never after another conflict.
+   */
+  readonly forceable: boolean
 
-  constructor(status: number, code: string, message: string, domains?: c.DomainsError) {
+  constructor(status: number, code: string, message: string, domains?: c.DomainsError, forceable = false) {
     super(message)
     this.name = "ApiError"
     this.status = status
     this.code = code
     this.domains = domains
-  }
-
-  /** conflict is a refusal that force overrides, such as unsaved work. */
-  get conflict(): boolean {
-    return this.status === 409
+    this.forceable = forceable
   }
 }
 
@@ -31,13 +32,19 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   })
 
   if (!res.ok) {
-    let parsed: { error?: c.Error; domains?: c.DomainsError } | null = null
+    let parsed: { error?: c.Error; domains?: c.DomainsError; forceable?: boolean } | null = null
     try {
       parsed = decode(await res.text())
     } catch {
       // Not the API's error body, such as a page from something else on the port; the status text says enough.
     }
-    throw new ApiError(res.status, parsed?.error?.code ?? "", parsed?.error?.message ?? res.statusText, parsed?.domains)
+    throw new ApiError(
+      res.status,
+      parsed?.error?.code ?? "",
+      parsed?.error?.message ?? res.statusText,
+      parsed?.domains,
+      parsed?.forceable === true
+    )
   }
 
   return decode<T>(await res.text())
