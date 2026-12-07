@@ -54,16 +54,13 @@ brew tap sanlilab/localspace https://github.com/sanlilab/localspace
 brew install localspace
 ```
 
-To install without Homebrew, download the release:
+To install without Homebrew, run the install script. It downloads the release for your machine, checks it against `checksums.txt`, and installs `localspace` and the `lo` link into `~/.local/bin`:
 
-```bash
-os=$(uname -s | tr A-Z a-z); arch=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
-base=https://github.com/sanlilab/localspace/releases/latest/download
-curl -fsSL -O "$base/localspace_${os}_${arch}" -O "$base/checksums.txt"
-shasum -a 256 --check --ignore-missing checksums.txt
-mkdir -p ~/.local/bin && install -m 755 "localspace_${os}_${arch}" ~/.local/bin/localspace
-ln -sf localspace ~/.local/bin/lo
+```sh
+curl -fsSL https://raw.githubusercontent.com/sanlilab/localspace/main/docs/public/install.sh | sh
 ```
+
+To read the script before you run it, open [`install.sh`](docs/public/install.sh). To install into a different directory, put `LOCALSPACE_BIN_DIR=<dir>` before `sh`.
 
 Then run `lo setup` once for each machine. It makes names that end with `.lo` resolve to this machine, and it makes your system trust the certificates of the proxy. It asks for your password through sudo.
 
