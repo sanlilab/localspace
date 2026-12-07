@@ -20,6 +20,8 @@ const (
 	// shellScript starts the user's shell where there is one (a process runs on the host), else bash, else sh.
 	shellScript = `if [ -n "$SHELL" ] && [ -x "$SHELL" ]; then exec "$SHELL" -l; ` +
 		`elif command -v bash >/dev/null 2>&1; then exec bash -l; else exec sh -l; fi`
+	// shellProtocol is the WebSocket subprotocol of a terminal (dashboard/src/components/terminal/shell-view.tsx).
+	shellProtocol  = "lo.shell"
 	shellBuffer    = 32 << 10
 	shellReadLimit = 1 << 20
 	shellCols      = 80
@@ -89,8 +91,10 @@ func (a *api) serveTerminal(w http.ResponseWriter, r *http.Request, argv []strin
 		return
 	}
 
-	// Accept refuses a page from another origin, as the guard does for state changes.
-	conn, err := websocket.Accept(w, r, nil)
+	// Accept refuses a page from another origin, as the guard does for state changes. It answers with the
+	// subprotocol the page speaks, never the one that carried the session: a browser ends a socket whose server
+	// chose none of the subprotocols it offered.
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{shellProtocol}})
 	if err != nil {
 		return
 	}

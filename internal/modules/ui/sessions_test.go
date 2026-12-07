@@ -137,8 +137,9 @@ func (listCore) List(context.Context) ([]contract.Workspace, error) { return nil
 
 // Browsers do not tell cookies apart by port: a session cookie of the dashboard on 127.0.0.1:7090 went to every
 // service of a workspace that the browser opened on 127.0.0.1, and one in a container could use it for the
-// dashboard's shell. The session is a secret the page keeps in its own storage and sends in a header, or in the
-// query of a stream; a cookie carries nothing.
+// dashboard's shell. The session is a secret the page keeps in its own storage and sends in a header, or for a
+// WebSocket, which takes no header from a page, as a subprotocol. A cookie carries nothing, and neither does the
+// URL, which reverse proxies log and the browser keeps in its history.
 func TestASessionTravelsInAHeaderNotInACookie(t *testing.T) {
 	t.Parallel()
 
@@ -159,9 +160,17 @@ func TestASessionTravelsInAHeaderNotInACookie(t *testing.T) {
 		mutate func(*http.Request)
 		want   int
 	}{
-		"header":      {"/api/workspaces", withSession(secret), http.StatusOK},
-		"query":       {"/api/workspaces?session=" + secret, nil, http.StatusOK},
-		"cookie only": {"/api/workspaces", func(r *http.Request) { r.Header.Set("Cookie", "lo_session="+secret) }, http.StatusUnauthorized},
+		"header": {"/api/workspaces", withSession(secret), http.StatusOK},
+		"subprotocol": {"/api/workspaces", func(r *http.Request) {
+			r.Header.Set("Sec-WebSocket-Protocol", "lo.shell, lo.session."+secret)
+		}, http.StatusOK},
+		"another subprotocol": {"/api/workspaces", func(r *http.Request) {
+			r.Header.Set("Sec-WebSocket-Protocol", "lo.shell, "+secret)
+		}, http.StatusUnauthorized},
+		"query": {"/api/workspaces?session=" + secret, nil, http.StatusUnauthorized},
+		"cookie": {"/api/workspaces", func(r *http.Request) {
+			r.Header.Set("Cookie", "lo_session="+secret)
+		}, http.StatusUnauthorized},
 	} {
 		if got := call(t, h, http.MethodGet, "127.0.0.1:7090", tc.path, "", tc.mutate); got.StatusCode != tc.want {
 			t.Errorf("%s: %s, want %d", name, got.Status, tc.want)

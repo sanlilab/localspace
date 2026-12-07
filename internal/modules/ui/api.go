@@ -186,6 +186,7 @@ func (a *api) machineRoutes(mux *http.ServeMux) {
 
 		return secretSet{Path: path}, core.SetSecret(r.Context(), path, req.Value)
 	}))
+	mux.HandleFunc("GET /api/preload", handle(a.preloadPage))
 	mux.HandleFunc("GET /api/events", a.events)
 	mux.HandleFunc("GET /api/usage", a.usage)
 	mux.HandleFunc(

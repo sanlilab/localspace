@@ -2,11 +2,13 @@ package ui_test
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -57,6 +59,78 @@ func TestAPIRefusesRequestsFromOtherPages(t *testing.T) {
 				t.Fatalf("got %d, want %d: %s", rec.Code, tc.want, rec.Body)
 			}
 		})
+	}
+}
+
+// pageCore holds one workspace and events 1 to 4; only the reads of a page's first data are called.
+type pageCore struct {
+	eventsCore
+}
+
+// Events answers a negative after as the core does: with the newest events.
+func (c pageCore) Events(ctx context.Context, after int64, limit int) ([]contract.Event, error) {
+	if after < 0 {
+		return []contract.Event{{Seq: 4, Type: contract.EventUnitReady, Owner: "ws"}}, nil
+	}
+
+	return c.eventsCore.Events(ctx, after, limit)
+}
+
+func (pageCore) List(context.Context) ([]contract.Workspace, error) {
+	return []contract.Workspace{{Name: "shop"}}, nil
+}
+
+func (pageCore) Get(_ context.Context, name string) (contract.Workspace, error) {
+	return contract.Workspace{Name: name}, nil
+}
+
+func (pageCore) SharedList(context.Context) ([]contract.SharedInstance, error) { return nil, nil }
+
+func (pageCore) Settings(context.Context) (contract.Settings, error) { return contract.Settings{}, nil }
+
+// The page asks for its first data in one request while its script loads: what the layout reads and what the page
+// at the path reads, under the page's query keys, with the newest event that the data already holds. Only a
+// session gets it, as with every other read.
+func TestPreloadIsThePagesFirstDataAndNeedsASession(t *testing.T) {
+	t.Parallel()
+
+	h := ui.NewHandler(ui.Options{Core: pageCore{}, Port: 7090, Token: token, Dist: fstest.MapFS{}})
+	secret := signInWithToken(t, h, "127.0.0.1:7090")
+	path := "/api/preload?path=" + url.QueryEscape("/workspaces/shop")
+
+	if resp := call(t, h, http.MethodGet, "127.0.0.1:7090", path, "", nil); resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("preload without a session: %s, want 401", resp.Status)
+	}
+
+	resp := call(t, h, http.MethodGet, "127.0.0.1:7090", path, "", withSession(secret))
+
+	var got struct {
+		Seq     int64 `json:"seq"`
+		Queries []struct {
+			Key  []string       `json:"key"`
+			Data jsontext.Value `json:"data"`
+		} `json:"queries"`
+	}
+
+	if err := json.UnmarshalRead(resp.Body, &got); err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("preload: %s, %v", resp.Status, err)
+	}
+
+	if got.Seq != 4 {
+		t.Errorf("seq = %d, want 4, the newest event", got.Seq)
+	}
+
+	data := map[string]string{}
+	for _, q := range got.Queries {
+		data[strings.Join(q.Key, "/")] = string(q.Data)
+	}
+
+	for key, want := range map[string]string{
+		"workspaces": `"name":"shop"`, "workspaces/shop": `"name":"shop"`, "shared": "[]", "settings": `"proxy"`,
+	} {
+		if !strings.Contains(data[key], want) {
+			t.Errorf("query %s = %s, want it to hold %s", key, data[key], want)
+		}
 	}
 }
 
