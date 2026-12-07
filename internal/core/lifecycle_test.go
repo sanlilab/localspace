@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -838,5 +839,60 @@ services:
 
 	if _, err := c.Remove(ctx, "shop-a", false); err != nil {
 		t.Errorf("removal: %v, want the workspace removed", err)
+	}
+}
+
+// lo rm leaves nothing of the workspace in lo's home: not the directory its worktrees were in, nor the file of its
+// lock. A second workspace keeps both.
+func TestRemoveLeavesNoDirectoryOrLockOfTheWorkspace(t *testing.T) {
+	t.Parallel()
+
+	c, home := newCoreAt(t, withProcessEngine(), "shopping", fmt.Sprintf(`
+defaults: {ref: develop}
+repos: {app: %s}
+services:
+  app: {repo: app, run: process, command: "true"}
+`, newRepo(t, t.TempDir(), "app")))
+	ctx := t.Context()
+
+	ids := map[string]string{}
+
+	for _, name := range []string{"shop-a", "shop-b"} {
+		created, err := c.New(ctx, contract.NewRequest{Name: name, Template: "shopping"})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		ids[name] = created.ID
+
+		// The start makes the worktree and takes the lock.
+		if _, err = c.Up(ctx, contract.UpRequest{Name: name}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	dirOf := func(name string) string { return filepath.Join(home, "worktrees", name) }
+	lockOf := func(name string) string { return filepath.Join(home, "locks", ids[name]+".lock") }
+
+	for _, path := range []string{dirOf("shop-a"), lockOf("shop-a")} {
+		if _, err := os.Stat(path); err != nil {
+			t.Fatalf("before the removal: %v, want %s there", err, path)
+		}
+	}
+
+	if _, err := c.Remove(ctx, "shop-a", false); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, path := range []string{dirOf("shop-a"), lockOf("shop-a")} {
+		if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("after the removal: %s is still there (%v)", path, err)
+		}
+	}
+
+	for _, path := range []string{dirOf("shop-b"), lockOf("shop-b")} {
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("the other workspace lost %s: %v", path, err)
+		}
 	}
 }

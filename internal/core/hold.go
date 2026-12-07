@@ -29,7 +29,7 @@ func (c *Core) lock(ctx context.Context, row db.Workspace) (hold, error) {
 		return hold{}, err
 	}
 
-	release := locked
+	release := c.letGo(row, locked)
 
 	if err = c.stillThere(ctx, row); err != nil {
 		release()
@@ -47,7 +47,7 @@ func (c *Core) tryLock(ctx context.Context, row db.Workspace) (hold, bool, error
 		return hold{}, false, err
 	}
 
-	release := locked
+	release := c.letGo(row, locked)
 
 	if err = c.stillThere(ctx, row); err != nil {
 		release()
@@ -56,6 +56,20 @@ func (c *Core) tryLock(ctx context.Context, row db.Workspace) (hold, bool, error
 	}
 
 	return hold{row: row, release: release}, true, nil
+}
+
+// letGo releases the lock of row, and deletes its file once row is gone, as after lo rm.
+func (c *Core) letGo(row db.Workspace, unlock func()) func() {
+	return func() {
+		unlock()
+
+		var e *contract.Error
+		if err := c.stillThere(context.Background(), row); errors.As(err, &e) && e.Code == contract.NotFound {
+			// A file that stays is what lo did before: it holds nothing, and the next command that takes it finds the
+			// owner gone. The release has no one to tell.
+			_ = state.RemoveLock(c.home, row.ID)
+		}
+	}
 }
 
 // stillThere says whether row's workspace or shared instance is still recorded, which a removal that held the lock

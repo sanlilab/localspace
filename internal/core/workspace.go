@@ -8,7 +8,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -920,7 +922,7 @@ func (c *Core) removeHeld(
 
 	// Before the rows go: they still hold the slug, so no new workspace of the name has anything under it to lose,
 	// and a removal that is cut short here is one that runs again.
-	left := life.forget(ctx)
+	left := errors.Join(life.forget(ctx), removeEmptyParents(removal.RemovedWorktrees))
 
 	if err = c.store.Tx(ctx, forgetRows); err != nil {
 		return removal, errors.Join(err, left)
@@ -931,6 +933,28 @@ func (c *Core) removeHeld(
 	}
 
 	return removal, nil
+}
+
+// removeEmptyParents removes the directories that held the worktrees, which the worktrees' removal left empty. One
+// that holds anything else stays.
+func removeEmptyParents(worktrees []string) error {
+	var errs []error
+
+	for _, dir := range lo.Uniq(lo.Map(worktrees, func(p string, _ int) string { return filepath.Dir(p) })) {
+		entries, err := os.ReadDir(dir)
+
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+		case err != nil:
+			errs = append(errs, fmt.Errorf("read %s: %w", dir, err))
+		case len(entries) == 0:
+			if err = os.Remove(dir); err != nil {
+				errs = append(errs, fmt.Errorf("remove %s: %w", dir, err))
+			}
+		}
+	}
+
+	return errors.Join(errs...)
 }
 
 // forgetRows deletes every row of a workspace; its events stay as the audit log.
