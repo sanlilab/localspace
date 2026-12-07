@@ -7,8 +7,31 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 )
+
+// GitEnv is lo's environment for a git command that names its repository with -C, with extra added: without the
+// variables that tie git to another repository, so that lo, or a test, run by a git hook works on the repository it
+// names.
+func GitEnv(extra ...string) []string {
+	// The variables of `git rev-parse --local-env-vars` that tie git to one repository. A git hook sets GIT_DIR for
+	// its own, and one of them inherited wins over -C. The config variables of that list stay: a user may configure
+	// git through them.
+	repoVars := []string{
+		"GIT_DIR", "GIT_WORK_TREE", "GIT_IMPLICIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
+		"GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_GRAFT_FILE", "GIT_SHALLOW_FILE",
+		"GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE", "GIT_PREFIX",
+	}
+
+	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
+		name, _, _ := strings.Cut(kv, "=")
+
+		return slices.Contains(repoVars, name)
+	})
+
+	return append(env, extra...)
+}
 
 // repoGit runs the user's own git in one repository, so their config, credentials and hooks apply as usual.
 type repoGit struct {
@@ -33,7 +56,7 @@ func (g repoGit) run(ctx context.Context, args ...string) (string, error) {
 	//nolint:gosec // G204: see above; the command is always git.
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", g.dir}, args...)...)
 	// Never wait for a password prompt: lo runs unattended, often under agents.
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = GitEnv("GIT_TERMINAL_PROMPT=0")
 
 	var stdout, stderr bytes.Buffer
 
