@@ -2,7 +2,7 @@
 
 A template tells localspace which services and resources make up a system. Read this guide when you write or change a template, or the `.localspace.yaml` of a repository. To run a workspace, read the guide of `lo skill`.
 
-Read the [template reference](https://sanlilab.github.io/localspace/reference/template/) for all fields. This guide gives the shape and short examples. The reference is the source of truth. Do not use a field that the reference does not list.
+Read the [template reference](https://localspace.sanlilab.dev/docs/reference/template/) for all fields. This guide gives the shape and short examples. The reference is the source of truth. Do not use a field that the reference does not list.
 
 ## Where the file is
 

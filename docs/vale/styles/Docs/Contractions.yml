@@ -1,7 +1,7 @@
 # Write contractions in full: the text is easier to read for people whose first language is not English.
 extends: existence
 message: "Write '%s' in full."
-link: /#sentences
+link: https://localspace.sanlilab.dev/docs/contribute/write-docs/#sentences
 level: error
 ignorecase: true
 tokens:

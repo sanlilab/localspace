@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs the latest localspace release: curl -fsSL https://sanlilab.github.io/localspace/install.sh | sh
+# Installs the latest localspace release: curl -fsSL https://raw.githubusercontent.com/sanlilab/localspace/main/docs/public/install.sh | sh
 # It downloads the binary for this machine, checks it against checksums.txt, installs it as
 # ~/.local/bin/localspace and links ~/.local/bin/lo to it. LOCALSPACE_BIN_DIR picks another directory.
 set -eu
