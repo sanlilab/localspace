@@ -164,8 +164,9 @@ func TestAnExternalPartReachesTheBackendOnTheSameBranch(t *testing.T) {
 	}
 
 	var e *contract.Error
-	if _, err = c.Down(t.Context(), "back-x", nil, false); !errors.As(err, &e) || e.Code != contract.Conflict {
-		t.Fatalf("down of a backend in use: %v, want a conflict", err)
+	_, err = c.Down(t.Context(), "back-x", nil, false)
+	if !errors.As(err, &e) || e.Code != contract.Conflict || !contract.IsForceable(err) {
+		t.Fatalf("down of a backend in use: %v, want a conflict that force overrides", err)
 	}
 
 	if _, err = c.Remove(t.Context(), "back-x", true); err != nil {

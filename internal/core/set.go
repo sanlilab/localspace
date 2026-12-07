@@ -384,9 +384,9 @@ func refuseUnsaved(ctx context.Context, switched []repoSwitch) error {
 		}
 
 		if len(unsaved) > 0 {
-			return contract.Errorf(contract.Conflict,
+			return contract.Forceable(contract.Errorf(contract.Conflict,
 				"%s has work that is not saved anywhere else; commit it to a branch; --force deletes it: %v",
-				sw.old.Path, unsaved)
+				sw.old.Path, unsaved))
 		}
 	}
 

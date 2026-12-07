@@ -30,8 +30,9 @@ interface ConfirmProps {
 }
 
 /**
- * Confirm asks before a destructive change. When the server refuses it with a conflict, such as unsaved work in a
- * worktree, it shows why and offers to repeat it with force, as the CLI's --force does.
+ * Confirm asks before a destructive change. When the server refuses it for a reason that force overrides, such as
+ * unsaved work in a worktree, it shows why and offers to repeat it with force, as the CLI's --force does. Any other
+ * refusal is shown and the dialog closes.
  */
 export function Confirm({ trigger, title, description, action, run, ...control }: ConfirmProps) {
   const [ownOpen, setOwnOpen] = useState(false)
@@ -50,7 +51,7 @@ export function Confirm({ trigger, title, description, action, run, ...control }
       }
     ),
     onError: (error) => {
-      if (error instanceof ApiError && error.conflict && refusal === null) {
+      if (error instanceof ApiError && error.forceable && refusal === null) {
         setRefusal(error.message)
 
         return

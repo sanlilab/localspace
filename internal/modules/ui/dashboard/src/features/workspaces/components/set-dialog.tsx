@@ -101,7 +101,7 @@ export function SetDialog({
                   setOpen(false)
                 },
                 onError: (error) => {
-                  if (error instanceof ApiError && error.conflict) {
+                  if (error instanceof ApiError && error.forceable) {
                     setRefusal(error.message)
                   }
                 },

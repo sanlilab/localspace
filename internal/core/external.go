@@ -606,9 +606,9 @@ func (c *Core) checkUsers(ctx context.Context, row db.Workspace, services []stri
 		return nil
 	}
 
-	return contract.Errorf(contract.Conflict,
+	return contract.Forceable(contract.Errorf(contract.Conflict,
 		"%s is in use: %s; stop those first; --force stops it anyway, and they lose it", row.Name,
-		strings.Join(names, ", "))
+		strings.Join(names, ", ")))
 }
 
 // addUsers sets Users on the services of ws that services of other workspaces reached when they last started.

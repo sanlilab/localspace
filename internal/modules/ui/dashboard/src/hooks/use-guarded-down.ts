@@ -4,7 +4,7 @@ import { ApiError, api } from "@/lib/api-client"
 
 /** inUse is the refusal of a stop that another workspace's running service reads: force overrides it. */
 function inUse(error: unknown): error is ApiError {
-  return error instanceof ApiError && error.conflict && error.message.includes("is in use")
+  return error instanceof ApiError && error.forceable && error.message.includes("is in use")
 }
 
 /**
