@@ -248,10 +248,15 @@ func (s *sessions) use(secret string) (string, bool) {
 }
 
 // track registers cancel as an open request of the session with hash h, ended when the session is revoked; the
-// caller calls the returned function when the request ends.
-func (s *sessions) track(h string, cancel context.CancelFunc) func() {
+// caller calls the returned function when the request ends. It refuses a session that is gone: a revoke between
+// use and track would otherwise leave the request running.
+func (s *sessions) track(h string, cancel context.CancelFunc) (func(), bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	if _, ok := s.byHash[h]; !ok {
+		return nil, false
+	}
 
 	s.nextOpen++
 	n := s.nextOpen
@@ -271,7 +276,7 @@ func (s *sessions) track(h string, cancel context.CancelFunc) func() {
 		if len(s.open[h]) == 0 {
 			delete(s.open, h)
 		}
-	}
+	}, true
 }
 
 // list returns the sessions, oldest first.
