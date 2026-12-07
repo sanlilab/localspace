@@ -4,6 +4,8 @@ import (
 	"context"
 	"io"
 	"net"
+	"net/http"
+	"net/http/cookiejar"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -55,6 +57,116 @@ func TestLoUIServeReturnsOnceItsBackgroundWorkHasEnded(t *testing.T) {
 	}
 }
 
+// A page starts work that outlives its request: a state change, which a closed tab must not stop halfway, and the
+// usage samples it follows. When lo ui serve stops, that work ends as Ctrl-C ends a command, and the command returns
+// only once it has ended, before the kernel closes the store.
+func TestLoUIServeReturnsOnceTheWorkOfItsPagesHasEnded(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("LOCALSPACE_HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+
+	var ended atomic.Int32
+
+	started := make(chan struct{}, 4)
+
+	k, err := kernel.New(kernel.Options{Stdin: strings.NewReader(""), Stdout: io.Discard, Stderr: io.Discard},
+		config.Module{}, ui.Module{}, lomcp.Module{}, lingeringModule{ended: &ended, started: started})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	exit := make(chan int, 1)
+	port := freePort(t)
+
+	go func() { exit <- k.Run(ctx, []string{"ui", "serve", "--port", strconv.Itoa(port)}) }()
+
+	waitForFile(t, filepath.Join(home, "ui.json"))
+
+	token, err := os.ReadFile(filepath.Join(home, "ui.token"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	client := signIn(t, port, string(token))
+
+	go request(t, client, port, http.MethodGet, "/api/usage")
+	go request(t, client, port, http.MethodPost, "/api/workspaces/shop/up")
+
+	for range 2 {
+		select {
+		case <-started:
+		case <-time.After(10 * time.Second):
+			t.Fatal("the state change and the usage samples did not start")
+		}
+	}
+
+	cancel()
+
+	if code := <-exit; code != 0 {
+		t.Fatalf("lo ui serve: exit %d", code)
+	}
+
+	if n := ended.Load(); n != 4 {
+		t.Errorf("lo ui serve returned while %d of its 4 jobs still ran: background, state change, usage", 4-n)
+	}
+}
+
+// signIn signs in to the dashboard on port with the install token, as lo ui does, and returns a client that
+// carries the session.
+func signIn(t *testing.T, port int, token string) *http.Client {
+	t.Helper()
+
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	client := &http.Client{Jar: jar}
+	body := strings.NewReader(`{"token":"` + strings.TrimSpace(token) + `"}`)
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, dashboard(port, "/api/session"), body)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_ = res.Body.Close()
+
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("sign in: %s", res.Status)
+	}
+
+	return client
+}
+
+// request sends a request to the dashboard on port and reads the answer, until the server ends it.
+func request(t *testing.T, client *http.Client, port int, method, path string) {
+	t.Helper()
+
+	ctx := context.WithoutCancel(t.Context())
+
+	req, err := http.NewRequestWithContext(ctx, method, dashboard(port, path), strings.NewReader("{}"))
+	if err != nil {
+		t.Error(err)
+
+		return
+	}
+
+	if res, doErr := client.Do(req); doErr == nil {
+		_, _ = io.Copy(io.Discard, res.Body)
+		_ = res.Body.Close()
+	}
+}
+
+func dashboard(port int, path string) string {
+	return "http://127.0.0.1:" + strconv.Itoa(port) + path
+}
+
 func freePort(t *testing.T) int {
 	t.Helper()
 
@@ -93,7 +205,25 @@ func waitForFile(t *testing.T, file string) {
 type lingeringCore struct {
 	contract.Core
 
-	ended *atomic.Int32
+	ended   *atomic.Int32
+	started chan<- struct{}
+}
+
+// List answers the dashboard's reconcile, which runs every few seconds.
+func (lingeringCore) List(context.Context) ([]contract.Workspace, error) { return nil, nil }
+
+func (c lingeringCore) Up(ctx context.Context, _ contract.UpRequest) (contract.UpResult, error) {
+	c.started <- struct{}{}
+	c.linger(ctx)
+
+	return contract.UpResult{}, ctx.Err()
+}
+
+func (c lingeringCore) Usage(ctx context.Context) (contract.Usage, error) {
+	c.started <- struct{}{}
+	c.linger(ctx)
+
+	return contract.Usage{}, ctx.Err()
 }
 
 func (c lingeringCore) RecordUsage(ctx context.Context) error {
@@ -118,12 +248,19 @@ func (c lingeringCore) linger(ctx context.Context) {
 type noPlugins struct{ contract.Plugins }
 
 // lingeringModule provides lingeringCore as the core, and a plugin host.
-type lingeringModule struct{ ended *atomic.Int32 }
+type lingeringModule struct {
+	ended   *atomic.Int32
+	started chan<- struct{}
+}
 
 func (lingeringModule) Name() string { return contract.CoreService }
 
 func (m lingeringModule) Register(r *kernel.Registrar) error {
-	do.ProvideNamedValue[contract.Core](r.Injector(), contract.CoreService, lingeringCore{ended: m.ended})
+	do.ProvideNamedValue[contract.Core](
+		r.Injector(),
+		contract.CoreService,
+		lingeringCore{ended: m.ended, started: m.started},
+	)
 	do.ProvideNamedValue[contract.Plugins](r.Injector(), contract.PluginsService, noPlugins{})
 
 	return nil

@@ -205,36 +205,51 @@ func serve(cmd *cobra.Command, i do.Injector, flagPort int) error {
 
 	defer func() { _ = os.Remove(files.info) }()
 
+	return run(cmd, o, ln, files.info)
+}
+
+// run serves the dashboard on ln until the command's context ends, then stops it, removing info for lo ui first.
+func run(cmd *cobra.Command, o Options, ln net.Listener, info string) error {
+	// The server's context: the requests, what the pages started and the background work all end with it.
+	ctx, stop := context.WithCancel(cmd.Context())
+	o.Context = ctx
+	handler := NewHandler(o)
+
 	srv := &http.Server{
-		Handler:           NewHandler(o),
+		Handler:           handler,
 		ReadHeaderTimeout: headerTimeout,
-		// Requests end with the command, so open event and log streams do not hold up the shutdown; state changes
-		// run detached from their request and finish.
-		BaseContext: func(net.Listener) context.Context { return cmd.Context() },
+		// Requests end with the server, so open event and log streams do not hold up the shutdown.
+		BaseContext: func(net.Listener) context.Context { return ctx },
 	}
 
-	// The kernel shuts the store down once the command returns, so the background work ends first.
-	stopKeeping := keepCurrent(cmd.Context(), o.Core)
-	defer stopKeeping()
+	stopKeeping := keepCurrent(ctx, o.Core)
 
-	_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dashboard on http://127.0.0.1:%d (lo ui opens it)\n", port)
+	// The kernel shuts the store down once the command returns, so what the pages started and the background work
+	// end first.
+	defer func() {
+		stop()
+		handler.Wait()
+		stopKeeping()
+	}()
+
+	_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dashboard on http://127.0.0.1:%d (lo ui opens it)\n", o.Port)
 
 	errs := make(chan error, 1)
 	go func() { errs <- srv.Serve(ln) }()
 
 	select {
-	case err = <-errs:
+	case err := <-errs:
 		return fmt.Errorf("serve the dashboard: %w", err)
-	case <-cmd.Context().Done():
+	case <-ctx.Done():
 	}
 
 	// lo ui must not find a server that is going away.
-	_ = os.Remove(files.info)
+	_ = os.Remove(info)
 
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(cmd.Context()), shutdownWait)
+	wait, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownWait)
 	defer cancel()
 
-	if err = srv.Shutdown(ctx); err != nil && !errors.Is(err, context.DeadlineExceeded) {
+	if err := srv.Shutdown(wait); err != nil && !errors.Is(err, context.DeadlineExceeded) {
 		return fmt.Errorf("stop the dashboard: %w", err)
 	}
 

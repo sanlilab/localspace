@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"context"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -25,6 +24,7 @@ type api struct {
 	core    contract.Core
 	plugins contract.Plugins
 	mcp     contract.MCP
+	work    *work
 	sampler *sampler
 }
 
@@ -32,19 +32,20 @@ type api struct {
 func (a *api) routes(mux *http.ServeMux) {
 	core := a.core
 
-	// Reads use the request's context; what changes state uses detached, so a closed tab stops nothing halfway.
+	// Reads use the request's context. What changes state runs on the server's, a.work.ctx, so a closed tab stops
+	// nothing halfway.
 	mux.HandleFunc("GET /api/workspaces", handle(func(r *http.Request) (any, error) { return core.List(r.Context()) }))
-	mux.HandleFunc("POST /api/workspaces", handleBody(func(r *http.Request, req contract.NewRequest) (any, error) {
-		return core.New(detached(r), req)
+	mux.HandleFunc("POST /api/workspaces", handleBody(func(_ *http.Request, req contract.NewRequest) (any, error) {
+		return core.New(a.work.ctx, req)
 	}))
 	mux.HandleFunc("GET /api/workspaces/{ws}", handle(func(r *http.Request) (any, error) {
 		return core.Get(r.Context(), r.PathValue("ws"))
 	}))
 	mux.HandleFunc("DELETE /api/workspaces/{ws}", handle(func(r *http.Request) (any, error) {
-		return core.Remove(detached(r), r.PathValue("ws"), flag(r, "force"))
+		return core.Remove(a.work.ctx, r.PathValue("ws"), flag(r, "force"))
 	}))
 	mux.HandleFunc("POST /api/workspaces/{ws}/up", handleBody(func(r *http.Request, req upRequest) (any, error) {
-		return core.Up(detached(r), contract.UpRequest{
+		return core.Up(a.work.ctx, contract.UpRequest{
 			Name: r.PathValue("ws"), Services: req.Services, Env: req.Env, Anyway: req.Anyway,
 			AllowDomains: req.AllowDomains,
 		})
@@ -59,18 +60,18 @@ func (a *api) routes(mux *http.ServeMux) {
 		)
 	}))
 	mux.HandleFunc("POST /api/workspaces/{ws}/down", handleBody(func(r *http.Request, req downRequest) (any, error) {
-		return core.Down(detached(r), r.PathValue("ws"), req.Services, req.Force)
+		return core.Down(a.work.ctx, r.PathValue("ws"), req.Services, req.Force)
 	}))
 	mux.HandleFunc(
 		"POST /api/workspaces/{ws}/set",
 		handleBody(func(r *http.Request, in contract.SetRequest) (any, error) {
 			in.Name = r.PathValue("ws")
 
-			return core.Set(detached(r), in)
+			return core.Set(a.work.ctx, in)
 		}),
 	)
 	mux.HandleFunc("POST /api/workspaces/{ws}/checkout", handle(func(r *http.Request) (any, error) {
-		return core.Checkout(detached(r), r.PathValue("ws"), flag(r, "hosts"))
+		return core.Checkout(a.work.ctx, r.PathValue("ws"), flag(r, "hosts"))
 	}))
 
 	// checkoutPlan is what POST would do, for the dialog that confirms it. With ?hosts=true both move only aliases.
@@ -83,11 +84,11 @@ func (a *api) routes(mux *http.ServeMux) {
 		"GET /api/checkouts",
 		handle(func(r *http.Request) (any, error) { return core.Checkouts(r.Context()) }),
 	)
-	mux.HandleFunc("DELETE /api/checkouts", handle(func(r *http.Request) (any, error) {
-		return core.ReleaseCheckout(detached(r))
+	mux.HandleFunc("DELETE /api/checkouts", handle(func(_ *http.Request) (any, error) {
+		return core.ReleaseCheckout(a.work.ctx)
 	}))
 	mux.HandleFunc("POST /api/workspaces/{ws}/resources/{res}/reset", handle(func(r *http.Request) (any, error) {
-		return core.DBReset(detached(r), r.PathValue("ws"), r.PathValue("res"))
+		return core.DBReset(a.work.ctx, r.PathValue("ws"), r.PathValue("res"))
 	}))
 
 	a.snapshotRoutes(mux)
@@ -142,18 +143,18 @@ func (a *api) snapshotRoutes(mux *http.ServeMux) {
 		handleBody(func(r *http.Request, in contract.SnapshotRequest) (any, error) {
 			in.Workspace = r.PathValue("ws")
 
-			return core.Snapshot(detached(r), in)
+			return core.Snapshot(a.work.ctx, in)
 		}),
 	)
 	mux.HandleFunc("DELETE /api/workspaces/{ws}/snapshots/{name}", handle(func(r *http.Request) (any, error) {
-		return struct{}{}, core.SnapshotRemove(detached(r), r.PathValue("ws"), r.PathValue("name"))
+		return struct{}{}, core.SnapshotRemove(a.work.ctx, r.PathValue("ws"), r.PathValue("name"))
 	}))
 	mux.HandleFunc(
 		"POST /api/workspaces/{ws}/snapshots/{name}/restore",
 		handleBody(func(r *http.Request, in contract.RestoreRequest) (any, error) {
 			in.Workspace, in.Name = r.PathValue("ws"), r.PathValue("name")
 
-			return core.Restore(detached(r), in)
+			return core.Restore(a.work.ctx, in)
 		}),
 	)
 }
@@ -166,7 +167,7 @@ func (a *api) machineRoutes(mux *http.ServeMux) {
 		handle(func(r *http.Request) (any, error) { return core.SharedList(r.Context()) }),
 	)
 	mux.HandleFunc("DELETE /api/shared/{name}", handle(func(r *http.Request) (any, error) {
-		return core.SharedRemove(detached(r), r.PathValue("name"), flag(r, "force"))
+		return core.SharedRemove(a.work.ctx, r.PathValue("name"), flag(r, "force"))
 	}))
 	mux.HandleFunc("GET /api/graph", handle(func(r *http.Request) (any, error) { return core.Graph(r.Context()) }))
 	mux.HandleFunc(
@@ -191,46 +192,46 @@ func (a *api) machineRoutes(mux *http.ServeMux) {
 		"GET /api/settings",
 		handle(func(r *http.Request) (any, error) { return core.Settings(r.Context()) }),
 	)
-	mux.HandleFunc("PUT /api/settings/proxy", handleBody(func(r *http.Request, req contract.ProxyConfig) (any, error) {
-		return core.SetProxy(detached(r), req)
+	mux.HandleFunc("PUT /api/settings/proxy", handleBody(func(_ *http.Request, req contract.ProxyConfig) (any, error) {
+		return core.SetProxy(a.work.ctx, req)
 	}))
 
 	// usage says whether what workspaces use is recorded.
-	mux.HandleFunc("PUT /api/settings/usage", handleBody(func(r *http.Request, req contract.UsageConfig) (any, error) {
-		return core.SetUsage(detached(r), req)
+	mux.HandleFunc("PUT /api/settings/usage", handleBody(func(_ *http.Request, req contract.UsageConfig) (any, error) {
+		return core.SetUsage(a.work.ctx, req)
 	}))
 	// notify says whether the supervisor shows desktop notifications; supervisor installs or removes its login service.
 	mux.HandleFunc(
 		"PUT /api/settings/notify",
-		handleBody(func(r *http.Request, req contract.NotifyConfig) (any, error) {
-			return core.SetNotify(detached(r), req)
+		handleBody(func(_ *http.Request, req contract.NotifyConfig) (any, error) {
+			return core.SetNotify(a.work.ctx, req)
 		}),
 	)
 	// context is the pattern that takes the development context of a worktree workspace from its branch.
 	mux.HandleFunc(
 		"PUT /api/settings/context",
-		handleBody(func(r *http.Request, req contract.ContextConfig) (any, error) {
-			return core.SetContext(detached(r), req)
+		handleBody(func(_ *http.Request, req contract.ContextConfig) (any, error) {
+			return core.SetContext(a.work.ctx, req)
 		}),
 	)
 	// dirs are where repos given by URL are cloned and where the worktrees of workspaces are made.
-	mux.HandleFunc("PUT /api/settings/dirs", handleBody(func(r *http.Request, req contract.DirsConfig) (any, error) {
-		return core.SetDirs(detached(r), req)
+	mux.HandleFunc("PUT /api/settings/dirs", handleBody(func(_ *http.Request, req contract.DirsConfig) (any, error) {
+		return core.SetDirs(a.work.ctx, req)
 	}))
 	mux.HandleFunc(
 		"PUT /api/settings/supervisor",
-		handleBody(func(r *http.Request, req contract.SupervisorConfig) (any, error) {
-			return core.SetSupervisor(detached(r), req)
+		handleBody(func(_ *http.Request, req contract.SupervisorConfig) (any, error) {
+			return core.SetSupervisor(a.work.ctx, req)
 		}),
 	)
-	mux.HandleFunc("POST /api/settings/proxy/restart", handle(func(r *http.Request) (any, error) {
-		return core.RestartProxy(detached(r))
+	mux.HandleFunc("POST /api/settings/proxy/restart", handle(func(_ *http.Request) (any, error) {
+		return core.RestartProxy(a.work.ctx)
 	}))
 
 	// A domain the DNS server answers is added with PUT, which needs no sudo; removing one is a WebSocket to
 	// `lo proxy dns rm`, which does.
 	mux.HandleFunc("PUT /api/settings/dns/domains/{domain}", handle(func(r *http.Request) (any, error) {
-		return core.AddDNSDomain(detached(r), r.PathValue("domain"))
+		return core.AddDNSDomain(a.work.ctx, r.PathValue("domain"))
 	}))
 	mux.HandleFunc("GET /api/settings/dns/domains/{domain}/remove", a.dnsRemove)
 
@@ -246,17 +247,17 @@ func (a *api) machineRoutes(mux *http.ServeMux) {
 
 	// Plugins: `lo plugin ls`, `install` (what it provides is usable at once) and `rm` (what it provided stops being).
 	mux.HandleFunc("GET /api/plugins", handle(func(r *http.Request) (any, error) { return plugins.List(r.Context()) }))
-	mux.HandleFunc("POST /api/plugins", handleBody(func(r *http.Request, req contract.PluginInstall) (any, error) {
-		return plugins.Install(detached(r), req)
+	mux.HandleFunc("POST /api/plugins", handleBody(func(_ *http.Request, req contract.PluginInstall) (any, error) {
+		return plugins.Install(a.work.ctx, req)
 	}))
 	mux.HandleFunc("DELETE /api/plugins/{name}", handle(func(r *http.Request) (any, error) {
-		return plugins.Remove(detached(r), r.PathValue("name"))
+		return plugins.Remove(a.work.ctx, r.PathValue("name"))
 	}))
 
 	// mcp tells how to register `lo mcp` in an agent's client and which tools it offers; PUT turns it on or off.
 	mux.HandleFunc("GET /api/mcp", handle(func(r *http.Request) (any, error) { return mcp.Info(r.Context()) }))
-	mux.HandleFunc("PUT /api/mcp", handleBody(func(r *http.Request, req mcpState) (any, error) {
-		return mcp.SetEnabled(detached(r), req.Enabled)
+	mux.HandleFunc("PUT /api/mcp", handleBody(func(_ *http.Request, req mcpState) (any, error) {
+		return mcp.SetEnabled(a.work.ctx, req.Enabled)
 	}))
 }
 
@@ -311,11 +312,6 @@ func decode(r *http.Request, v any) error {
 	}
 
 	return nil
-}
-
-// detached keeps a state change running when the browser goes away, so closing a tab never stops an up halfway.
-func detached(r *http.Request) context.Context {
-	return context.WithoutCancel(r.Context())
 }
 
 func flag(r *http.Request, name string) bool {
