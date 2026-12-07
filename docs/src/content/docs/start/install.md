@@ -31,20 +31,20 @@ To update `lo`, run `brew upgrade localspace`.
 
 ## Install lo from a release
 
-If you do not use Homebrew, use this script. It downloads the release for your system, verifies the checksum, and installs `lo` into `~/.local/bin`.
+If you do not use Homebrew, run the install script:
 
-```bash
-os=$(uname -s | tr A-Z a-z); arch=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
-base=https://github.com/sanlilab/localspace/releases/latest/download
-curl -fsSL -O "$base/localspace_${os}_${arch}" -O "$base/checksums.txt"
-shasum -a 256 --check --ignore-missing checksums.txt
-mkdir -p ~/.local/bin && install -m 755 "localspace_${os}_${arch}" ~/.local/bin/localspace
-ln -sf localspace ~/.local/bin/lo
+```sh
+curl -fsSL https://raw.githubusercontent.com/sanlilab/localspace/main/docs/public/install.sh | sh
 ```
 
-1. Run the script in a terminal.
-2. Make sure that `~/.local/bin` is in your `PATH`.
-3. Run `lo version`. The command prints the version of `lo`.
+The script downloads the release for your system, checks it against `checksums.txt`, and installs `localspace` and the `lo` link into `~/.local/bin`. To read the script before you run it, open [`install.sh`](https://github.com/sanlilab/localspace/blob/main/docs/public/install.sh). To install into a different directory, set `LOCALSPACE_BIN_DIR`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/sanlilab/localspace/main/docs/public/install.sh | LOCALSPACE_BIN_DIR=~/bin sh
+```
+
+1. If the script tells you to add the directory to your `PATH`, add it, then open a new shell.
+2. Run `lo version`. The command prints the version of `lo`.
 
 The file is named `localspace`, and `lo` is a link to it. Both names run the same program.
 
