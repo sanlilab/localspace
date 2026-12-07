@@ -2,28 +2,28 @@
 class Localspace < Formula
   desc "Isolated local environments for systems that span many repositories"
   homepage "https://localspace.sanlilab.dev/"
-  version "0.5.1"
+  version "0.6.0"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/sanlilab/localspace/releases/download/v0.5.1/localspace_darwin_arm64", using: :nounzip
-      sha256 "47ed5117dcf3e787d31ba3a2625a5d08d61b9aa3a6f3eb3695c76272c7791417"
+      url "https://github.com/sanlilab/localspace/releases/download/v0.6.0/localspace_darwin_arm64", using: :nounzip
+      sha256 "9ab31c483a01a93620df349ef1dd93b3da46efea9f5086857b659bb1f12a64dc"
     end
     on_intel do
-      url "https://github.com/sanlilab/localspace/releases/download/v0.5.1/localspace_darwin_amd64", using: :nounzip
-      sha256 "b6785d7cf42cfc79c7de8b4c7e5645bf418ebdb4815db81df0e3f0d9e03e4d18"
+      url "https://github.com/sanlilab/localspace/releases/download/v0.6.0/localspace_darwin_amd64", using: :nounzip
+      sha256 "fe6ff425df9aeee8eab5cb968d7da86e538bf7afc4eff1124fe554ebedf754c0"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/sanlilab/localspace/releases/download/v0.5.1/localspace_linux_arm64", using: :nounzip
-      sha256 "e7e621e761b1ee30fdeede6107134d2a9e224877d47130914aca17022df87d55"
+      url "https://github.com/sanlilab/localspace/releases/download/v0.6.0/localspace_linux_arm64", using: :nounzip
+      sha256 "0b37425c16fbe5f327066ac99d8cec05106aabee0485d00945bc969658d68b94"
     end
     on_intel do
-      url "https://github.com/sanlilab/localspace/releases/download/v0.5.1/localspace_linux_amd64", using: :nounzip
-      sha256 "fefb305c50709176d1c18cfe92518493d66412b819de9aee037c5576334bce2f"
+      url "https://github.com/sanlilab/localspace/releases/download/v0.6.0/localspace_linux_amd64", using: :nounzip
+      sha256 "c71ac78d79097feef6715759f81a2cd99725b54be58168c5651d8f7cdda84dd4"
     end
   end
 
