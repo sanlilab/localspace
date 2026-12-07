@@ -49,10 +49,10 @@ type Releaser interface {
 // StopObserver is a [Keeper] that takes something from the units of an owner before they stop, such as a last
 // measure. It is optional.
 type StopObserver interface {
-	// Stopping runs before lo down, restart, restore and rm stop units of o, and before such a command stops a
-	// shared instance that it leaves unused. It gets the names of the units that the command stops: every one that
-	// was ever started, also one that exited or that an earlier command stopped. It cannot keep them from
-	// stopping. No other stop runs it: not the supervisor's of a unit over its memory limit, and not that of lo set
-	// for a unit whose ref or remote changes.
+	// Stopping runs before lo down, restart, restore and rm stop units of o, before lo set stops a unit that
+	// restarts on a new ref or moves to a remote, and before such a command stops a shared instance that it leaves
+	// unused. It gets the names of the units that the command stops: every one that was ever started, also one that
+	// exited or that an earlier command stopped. It cannot keep them from stopping. No other stop runs it: not the
+	// supervisor's of a unit over its memory limit.
 	Stopping(ctx context.Context, o Owner, units []string)
 }

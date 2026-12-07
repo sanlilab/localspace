@@ -47,12 +47,17 @@ func (c *Core) Set(ctx context.Context, r contract.SetRequest) (contract.SetResu
 		return contract.SetResult{}, err
 	}
 
-	return c.switchSources(ctx, l, r)
+	return c.switchSources(ctx, c.lifecycle(h), l, r)
 }
 
 // switchSources is lo set when it switches sources, or where a service, resource or external part runs, of the
-// workspace that l holds.
-func (c *Core) switchSources(ctx context.Context, l *loaded, r contract.SetRequest) (contract.SetResult, error) {
+// workspace that l holds; life tells the keepers of the units it stops.
+func (c *Core) switchSources(
+	ctx context.Context,
+	life lifecycle,
+	l *loaded,
+	r contract.SetRequest,
+) (contract.SetResult, error) {
 	if len(r.Picks) == 0 && len(r.Attrs) == 0 {
 		return contract.SetResult{}, contract.Errorf(contract.Invalid,
 			"name what to switch: service=ref, repo=ref, service=remote:<name>, service=<url>, part=workspace:<name>, "+
@@ -97,11 +102,11 @@ func (c *Core) switchSources(ctx context.Context, l *loaded, r contract.SetReque
 		return contract.SetResult{}, err
 	}
 
-	if err = c.replaceSources(ctx, l, switched, restart, replans, r.Force); err != nil {
+	if err = c.replaceSources(ctx, life, l, switched, restart, replans, r.Force); err != nil {
 		return contract.SetResult{}, err
 	}
 
-	if err = c.applyMoves(ctx, l, moves); err != nil {
+	if err = c.applyMoves(ctx, life, l, moves); err != nil {
 		return contract.SetResult{}, err
 	}
 
@@ -276,10 +281,12 @@ func (c *Core) replan(
 	return out, nil
 }
 
-// replaceSources stops the services that will restart, removes the old owned worktrees, and records the new
-// sources and how their services now run, refusing first when an owned worktree holds unsaved work.
+// replaceSources stops the services that will restart, once life told the keepers, removes the old owned worktrees,
+// and records the new sources and how their services now run, refusing first when an owned worktree holds unsaved
+// work.
 func (c *Core) replaceSources(
 	ctx context.Context,
+	life lifecycle,
 	l *loaded,
 	switched []repoSwitch,
 	restart map[string]string,
@@ -292,8 +299,15 @@ func (c *Core) replaceSources(
 		}
 	}
 
+	stopping := make([]db.Unit, 0, len(restart))
 	for _, svc := range slices.Sorted(maps.Keys(restart)) {
-		if err := c.stopUnit(ctx, l.row, l.units[svc]); err != nil {
+		stopping = append(stopping, l.units[svc])
+	}
+
+	life.stopping(ctx, stopping)
+
+	for _, u := range stopping {
+		if err := c.stopUnit(ctx, l.row, u); err != nil {
 			return err
 		}
 	}
