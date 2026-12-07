@@ -213,6 +213,10 @@ func (c *Core) restartHeldWith(
 		return contract.UpResult{}, err
 	}
 
+	if err := c.tellStopping(ctx, h, r.Services); err != nil {
+		return contract.UpResult{}, err
+	}
+
 	restarting, err := c.markRestarting(ctx, row, r.Services, r.Progress)
 	// However the restart ends, no unit is left reading restarting; it reads what its engine says.
 	defer c.settleRestarting(context.WithoutCancel(ctx), row)
@@ -221,7 +225,7 @@ func (c *Core) restartHeldWith(
 		return contract.UpResult{}, err
 	}
 
-	if err = c.downHeld(ctx, h, r.Services); err != nil {
+	if err = c.stopHeld(ctx, h, r.Services); err != nil {
 		return contract.UpResult{}, err
 	}
 
@@ -1152,18 +1156,47 @@ func (c *Core) Down(ctx context.Context, name string, services []string, force b
 	return ws, c.applyRoutes(ctx)
 }
 
-// downHeld stops the units of services (every unit when none) of a workspace the caller holds, and the shared
-// instances that this leaves unused; see [Core.stopUnusedShared].
+// downHeld stops the units of services (every unit when none) of a workspace the caller holds, once the keepers
+// were told, and the shared instances that this leaves unused; see [Core.stopUnusedShared].
 func (c *Core) downHeld(ctx context.Context, h hold, services []string) error {
-	row := h.row
-
-	units, err := c.store.Q().ListUnits(ctx, row.ID)
-	if err != nil {
-		return fmt.Errorf("read units: %w", err)
+	if err := c.tellStopping(ctx, h, services); err != nil {
+		return err
 	}
 
-	units = slices.DeleteFunc(units, func(u db.Unit) bool { return !stops(u, services) })
+	return c.stopHeld(ctx, h, services)
+}
+
+// tellStopping tells the keepers of the units that a down of services stops. A restart tells them before it marks
+// the units restarting: a keeper that measures what stops measures what runs.
+func (c *Core) tellStopping(ctx context.Context, h hold, services []string) error {
+	units, err := c.stoppingUnits(ctx, h.row.ID, services)
+	if err != nil {
+		return err
+	}
+
 	c.lifecycle(h).stopping(ctx, units)
+
+	return nil
+}
+
+// stoppingUnits are the units of the workspace with the ID id that a down of services stops.
+func (c *Core) stoppingUnits(ctx context.Context, id string, services []string) ([]db.Unit, error) {
+	units, err := c.store.Q().ListUnits(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("read units: %w", err)
+	}
+
+	return slices.DeleteFunc(units, func(u db.Unit) bool { return !stops(u, services) }), nil
+}
+
+// stopHeld is [Core.downHeld] once the keepers were told.
+func (c *Core) stopHeld(ctx context.Context, h hold, services []string) error {
+	row := h.row
+
+	units, err := c.stoppingUnits(ctx, row.ID, services)
+	if err != nil {
+		return err
+	}
 
 	for _, u := range units {
 		if err = c.stopUnit(ctx, row, u); err != nil {
