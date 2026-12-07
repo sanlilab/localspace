@@ -37,3 +37,14 @@ func TryLock(home, owner string) (func(), bool, error) {
 
 	return func() { _ = lock.Unlock() }, true, nil
 }
+
+// RemoveLock deletes the lock file of owner, which is gone: nothing is left of it in home. A command that waits on the
+// file, or opens it again, takes a lock of nothing and finds the owner gone.
+func RemoveLock(home, owner string) error {
+	err := os.Remove(filepath.Join(home, "locks", owner+".lock"))
+	if err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("remove the lock of %s: %w", owner, err)
+	}
+
+	return nil
+}
