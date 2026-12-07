@@ -164,6 +164,71 @@ func TestCancelledExecEndsWhatTheCommandStarted(t *testing.T) {
 	}
 }
 
+// A group killed while one of its processes forks can miss the new child, which then runs on and holds the command's
+// output open (macOS): the exec returned only after its 5 s wait for the output, and left the child running. The
+// first cancelled exec above failed that way under load; a command that forks without a pause makes it likely.
+func TestCancelledExecEndsACommandThatForks(t *testing.T) {
+	t.Parallel()
+
+	for range 5 {
+		dir := t.TempDir()
+		pidFile := filepath.Join(dir, "pid")
+
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan error, 1)
+
+		go func() {
+			_, err := native.Engine{}.Exec(ctx, contract.Unit{Dir: dir}, nil,
+				[]string{"sh", "-c", "echo $$ > " + pidFile + "; while :; do sleep 60 & done"},
+				contract.Stdio{In: strings.NewReader(""), Out: io.Discard, Err: io.Discard})
+			done <- err
+		}()
+
+		pid := waitForPID(t, pidFile)
+
+		// Let it fork for a while, so that the kill meets a fork.
+		time.Sleep(100 * time.Millisecond)
+		cancel()
+
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+			_ = syscall.Kill(-pid, syscall.SIGKILL)
+
+			t.Fatal("a cancelled exec waited for output that a surviving child held open")
+		}
+
+		deadline := time.Now().Add(5 * time.Second)
+		for groupAlive(pid) && time.Now().Before(deadline) {
+			time.Sleep(50 * time.Millisecond)
+		}
+
+		if groupAlive(pid) {
+			_ = syscall.Kill(-pid, syscall.SIGKILL)
+
+			t.Fatal("a child forked while the group was killed survived the cancel")
+		}
+	}
+}
+
+// waitForPID reads the PID that a command wrote to file once it started.
+func waitForPID(t *testing.T, file string) int {
+	t.Helper()
+
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); {
+		time.Sleep(20 * time.Millisecond)
+
+		b, _ := os.ReadFile(file)
+		if pid, _ := strconv.Atoi(strings.TrimSpace(string(b))); pid != 0 {
+			return pid
+		}
+	}
+
+	t.Fatal("the command did not start")
+
+	return 0
+}
+
 // A recorded PID can be reused by an unrelated process after a reboot or a crash; Stop must never signal it.
 func TestStopSendsNothingToAReusedPID(t *testing.T) {
 	t.Parallel()
