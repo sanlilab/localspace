@@ -104,7 +104,7 @@ func (c *Core) New(ctx context.Context, r contract.NewRequest) (contract.Workspa
 		return contract.Workspace{}, err
 	}
 
-	if err = c.checkFree(ctx, c.store.Q(), r.Name, slug); err != nil {
+	if err = c.checkFree(ctx, c.store.Q(), r.Name, slug, r.Template); err != nil {
 		return contract.Workspace{}, err
 	}
 
@@ -206,8 +206,10 @@ func checkOverrides(
 	return nil
 }
 
-// checkFree refuses a name or slug another workspace has.
-func (c *Core) checkFree(ctx context.Context, q *db.Queries, name, slug string) error {
+// checkFree refuses a name or slug that something in place has: another workspace, a shared instance whose slug or
+// group of units would be the new workspace's too, or the logs or worktrees directory that an earlier workspace of
+// the slug left on disk. A workspace of template tmpl would share all of them, and its removal would delete them.
+func (c *Core) checkFree(ctx context.Context, q *db.Queries, name, slug, tmpl string) error {
 	if _, err := q.GetWorkspaceByName(ctx, name); err == nil {
 		return contract.Errorf(contract.Conflict, "workspace %s exists", name)
 	} else if !errors.Is(err, sql.ErrNoRows) {
@@ -223,7 +225,55 @@ func (c *Core) checkFree(ctx context.Context, q *db.Queries, name, slug string) 
 		return fmt.Errorf("read workspaces: %w", err)
 	}
 
+	instances, err := q.ListSharedInstances(ctx)
+	if err != nil {
+		return fmt.Errorf("read shared instances: %w", err)
+	}
+
+	for _, inst := range instances {
+		if namesClash(inst, slug) {
+			return contract.Errorf(contract.Conflict, "shared instance %s@%s has the name %s", inst.Service, inst.Ref,
+				slug)
+		}
+	}
+
+	for _, dir := range []string{filepath.Join(c.logsRoot(), slug), c.worktreesRoot(tmpl, slug)} {
+		if _, err = os.Stat(dir); err == nil {
+			return contract.Errorf(contract.Conflict,
+				"%s is still on disk from an earlier workspace named %s; delete it to use the name", dir, slug)
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("look at %s: %w", dir, err)
+		}
+	}
+
 	return nil
+}
+
+// checkSharedFree refuses a new shared instance whose slug or group of units a workspace has: [Core.checkFree] the
+// other way round.
+func (c *Core) checkSharedFree(ctx context.Context, q *db.Queries, inst db.SharedInstance) error {
+	rows, err := q.ListWorkspaces(ctx)
+	if err != nil {
+		return fmt.Errorf("read workspaces: %w", err)
+	}
+
+	for _, row := range rows {
+		if namesClash(inst, row.Slug) {
+			return contract.Errorf(contract.Conflict,
+				"workspace %s has the name that shared instance %s@%s would have; rename or remove it", row.Name,
+				inst.Service, inst.Ref)
+		}
+	}
+
+	return nil
+}
+
+// namesClash says whether a workspace of slug would have the slug of inst, where its logs are kept, or the name of
+// the group of its units.
+func namesClash(inst db.SharedInstance, slug string) bool {
+	shared := sharedRow(inst, db.Workspace{})
+
+	return shared.Slug == slug || groupOf(shared) == groupOf(db.Workspace{Slug: slug})
 }
 
 // creation is everything a new workspace records.
@@ -296,7 +346,7 @@ func withoutServices(sources []contract.Source, services []string) []contract.So
 
 // record inserts every row of a new workspace.
 func (c *Core) record(ctx context.Context, q *db.Queries, cr creation, plan unitPlan) error {
-	if err := c.checkFree(ctx, q, cr.name, cr.slug); err != nil {
+	if err := c.checkFree(ctx, q, cr.name, cr.slug, cr.template); err != nil {
 		return err
 	}
 
