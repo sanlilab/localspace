@@ -3,6 +3,7 @@ import { useEffect, useState } from "react"
 import { levelOf, type Line } from "@/components/terminal/log-terminal"
 import { api } from "@/lib/api-client"
 import { decode } from "@/lib/decode"
+import { withSession } from "@/lib/session.store"
 import type * as c from "@/types/api"
 
 /** How many lines a stream keeps; older ones scroll away. */
@@ -33,7 +34,7 @@ export function useLogLines(url: string) {
 
   useEffect(() => {
     let next = 0
-    const source = new EventSource(url)
+    const source = new EventSource(withSession(url))
     source.addEventListener("line", (e: MessageEvent<string>) => {
       const { unit, line } = decode<c.LogLine>(e.data)
       const added: Line = { id: next++, unit, text: line, level: levelOf(line) }

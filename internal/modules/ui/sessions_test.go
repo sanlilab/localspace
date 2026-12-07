@@ -2,6 +2,7 @@ package ui_test
 
 import (
 	"bufio"
+	"context"
 	"encoding/json/v2"
 	"net"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/modules/ui"
 )
 
@@ -39,28 +41,36 @@ func call(t *testing.T, h http.Handler, method, host, path, body string, mutate 
 
 func bearer(req *http.Request) { req.Header.Set("Authorization", "Bearer "+token) }
 
-func sessionCookie(resp *http.Response) *http.Cookie {
-	for _, c := range resp.Cookies() {
-		if c.Name == "lo_session" {
-			return c
-		}
+// sessionFrom is the session secret a sign-in answered with; empty when it gave none.
+func sessionFrom(resp *http.Response) string {
+	var body struct {
+		Session string `json:"session"`
 	}
 
-	return nil
+	if resp.StatusCode != http.StatusOK || json.UnmarshalRead(resp.Body, &body) != nil {
+		return ""
+	}
+
+	return body.Session
 }
 
-// signInWithToken signs in as lo ui does, from this machine, and returns the session cookie.
-func signInWithToken(t *testing.T, h http.Handler, host string) *http.Cookie {
+// withSession sends secret as the page does: in its header.
+func withSession(secret string) func(*http.Request) {
+	return func(r *http.Request) { r.Header.Set("X-Lo-Session", secret) }
+}
+
+// signInWithToken signs in as lo ui does, from this machine, and returns the session secret.
+func signInWithToken(t *testing.T, h http.Handler, host string) string {
 	t.Helper()
 
 	resp := call(t, h, http.MethodPost, host, "/api/session", `{"token":"`+token+`"}`, nil)
-	if c := sessionCookie(resp); resp.StatusCode == http.StatusOK && c != nil {
-		return c
+	if secret := sessionFrom(resp); secret != "" {
+		return secret
 	}
 
 	t.Fatalf("sign-in with the token: %s", resp.Status)
 
-	return nil
+	return ""
 }
 
 // newCode asks for a sign-in code as lo ui code does.
@@ -118,8 +128,48 @@ func TestTheInstallTokenSignsInOnlyOnThisMachine(t *testing.T) {
 	}
 }
 
-// A sign-in code works once and only for 5 minutes, and only lo on this machine can make one; the cookie a browser
-// gets behind an HTTPS proxy is Secure, so it never travels in clear.
+// listCore has no workspaces; the test only reads the list.
+type listCore struct {
+	eventsCore
+}
+
+func (listCore) List(context.Context) ([]contract.Workspace, error) { return nil, nil }
+
+// Browsers do not tell cookies apart by port: a session cookie of the dashboard on 127.0.0.1:7090 went to every
+// service of a workspace that the browser opened on 127.0.0.1, and one in a container could use it for the
+// dashboard's shell. The session is a secret the page keeps in its own storage and sends in a header, or in the
+// query of a stream; a cookie carries nothing.
+func TestASessionTravelsInAHeaderNotInACookie(t *testing.T) {
+	t.Parallel()
+
+	h := ui.NewHandler(ui.Options{Core: listCore{}, Port: 7090, Token: token, Dist: fstest.MapFS{}})
+
+	resp := call(t, h, http.MethodPost, "127.0.0.1:7090", "/api/session", `{"token":"`+token+`"}`, nil)
+	if cookies := resp.Cookies(); len(cookies) > 0 {
+		t.Fatalf("the sign-in set cookies %v", cookies)
+	}
+
+	secret := sessionFrom(resp)
+	if secret == "" {
+		t.Fatalf("the sign-in gave no session: %s", resp.Status)
+	}
+
+	for name, tc := range map[string]struct {
+		path   string
+		mutate func(*http.Request)
+		want   int
+	}{
+		"header":      {"/api/workspaces", withSession(secret), http.StatusOK},
+		"query":       {"/api/workspaces?session=" + secret, nil, http.StatusOK},
+		"cookie only": {"/api/workspaces", func(r *http.Request) { r.Header.Set("Cookie", "lo_session="+secret) }, http.StatusUnauthorized},
+	} {
+		if got := call(t, h, http.MethodGet, "127.0.0.1:7090", tc.path, "", tc.mutate); got.StatusCode != tc.want {
+			t.Errorf("%s: %s, want %d", name, got.Status, tc.want)
+		}
+	}
+}
+
+// A sign-in code works once and only for 5 minutes, and only lo on this machine can make one.
 func TestACodeSignsInOnceAndExpires(t *testing.T) {
 	t.Parallel()
 
@@ -144,8 +194,8 @@ func TestACodeSignsInOnceAndExpires(t *testing.T) {
 	code := newCode(t, h)
 
 	first := signIn(code)
-	if c := sessionCookie(first); first.StatusCode != http.StatusOK || c == nil || !c.Secure {
-		t.Fatalf("first use: %s, cookie %+v; want a Secure session cookie", first.Status, c)
+	if secret := sessionFrom(first); secret == "" {
+		t.Fatalf("first use: %s, want a session", first.Status)
 	}
 
 	if again := signIn(code); again.StatusCode != http.StatusUnauthorized {
@@ -186,15 +236,15 @@ func TestASignedOutSessionLosesItsAccessAndItsOpenStreams(t *testing.T) {
 	srv.Start()
 	t.Cleanup(srv.Close)
 
-	send := func(method, path, body string, cookie *http.Cookie, mutate func(*http.Request)) *http.Response {
+	send := func(method, path, body, secret string, mutate func(*http.Request)) *http.Response {
 		req, reqErr := http.NewRequestWithContext(t.Context(), method, srv.URL+path, strings.NewReader(body))
 		if reqErr != nil {
 			t.Fatal(reqErr)
 		}
 
-		if cookie != nil {
+		if secret != "" {
 			req.Host = remote
-			req.AddCookie(cookie)
+			withSession(secret)(req)
 		}
 
 		if mutate != nil {
@@ -210,19 +260,19 @@ func TestASignedOutSessionLosesItsAccessAndItsOpenStreams(t *testing.T) {
 	}
 
 	var c ui.SignInCode
-	if err = json.UnmarshalRead(send(http.MethodPost, "/api/admin/codes", "", nil, bearer).Body, &c); err != nil {
+	if err = json.UnmarshalRead(send(http.MethodPost, "/api/admin/codes", "", "", bearer).Body, &c); err != nil {
 		t.Fatal(err)
 	}
 
-	signIn := send(http.MethodPost, "/api/session", `{"code":"`+c.Code+`"}`, nil,
+	signIn := send(http.MethodPost, "/api/session", `{"code":"`+c.Code+`"}`, "",
 		func(r *http.Request) { r.Host = remote })
-	cookie := sessionCookie(signIn)
+	secret := sessionFrom(signIn)
 
-	if cookie == nil {
+	if secret == "" {
 		t.Fatalf("sign-in with a code: %s", signIn.Status)
 	}
 
-	stream := send(http.MethodGet, "/api/events", "", cookie, nil)
+	stream := send(http.MethodGet, "/api/events", "", secret, nil)
 	defer stream.Body.Close()
 
 	if stream.StatusCode != http.StatusOK {
@@ -230,12 +280,12 @@ func TestASignedOutSessionLosesItsAccessAndItsOpenStreams(t *testing.T) {
 	}
 
 	var list []ui.SessionInfo
-	if err = json.UnmarshalRead(send(http.MethodGet, "/api/admin/sessions", "", nil, bearer).Body, &list); err != nil ||
+	if err = json.UnmarshalRead(send(http.MethodGet, "/api/admin/sessions", "", "", bearer).Body, &list); err != nil ||
 		len(list) != 1 {
 		t.Fatalf("sessions: %v, %v", list, err)
 	}
 
-	if resp := send(http.MethodDelete, "/api/admin/sessions/"+list[0].ID, "", nil, bearer); resp.StatusCode !=
+	if resp := send(http.MethodDelete, "/api/admin/sessions/"+list[0].ID, "", "", bearer); resp.StatusCode !=
 		http.StatusOK {
 		t.Fatalf("sign out: %s", resp.Status)
 	}
@@ -255,11 +305,11 @@ func TestASignedOutSessionLosesItsAccessAndItsOpenStreams(t *testing.T) {
 		t.Fatal("the event stream of a signed-out session stays open")
 	}
 
-	if resp := send(http.MethodGet, "/api/events", "", cookie, nil); resp.StatusCode != http.StatusUnauthorized {
+	if resp := send(http.MethodGet, "/api/events", "", secret, nil); resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("a request after sign-out: %s, want 401", resp.Status)
 	}
 
-	again := send(http.MethodPost, "/api/session", `{"code":"`+c.Code+`"}`, nil,
+	again := send(http.MethodPost, "/api/session", `{"code":"`+c.Code+`"}`, "",
 		func(r *http.Request) { r.Host = remote })
 	if again.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("sign-in again with the used code: %s, want 401", again.Status)

@@ -6,7 +6,7 @@ import { sharedName } from "@/api/workspaces"
 import { api, keys } from "@/lib/api-client"
 import * as c from "@/types/api"
 import { decode } from "@/lib/decode"
-import { preload } from "@/lib/preload"
+import { withSession } from "@/lib/session.store"
 
 /** How long before the page opened an event is still news worth a toast; older ones are the stream's backlog. */
 const newsWindowMs = 5_000
@@ -32,7 +32,7 @@ export function LiveEvents({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const opened = Date.now()
-    const source = new EventSource("/api/events")
+    const source = new EventSource(withSession("/api/events"))
 
     source.addEventListener("open", () => {
       setLive((l) => ({ ...l, connected: true }))
@@ -44,12 +44,9 @@ export function LiveEvents({ children }: { children: ReactNode }) {
       const event = decode<c.Event>(message.data)
 
       setLive((l) => ({ ...l, events: [...l.events.slice(1 - kept), event] }))
-      // The preloaded data already holds the backlog's events up to its seq.
-      if (event.seq > preload.seq) {
-        void client.invalidateQueries({ queryKey: keys.workspaces })
-        void client.invalidateQueries({ queryKey: keys.shared })
-        void client.invalidateQueries({ queryKey: keys.graph })
-      }
+      void client.invalidateQueries({ queryKey: keys.workspaces })
+      void client.invalidateQueries({ queryKey: keys.shared })
+      void client.invalidateQueries({ queryKey: keys.graph })
 
       if (Date.parse(event.at) >= opened - newsWindowMs) {
         void notify(client, event)

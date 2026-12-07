@@ -1,6 +1,7 @@
 // The dashboard's API: thin calls to `lo ui serve`, which answers with the JSON the CLI prints with --json.
 import type * as c from "@/types/api"
 import { decode } from "@/lib/decode"
+import { sessionSecret } from "@/lib/session.store"
 
 /** ApiError is a refused request: the server's error code and message, as the CLI shows them. */
 export class ApiError extends Error {
@@ -25,9 +26,19 @@ export class ApiError extends Error {
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = {}
+  const secret = sessionSecret()
+  if (secret !== null) {
+    headers["X-Lo-Session"] = secret
+  }
+
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json"
+  }
+
   const res = await fetch(path, {
     method,
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   })
 
@@ -54,7 +65,8 @@ const enc = encodeURIComponent
 const ws = (name: string) => `/api/workspaces/${enc(name)}`
 
 export const api = {
-  session: (signIn: { token: string } | { code: string }) => request<{ ok: boolean }>("POST", "/api/session", signIn),
+  session: (signIn: { token: string } | { code: string }) =>
+    request<{ session: string }>("POST", "/api/session", signIn),
 
   workspaces: () => request<c.Workspace[]>("GET", "/api/workspaces"),
   workspace: (name: string) => request<c.Workspace>("GET", ws(name)),

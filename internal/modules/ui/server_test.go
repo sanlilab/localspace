@@ -23,11 +23,11 @@ func TestAPIRefusesRequestsFromOtherPages(t *testing.T) {
 	h := ui.NewHandler(ui.Options{Port: 7090, Token: "secret", Dist: fstest.MapFS{"index.html": {}}})
 
 	cases := []struct {
-		name   string
-		host   string
-		cookie bool
-		origin string
-		want   int
+		name    string
+		host    string
+		session bool
+		origin  string
+		want    int
 	}{
 		{"foreign host", "evil.example:7090", true, "", http.StatusForbidden},
 		{"no session", "127.0.0.1:7090", false, "", http.StatusUnauthorized},
@@ -42,8 +42,8 @@ func TestAPIRefusesRequestsFromOtherPages(t *testing.T) {
 				strings.NewReader(""))
 			req.Host = tc.host
 
-			if tc.cookie {
-				req.AddCookie(&http.Cookie{Name: "lo_session", Value: "secret"})
+			if tc.session {
+				req.Header.Set("X-Lo-Session", "secret")
 			}
 
 			if tc.origin != "" {
@@ -60,52 +60,22 @@ func TestAPIRefusesRequestsFromOtherPages(t *testing.T) {
 	}
 }
 
-// pageCore holds one workspace whose name could end a script element; only the layout's reads are called.
-type pageCore struct {
-	eventsCore
-}
-
-func (pageCore) List(context.Context) ([]contract.Workspace, error) {
-	return []contract.Workspace{{Name: "</script><script>alert(1)</script>"}}, nil
-}
-
-func (pageCore) SharedList(context.Context) ([]contract.SharedInstance, error) { return nil, nil }
-
-func (pageCore) Settings(context.Context) (contract.Settings, error) { return contract.Settings{}, nil }
-
-// index.html carries the page's data only for a signed-in browser, or any local page could read the workspaces by
-// loading it; and a value in that data must not end its script element, or a workspace name could run a script.
-func TestPageCarriesDataOnlyWithASession(t *testing.T) {
+// Loading a page sends no credential, now that the session is not a cookie, so index.html carries no data, also
+// not to a browser that has a session: the page reads its data through the API with its session.
+func TestThePageCarriesNoData(t *testing.T) {
 	t.Parallel()
 
+	index := "<html><head></head><body></body></html>"
 	h := ui.NewHandler(ui.Options{
-		Core: pageCore{}, Port: 7090, Token: token,
-		Dist: fstest.MapFS{"index.html": {Data: []byte("<html><head></head><body></body></html>")}},
+		Core: eventsCore{}, Port: 7090, Token: token, Dist: fstest.MapFS{"index.html": {Data: []byte(index)}},
 	})
-	cookie := signInWithToken(t, h, "127.0.0.1:7090")
+	secret := signInWithToken(t, h, "127.0.0.1:7090")
 
-	get := func(signedIn bool) string {
-		resp := call(t, h, http.MethodGet, "127.0.0.1:7090", "/", "", func(r *http.Request) {
-			if signedIn {
-				r.AddCookie(cookie)
-			}
-		})
-		b, _ := io.ReadAll(resp.Body)
-
-		return string(b)
-	}
-
-	if page := get(false); strings.Contains(page, "lo-preload") {
-		t.Fatalf("page without a session carries data: %s", page)
-	}
-
-	page := get(true)
-	if !strings.Contains(page, `\u003c/script\u003e\u003cscript\u003ealert(1)`) {
-		t.Fatalf("page lacks its data: %s", page)
-	}
-
-	if strings.Count(page, "</script>") != 1 {
-		t.Fatalf("a value ends the script element: %s", page)
+	for _, mutate := range []func(*http.Request){nil, withSession(secret)} {
+		resp := call(t, h, http.MethodGet, "127.0.0.1:7090", "/workspaces/shop", "", mutate)
+		if b, _ := io.ReadAll(resp.Body); string(b) != index {
+			t.Fatalf("the page is not index.html as built: %s", b)
+		}
 	}
 }
 

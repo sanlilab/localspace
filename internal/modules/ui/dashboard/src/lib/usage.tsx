@@ -2,6 +2,7 @@ import { createContext, use, useEffect, useState, type ReactNode } from "react"
 
 import type * as c from "@/types/api"
 import { decode } from "@/lib/decode"
+import { withSession } from "@/lib/session.store"
 
 /** How many samples the page keeps: two minutes at the server's 2 s period. */
 const kept = 60
@@ -16,7 +17,7 @@ export function UsageStream({ children }: { children: ReactNode }) {
   const [samples, setSamples] = useState<c.Usage[]>([])
 
   useEffect(() => {
-    const source = new EventSource("/api/usage")
+    const source = new EventSource(withSession("/api/usage"))
     source.addEventListener("message", (message: MessageEvent<string>) => {
       const sample = decode<c.Usage>(message.data)
       setSamples((s) => [...s.slice(1 - kept), sample])
