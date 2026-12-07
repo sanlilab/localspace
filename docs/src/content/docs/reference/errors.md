@@ -39,7 +39,7 @@ With `--json`, it also writes this object to standard output:
 | `error.code`    | string | A stable code for scripts. It is one of the four codes in the next section. The field is absent when the failure has no code, such as a failure to read a file. |
 | `error.message` | string | The text for people. The text can change between versions, so a script must not parse it.                                                                       |
 
-Some commands print a result that shows a failure, and then exit with the code 1. Examples are `lo up` with units that failed, `lo template validate` with problems, and `lo doctor` with failed checks. In this case, standard output contains only the result: one JSON document and no error object. The result holds the details, which are the list `failed` for `lo up` and the list `problems` for `lo template validate`.
+Some commands print a result that shows a failure, and then exit with the code 1. Examples are `lo up` with units that failed, `lo template validate` with problems, `lo doctor` with failed checks, and `lo rm` when it removed the workspace but could not delete everything. In this case, standard output contains only the result: one JSON document and no error object. The result holds the details, which are the list `failed` for `lo up`, the list `problems` for `lo template validate`, and the list `leftovers` for `lo rm`. The error is on standard error.
 
 ## Error codes
 
@@ -52,12 +52,12 @@ Some commands print a result that shows a failure, and then exit with the code 1
 
 ### Examples
 
-| Code          | Cause                                                                                                                                                                                                                             |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `invalid`     | A field in the template is unknown. A port range in `config.yaml` is not valid. A workspace name has characters that are not valid. A `${env:NAME}` reference points to a variable that is not set.                               |
-| `not_found`   | No workspace, service, or resource has the name. A `${secret:<path>}` secret is not set. A repo has no default ref.                                                                                                               |
-| `conflict`    | A workspace name is taken. `lo rm` finds unsaved work in a worktree. `--match` finds more than one branch. `lo up` finds that the machine has too little free memory or disk, and you did not use `--yes`. The MCP server is off. |
-| `unavailable` | The container engine does not answer. A git remote does not answer. A plugin is down. A service is not ready after 120 seconds.                                                                                                   |
+| Code          | Cause                                                                                                                                                                                                                                                                                                                     |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `invalid`     | A field in the template is unknown. A port range in `config.yaml` is not valid. A workspace name has characters that are not valid. A `${env:NAME}` reference points to a variable that is not set.                                                                                                                       |
+| `not_found`   | No workspace, service, or resource has the name. A `${secret:<path>}` secret is not set. A repo has no default ref.                                                                                                                                                                                                       |
+| `conflict`    | A workspace name is taken by another workspace, by a shared instance, or by a directory that is still on the disk. `lo rm` finds unsaved work in a worktree. `--match` finds more than one branch. `lo up` finds that the machine has too little free memory or disk, and you did not use `--yes`. The MCP server is off. |
+| `unavailable` | The container engine does not answer. A git remote does not answer. A plugin is down. A service is not ready after 120 seconds. `lo rm` removed the workspace but could not delete its logs or its snapshots.                                                                                                             |
 
 A `conflict` is a protection. For example, `lo rm` refuses to delete a worktree that contains work that you did not push. Commit and push the work, then run the command again. Do not use `lo rm --force` unless you want to lose the work. See [safety](/localspace/concepts/safety/).
 

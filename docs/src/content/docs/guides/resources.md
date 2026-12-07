@@ -280,7 +280,7 @@ A failed load is handled differently for each kind:
 
 `lo rm` deletes the snapshots of the workspace together with the rest of its data. To keep a snapshot, copy its directory before you run `lo rm`.
 
-You can also use the buttons on the **Resources** tab of a workspace in the dashboard, or the `snapshot` and `db_reset` tools of a coding agent. When you give `db_reset` a `snapshot`, it restores the resource from that snapshot.
+You can also use the buttons on the **Resources** tab of a workspace in the dashboard, or the `snapshot` and `db_reset` tools of a coding agent. In the dashboard, **Take snapshot** shows a table of the resources, with all of them selected. Clear the resources that you do not want to save. A shared resource and a resource that runs elsewhere hold no data of the workspace, so you cannot select them. When you give `db_reset` a `snapshot`, it restores the resource from that snapshot.
 
 ## Show the size of the data
 

@@ -36,7 +36,7 @@ A program called the supervisor does this work. One supervisor runs on a machine
 - `lo supervise` runs it in a terminal.
 - `lo supervise --install` installs it as a login service. The service starts when you log in, and starts again if it exits.
 
-The login service is a launchd agent on macOS and a systemd user unit on Linux. Windows has no login service, so run `lo supervise` in a terminal there. To remove the service, run `lo supervise --uninstall`. `lo setup` also offers to install it, and the **Supervisor** section of **Settings** in the dashboard has a switch for it.
+The login service is a launchd agent on macOS and a systemd user unit on Linux. It writes the output of the supervisor to `logs/supervise.log` in the localspace home. Windows has no login service, so run `lo supervise` in a terminal there. To remove the service, run `lo supervise --uninstall`. `lo setup` also offers to install it, and the **Supervisor** section of **Settings** in the dashboard has a switch for it.
 
 The supervisor also watches the shared instances. A service of a shared instance follows the `restart`, `health`, and `limits` of the template service that it runs. Its events go to the history of the shared instance.
 
@@ -160,15 +160,18 @@ The flow page of the dashboard shows the same graph.
 
 Run `lo doctor`. The command runs the checks of all the modules and prints `ok` or `FAIL` for each. If a check fails, it exits with code 1. The checks include these:
 
-| Check       | What it finds                                                                                                                    |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `git`       | A missing `git`.                                                                                                                 |
-| `config`    | A machine settings file that has errors.                                                                                         |
-| `templates` | A template with problems. Run `lo template validate <template>` to see them.                                                     |
-| `worktrees` | A source whose checkout is missing from the disk. A source is the branch or checkout that a repository of a workspace runs from. |
-| `env files` | A key in a `.env` or `.env.local` file that the workspace also sets. The application can end up reading the value from the file. |
-| `daemon`    | A Docker daemon that does not answer.                                                                                            |
-| `shell`     | A missing `/bin/sh`, which the `native` engine needs.                                                                            |
+| Check         | What it finds                                                                                                                                                                      |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `git`         | A missing `git`.                                                                                                                                                                   |
+| `config`      | A machine settings file that has errors.                                                                                                                                           |
+| `templates`   | A template with problems. Run `lo template validate <template>` to see them.                                                                                                       |
+| `worktrees`   | A source whose checkout is missing from the disk. A source is the branch or checkout that a repository of a workspace runs from.                                                   |
+| `env files`   | A key in a `.env` or `.env.local` file that the workspace also sets. The application can end up reading the value from the file.                                                   |
+| `daemon`      | A Docker daemon that does not answer.                                                                                                                                              |
+| `plugins`     | A plugin that `lo` does not use, with the reason. For example, the plugin is broken, or it claims a name that `lo` or another plugin has. To remove it, run `lo plugin rm <name>`. |
+| `permissions` | A `secrets/` directory that other users can read. The message gives the `chmod` command that fixes it.                                                                             |
+| `psql`        | A missing `psql` when the `postgres` resources use a server of your own. localspace needs `psql` to load the seeds there.                                                          |
+| `shell`       | A missing `/bin/sh`, which the `native` engine needs.                                                                                                                              |
 
 ## Start when the machine is short of memory
 

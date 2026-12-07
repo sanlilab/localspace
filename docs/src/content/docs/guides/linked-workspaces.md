@@ -229,7 +229,7 @@ A part accepts these choices:
 | `api=https://api.qa.acme.com` | A URL that you enter. The template does not list it.    |
 | `api=auto`                    | The order of `from` again. This choice removes the pin. |
 
-The same choices work in `lo new`, in the MCP tools, and in worktree mode.
+The same choices work in `lo new`, in the MCP tools, and in worktree mode. In the dashboard, open the page of the external part in the workspace and use **Change source**. The button does not appear for a part that has only one URL.
 
 `lo set` restarts the services that read the part. To give an attribute to a URL, add `--attr`:
 
