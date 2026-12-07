@@ -5,7 +5,7 @@ import { openTerminal, useAppearance, type OpenTerminal } from "@/components/ter
 import { FullscreenButton, TerminalSettingsButton } from "@/components/terminal/terminal-settings"
 import { useFullscreen } from "@/hooks/use-fullscreen"
 import { PortalContainer } from "@/lib/portal-container"
-import { withSession } from "@/lib/session.store"
+import { sessionProtocol, sessionSecret } from "@/lib/session.store"
 import { useTerminalAppearance } from "@/stores/terminal-settings"
 import { Button } from "@/components/ui/button"
 import { cn } from "cn"
@@ -14,7 +14,17 @@ import { cn } from "cn"
 function socketURL(path: string) {
   const scheme = location.protocol === "https:" ? "wss:" : "ws:"
 
-  return `${scheme}//${location.host}${withSession(path)}`
+  return `${scheme}//${location.host}${path}`
+}
+
+/** shellProtocol is the subprotocol of a terminal (internal/modules/ui/shell.go). */
+const shellProtocol = "lo.shell"
+
+/** socketProtocols are the terminal's subprotocol and the one that carries the session. */
+function socketProtocols(): string[] {
+  const secret = sessionSecret()
+
+  return secret === null ? [shellProtocol] : [shellProtocol, sessionProtocol + secret]
 }
 
 interface ShellViewProps {
@@ -101,7 +111,7 @@ export function TerminalSession({ path, onEnd, command, className = "h-[32rem]" 
     if (command !== undefined) {
       t?.terminal.write(`\u001B[32m$\u001B[0m ${command}\r\n`)
     }
-    const socket = new WebSocket(socketURL(path))
+    const socket = new WebSocket(socketURL(path), socketProtocols())
     socket.binaryType = "arraybuffer"
     const encoder = new TextEncoder()
 

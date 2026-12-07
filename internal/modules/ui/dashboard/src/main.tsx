@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client"
 import "./index.css"
 import { AppProvider } from "@/app/provider"
 import { AppRouter } from "@/app/router"
+import { loadPreload } from "@/lib/preload"
 import { startSession } from "@/lib/session"
 import { applyTextSize } from "@/stores/display-settings"
 
@@ -19,6 +20,8 @@ try {
 } catch {
   // A failed session start leaves the page signed out, which tells the user to run lo ui.
 }
+
+await loadPreload()
 
 createRoot(root).render(
   <AppProvider>

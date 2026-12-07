@@ -24,10 +24,12 @@ const (
 	// sessionHeader carries the session's secret, which the page keeps in its own storage: a cookie would reach
 	// every other port of the host too, the workspaces' services among them.
 	sessionHeader = "X-Lo-Session"
-	// sessionParam carries it where the browser cannot add a header: EventSource and WebSocket.
-	sessionParam = "session"
-	apiPrefix    = "/api/"
-	maxBody      = 1 << 20
+	// sessionProtocol carries it for a WebSocket, to which a page can add no header: the page offers the
+	// subprotocol sessionProtocol+secret next to the one it speaks. The secret never goes in a URL, which reverse
+	// proxies log and the browser keeps in its history.
+	sessionProtocol = "lo.session."
+	apiPrefix       = "/api/"
+	maxBody         = 1 << 20
 )
 
 // Options configure the dashboard's handler.
@@ -200,9 +202,21 @@ func (g *gate) guard(next http.Handler) http.Handler {
 // signInHint tells a browser without a session how to get one.
 const signInHint = "open the dashboard with lo ui, or from another machine with a code from lo ui code"
 
-// sessionOf is the secret of the session that r carries, from its header or, for a stream, its query.
+// sessionOf is the secret of the session that r carries: in its header or, for a WebSocket, as a subprotocol.
 func sessionOf(r *http.Request) string {
-	return cmp.Or(r.Header.Get(sessionHeader), r.URL.Query().Get(sessionParam))
+	if secret := r.Header.Get(sessionHeader); secret != "" {
+		return secret
+	}
+
+	for _, offered := range r.Header.Values("Sec-WebSocket-Protocol") {
+		for protocol := range strings.SplitSeq(offered, ",") {
+			if secret, ok := strings.CutPrefix(strings.TrimSpace(protocol), sessionProtocol); ok {
+				return secret
+			}
+		}
+	}
+
+	return ""
 }
 
 // signedIn is the answer to a sign-in: the secret the page sends with every request.

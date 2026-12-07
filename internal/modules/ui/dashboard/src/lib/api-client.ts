@@ -1,7 +1,8 @@
 // The dashboard's API: thin calls to `lo ui serve`, which answers with the JSON the CLI prints with --json.
 import type * as c from "@/types/api"
 import { decode } from "@/lib/decode"
-import { sessionSecret } from "@/lib/session.store"
+import type { Preload } from "@/lib/preload.types"
+import { sessionHeader, sessionSecret } from "@/lib/session.store"
 
 /** ApiError is a refused request: the server's error code and message, as the CLI shows them. */
 export class ApiError extends Error {
@@ -29,7 +30,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   const headers: Record<string, string> = {}
   const secret = sessionSecret()
   if (secret !== null) {
-    headers["X-Lo-Session"] = secret
+    headers[sessionHeader] = secret
   }
 
   if (body !== undefined) {
@@ -65,6 +66,7 @@ const enc = encodeURIComponent
 const ws = (name: string) => `/api/workspaces/${enc(name)}`
 
 export const api = {
+  preload: (path: string) => request<Preload>("GET", `/api/preload?path=${encodeURIComponent(path)}`),
   session: (signIn: { token: string } | { code: string }) =>
     request<{ session: string }>("POST", "/api/session", signIn),
 
