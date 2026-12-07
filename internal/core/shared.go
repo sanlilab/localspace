@@ -263,6 +263,12 @@ func (c *Core) ensureShared(
 	s.Services = []string{service}
 
 	err = c.store.Tx(ctx, func(q *db.Queries) error {
+		if freeErr := c.checkSharedFree(ctx, q, db.SharedInstance{
+			ID: id, Template: cr.template, Service: service, Ref: s.Ref,
+		}); freeErr != nil {
+			return freeErr
+		}
+
 		if insertErr := q.InsertSharedInstance(ctx, db.InsertSharedInstanceParams{
 			ID: id, Template: cr.template, Service: service, Ref: s.Ref, Status: contract.StatusCreated,
 		}); insertErr != nil {
