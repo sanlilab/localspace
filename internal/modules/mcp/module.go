@@ -68,10 +68,15 @@ func (Module) Register(r *kernel.Registrar) error {
 			}
 
 			ctx, cancel := context.WithCancel(cmd.Context())
-			defer cancel()
 
-			go recordUsage(ctx, i)
-			go supervise(ctx, i)
+			var background sync.WaitGroup
+
+			background.Go(func() { recordUsage(ctx, i) })
+			background.Go(func() { supervise(ctx, i) })
+
+			// The kernel shuts the store down once the command returns, so the background work ends first.
+			defer background.Wait()
+			defer cancel()
 
 			return s.Run(ctx, &mcp.IOTransport{
 				Reader: io.NopCloser(cmd.InOrStdin()), Writer: nopWriteCloser{cmd.OutOrStdout()},

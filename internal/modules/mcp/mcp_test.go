@@ -8,7 +8,9 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/samber/do/v2"
@@ -228,6 +230,67 @@ func TestAgentMovesOnlyAliasesWithHosts(t *testing.T) {
 			t.Errorf("%s with hosts: %s (error %v), want the alias and no port", tool, text, failed)
 		}
 	}
+}
+
+// lo mcp records usage and supervises in the background while an agent works. When the agent goes, the command
+// returns, and the kernel then shuts down what the command built, the store among them. A record or a supervisor's
+// tick still running would write to a closed store, so lo mcp returns only once that work has ended.
+func TestLoMCPReturnsOnceItsBackgroundWorkHasEnded(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	turnOn(t, true)
+
+	var ended atomic.Int32
+
+	k, err := kernel.New(kernel.Options{Stdin: strings.NewReader(""), Stdout: io.Discard, Stderr: io.Discard},
+		config.Module{}, lomcp.Module{}, lingeringModule{ended: &ended})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if code := k.Run(t.Context(), []string{"mcp"}); code != 0 {
+		t.Fatalf("lo mcp: exit %d", code)
+	}
+
+	if n := ended.Load(); n != 2 {
+		t.Errorf("lo mcp returned while %d of its 2 background jobs still ran", 2-n)
+	}
+}
+
+// lingeringCore is a core whose usage record and supervisor end a moment after the command lets them go, as one
+// that finishes its write does.
+type lingeringCore struct {
+	contract.Core
+
+	ended *atomic.Int32
+}
+
+func (c lingeringCore) RecordUsage(ctx context.Context) error {
+	c.linger(ctx)
+
+	return nil
+}
+
+func (c lingeringCore) Supervise(ctx context.Context) error {
+	c.linger(ctx)
+
+	return nil
+}
+
+func (c lingeringCore) linger(ctx context.Context) {
+	<-ctx.Done()
+	time.Sleep(50 * time.Millisecond)
+	c.ended.Add(1)
+}
+
+// lingeringModule provides lingeringCore as the core.
+type lingeringModule struct{ ended *atomic.Int32 }
+
+func (lingeringModule) Name() string { return contract.CoreService }
+
+func (m lingeringModule) Register(r *kernel.Registrar) error {
+	do.ProvideNamedValue[contract.Core](r.Injector(), contract.CoreService, lingeringCore{ended: m.ended})
+
+	return nil
 }
 
 // fakeCore is a core with no workspaces; the tests call nothing else.
