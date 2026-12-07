@@ -115,6 +115,17 @@ services:
 
 	heard = nil
 
+	// A restart tells the keeper once, before the units stop, as a down does.
+	if _, err = c.Restart(ctx, contract.UpRequest{Name: "shop-a"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if !slices.Equal(heard, []string{"stopping [app] worktree=true recorded=true"}) {
+		t.Fatalf("a restart told the keeper %q, want the stop of app once", heard)
+	}
+
+	heard = nil
+
 	if _, err = c.Remove(ctx, "shop-a", false); err != nil {
 		t.Fatal(err)
 	}
@@ -505,6 +516,73 @@ services:
 			"up of shop-b after the down of shop-a: %v, want a ShortError for the memory that the down recorded",
 			err,
 		)
+	}
+}
+
+// lo restart and lo restore record the memory of what they stop, as lo down does: they mark the units restarting
+// first, and a unit that reads restarting was not measured.
+func TestARestartRecordsTheMemoryOfWhatItStops(t *testing.T) {
+	t.Parallel()
+
+	for name, stopAndStart := range map[string]func(c *core.Core) error{
+		"restart": func(c *core.Core) error {
+			_, err := c.Restart(t.Context(), contract.UpRequest{Name: "shop-a"})
+
+			return err
+		},
+		"restore": func(c *core.Core) error {
+			if _, err := c.Snapshot(t.Context(), contract.SnapshotRequest{Workspace: "shop-a", Name: "before"}); err != nil {
+				return err
+			}
+
+			_, err := c.Restore(t.Context(), contract.RestoreRequest{Workspace: "shop-a", Name: "before"})
+
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			i := do.New()
+			do.ProvideNamedValue[contract.Engine](i, "engine.native", &hungryEngine{watchedEngine{onStop: func() {}}})
+			do.ProvideNamedValue[contract.Engine](i, contract.DockerEngineService, containerEngine{})
+			do.ProvideNamedValue[contract.Resource](i, "resource.volume", savedResource{data: map[string]string{}})
+
+			c, home := newCoreAt(t, i, "shopping", fmt.Sprintf(`
+defaults: {ref: develop}
+repos: {booking-service: %s}
+services:
+  booking: {repo: booking-service, run: process, command: "true", env: {FILES: "${files.name}"}}
+resources:
+  files: {kind: volume}
+`, newRepo(t, t.TempDir(), "booking-service")))
+			ctx := t.Context()
+
+			for _, ws := range []string{"shop-a", "shop-b"} {
+				if _, err := c.New(ctx, contract.NewRequest{Name: ws, Template: "shopping"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			if _, err := c.Up(ctx, contract.UpRequest{Name: "shop-a"}); err != nil {
+				t.Fatal(err)
+			}
+
+			startedLongAgo(t, c, home, "shop-a", "booking")
+
+			if err := stopAndStart(c); err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+
+			_, err := c.Up(ctx, contract.UpRequest{Name: "shop-b"})
+			if _, short := errors.AsType[*contract.ShortError](err); !short {
+				t.Errorf(
+					"up of shop-b after the %s of shop-a: %v, want a ShortError for the memory it recorded",
+					name,
+					err,
+				)
+			}
+		})
 	}
 }
 

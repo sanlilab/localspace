@@ -598,6 +598,10 @@ func (c *Core) restoreSteps(ctx context.Context, h hold, l *loaded, plan restore
 	var restarting map[string]bool
 
 	if len(plan.consumers) > 0 {
+		if err := c.tellStopping(ctx, h, plan.consumers); err != nil {
+			return err
+		}
+
 		var err error
 
 		restarting, err = c.markRestarting(ctx, row, plan.consumers, nil)
@@ -608,7 +612,7 @@ func (c *Core) restoreSteps(ctx context.Context, h hold, l *loaded, plan restore
 			return err
 		}
 
-		if err = c.downHeld(ctx, h, plan.consumers); err != nil {
+		if err = c.stopHeld(ctx, h, plan.consumers); err != nil {
 			return err
 		}
 	}
