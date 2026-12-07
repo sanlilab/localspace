@@ -20,6 +20,8 @@ const (
 // `docker stats` costs CPU that a dashboard left in the background should not.
 type sampler struct {
 	core contract.Core
+	// work runs the measuring, so that it ends with the server.
+	work *work
 
 	mu      sync.Mutex
 	history []contract.Usage
@@ -27,8 +29,8 @@ type sampler struct {
 	running bool
 }
 
-func newSampler(core contract.Core) *sampler {
-	return &sampler{core: core, subs: map[chan contract.Usage]struct{}{}}
+func newSampler(core contract.Core, w *work) *sampler {
+	return &sampler{core: core, work: w, subs: map[chan contract.Usage]struct{}{}}
 }
 
 // subscribe returns the samples kept so far and a channel of the next ones; cancel stops them.
@@ -41,9 +43,15 @@ func (s *sampler) subscribe() ([]contract.Usage, <-chan contract.Usage, func()) 
 	s.subs[ch] = struct{}{}
 
 	if !s.running {
-		s.running = true
+		if done, ok := s.work.start(); ok {
+			s.running = true
 
-		go s.loop()
+			go func() {
+				defer done()
+
+				s.loop(s.work.ctx)
+			}()
+		}
 	}
 
 	return append([]contract.Usage(nil), s.history...), ch, func() {
@@ -54,11 +62,12 @@ func (s *sampler) subscribe() ([]contract.Usage, <-chan contract.Usage, func()) 
 	}
 }
 
-func (s *sampler) loop() {
+// loop measures until no page follows the samples, or ctx ends.
+func (s *sampler) loop(ctx context.Context) {
 	for {
 		started := time.Now()
 
-		usage, err := s.core.Usage(context.Background())
+		usage, err := s.core.Usage(ctx)
 
 		s.mu.Lock()
 
@@ -76,7 +85,7 @@ func (s *sampler) loop() {
 			}
 		}
 
-		if len(s.subs) == 0 {
+		if len(s.subs) == 0 || ctx.Err() != nil {
 			s.running = false
 			s.mu.Unlock()
 
@@ -85,7 +94,10 @@ func (s *sampler) loop() {
 
 		s.mu.Unlock()
 
-		time.Sleep(time.Until(started.Add(usagePeriod)))
+		select {
+		case <-ctx.Done():
+		case <-time.After(time.Until(started.Add(usagePeriod))):
+		}
 	}
 }
 

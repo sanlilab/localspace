@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/v2"
 	"errors"
@@ -27,7 +28,11 @@ const (
 
 // Options configure the dashboard's handler.
 type Options struct {
-	Core contract.Core
+	// Context is the server's. What a page starts that outlives its request runs on it: a state change, so a closed
+	// tab stops nothing halfway, and the usage samples. Its end ends them as Ctrl-C ends a command. Nil is
+	// [context.Background].
+	Context context.Context
+	Core    contract.Core
 	// Plugins lists and installs plugins.
 	Plugins contract.Plugins
 	// MCP is lo's MCP server, which the settings show how to register.
@@ -46,10 +51,18 @@ type Options struct {
 	Dist fs.FS
 }
 
-// NewHandler returns the dashboard's HTTP handler: the API under /api/ and the frontend everywhere else.
-func NewHandler(o Options) http.Handler {
+// Handler is the dashboard's HTTP handler: the API under /api/ and the frontend everywhere else.
+type Handler struct {
+	http.Handler
+
+	work *work
+}
+
+// NewHandler returns the dashboard's HTTP handler.
+func NewHandler(o Options) *Handler {
 	mux := http.NewServeMux()
-	a := &api{core: o.Core, plugins: o.Plugins, mcp: o.MCP, sampler: newSampler(o.Core)}
+	w := newWork(cmp.Or(o.Context, context.Background()))
+	a := &api{core: o.Core, plugins: o.Plugins, mcp: o.MCP, work: w, sampler: newSampler(o.Core, w)}
 	g := newGate(o)
 
 	mux.HandleFunc("POST /api/session", g.signIn)
@@ -58,8 +71,12 @@ func NewHandler(o Options) http.Handler {
 	a.routes(mux)
 	mux.Handle("/", frontend(o.Dist, a, g.sessions))
 
-	return g.guard(mux)
+	return &Handler{Handler: g.guard(w.changes(mux)), work: w}
 }
+
+// Wait returns once what the pages started has ended: the state changes and the usage samples. That work ends with
+// the Context of [Options]. A state change asked for after Wait begins is refused.
+func (h *Handler) Wait() { h.work.wait() }
 
 type health struct {
 	OK bool `json:"ok"`
