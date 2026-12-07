@@ -14,6 +14,7 @@ import (
 	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core"
+	"github.com/sanlilab/localspace/internal/core/source"
 	"github.com/sanlilab/localspace/internal/core/state"
 )
 
@@ -23,7 +24,7 @@ func git(t *testing.T, dir string, args ...string) {
 
 	cmd := exec.CommandContext(t.Context(), "git",
 		append([]string{"-C", dir, "-c", "user.name=test", "-c", "user.email=test@example.com"}, args...)...)
-	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+	cmd.Env = source.GitEnv("GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
 
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
@@ -43,6 +44,31 @@ func newRepo(t *testing.T, root, name string) string {
 	git(t, clone, "push", "--quiet", "origin", "develop")
 
 	return clone
+}
+
+// The pre-push hook runs these tests with its GIT_DIR set. The repositories of the tests must stay their own: with
+// GIT_DIR inherited, their `git commit` landed on the branch being pushed.
+func TestTheRepositoriesOfTheTestsIgnoreTheGitDirOfAHook(t *testing.T) {
+	root := t.TempDir()
+	hooked := newRepo(t, root, "hooked")
+	head := filepath.Join(hooked, ".git", "refs", "heads", "develop")
+
+	before, err := os.ReadFile(head)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("GIT_DIR", filepath.Join(hooked, ".git"))
+
+	repo := newRepo(t, root, "booking-service")
+
+	if after, _ := os.ReadFile(head); string(after) != string(before) {
+		t.Errorf("the hook's repository moved from %s to %s", before, after)
+	}
+
+	if _, err = os.Stat(filepath.Join(repo, ".git", "refs", "heads", "develop")); err != nil {
+		t.Errorf("the test's repository has no commit: %v", err)
+	}
 }
 
 // newCore returns a core whose home and state live in a temporary directory, with a template called name holding
