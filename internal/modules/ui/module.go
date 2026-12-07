@@ -309,17 +309,16 @@ func recordUsage(ctx context.Context, core contract.Core) {
 	kernel.Every(ctx, config.UsageRecordEvery, record)
 }
 
-// open starts lo ui serve in the background unless it runs, waits until it answers, and opens the browser with the
-// token in the URL's fragment, which the page turns into its session.
+// open starts lo ui serve in the background unless it runs, waits until it answers, and opens the browser with a
+// one-time sign-in code in the URL's fragment, which the page turns into its session.
 func open(ctx context.Context, i do.Injector, flagPort int) (opened, error) {
-	url, files, err := ensureServer(ctx, i, flagPort)
+	// The URL is on the browser's command line, which other users of the machine can read, so it carries a code that
+	// signs in once and expires, not the install token.
+	var code SignInCode
+
+	url, err := adminCall(ctx, i, flagPort, http.MethodPost, "codes", &code)
 	if err != nil {
 		return opened{URL: url}, err
-	}
-
-	token, err := os.ReadFile(files.token)
-	if err != nil {
-		return opened{URL: url}, fmt.Errorf("read %s: %w", files.token, err)
 	}
 
 	browser := "xdg-open"
@@ -327,7 +326,7 @@ func open(ctx context.Context, i do.Injector, flagPort int) (opened, error) {
 		browser = "open"
 	}
 
-	page := url + "#token=" + strings.TrimSpace(string(token))
+	page := url + "#code=" + code.Code
 	if err = exec.CommandContext(ctx, browser, page).Run(); err != nil {
 		return opened{URL: url}, contract.Errorf(contract.Unavailable, "%s %s: %w", browser, url, err)
 	}

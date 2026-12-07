@@ -112,9 +112,92 @@ func TestLoUIServeReturnsOnceTheWorkOfItsPagesHasEnded(t *testing.T) {
 	}
 }
 
+// lo ui opens the browser at a URL that signs it in. That URL is on the browser's command line, which other users of
+// the machine can read on Linux (/proc/<pid>/cmdline), so it carries a one-time code that expires, not the install
+// token, which never changes.
+func TestLoUIOpensTheBrowserWithACodeNotTheToken(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("LOCALSPACE_HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+
+	bin := t.TempDir()
+	opened := filepath.Join(bin, "opened")
+
+	for _, browser := range []string{"open", "xdg-open"} {
+		script := "#!/bin/sh\necho \"$@\" > " + opened + "\n"
+		if err := os.WriteFile(filepath.Join(bin, browser), []byte(script), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	var ended atomic.Int32
+
+	modules := []kernel.Module{config.Module{}, ui.Module{}, lomcp.Module{}, lingeringModule{ended: &ended}}
+
+	server, err := kernel.New(kernel.Options{Stdin: strings.NewReader(""), Stdout: io.Discard, Stderr: io.Discard},
+		modules...)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	exit := make(chan int, 1)
+	port := freePort(t)
+
+	go func() { exit <- server.Run(ctx, []string{"ui", "serve", "--port", strconv.Itoa(port)}) }()
+
+	t.Cleanup(func() {
+		cancel()
+		<-exit
+	})
+
+	waitForFile(t, filepath.Join(home, "ui.json"))
+
+	lo, err := kernel.New(kernel.Options{Stdin: strings.NewReader(""), Stdout: io.Discard, Stderr: io.Discard},
+		modules...)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if code := lo.Run(t.Context(), []string{"ui"}); code != 0 {
+		t.Fatalf("lo ui: exit %d", code)
+	}
+
+	url, err := os.ReadFile(opened)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	token, err := os.ReadFile(filepath.Join(home, "ui.token"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if strings.Contains(string(url), strings.TrimSpace(string(token))) {
+		t.Fatalf("the browser got the install token: %s", url)
+	}
+
+	_, code, found := strings.Cut(strings.TrimSpace(string(url)), "#code=")
+	if !found {
+		t.Fatalf("the browser got no sign-in code: %s", url)
+	}
+
+	signInWith(t, port, `{"code":"`+code+`"}`)
+}
+
 // signIn signs in to the dashboard on port with the install token, as lo ui does, and returns a client that
 // carries the session.
 func signIn(t *testing.T, port int, token string) *http.Client {
+	t.Helper()
+
+	return signInWith(t, port, `{"token":"`+strings.TrimSpace(token)+`"}`)
+}
+
+// signInWith signs in to the dashboard on port with sign-in, the JSON body of POST /api/session, and returns a
+// client that carries the session.
+func signInWith(t *testing.T, port int, signIn string) *http.Client {
 	t.Helper()
 
 	jar, err := cookiejar.New(nil)
@@ -123,7 +206,7 @@ func signIn(t *testing.T, port int, token string) *http.Client {
 	}
 
 	client := &http.Client{Jar: jar}
-	body := strings.NewReader(`{"token":"` + strings.TrimSpace(token) + `"}`)
+	body := strings.NewReader(signIn)
 
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, dashboard(port, "/api/session"), body)
 	if err != nil {
