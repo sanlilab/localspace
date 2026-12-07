@@ -1,16 +1,20 @@
 import {
-  flexRender,
-  getCoreRowModel,
-  getSortedRowModel,
-  useReactTable,
+  constructSortFn,
+  createSortedRowModel,
+  FlexRender,
+  rowSortingFeature,
+  sortFn_basic,
+  tableFeatures,
+  useTable,
   type ColumnDef,
   type Header,
   type Row,
+  type RowData,
   type SortingState,
   type Updater,
 } from "@tanstack/react-table"
 import { ArrowDownIcon, ArrowUpIcon, ChevronsUpDownIcon, SearchXIcon } from "lucide-react"
-import { Fragment, useRef, useState, type ReactNode } from "react"
+import { Fragment, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { Pager } from "@/components/data-table/pager.block"
 import { defaultPageSize, pagingOf } from "@/components/data-table/paging.util"
@@ -77,13 +81,18 @@ interface DataTableProps<T> {
 
 const noFacets: never[] = []
 
+const features = tableFeatures({
+  rowSortingFeature,
+  sortedRowModel: createSortedRowModel(),
+})
+
 /**
  * DataTable is the table of the dashboard: its headers sort, a search field and facet menus narrow it, a pager under
  * it moves between its pages, and the sort, the filters and the page live in the URL, so a reload or a link keeps them. The sorting is TanStack Table's; the filtering
  * runs here, over the rows the page already has. Live updates re-sort the rows, except while one is hovered, focused
  * with the keyboard or has its menu open: the rows hold their order until the pointer leaves.
  */
-export function DataTable<T>({
+export function DataTable<T extends RowData>({
   data,
   columns,
   search,
@@ -108,10 +117,9 @@ export function DataTable<T>({
 
   const paging = pagingOf(rows.length, url.number("page"), url.number("per"))
   const sorting = sortingOf(url.get("sort"), url.get("dir"), columns, defaultSort)
-  const defs = columns.map((c) => columnDef(c))
-  // The table's functions are not memoized, which is right: they are only called while rendering, below.
-  // oxlint-disable-next-line react/incompatible-library
-  const table = useReactTable({
+  const defs = useMemo(() => columns.map((c) => columnDef(c)), [columns])
+  const table = useTable({
+    features,
     data: rows,
     columns: defs,
     getRowId: rowId,
@@ -125,10 +133,6 @@ export function DataTable<T>({
         page: undefined,
       })
     },
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    // The rows are new on every render, and each pass over new rows would otherwise reset a page that does not exist.
-    autoResetPageIndex: false,
     enableSortingRemoval: false,
     enableMultiSort: false,
   })
@@ -225,26 +229,22 @@ function sortingOf<T>(
   return [named === undefined ? fallback : { id: named.id, desc: dir === "desc" }]
 }
 
-function byName<T>(a: Row<T>, b: Row<T>, column: string) {
-  return compareNames(a.getValue<string>(column), b.getValue<string>(column))
-}
+const byName = constructSortFn({ sort: compareNames })
 
-function byStatus<T>(a: Row<T>, b: Row<T>, column: string) {
-  return compareStatus(a.getValue<string>(column), b.getValue<string>(column))
-}
+const byStatus = constructSortFn({ sort: compareStatus })
 
 function noValue() {
   return null
 }
 
 /** columnDef gives TanStack Table a column: what its rows give, and how that sorts. */
-function columnDef<T>({ id, header, sort }: ColumnSpec<T>): ColumnDef<T> {
+function columnDef<T extends RowData>({ id, header, sort }: ColumnSpec<T>): ColumnDef<typeof features, T> {
   return {
     id,
     header,
     accessorFn: sort?.value ?? noValue,
     enableSorting: sort !== undefined,
-    sortingFn: sort?.by === "name" ? byName : sort?.by === "status" ? byStatus : "basic",
+    sortFn: sort?.by === "name" ? byName : sort?.by === "status" ? byStatus : sortFn_basic,
     // The worst status and the first name come first; of numbers, the most and the latest.
     sortDescFirst: sort?.by === "number",
     sortUndefined: "last",
@@ -254,9 +254,9 @@ function columnDef<T>({ id, header, sort }: ColumnSpec<T>): ColumnDef<T> {
 const ariaSort = { asc: "ascending", desc: "descending" } as const
 
 /** SortHead is a column header: a button that sorts by the column, and again to reverse it, with its direction. */
-function SortHead<T>({ header }: { header: Header<T, unknown> }) {
+function SortHead<T extends RowData>({ header }: { header: Header<typeof features, T> }) {
   const column = header.column
-  const label = flexRender(column.columnDef.header, header.getContext())
+  const label = <FlexRender header={header} />
   const sorted = column.getIsSorted()
 
   if (!column.getCanSort()) {
@@ -286,8 +286,8 @@ function SortHead<T>({ header }: { header: Header<T, unknown> }) {
   )
 }
 
-interface BodyProps<T> {
-  rows: Row<T>[]
+interface BodyProps<T extends RowData> {
+  rows: Row<typeof features, T>[]
   /** orderKey names the sort and filters: when it changes the rows are free to move, whatever is hovered. */
   orderKey: string
   /** start and end are the rows of the page, counted in the order shown. */
@@ -300,7 +300,7 @@ interface BodyProps<T> {
  * Body shows the rows in the order the table sorted them, except that, while the pointer is over them, a key has
  * focus or a menu in a row is open, they keep the order they had when that began; the new order shows once it ends.
  */
-function Body<T>({ rows, orderKey, start, end, children }: BodyProps<T>) {
+function Body<T extends RowData>({ rows, orderKey, start, end, children }: BodyProps<T>) {
   const body = useRef<HTMLTableSectionElement>(null)
   const hovered = useRef(false)
   const [held, setHeld] = useState<{ key: string; ids: string[] } | null>(null)
@@ -351,7 +351,7 @@ function Body<T>({ rows, orderKey, start, end, children }: BodyProps<T>) {
 }
 
 /** heldOrder puts the rows in the order they were held in: those that left drop out, new ones go last. */
-function heldOrder<T>(rows: Row<T>[], ids: string[]) {
+function heldOrder<T extends RowData>(rows: Row<typeof features, T>[], ids: string[]) {
   const byId = new Map(rows.map((r) => [r.id, r]))
   const kept = ids.flatMap((id) => byId.get(id) ?? [])
   const known = new Set(ids)
