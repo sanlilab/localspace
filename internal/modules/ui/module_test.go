@@ -5,7 +5,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/http/cookiejar"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -200,12 +199,6 @@ func signIn(t *testing.T, port int, token string) *http.Client {
 func signInWith(t *testing.T, port int, signIn string) *http.Client {
 	t.Helper()
 
-	jar, err := cookiejar.New(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	client := &http.Client{Jar: jar}
 	body := strings.NewReader(signIn)
 
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, dashboard(port, "/api/session"), body)
@@ -213,18 +206,29 @@ func signInWith(t *testing.T, port int, signIn string) *http.Client {
 		t.Fatal(err)
 	}
 
-	res, err := client.Do(req)
+	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
 
+	secret := sessionFrom(res)
 	_ = res.Body.Close()
 
-	if res.StatusCode != http.StatusOK {
+	if secret == "" {
 		t.Fatalf("sign in: %s", res.Status)
 	}
 
-	return client
+	return &http.Client{Transport: sessionTransport{secret: secret}}
+}
+
+// sessionTransport sends the session in its header, as the page does.
+type sessionTransport struct{ secret string }
+
+func (s sessionTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	withSession(s.secret)(r)
+
+	return http.DefaultTransport.RoundTrip(r)
 }
 
 // request sends a request to the dashboard on port and reads the answer, until the server ends it.

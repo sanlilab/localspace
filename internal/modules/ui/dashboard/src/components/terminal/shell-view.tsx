@@ -5,6 +5,7 @@ import { openTerminal, useAppearance, type OpenTerminal } from "@/components/ter
 import { FullscreenButton, TerminalSettingsButton } from "@/components/terminal/terminal-settings"
 import { useFullscreen } from "@/hooks/use-fullscreen"
 import { PortalContainer } from "@/lib/portal-container"
+import { withSession } from "@/lib/session.store"
 import { useTerminalAppearance } from "@/stores/terminal-settings"
 import { Button } from "@/components/ui/button"
 import { cn } from "cn"
@@ -13,7 +14,7 @@ import { cn } from "cn"
 function socketURL(path: string) {
   const scheme = location.protocol === "https:" ? "wss:" : "ws:"
 
-  return `${scheme}//${location.host}${path}`
+  return `${scheme}//${location.host}${withSession(path)}`
 }
 
 interface ShellViewProps {

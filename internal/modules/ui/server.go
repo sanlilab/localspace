@@ -21,9 +21,13 @@ import (
 )
 
 const (
-	sessionCookie = "lo_session"
-	apiPrefix     = "/api/"
-	maxBody       = 1 << 20
+	// sessionHeader carries the session's secret, which the page keeps in its own storage: a cookie would reach
+	// every other port of the host too, the workspaces' services among them.
+	sessionHeader = "X-Lo-Session"
+	// sessionParam carries it where the browser cannot add a header: EventSource and WebSocket.
+	sessionParam = "session"
+	apiPrefix    = "/api/"
+	maxBody      = 1 << 20
 )
 
 // Options configure the dashboard's handler.
@@ -69,7 +73,7 @@ func NewHandler(o Options) *Handler {
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, health{OK: true}) })
 	g.adminRoutes(mux)
 	a.routes(mux)
-	mux.Handle("/", frontend(o.Dist, a, g.sessions))
+	mux.Handle("/", frontend(o.Dist))
 
 	return &Handler{Handler: g.guard(w.changes(mux)), work: w}
 }
@@ -134,17 +138,6 @@ func fromLoopback(r *http.Request) bool {
 	return err == nil && ip != nil && ip.IsLoopback()
 }
 
-// overHTTPS reports whether the browser reached the reverse proxy over HTTPS, which only a proxy on this machine
-// may say.
-func overHTTPS(r *http.Request) bool {
-	if !fromLoopback(r) {
-		return false
-	}
-
-	return strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") ||
-		strings.Contains(strings.ToLower(r.Header.Get("Forwarded")), "proto=https")
-}
-
 // originAllowed reports whether a page at origin is this dashboard.
 func (g *gate) originAllowed(origin string) bool {
 	u, err := url.Parse(origin)
@@ -185,7 +178,7 @@ func (g *gate) guard(next http.Handler) http.Handler {
 		ctx, cancel := context.WithCancel(r.Context())
 		defer cancel()
 
-		h, ok := g.sessions.use(cookieOf(r))
+		h, ok := g.sessions.use(sessionOf(r))
 
 		var untrack func()
 		if ok {
@@ -207,13 +200,14 @@ func (g *gate) guard(next http.Handler) http.Handler {
 // signInHint tells a browser without a session how to get one.
 const signInHint = "open the dashboard with lo ui, or from another machine with a code from lo ui code"
 
-func cookieOf(r *http.Request) string {
-	c, err := r.Cookie(sessionCookie)
-	if err != nil {
-		return ""
-	}
+// sessionOf is the secret of the session that r carries, from its header or, for a stream, its query.
+func sessionOf(r *http.Request) string {
+	return cmp.Or(r.Header.Get(sessionHeader), r.URL.Query().Get(sessionParam))
+}
 
-	return c.Value
+// signedIn is the answer to a sign-in: the secret the page sends with every request.
+type signedIn struct {
+	Session string `json:"session"`
 }
 
 type sessionRequest struct {
@@ -222,7 +216,7 @@ type sessionRequest struct {
 }
 
 // signIn opens a session for a one-time code, or for the install token when the request was made on this machine,
-// and puts it in a cookie scripts cannot read.
+// and answers with its secret. The page keeps it in localStorage, which only its own origin, port included, reads.
 func (g *gate) signIn(w http.ResponseWriter, r *http.Request) {
 	var req sessionRequest
 	if err := json.UnmarshalRead(r.Body, &req); err != nil {
@@ -247,21 +241,16 @@ func (g *gate) signIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Secure when the browser reached a reverse proxy over HTTPS; plain HTTP on loopback otherwise, where HttpOnly
-	// and SameSite=Strict keep the cookie from scripts and other sites.
-	http.SetCookie(w, &http.Cookie{ //nolint:gosec // G124: Secure exactly when the browser uses HTTPS, see above.
-		Name: sessionCookie, Value: secret, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode,
-		Secure: overHTTPS(r), MaxAge: int(sessionTTL / time.Second),
-	})
-	writeJSON(w, health{OK: true})
+	writeJSON(w, signedIn{Session: secret})
 }
 
 const notBuilt = `<!doctype html><meta charset="utf-8"><title>localspace</title>
 <p>This lo was built without the dashboard. Build it with <code>make build</code>, which needs Node and pnpm.</p>`
 
 // frontend serves the built single-page app: files that exist, and index.html for every other path so that the
-// app's own routes load. With a session, index.html carries the page's data (preload).
-func frontend(dist fs.FS, a *api, s *sessions) http.Handler {
+// app's own routes load. index.html carries no data: loading a page sends no credential, and the page reads its data
+// through the API with its session.
+func frontend(dist fs.FS) http.Handler {
 	files := http.FileServerFS(dist)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -287,26 +276,7 @@ func frontend(dist fs.FS, a *api, s *sessions) http.Handler {
 
 		w.Header().Set("Cache-Control", "no-cache")
 
-		// Without a session the API refuses these reads too; the page signs in, then loads them itself.
-		if _, ok := s.use(cookieOf(r)); !ok {
-			http.ServeFileFS(w, r, dist, "index.html")
-
-			return
-		}
-
-		page, err := fs.ReadFile(dist, "index.html")
-		if err == nil {
-			page, err = withPreload(page, a.preload(r.Context(), r.URL.Path))
-		}
-
-		if err != nil {
-			writeError(w, err, http.StatusInternalServerError)
-
-			return
-		}
-
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write(page)
+		http.ServeFileFS(w, r, dist, "index.html")
 	})
 }
 
