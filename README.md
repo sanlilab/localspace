@@ -12,7 +12,7 @@
     <a href="LICENSE"><img src="https://img.shields.io/github/license/sanlilab/localspace" alt="MIT license"></a>
   </p>
   <p>
-    <a href="https://sanlilab.github.io/localspace/">Documentation</a> ·
+    <a href="https://localspace.sanlilab.dev/docs/">Documentation</a> ·
     <a href="#install">Install</a> ·
     <a href="#quick-start">Quick start</a> ·
     <a href="#use-it-with-coding-agents">Coding agents</a>
@@ -27,7 +27,7 @@ You work on several tickets at the same time, and your coding agents work on oth
 
 With localspace, you describe your stack once, as a **template**. The `lo` command runs any number of **workspaces** from that template. Each workspace uses git worktrees with the branches that you select, and it has its own ports, databases, environment variables, and HTTPS URLs. You, your reviewer, and each coding agent can work in separate workspaces at the same time.
 
-localspace runs on your machine, for development, review, and testing. It does not replace the dev servers of your repositories. It starts them with the right branch, ports, and environment variables. The [scenarios](https://sanlilab.github.io/localspace/start/introduction/#scenarios) show how to use it, with the commands for each case.
+localspace runs on your machine, for development, review, and testing. It does not replace the dev servers of your repositories. It starts them with the right branch, ports, and environment variables. The [scenarios](https://localspace.sanlilab.dev/docs/start/introduction/#scenarios) show how to use it, with the commands for each case.
 
 ![The localspace dashboard with two workspaces of one template, on main and on a feature branch](assets/dashboard.png)
 
@@ -45,7 +45,7 @@ localspace runs on your machine, for development, review, and testing. It does n
 
 ## Install
 
-localspace runs on macOS and Linux (amd64 and arm64). The Windows version (amd64 and arm64) is new and has [limits](https://sanlilab.github.io/localspace/start/install/#install-lo-on-windows): host-process services, `lo setup`, and the terminals in the dashboard do not work there. Containers and resources run on Docker: OrbStack, Docker Desktop, colima, or any other `docker` CLI context.
+localspace runs on macOS and Linux (amd64 and arm64). The Windows version (amd64 and arm64) is new and has [limits](https://localspace.sanlilab.dev/docs/start/install/#install-lo-on-windows): host-process services, `lo setup`, and the terminals in the dashboard do not work there. Containers and resources run on Docker: OrbStack, Docker Desktop, colima, or any other `docker` CLI context.
 
 To install with Homebrew, on macOS or Linux, run these commands:
 
@@ -124,18 +124,18 @@ lo skill                                           # a guide for agents, which y
 claude mcp add --scope user localspace -- lo mcp   # or give the agent MCP tools (Claude Code)
 ```
 
-The MCP server is off by default. To turn it on, open **Settings**, then **MCP**, in the dashboard. See [Use localspace with coding agents](https://sanlilab.github.io/localspace/guides/coding-agents/).
+The MCP server is off by default. To turn it on, open **Settings**, then **MCP**, in the dashboard. See [Use localspace with coding agents](https://localspace.sanlilab.dev/docs/guides/coding-agents/).
 
 ## Documentation
 
-The documentation is at [sanlilab.github.io/localspace](https://sanlilab.github.io/localspace/).
+The documentation is at [localspace.sanlilab.dev/docs](https://localspace.sanlilab.dev/docs/).
 
-- [Get started](https://sanlilab.github.io/localspace/start/introduction/): install localspace and run a first workspace.
-- [Guides](https://sanlilab.github.io/localspace/guides/templates/): templates, branches, resources, public URLs, secrets, the dashboard, and coding agents.
-- [Reference](https://sanlilab.github.io/localspace/reference/template/): the template format, references, machine settings, files, error codes, MCP tools, and all commands.
-- [Plugins](https://sanlilab.github.io/localspace/plugins/write/): how to write a plugin.
-- [Concepts](https://sanlilab.github.io/localspace/concepts/how-it-works/): how workspaces work, the safety rules, the architecture, and the glossary.
-- [Contributing](https://sanlilab.github.io/localspace/contribute/develop/): build, test, and release localspace.
+- [Get started](https://localspace.sanlilab.dev/docs/start/introduction/): install localspace and run a first workspace.
+- [Guides](https://localspace.sanlilab.dev/docs/guides/templates/): templates, branches, resources, public URLs, secrets, the dashboard, and coding agents.
+- [Reference](https://localspace.sanlilab.dev/docs/reference/template/): the template format, references, machine settings, files, error codes, MCP tools, and all commands.
+- [Plugins](https://localspace.sanlilab.dev/docs/plugins/write/): how to write a plugin.
+- [Concepts](https://localspace.sanlilab.dev/docs/concepts/how-it-works/): how workspaces work, the safety rules, the architecture, and the glossary.
+- [Contributing](https://localspace.sanlilab.dev/docs/contribute/develop/): build, test, and release localspace.
 
 ## License
 

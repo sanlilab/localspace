@@ -1,7 +1,7 @@
 # No semicolons: two sentences are easier to read.
 extends: existence
 message: "Do not use a semicolon. Write two sentences."
-link: /#punctuation
+link: https://localspace.sanlilab.dev/docs/contribute/write-docs/#punctuation
 level: error
 nonword: true
 scope: text

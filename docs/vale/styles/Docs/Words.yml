@@ -1,7 +1,7 @@
 # Words that talk down to the reader, pad the sentence, or need Latin to read.
 extends: substitution
 message: "Write '%s', not '%s'."
-link: /#words
+link: https://localspace.sanlilab.dev/docs/contribute/write-docs/#words
 level: error
 ignorecase: true
 swap:

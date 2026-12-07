@@ -1,6 +1,6 @@
 # Contributing
 
-This page is a short guide. The full guide is in the documentation: [Develop localspace](https://sanlilab.github.io/localspace/contribute/develop/). The writing rules for the documentation are in [Write documentation](https://sanlilab.github.io/localspace/contribute/write-docs/).
+This page is a short guide. The full guide is in the documentation: [Develop localspace](https://localspace.sanlilab.dev/docs/contribute/develop/). The writing rules for the documentation are in [Write documentation](https://localspace.sanlilab.dev/docs/contribute/write-docs/).
 
 ## Setup
 
@@ -46,4 +46,4 @@ Run `make help` for the full list.
 
 The directory `internal/kernel` has the command tree and the injector. The directory `internal/contract` has the shared interfaces. The directory `internal/core` has the logic of workspaces. The directory `internal/modules` has the commands, the engines, the resources, the proxy, MCP and the dashboard. The directory `sdk` has the module for plugin authors. The directory `docs` has the documentation site.
 
-See the [develop page](https://sanlilab.github.io/localspace/contribute/develop/) for the table of the layout, the dashboard workflow and the release steps.
+See the [develop page](https://localspace.sanlilab.dev/docs/contribute/develop/) for the table of the layout, the dashboard workflow and the release steps.
