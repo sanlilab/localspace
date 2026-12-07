@@ -28,9 +28,18 @@ type updater struct {
 	t   *testing.T
 	api string
 	sum *atomic.Value
+	// lo is the downloaded lo.
+	lo string
 }
 
 func newUpdater(t *testing.T) updater {
+	t.Helper()
+
+	return updaterOf(t, newLo)
+}
+
+// updaterOf is newUpdater with lo as the downloaded lo.
+func updaterOf(t *testing.T, lo string) updater {
 	t.Helper()
 
 	if runtime.GOOS == "windows" {
@@ -38,7 +47,7 @@ func newUpdater(t *testing.T) updater {
 	}
 
 	asset := release.BinaryAsset(runtime.GOOS, runtime.GOARCH)
-	u := updater{t: t, sum: &atomic.Value{}}
+	u := updater{t: t, sum: &atomic.Value{}, lo: lo}
 	u.sum.Store(strings.Repeat("0", 64))
 
 	mux := http.NewServeMux()
@@ -49,7 +58,7 @@ func newUpdater(t *testing.T) updater {
 		_, _ = fmt.Fprintf(w, `{"tag_name": "v0.6.0", "assets": [{"name": %q, "url": %q}, {"name": %q, "url": %q}]}`,
 			asset, srv.URL+"/assets/1", release.ChecksumsFile, srv.URL+"/assets/2")
 	})
-	mux.HandleFunc("GET /assets/1", func(w http.ResponseWriter, _ *http.Request) { _, _ = fmt.Fprint(w, newLo) })
+	mux.HandleFunc("GET /assets/1", func(w http.ResponseWriter, _ *http.Request) { _, _ = fmt.Fprint(w, lo) })
 	mux.HandleFunc("GET /assets/2", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = fmt.Fprintf(w, "%s  %s\n", u.sum.Load(), asset)
 	})
@@ -61,7 +70,7 @@ func newUpdater(t *testing.T) updater {
 
 // vouch makes the release's checksums vouch for the download.
 func (u updater) vouch() {
-	hash := sha256.Sum256([]byte(newLo))
+	hash := sha256.Sum256([]byte(u.lo))
 	u.sum.Store(hex.EncodeToString(hash[:]))
 }
 
@@ -123,6 +132,25 @@ func TestSelfUpdateReplacesLoAndKeepsItsMode(t *testing.T) {
 
 	if string(got) != newLo || statErr != nil || info.Mode().Perm() != 0o700 {
 		t.Fatalf("after the update: content %q, mode %v (%v)", got, info.Mode(), statErr)
+	}
+}
+
+// The new lo must say the version of the release, not one that only contains it: v10.6.0 is not v0.6.0, and a
+// build of v1.2.10 was taken for v1.2.1.
+func TestSelfUpdateLeavesLoAloneWhenTheDownloadSaysAnotherVersion(t *testing.T) {
+	t.Parallel()
+
+	u := updaterOf(t, "#!/bin/sh\necho localspace v10.6.0 go1 test\n")
+	u.vouch()
+
+	exe := u.install("lo")
+
+	if res, err := u.run(exe); err == nil || res.Updated {
+		t.Fatalf("a lo that says v10.6.0 replaced lo for the release v0.6.0: %+v, %v", res, err)
+	}
+
+	if got, _ := os.ReadFile(exe); string(got) != oldLo {
+		t.Fatalf("a refused download changed lo: %q", got)
 	}
 }
 
