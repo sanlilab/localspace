@@ -31,8 +31,8 @@ type Owner struct {
 // takes what is already done as done.
 type Keeper interface {
 	// Forget deletes what the keeper keeps for o, which lo removes: the units, resources and worktrees of o are
-	// gone, and its records go next, whatever Forget returns. An error stops nothing. lo tells it once o is removed,
-	// and every other keeper forgets o all the same.
+	// gone, and its records go next, whatever Forget returns. An error stops nothing: it is one of the leftovers of
+	// the [Removal], and every other keeper forgets o all the same.
 	Forget(ctx context.Context, o Owner) error
 }
 

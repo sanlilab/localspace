@@ -10,7 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { TableCell, TableRow } from "@/components/ui/table"
 import { UnitCell } from "@/components/unit-cell"
 import { UsageCells, usageColumns, usageOf, type UsageRow } from "@/features/workspaces/components/usage-cell"
-import { removeSharedInstance } from "@/features/workspaces/api/workspaces"
+import { removedMessage, removeSharedInstance } from "@/features/workspaces/api/workspaces"
 import { useUsage } from "@/lib/usage"
 import type * as c from "@/types/api"
 import { stopRowClick } from "@/utils/rows"
@@ -88,9 +88,7 @@ export function SharedCard({ instances }: { instances: c.SharedInstance[] }) {
                     description="It stops the instance, drops its resources and removes the worktrees it owns."
                     action="Remove"
                     run={async (force) => {
-                      await removeSharedInstance(r.name, force)
-
-                      return `${r.name} removed`
+                      return removedMessage(await removeSharedInstance(r.name, force))
                     }}
                     trigger={
                       <Button variant="ghost" size="icon-sm" aria-label={`Remove ${r.name}`}>

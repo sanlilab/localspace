@@ -2378,6 +2378,11 @@ export interface Removal {
   workspace: string;
   removedWorktrees: string[];
   droppedResources: string[];
+  /**
+   * Leftovers are what lo could not clean up once the workspace was forgotten, each with what holds it, such as a
+   * keeper that could not forget it. The workspace is gone all the same.
+   */
+  leftovers?: string[];
 }
 /**
  * SharedInstance is one instance of a service that several workspaces use.
