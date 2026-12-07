@@ -5,6 +5,10 @@ description: Install the pm2 plugin and let pm2 run the process services of your
 
 The pm2 engine lets [pm2](https://pm2.keymetrics.io/) run the services with `run: process`. It is a plugin, so you install it separately.
 
+:::caution
+Plugins are experimental. The plugin protocol can change between releases, so update the pm2 plugin with `lo`. `lo self-update` updates both.
+:::
+
 Use it when you want these things:
 
 - pm2 restarts a process when it crashes.

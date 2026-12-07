@@ -69,7 +69,7 @@ Every name that localspace gives to a Docker object starts with `ls-`. The prefi
 - In a list of containers, networks, and volumes, you can see which ones localspace created.
 - `docker compose` commands for a project of yours that has the same name do not touch them.
 
-A container is named `ls-<id>-<unit>`, where `<id>` is the ID of the workspace. A network is named `ls-<id>`. The group of the workspace in OrbStack and in Docker Desktop has the same `ls-` name. A pm2 app is also named `ls-<id>-<unit>`.
+A container is named `ls-<id>-<unit>`, where `<id>` is the ID of the workspace. A network is named `ls-<id>`. The group of the workspace in OrbStack and in Docker Desktop is named `ls-<slug>`, where the slug comes from the name of the workspace. See [directory names](/localspace/reference/files/#directory-names). A pm2 app is also named `ls-<id>-<unit>`.
 
 ## Data stays after lo down
 
@@ -82,7 +82,7 @@ A container is named `ls-<id>-<unit>`, where `<id>` is the ID of the workspace. 
 
 These commands delete or replace data:
 
-- `lo rm` is the only command that deletes the data of a whole workspace. It drops the resources of the workspace, removes the owned worktrees, and deletes the snapshots of the workspace.
+- `lo rm` is the only command that deletes the data of a whole workspace. It drops the resources of the workspace, removes the owned worktrees, and deletes the logs and the snapshots of the workspace.
 - `lo db reset` deletes the data of one resource and creates the resource again from its seed.
 - `lo restore` replaces the data of resources with a snapshot.
 

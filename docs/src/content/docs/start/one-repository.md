@@ -63,12 +63,13 @@ Worktree mode leaves your checkout alone:
 
 ## Errors
 
-| Situation                                                                     | Result                                                                                                                                  |
-| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| The checkout has no `.localspace.yaml` file, or it is not in a git repository | `lo up` tells you to name a workspace, or to run the command in a worktree of a repository that has `.localspace.yaml`.                 |
-| The checkout is on a detached HEAD                                            | `lo up` refuses. Check out a branch, because the workspace takes its name from the branch.                                              |
-| A workspace with the same name belongs to another checkout                    | `lo up` refuses with a `conflict` error. Rename the branch or remove the other workspace.                                               |
-| The branch name has characters that a workspace name cannot have              | `lo up` refuses with an `invalid` error. A name can contain letters, digits, `.`, `_`, and `-`, and it starts with a letter or a digit. |
+| Situation                                                                                       | Result                                                                                                                                                                       |
+| ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The checkout has no `.localspace.yaml` file, or it is not in a git repository                   | `lo up` tells you to name a workspace, or to run the command in a worktree of a repository that has `.localspace.yaml`.                                                      |
+| The checkout is on a detached HEAD                                                              | `lo up` refuses. Check out a branch, because the workspace takes its name from the branch.                                                                                   |
+| A workspace with the same name belongs to another checkout                                      | `lo up` names the workspace `<repo>--<branch>`. If that name is taken too, `lo up` refuses with a `conflict` error. Rename the branch or remove one of the other workspaces. |
+| A shared instance has the name, or a log or worktree directory of the name is still on the disk | `lo up` refuses with a `conflict` error. See [directory names](/localspace/reference/files/#directory-names).                                                                |
+| The branch name has characters that a workspace name cannot have                                | `lo up` refuses with an `invalid` error. A name can contain letters, digits, `.`, `_`, and `-`, and it starts with a letter or a digit.                                      |
 
 ## Use worktree mode from an agent
 

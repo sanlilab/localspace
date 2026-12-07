@@ -12,6 +12,10 @@ This page shows how to write a plugin in Go with the `sdk` module. The repositor
 
 To see where plugins fit in the code, read [architecture](/localspace/concepts/architecture/).
 
+:::caution
+Plugins are experimental. The plugin protocol and the SDK can change between releases. A plugin that works with this version of `lo` can stop working with the next release.
+:::
+
 ## The entry point is main
 
 A plugin has no exported symbol and no special function. `main` calls `sdk.Serve` with everything that the plugin provides, each under a name. `Serve` returns when `lo` is done with the plugin.
@@ -23,11 +27,11 @@ import "github.com/sanlilab/localspace/sdk"
 
 func main() {
 	sdk.Serve(sdk.Plugin{
-		Engines:  map[string]sdk.Engine{"podman": podman{}},                       // engine.podman
+		Engines:  map[string]sdk.Engine{"myengine": myEngine{}},                   // engine.myengine
 		Secrets:  map[string]sdk.Secret{"env": envSecret{}},                       // secret.env
 		Proxies:  map[string]sdk.Proxy{"traefik": traefik{}},                      // proxy.traefik
 		Commands: map[string]sdk.Command{"hello": {Short: "Say hello", Run: hello}}, // lo hello
-		Tools:    map[string]sdk.Tool{"podman_ps": {Description: "…", Run: ps}},     // an MCP tool of lo mcp
+		Tools:    map[string]sdk.Tool{"myengine_ps": {Description: "…", Run: ps}},   // an MCP tool of lo mcp
 	})
 }
 ```
@@ -54,7 +58,7 @@ The life of a plugin process has these parts:
 
 - **Handshake.** `Serve` uses the handshake of HashiCorp go-plugin. If the binary starts without `LOCALSPACE_PLUGIN=v1`, it says that it is a plugin and exits. `lo` refuses a plugin that was built for a different protocol version (`sdk.ProtocolVersion`).
 - **`Describe`.** `lo` calls it once for each binary, and caches the answer by the size and modification time of the file. Starting `lo` does not run a plugin that did not change.
-- **Calls.** `Invoke` calls a method of a provider by name. The arguments are JSON, and `Serve` passes the call to your Go method. A tool uses the point `tool`, the method `Call`, and the arguments in `input`. The logs of an engine and the output of a command come back through `Stream`. The `exec` of an engine uses the two-way `Exec` stream. The wire format is in [`plugin.proto`](https://github.com/sanlilab/localspace/blob/main/api/localspace/plugin/v1/plugin.proto).
+- **Calls.** `Invoke` calls a method of a provider by name. The arguments are JSON, and `Serve` passes the call to your Go method. A tool uses the point `tool`, the method `Call`, and the arguments in `input`. The logs of an engine and the output of a command come back through `Stream`. The `exec` of an engine uses the two-way `Exec` stream. The wire format is in [`plugin.proto`](https://github.com/sanlilab/localspace/blob/main/api/localspace/plugin/v1/plugin.proto). `lo` asks some questions without a context, such as `Runs`, `HostAlias`, and `Limits` of an engine, `URL` and `Upstream` of a proxy, and `Attributes` of a resource. Answer them from memory. `lo` waits 5 seconds for each answer, and 10 seconds for the plugin to start.
 - **Lifetime.** The process lives for one `lo` command. Anything that must live longer, such as containers, a pm2 daemon, or a server, runs in a separate process. The plugin finds it again from the handle or the state that `lo` gives.
 - **Output.** localspace does not show the stdout and stderr of the plugin. To report a problem, return an error.
 
@@ -71,7 +75,17 @@ Each extension point is a Go interface in the `sdk` package. It matches the cont
 | `Commands`          | `sdk.Command`                                                | The name of the command                                                 | `Run(ctx, args, stdout)` gets the arguments after the name. `lo` does not send stdin.                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `Tools`             | `sdk.Tool`                                                   | The name of the tool, `[a-zA-Z0-9_-]{1,64}`                             | `lo mcp` shows the tool to coding agents alongside its built-in tools. See [MCP tools](#mcp-tools).                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
-`lo` refuses to install a plugin if one of its providers, commands, or tools has a name that a built-in or another plugin already uses. If you put the file in place by hand, `lo` does not start.
+`lo` refuses to install a plugin if one of its providers, commands, or tools has a name that a built-in or another plugin already uses. If you put the file in place by hand, `lo` starts but does not use the plugin. If two plugins claim the same name, `lo` uses neither of them. A plugin that `lo` already uses keeps its names when another plugin claims them later. `lo` also does not use a file that cannot describe itself, such as a plugin for another version of `lo`. `lo plugin ls`, `lo doctor`, and the **Plugins** section of the **Settings** page say why `lo` does not use a plugin.
+
+## What a plugin cannot provide yet
+
+Some optional interfaces of the built-in providers have no counterpart in the SDK yet. A plugin has these limits:
+
+- An engine cannot run a container service with `oneshot`. `lo up` fails with the code `invalid`.
+- An engine does not report the size of its volumes, and it cannot save a volume for a snapshot.
+- A resource kind cannot be saved in a snapshot. `lo snapshot` lists the resource as skipped.
+- A resource kind reports no default version. Where localspace lists the resources of a template, it shows no version for a resource that does not set one.
+- `lo proxy restart` refuses a proxy from a plugin. Restart the proxy the way that the plugin describes.
 
 ## Engines must check ownership
 
@@ -100,7 +114,7 @@ How you end the processes depends on where they run:
 
 `lo mcp` shows each tool to the MCP client of an agent. These rules apply to a tool:
 
-- `InputSchema` is the JSON Schema (draft 2020-12) of the arguments object. Its `"type"` must be `"object"`. `lo` refuses a plugin that has a tool of another type, both when you install it and when `lo` starts. A nil schema accepts any object.
+- `InputSchema` is the JSON Schema (draft 2020-12) of the arguments object. Its `"type"` must be `"object"`. `lo` refuses to install a plugin that has a tool of another type. If such a plugin is already in place, `lo` does not use it, and `lo plugin ls` says why. A nil schema accepts any object.
 - `Run` gets the arguments as JSON. `lo` does not check them, so `Run` must check them.
 - The result goes to the agent as JSON. An `*sdk.Error` reaches the agent as the error of the tool, with its code, as `lo --json` shows it.
 - The description is the only text that the model reads. Write what the tool does and when to call it.

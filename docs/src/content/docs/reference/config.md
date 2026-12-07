@@ -9,7 +9,9 @@ The file is optional. If the file does not exist, localspace uses the default of
 
 localspace reads the file in strict mode. An unknown key or a value of the wrong type fails the command with the code `invalid`, and the message names the file. See [errors](/localspace/reference/errors/).
 
-The **Settings** page of the dashboard edits the same file. It edits the sections `proxy`, `mcp`, `usage`, `notify`, and `dirs`, and the key `context_pattern`. When it saves a section, it keeps the other sections and the comments in the file. You can also edit the file in a text editor. To see the settings of the public URLs, run [`lo settings`](/localspace/reference/cli/lo-settings/).
+A command that runs for a long time reads the file again each time it uses a setting. This applies to `lo ui serve`, `lo mcp`, and the supervisor. A change takes effect without a restart, whether you make it in a text editor, in the dashboard, or with another `lo` command. If the file is deleted, is empty, or does not load after a change, these commands keep the settings that were in effect. An editor can leave the file in such a state for a moment while it saves.
+
+The **Settings** page of the dashboard edits the same file. It edits the sections `proxy`, `dns`, `mcp`, `usage`, `notify`, and `dirs`, and the key `context_pattern`. When it saves a section, it keeps the other sections and the comments in the file. You can also edit the file in a text editor. To see the settings of the public URLs, run [`lo settings`](/localspace/reference/cli/lo-settings/).
 
 ## Keys
 

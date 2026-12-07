@@ -172,11 +172,11 @@ A new choice replaces the attributes that you gave for the previous one. `lo set
 
 ## Select in the dashboard
 
-The dashboard offers the same choices. The form for a new workspace has a list for each service and each resource. The list contains `Local`, each remote of the template, and `Remote URL`. The default remote of the template is selected at the start.
+The dashboard offers the same choices. The form for a new workspace has a list for each resource, and for each service that has remotes in the template. The list contains `Local`, each remote of the template, and `Remote URL`. The default remote of the template is selected at the start. A service without remotes in the template runs locally. To give it a URL later, use `lo set`.
 
 When you select a remote, the form shows the attributes of the service or resource with the values of the remote. A mark shows an attribute that the remote does not provide. A value that you type replaces the value of the remote.
 
-To move a service or a resource of a workspace, use `Where it runs` on its page. The `Switch` button of a repository has the same lists for the services of that repository.
+To move a service or a resource of a workspace, use `Where it runs` on its page. The button appears when the template lists remotes for the service or resource, or when it already runs elsewhere. For any other service or resource, use `lo set`. The `Switch` button of a repository has the same lists for the services of that repository.
 
 A remote has a cloud icon in the tables, on the flow page, and on the page of the remote. A row shows the name of the remote, or the host of a URL that you entered, along with the URL and the status. A remote has no logs, no terminal, and no usage.
 

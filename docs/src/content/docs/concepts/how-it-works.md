@@ -29,7 +29,7 @@ flowchart LR
 4. One unit for each service and for each resource server. A unit is something that an engine runs, and an engine is the part of localspace that runs containers or host processes. Each unit keeps the engine that the machine settings select at that moment. A resource keeps its isolation.
 5. The `--env` overrides and the shared instances that the workspace uses.
 
-The workspace then has the status `created`. If the template has errors, a ref is unknown, or another workspace already uses the name, the command stops before it records anything.
+The workspace then has the status `created`. If the template has errors, a ref is unknown, or the name is taken, the command stops before it records anything. A name is taken when another workspace has it, when a shared instance has the same slug, or when a log or worktree directory of the slug is still on the disk. See [directory names](/localspace/reference/files/#directory-names).
 
 ## The actions of lo up
 
@@ -148,18 +148,22 @@ Only one supervisor runs on a machine. It holds the lock file `locks/supervisor.
 
 `lo down` stops the units and removes nothing. It keeps the worktrees, the data of the resources, the ports, and the records. It also stops the shared instances that no other running workspace uses. Then it updates the routes of the proxy, and the status becomes `down`.
 
-`lo down --service <name>` stops only the services that you name. The status is then `partial`.
+`lo down --service <name>` stops only the services that you name. It also stops the shared instances that no running service needs any more. See [shared services](/localspace/guides/shared-services/#see-and-remove-the-instances). The status is then `partial`.
 
 ## The actions of lo rm
 
 `lo rm` removes a workspace and everything that localspace created for it. It takes these steps in order:
 
-1. Refuse if an owned worktree has unsaved work. See [safety](/localspace/concepts/safety/).
+1. Refuse if an owned worktree has unsaved work, or if a running service of another workspace uses the workspace. `--force` skips these two checks. See [safety](/localspace/concepts/safety/).
 2. Release the ports that `lo checkout` bound to the workspace.
 3. Stop and remove all units, and drop all resources. The provider of a resource removes the database, bucket, or volume of the workspace.
 4. Remove the networks and volumes that carry the owner label of the workspace.
-5. Remove the owned worktrees.
-6. Delete the records of the workspace. The events stay as a log.
+5. Stop the shared instances that no other running workspace uses.
+6. Remove the owned worktrees, and the workspace directory in `worktrees/` when it is empty.
+7. Delete the logs of the workspace, with the logs of earlier runs, and its snapshots.
+8. Delete the records and the lock file of the workspace. The events stay as a log.
+
+If a step up to the removal of the worktrees fails, the workspace stays, and you can run `lo rm` again. If localspace cannot delete the empty directory, the logs, or the snapshots, `lo rm` still removes the workspace. It prints the result with the list `leftovers`, and then fails with the code `unavailable`. Delete what the list names by hand.
 
 ## Related
 

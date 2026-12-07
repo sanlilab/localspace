@@ -70,21 +70,22 @@ Before you run `make test-integration`, start Docker. Each test uses a temporary
 
 The repository has these directories:
 
-| Path                            | Contents                                                                                                                            |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `cmd/localspace`                | The `lo` binary: the kernel with all the built-in modules                                                                           |
-| `cmd/lo-plugin-pm2`             | The official pm2 engine plugin                                                                                                      |
-| `internal/kernel`               | The command tree and the injector that modules connect to                                                                           |
-| `internal/contract`             | The interfaces, data, and errors that the core, the modules, the CLI, and the API of the dashboard share                            |
-| `internal/core`                 | Templates, sources, ports, references, environment variables, state, and the commands that use them                                 |
-| `internal/config`               | The machine settings and the localspace home                                                                                        |
-| `internal/modules`              | The engines (docker, native), the resources, the Caddy proxy, the file secret store, the plugin host, MCP, and the dashboard (`ui`) |
-| `internal/modules/ui/dashboard` | The source of the dashboard. The `ui` module embeds its build                                                                       |
-| `sdk`                           | The Go module that plugins use. `sdk/pluginv1` has the gRPC code                                                                    |
-| `api`                           | The protocol file of the plugins (`plugin.proto`)                                                                                   |
-| `test/acceptance`               | End-to-end tests with the `lo` binary, real git repositories, and Docker                                                            |
-| `docs`                          | The documentation site, with the Vale rules in `docs/vale`                                                                          |
-| `assets`                        | The logo and the screenshot                                                                                                         |
+| Path                            | Contents                                                                                                                                                  |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cmd/localspace`                | The `lo` binary: the kernel with all the built-in modules. `builtin.go` lists them by kind                                                                |
+| `cmd/lo-plugin-pm2`             | The official pm2 engine plugin                                                                                                                            |
+| `internal/kernel`               | The command tree and the injector that modules connect to                                                                                                 |
+| `internal/contract`             | The interfaces, data, and errors that the core, the modules, the CLI, and the API of the dashboard share                                                  |
+| `internal/core`                 | Templates, sources, ports, references, environment variables, and state: the logic of workspaces                                                          |
+| `internal/config`               | The machine settings and the localspace home                                                                                                              |
+| `internal/selfupdate`           | `lo self-update`: replaces `lo` and the installed plugins with the newest release                                                                         |
+| `internal/modules`              | The commands (`cli`), the engines (docker, native), the resources, the Caddy proxy, the file secret store, the plugin host, MCP, and the dashboard (`ui`) |
+| `internal/modules/ui/dashboard` | The source of the dashboard. The `ui` module embeds its build                                                                                             |
+| `sdk`                           | The Go module that plugins use. `sdk/pluginv1` has the gRPC code                                                                                          |
+| `api`                           | The protocol file of the plugins (`plugin.proto`)                                                                                                         |
+| `test/acceptance`               | End-to-end tests with the `lo` binary, real git repositories, and Docker                                                                                  |
+| `docs`                          | The documentation site, with the Vale rules in `docs/vale`                                                                                                |
+| `assets`                        | The logo and the screenshot                                                                                                                               |
 
 ## Dashboard
 
