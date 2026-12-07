@@ -11,21 +11,8 @@ import (
 	"syscall"
 
 	"github.com/sanlilab/localspace/internal/config"
-	"github.com/sanlilab/localspace/internal/core"
 	"github.com/sanlilab/localspace/internal/kernel"
-	"github.com/sanlilab/localspace/internal/modules/cli"
-	"github.com/sanlilab/localspace/internal/modules/engine/docker"
-	"github.com/sanlilab/localspace/internal/modules/engine/native"
-	"github.com/sanlilab/localspace/internal/modules/mcp"
 	"github.com/sanlilab/localspace/internal/modules/pluginhost"
-	"github.com/sanlilab/localspace/internal/modules/proxy/caddy"
-	"github.com/sanlilab/localspace/internal/modules/resource/mongo"
-	"github.com/sanlilab/localspace/internal/modules/resource/postgres"
-	"github.com/sanlilab/localspace/internal/modules/resource/redis"
-	s3 "github.com/sanlilab/localspace/internal/modules/resource/s3"
-	"github.com/sanlilab/localspace/internal/modules/resource/volume"
-	secretfile "github.com/sanlilab/localspace/internal/modules/secret/file"
-	"github.com/sanlilab/localspace/internal/modules/ui"
 )
 
 // version is set at release time with -ldflags "-X main.version=...".
@@ -57,24 +44,8 @@ func run(ctx context.Context) int {
 
 // newKernel is lo: the kernel with every built-in module, and plugins, the installed ones that the plugin host finds.
 func newKernel(opts kernel.Options, plugins pluginhost.Module) (*kernel.Kernel, error) {
-	return kernel.New(
-		opts,
-		config.Module{},
-		core.Module{},
-		cli.Module{},
-		secretfile.Module(),
-		docker.Module(),
-		native.Module(),
-		postgres.Module(),
-		redis.Module(),
-		mongo.Module(),
-		s3.Module(),
-		volume.Module(),
-		caddy.Module(),
-		ui.Module{},
-		mcp.Module{},
-		plugins, // last: a plugin may not claim a built-in's name
-	)
+	// Last: a plugin may not claim a built-in's name.
+	return kernel.New(opts, append(builtin(), plugins)...)
 }
 
 // relocate moves the configuration from ~/.config/localspace into ~/.localspace, where it now lives, and says so
