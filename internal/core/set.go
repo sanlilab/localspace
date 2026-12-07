@@ -11,7 +11,6 @@ import (
 
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/source"
-	"github.com/sanlilab/localspace/internal/core/state"
 	"github.com/sanlilab/localspace/internal/core/state/db"
 	"github.com/sanlilab/localspace/internal/core/template"
 )
@@ -25,11 +24,11 @@ func (c *Core) Set(ctx context.Context, r contract.SetRequest) (contract.SetResu
 		return contract.SetResult{}, err
 	}
 
-	unlock, err := state.Lock(ctx, c.home, row.ID)
+	h, err := c.lock(ctx, row)
 	if err != nil {
 		return contract.SetResult{}, err
 	}
-	defer unlock()
+	defer h.release()
 
 	if r.Context != nil {
 		if err = c.setContext(ctx, row, *r.Context); err != nil {

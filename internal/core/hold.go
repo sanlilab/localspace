@@ -2,6 +2,11 @@ package core
 
 import (
 	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/state"
@@ -16,10 +21,19 @@ type hold struct {
 	release func()
 }
 
-// lock takes the lock of row's workspace, waiting as [state.Lock] does; the caller releases the hold when done.
+// lock takes the lock of row's workspace, waiting as [state.Lock] does; the caller releases the hold when done. A
+// workspace that another command removed while this one waited is not held: the error says it is gone.
 func (c *Core) lock(ctx context.Context, row db.Workspace) (hold, error) {
-	release, err := state.Lock(ctx, c.home, row.ID)
+	locked, err := state.Lock(ctx, c.home, row.ID)
 	if err != nil {
+		return hold{}, err
+	}
+
+	release := locked
+
+	if err = c.stillThere(ctx, row); err != nil {
+		release()
+
 		return hold{}, err
 	}
 
@@ -27,13 +41,49 @@ func (c *Core) lock(ctx context.Context, row db.Workspace) (hold, error) {
 }
 
 // tryLock is [Core.lock] without waiting: false when another operation holds the workspace.
-func (c *Core) tryLock(row db.Workspace) (hold, bool, error) {
-	release, ok, err := state.TryLock(c.home, row.ID)
+func (c *Core) tryLock(ctx context.Context, row db.Workspace) (hold, bool, error) {
+	locked, ok, err := state.TryLock(c.home, row.ID)
 	if err != nil || !ok {
 		return hold{}, false, err
 	}
 
+	release := locked
+
+	if err = c.stillThere(ctx, row); err != nil {
+		release()
+
+		return hold{}, false, err
+	}
+
 	return hold{row: row, release: release}, true, nil
+}
+
+// stillThere says whether row's workspace or shared instance is still recorded, which a removal that held the lock
+// first ends.
+func (c *Core) stillThere(ctx context.Context, row db.Workspace) error {
+	if strings.HasPrefix(row.ID, sharedPrefix) {
+		instances, err := c.store.Q().ListSharedInstances(ctx)
+		if err != nil {
+			return fmt.Errorf("read shared instances: %w", err)
+		}
+
+		if !slices.ContainsFunc(instances, func(i db.SharedInstance) bool { return i.ID == row.ID }) {
+			return contract.Errorf(contract.NotFound, "no shared instance %s", row.Name)
+		}
+
+		return nil
+	}
+
+	_, err := c.store.Q().GetWorkspaceByID(ctx, row.ID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return contract.Errorf(contract.NotFound, "no workspace %s", row.Name)
+	}
+
+	if err != nil {
+		return fmt.Errorf("read workspace %s: %w", row.Name, err)
+	}
+
+	return nil
 }
 
 // hold takes the lock of workspace name and brings its records in line with the machine, refusing a broken one; the
@@ -67,7 +117,7 @@ func (c *Core) hold(ctx context.Context, name string) (hold, error) {
 // tryHold takes the workspace of row and brings it in line with the machine; false when another operation holds
 // it, which leaves what the caller would do to the next look.
 func (c *Core) tryHold(ctx context.Context, row db.Workspace) (hold, bool) {
-	h, ok, err := c.tryLock(row)
+	h, ok, err := c.tryLock(ctx, row)
 	if err != nil || !ok {
 		return hold{}, false
 	}

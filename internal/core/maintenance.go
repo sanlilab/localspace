@@ -9,7 +9,6 @@ import (
 	"github.com/samber/lo"
 
 	"github.com/sanlilab/localspace/internal/contract"
-	"github.com/sanlilab/localspace/internal/core/state"
 	"github.com/sanlilab/localspace/internal/core/state/db"
 )
 
@@ -21,11 +20,11 @@ func (c *Core) DBReset(ctx context.Context, name, res string) (contract.Resource
 		return contract.ResourceState{}, err
 	}
 
-	unlock, err := state.Lock(ctx, c.home, row.ID)
+	h, err := c.lock(ctx, row)
 	if err != nil {
 		return contract.ResourceState{}, err
 	}
-	defer unlock()
+	defer h.release()
 
 	l, err := c.load(ctx, row)
 	if err != nil {
