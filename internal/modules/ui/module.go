@@ -17,6 +17,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gofrs/flock"
@@ -212,7 +213,9 @@ func serve(cmd *cobra.Command, i do.Injector, flagPort int) error {
 		BaseContext: func(net.Listener) context.Context { return cmd.Context() },
 	}
 
-	keepCurrent(cmd.Context(), o.Core)
+	// The kernel shuts the store down once the command returns, so the background work ends first.
+	stopKeeping := keepCurrent(cmd.Context(), o.Core)
+	defer stopKeeping()
 
 	_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "dashboard on http://127.0.0.1:%d (lo ui opens it)\n", port)
 
@@ -259,12 +262,21 @@ func services(i do.Injector) (Options, error) {
 }
 
 // keepCurrent starts what keeps the machine and its records current while the dashboard runs: the reads that record
-// what stopped, the usage records, and the supervisor.
-func keepCurrent(ctx context.Context, core contract.Core) {
-	go reconcile(ctx, core)
-	go recordUsage(ctx, core)
+// what stopped, the usage records, and the supervisor. The func it returns ends them, and returns once they have
+// ended.
+func keepCurrent(ctx context.Context, core contract.Core) func() {
+	ctx, cancel := context.WithCancel(ctx)
 
-	go func() { _ = core.Supervise(ctx) }()
+	var background sync.WaitGroup
+
+	background.Go(func() { reconcile(ctx, core) })
+	background.Go(func() { recordUsage(ctx, core) })
+	background.Go(func() { _ = core.Supervise(ctx) })
+
+	return func() {
+		cancel()
+		background.Wait()
+	}
 }
 
 // reconcile keeps state current while the dashboard runs: listing reconciles every workspace, which records the
