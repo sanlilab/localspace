@@ -2,7 +2,10 @@ package core
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -13,6 +16,7 @@ import (
 
 	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/internal/core/env"
 	"github.com/sanlilab/localspace/internal/core/state"
 )
 
@@ -43,6 +47,59 @@ func (c *Core) caFor(kind contract.RunKind) string {
 	}
 
 	return c.caFile()
+}
+
+// nodeCABundle is the file NODE_EXTRA_CA_CERTS names for a process service, or "" for caFile alone. Node reads one
+// file from that variable, and a process inherits the user's environment, where a network that re-signs TLS puts
+// its root CA; naming caFile alone would take that CA away. The bundle holds the user's file, then caFile, and is
+// named by its contents, so a change to either makes a new one. A container does not inherit the variable, and
+// the user's path does not exist in it.
+func (c *Core) nodeCABundle(kind contract.RunKind, ca string) (string, error) {
+	inherited := os.Getenv(env.NodeCAVar)
+	if kind != contract.RunProcess || ca == "" || inherited == "" || inherited == ca {
+		return "", nil
+	}
+
+	theirs, err := os.ReadFile(inherited) //nolint:gosec // G304: the file the user's own environment names.
+	if err != nil {
+		// A variable naming no file gives Node nothing to keep.
+		return "", nil //nolint:nilerr // see above.
+	}
+
+	ours, err := os.ReadFile(ca)
+	if err != nil {
+		return "", fmt.Errorf("read the proxy's CA: %w", err)
+	}
+
+	bundle := append(append(theirs, '\n'), ours...)
+	sum := sha256.Sum256(bundle)
+	path := filepath.Join(filepath.Dir(ca), "node-"+hex.EncodeToString(sum[:8])+".pem")
+
+	// The name is lo's CA directory and the hex of a hash: the user's file decides no part of the path.
+	if _, err = os.Stat(path); err == nil { //nolint:gosec // G703: see above.
+		return path, nil
+	}
+
+	// Written aside and renamed, so a service that starts meanwhile never reads half a bundle.
+	tmp, err := os.CreateTemp(filepath.Dir(ca), "node-*.tmp")
+	if err != nil {
+		return "", fmt.Errorf("write the CAs for Node: %w", err)
+	}
+
+	_, err = tmp.Write(bundle)
+	err = errors.Join(err, tmp.Close())
+
+	if err == nil {
+		err = os.Rename(tmp.Name(), path) //nolint:gosec // G703: see the name above.
+	}
+
+	if err != nil {
+		_ = os.Remove(tmp.Name())
+
+		return "", fmt.Errorf("write the CAs for Node: %w", err)
+	}
+
+	return path, nil
 }
 
 // containerHosts are the public hosts a container of l may call: those of l's exposed services, its own and the
