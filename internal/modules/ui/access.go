@@ -168,21 +168,27 @@ func adminCall(ctx context.Context, i do.Injector, port int, method, path string
 		return base, err
 	}
 
+	return base, adminRequest(ctx, base, files, method, path, out)
+}
+
+// adminRequest calls the admin route path of the server at base with the install token, and decodes the answer
+// into out.
+func adminRequest(ctx context.Context, base string, files paths, method, path string, out any) error {
 	token, err := os.ReadFile(files.token)
 	if err != nil {
-		return base, fmt.Errorf("read %s: %w", files.token, err)
+		return fmt.Errorf("read %s: %w", files.token, err)
 	}
 
 	req, err := http.NewRequestWithContext(ctx, method, base+strings.TrimPrefix(adminPrefix, "/")+path, nil)
 	if err != nil {
-		return base, fmt.Errorf("call the dashboard: %w", err)
+		return fmt.Errorf("call the dashboard: %w", err)
 	}
 
 	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(token)))
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return base, contract.Errorf(contract.Unavailable, "call the dashboard: %w", err)
+		return contract.Errorf(contract.Unavailable, "call the dashboard: %w", err)
 	}
 
 	defer func() { _ = resp.Body.Close() }()
@@ -190,15 +196,15 @@ func adminCall(ctx context.Context, i do.Injector, port int, method, path string
 	if resp.StatusCode != http.StatusOK {
 		var body errorBody
 		if json.UnmarshalRead(resp.Body, &body) == nil && body.Error != nil {
-			return base, body.Error
+			return body.Error
 		}
 
-		return base, contract.Errorf(contract.Unavailable, "the dashboard answered %s", resp.Status)
+		return contract.Errorf(contract.Unavailable, "the dashboard answered %s", resp.Status)
 	}
 
 	if err = json.UnmarshalRead(resp.Body, out); err != nil {
-		return base, fmt.Errorf("read the dashboard's answer: %w", err)
+		return fmt.Errorf("read the dashboard's answer: %w", err)
 	}
 
-	return base, nil
+	return nil
 }

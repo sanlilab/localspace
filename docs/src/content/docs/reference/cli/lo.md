@@ -61,6 +61,7 @@ lo
 | [lo skill](/localspace/reference/cli/lo-skill/) | Print the guide coding agents follow to use localspace. |
 | [lo snapshot](/localspace/reference/cli/lo-snapshot/) | Save the data of the resources of a workspace with a name. |
 | [lo stats](/localspace/reference/cli/lo-stats/) | Show the CPU and memory that each running service and resource uses, or those of one workspace. |
+| [lo stop](/localspace/reference/cli/lo-stop/) | Stop everything lo runs: the dashboard, the supervisor, the workspaces, the proxy and the DNS server. |
 | [lo supervise](/localspace/reference/cli/lo-supervise/) | Start services again when they exit and check their health, until you stop it. |
 | [lo template](/localspace/reference/cli/lo-template/) | Work with templates. |
 | [lo ui](/localspace/reference/cli/lo-ui/) | Open the web dashboard, and start lo ui serve if it is not running. |

@@ -55,6 +55,8 @@ type Options struct {
 	Now func() time.Time
 	// Dist holds the built frontend: index.html and its assets.
 	Dist fs.FS
+	// Stop ends the server, for `lo ui stop`; nil refuses that call.
+	Stop func()
 }
 
 // Handler is the dashboard's HTTP handler: the API under /api/ and the frontend everywhere else.
@@ -93,6 +95,7 @@ type gate struct {
 	loopback []string
 	hosts    []string
 	sessions *sessions
+	stop     func()
 }
 
 func newGate(o Options) *gate {
@@ -102,6 +105,7 @@ func newGate(o Options) *gate {
 		loopback: []string{"127.0.0.1:" + port, "localhost:" + port},
 		hosts:    o.Hosts,
 		sessions: newSessions(o.SessionsFile, o.TokenFile, o.Token, o.Now),
+		stop:     o.Stop,
 	}
 }
 

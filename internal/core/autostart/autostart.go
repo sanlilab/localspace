@@ -153,6 +153,26 @@ func Uninstall(ctx context.Context, spec Spec) (contract.SupervisorService, erro
 	return svc, nil
 }
 
+// Stop stops the service until the next login, or until Install starts it again, and reports whether it ran. A
+// service that is not installed is no error.
+func Stop(ctx context.Context, spec Spec) (bool, error) {
+	svc := Find(spec)
+	if !svc.Supported || !svc.Installed {
+		return false, nil
+	}
+
+	if svc.Kind == kindLaunchd {
+		// bootout fails for an agent that is not loaded: one that is stopped already.
+		return run(ctx, "launchctl", "bootout", fmt.Sprintf("gui/%d/%s", os.Getuid(), svc.Name)) == nil, nil
+	}
+
+	if err := run(ctx, "systemctl", "--user", "stop", svc.Name); err != nil {
+		return false, contract.Errorf(contract.Unavailable, "stop %s: %w", svc.Name, err)
+	}
+
+	return true, nil
+}
+
 func installLaunchd(ctx context.Context, svc contract.SupervisorService, spec Spec) error {
 	if err := writeService(svc.File, spec.Log, Plist(svc.Name, spec)); err != nil {
 		return err

@@ -51,8 +51,9 @@ type Module struct{}
 // Name implements [kernel.Module].
 func (Module) Name() string { return ServiceName }
 
-// Register adds `lo ui` and `lo ui serve`.
+// Register adds `lo ui` and its subcommands, and provides the [contract.Dashboard] that `lo stop` stops.
 func (Module) Register(r *kernel.Registrar) error {
+	do.ProvideNamedValue[contract.Dashboard](r.Injector(), contract.DashboardService, dashboard{i: r.Injector()})
 	r.Command(uiCommand(r.Injector()))
 
 	return nil
@@ -94,7 +95,7 @@ func uiCommand(i do.Injector) *cobra.Command {
 	}
 
 	cmd.PersistentFlags().IntVar(&port, "port", 0, "the port on 127.0.0.1 (default: ui.port of config.yaml, or 7090)")
-	cmd.AddCommand(serve, codeCommand(i, &port), sessionsCommand(i, &port), tokenCommand(i, &port))
+	cmd.AddCommand(serve, stopCommand(i), codeCommand(i, &port), sessionsCommand(i, &port), tokenCommand(i, &port))
 
 	return cmd
 }
@@ -212,7 +213,7 @@ func serve(cmd *cobra.Command, i do.Injector, flagPort int) error {
 func run(cmd *cobra.Command, o Options, ln net.Listener, info string) error {
 	// The server's context: the requests, what the pages started and the background work all end with it.
 	ctx, stop := context.WithCancel(cmd.Context())
-	o.Context = ctx
+	o.Context, o.Stop = ctx, stop
 	handler := NewHandler(o)
 
 	srv := &http.Server{
