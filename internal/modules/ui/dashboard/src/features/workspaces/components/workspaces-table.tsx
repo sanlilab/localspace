@@ -25,6 +25,7 @@ import { UsageCells, usageColumns, usageOf, type UsageRow } from "@/features/wor
 import { useUsage } from "@/lib/usage"
 import type * as c from "@/types/api"
 import { stopRowClick } from "@/utils/rows"
+import { workspaceActions } from "@/utils/status"
 
 /** refs names the branches a workspace runs other than the template's default, or the default. */
 function refs(w: c.Workspace) {
@@ -180,6 +181,7 @@ function unitLogo(
 function WorkspaceMenu({ workspace }: { workspace: c.Workspace }) {
   const [removing, setRemoving] = useState(false)
   const { up, down } = useWorkspaceActions(workspace.name)
+  const offers = workspaceActions(workspace.status)
 
   return (
     <>
@@ -191,22 +193,26 @@ function WorkspaceMenu({ workspace }: { workspace: c.Workspace }) {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuGroup>
-            <DropdownMenuItem
-              onSelect={() => {
-                up.mutate()
-              }}
-            >
-              <PlayIcon />
-              Up
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onSelect={() => {
-                down.mutate()
-              }}
-            >
-              <SquareIcon />
-              Down
-            </DropdownMenuItem>
+            {offers.up && (
+              <DropdownMenuItem
+                onSelect={() => {
+                  up.mutate()
+                }}
+              >
+                <PlayIcon />
+                Up
+              </DropdownMenuItem>
+            )}
+            {offers.down && (
+              <DropdownMenuItem
+                onSelect={() => {
+                  down.mutate()
+                }}
+              >
+                <SquareIcon />
+                Down
+              </DropdownMenuItem>
+            )}
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
