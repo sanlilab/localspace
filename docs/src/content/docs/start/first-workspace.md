@@ -135,6 +135,8 @@ If your repositories are in other directories or use other ports, change the tem
 
    `lo down` stops the services and the resources. It keeps the worktrees, the data, and the ports. To start a workspace again, run `lo up` with its name, for example `lo up shop-a`.
 
+   To stop everything that localspace runs at once, run `lo stop`. It stops every running workspace, the dashboard, the supervisor, the proxy, and the DNS server. It removes nothing, so `lo up` and `lo ui` start them again.
+
 10. Remove the workspaces.
 
     ```sh

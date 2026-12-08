@@ -19,6 +19,12 @@ The server listens on `127.0.0.1` only, on port `7090`, so another computer cann
 
 `lo ui serve` keeps running after `lo ui` returns. Its output goes to `ui.log` in the `logs` directory of the localspace home. To run the server in the foreground, run `lo ui serve` in a terminal. One server runs for each localspace home.
 
+## Stop the dashboard
+
+To stop the server that `lo ui` started, run `lo ui stop`. The command returns after the server has stopped. If no server is running, `lo ui stop` says so and starts nothing. To open the dashboard again, run `lo ui`.
+
+To stop the dashboard and everything else that localspace runs, run [`lo stop`](/localspace/reference/cli/lo-stop/).
+
 ## Sign in
 
 The dashboard is protected by a token. localspace creates the token on the first run and keeps it in `ui.token` in the localspace home. Only your user can read the file, and the token works only on this machine.
@@ -282,7 +288,7 @@ If this machine does not trust the CA of the proxy, the **HTTPS** section shows 
 
 ## Related
 
-- [`lo ui`](/localspace/reference/cli/lo-ui/) and [`lo ui serve`](/localspace/reference/cli/lo-ui-serve/)
+- [`lo ui`](/localspace/reference/cli/lo-ui/), [`lo ui serve`](/localspace/reference/cli/lo-ui-serve/), and [`lo ui stop`](/localspace/reference/cli/lo-ui-stop/)
 - [Use services that run elsewhere](/localspace/guides/remote-services/)
 - [Use resources](/localspace/guides/resources/)
 - [Secrets](/localspace/guides/secrets/)
