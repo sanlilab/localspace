@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gofrs/flock"
 	"github.com/samber/do/v2"
 
 	"github.com/sanlilab/localspace/internal/config"
@@ -184,6 +185,74 @@ func TestLoUIOpensTheBrowserWithACodeNotTheToken(t *testing.T) {
 	}
 
 	signInWith(t, port, `{"code":"`+code+`"}`)
+}
+
+// lo ui stop ends the lo ui serve of this home, which lo ui started in the background, and returns once it has
+// ended. With none running it says so and starts none, as lo ui would.
+func TestLoUIStopEndsTheServerAndStartsNone(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("LOCALSPACE_HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+
+	var ended atomic.Int32
+
+	modules := []kernel.Module{config.Module{}, ui.Module{}, lomcp.Module{}, lingeringModule{ended: &ended}}
+	lo := func(out io.Writer, args ...string) int {
+		t.Helper()
+
+		k, err := kernel.New(kernel.Options{Stdin: strings.NewReader(""), Stdout: out, Stderr: io.Discard}, modules...)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return k.Run(t.Context(), args)
+	}
+
+	exit := make(chan int, 1)
+
+	go func() { exit <- lo(io.Discard, "ui", "serve", "--port", strconv.Itoa(freePort(t))) }()
+
+	waitForFile(t, filepath.Join(home, "ui.json"))
+
+	var out strings.Builder
+	if code := lo(&out, "ui", "stop"); code != 0 {
+		t.Fatalf("lo ui stop: exit %d", code)
+	}
+
+	// The lock is what lo ui and lo ui serve read to know that a server runs.
+	lock := flock.New(filepath.Join(home, "locks", "ui.lock"))
+	if locked, err := lock.TryLock(); err != nil || !locked {
+		t.Fatalf("lo ui stop returned while lo ui serve still held its lock: %v", err)
+	}
+
+	_ = lock.Unlock()
+
+	select {
+	case code := <-exit:
+		if code != 0 {
+			t.Fatalf("lo ui serve: exit %d", code)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("lo ui serve did not return after lo ui stop")
+	}
+
+	if !strings.Contains(out.String(), "stopped") {
+		t.Errorf("lo ui stop said %q, want that it stopped the dashboard", out.String())
+	}
+
+	out.Reset()
+
+	if code := lo(&out, "ui", "stop"); code != 0 {
+		t.Fatalf("lo ui stop with nothing running: exit %d", code)
+	}
+
+	if !strings.Contains(out.String(), "not running") {
+		t.Errorf("lo ui stop with nothing running said %q", out.String())
+	}
+
+	if _, err := os.Stat(filepath.Join(home, "ui.json")); err == nil {
+		t.Error("lo ui stop started a dashboard")
+	}
 }
 
 // signIn signs in to the dashboard on port with the install token, as lo ui does, and returns a client that

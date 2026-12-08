@@ -125,3 +125,12 @@ type MCPTool struct {
 	Plugin string     `json:"plugin,omitempty"`
 	Effect ToolEffect `json:"effect,omitempty"`
 }
+
+// DashboardService is the injector name of the [Dashboard] the ui module provides.
+const DashboardService = "ui"
+
+// Dashboard is the web dashboard's server, `lo ui serve`, as other modules reach it.
+type Dashboard interface {
+	// Stop ends the server of this home and returns once it has ended; ran says whether one ran.
+	Stop(ctx context.Context) (ran bool, err error)
+}

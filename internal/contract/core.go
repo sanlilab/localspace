@@ -138,6 +138,10 @@ type Core interface {
 	// restart, and checks the health of a service whose template says health. Only one supervisor runs on a
 	// machine: while another lo holds it, Supervise waits and takes over when that one stops.
 	Supervise(ctx context.Context) error
+	// Stop stops what lo runs for this home, removing nothing: the supervisor's login service until the next login,
+	// every running workspace, the checkout's port forwards, the proxy and the DNS server. It goes on past a
+	// workspace that fails to stop and returns every error; lo up starts what a workspace needs again.
+	Stop(ctx context.Context) (Stopped, error)
 	// SetUsage saves whether usage is recorded and returns the settings.
 	SetUsage(ctx context.Context, u UsageConfig) (Settings, error)
 	// SetNotify saves whether the supervisor shows desktop notifications and returns the settings.
@@ -251,6 +255,16 @@ type PlannedPort struct {
 	// BusyBy names the program localspace did not start that listens on the port, such as "postgres (pid 812)";
 	// checkout refuses while one does, and never stops it.
 	BusyBy string `json:"busyBy,omitempty"`
+}
+
+// Stopped is what [Core.Stop] stopped, and the dashboard that `lo stop` stopped first.
+type Stopped struct {
+	Dashboard  bool     `json:"dashboard"`
+	Supervisor bool     `json:"supervisor"`
+	Workspaces []string `json:"workspaces"`
+	Checkout   Held     `json:"checkout"`
+	Proxy      bool     `json:"proxy"`
+	DNS        bool     `json:"dns"`
 }
 
 // ProxyRestart is what `lo proxy restart` left running.

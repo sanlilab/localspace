@@ -37,6 +37,16 @@ func (g *gate) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/admin/token", g.admin(func(*http.Request) (any, error) {
 		return health{OK: true}, s.rotate()
 	}))
+	mux.HandleFunc("POST /api/admin/stop", g.admin(func(*http.Request) (any, error) {
+		if g.stop == nil {
+			return nil, contract.Errorf(contract.Unavailable, "this dashboard cannot be stopped from lo")
+		}
+
+		// The answer still goes out: the server waits for the requests it is serving before it ends.
+		g.stop()
+
+		return health{OK: true}, nil
+	}))
 }
 
 // admin answers fn's result to a request made on this machine with the install token, and refuses any other.
