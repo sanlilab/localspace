@@ -381,11 +381,18 @@ func (c *Core) buildEnv(
 		hostAlias = engine.HostAlias()
 	}
 
+	ca := c.caFor(consumer)
+
+	nodeCA, err := c.nodeCABundle(consumer, ca)
+	if err != nil {
+		return nil, err
+	}
+
 	return env.Build(env.Input{
 		Template: l.t, Service: svc, Consumer: consumer, HostAlias: hostAlias,
 		Workspace: env.Workspace{Name: l.row.Name, Slug: l.row.Slug}, Targets: targets,
 		Secret:    func(path string) (string, error) { return c.resolveSecret(ctx, path) },
-		Overrides: l.overrides[svc], Flags: flags, CAFile: c.caFor(consumer),
+		Overrides: l.overrides[svc], Flags: flags, CAFile: ca, NodeCAFile: nodeCA,
 		PublicURL:  func(name string) string { return c.publicURL(ctx, l, name) },
 		PublicPort: func(name string) int { return c.publicPort(ctx, l, name) },
 	})

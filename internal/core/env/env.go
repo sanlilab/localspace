@@ -3,6 +3,7 @@
 package env
 
 import (
+	"cmp"
 	"maps"
 	"net"
 	"os"
@@ -27,7 +28,8 @@ const (
 // CAFileVar names the built-in variable that holds the path of the proxy's local CA certificate.
 const (
 	CAFileVar = "LOCALSPACE_CA_FILE"
-	nodeCAVar = "NODE_EXTRA_CA_CERTS"
+	// NodeCAVar names the one file of extra CAs Node reads.
+	NodeCAVar = "NODE_EXTRA_CA_CERTS"
 )
 
 const (
@@ -58,6 +60,9 @@ type Input struct {
 	// CAFile is the proxy's local CA certificate as the consumer sees it: a host path for a process, the mounted
 	// path for a container; "" when there is none.
 	CAFile string
+	// NodeCAFile is the file NODE_EXTRA_CA_CERTS names when the service needs more than CAFile in it: the CAs a
+	// process inherits in that variable from the user's environment, then CAFile. "" means CAFile.
+	NodeCAFile string
 }
 
 // Workspace is what ${workspace.*} reads.
@@ -147,8 +152,8 @@ func Build(in Input) ([]contract.EnvVar, error) {
 
 		// Node adds this file to its built-in CAs; the variables other runtimes read replace their bundle, so
 		// those are left to the service to set from LOCALSPACE_CA_FILE.
-		if _, own := b.vars[nodeCAVar]; !own {
-			b.vars[nodeCAVar] = contract.EnvVar{Name: nodeCAVar, Value: in.CAFile}
+		if _, own := b.vars[NodeCAVar]; !own {
+			b.vars[NodeCAVar] = contract.EnvVar{Name: NodeCAVar, Value: cmp.Or(in.NodeCAFile, in.CAFile)}
 		}
 	}
 
