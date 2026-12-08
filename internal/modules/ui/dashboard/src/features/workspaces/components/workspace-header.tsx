@@ -12,6 +12,7 @@ import { WorkspaceUsage } from "@/features/workspaces/components/usage-cards"
 import { useCheckouts } from "@/features/workspaces/api/checkout"
 import { useWorkspaceActions } from "@/features/workspaces/api/workspaces"
 import type * as c from "@/types/api"
+import { workspaceActions } from "@/utils/status"
 
 /** WorkspaceHeader is the workspace's name, status and actions over its usage. */
 export function WorkspaceHeader({ workspace: w }: { workspace: c.Workspace }) {
@@ -28,7 +29,7 @@ export function WorkspaceHeader({ workspace: w }: { workspace: c.Workspace }) {
             {w.context !== undefined && ` · context ${w.context}`}
           </p>
         </div>
-        <WorkspaceActions name={w.name} />
+        <WorkspaceActions name={w.name} status={w.status} />
       </div>
       <MovedNotice workspace={w} />
       <WorkspaceUsage workspace={w} />
@@ -36,13 +37,18 @@ export function WorkspaceHeader({ workspace: w }: { workspace: c.Workspace }) {
   )
 }
 
-/** WorkspaceActions are the header's buttons: lo up, lo down, lo restart, lo checkout (and --release) and lo rm. */
-function WorkspaceActions({ name }: { name: string }) {
+/**
+ * WorkspaceActions are the header's buttons: lo checkout (and --release), lo rm, and those of lo up, lo down and
+ * lo restart that change a workspace in this status. An action that runs keeps its button until it ends, though the
+ * status has moved on.
+ */
+function WorkspaceActions({ name, status }: { name: string; status: string }) {
   const navigate = useNavigate()
   const [removing, setRemoving] = useState(false)
   const [checkingOut, setCheckingOut] = useState(false)
   const [releasing, setReleasing] = useState(false)
   const { up, down, restart } = useWorkspaceActions(name)
+  const offers = workspaceActions(status)
   const all = useCheckouts().data
   const held: c.Held = {
     ports: all?.ports.filter((h) => h.workspace === name) ?? [],
@@ -52,42 +58,48 @@ function WorkspaceActions({ name }: { name: string }) {
 
   return (
     <div className="ml-auto flex flex-wrap gap-2">
-      <Button
-        disabled={up.isPending}
-        onClick={() => {
-          up.mutate()
-        }}
-      >
-        <BusyIcon busy={up.isPending} data-icon="inline-start">
-          <PlayIcon data-icon="inline-start" />
-        </BusyIcon>
-        Up
-      </Button>
-      <Button
-        variant="outline"
-        disabled={down.isPending}
-        onClick={() => {
-          down.mutate()
-        }}
-      >
-        <BusyIcon busy={down.isPending} data-icon="inline-start">
-          <SquareIcon data-icon="inline-start" />
-        </BusyIcon>
-        Down
-      </Button>
-      <Button
-        variant="outline"
-        disabled={restart.isPending}
-        title="Stop every service and resource and start them again in new containers; data stays"
-        onClick={() => {
-          restart.mutate()
-        }}
-      >
-        <BusyIcon busy={restart.isPending} data-icon="inline-start">
-          <RotateCwIcon data-icon="inline-start" />
-        </BusyIcon>
-        Restart
-      </Button>
+      {(offers.up || up.isPending) && (
+        <Button
+          disabled={up.isPending}
+          onClick={() => {
+            up.mutate()
+          }}
+        >
+          <BusyIcon busy={up.isPending} data-icon="inline-start">
+            <PlayIcon data-icon="inline-start" />
+          </BusyIcon>
+          Up
+        </Button>
+      )}
+      {(offers.down || down.isPending) && (
+        <Button
+          variant="outline"
+          disabled={down.isPending}
+          onClick={() => {
+            down.mutate()
+          }}
+        >
+          <BusyIcon busy={down.isPending} data-icon="inline-start">
+            <SquareIcon data-icon="inline-start" />
+          </BusyIcon>
+          Down
+        </Button>
+      )}
+      {(offers.restart || restart.isPending) && (
+        <Button
+          variant="outline"
+          disabled={restart.isPending}
+          title="Stop every service and resource and start them again in new containers; data stays"
+          onClick={() => {
+            restart.mutate()
+          }}
+        >
+          <BusyIcon busy={restart.isPending} data-icon="inline-start">
+            <RotateCwIcon data-icon="inline-start" />
+          </BusyIcon>
+          Restart
+        </Button>
+      )}
       <Button
         variant="outline"
         title="Forward the template's own ports and point its aliases to this workspace, after showing what that takes"
