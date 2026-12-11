@@ -36,7 +36,7 @@ export function Stat({ label, metric, value, detail, chart, valueClass }: StatPr
         </span>
         <div className="flex items-end justify-between gap-3">
           <div className="flex min-w-0 flex-col">
-            <span className={cn("text-2xl font-semibold tabular-nums", valueClass)}>{value}</span>
+            <span className={cn("text-2xl font-semibold whitespace-nowrap tabular-nums", valueClass)}>{value}</span>
             <span className="truncate text-xs text-muted-foreground">{detail}</span>
           </div>
           <div className={m.text}>{chart}</div>
@@ -91,7 +91,7 @@ export function UsageOverview({ workspaces, shared }: { workspaces: c.Workspace[
 
   return (
     <Skeleton loading={loading} label="Measuring usage">
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat
           label="CPU, every workspace"
           metric="cpu"
@@ -139,7 +139,7 @@ export function WorkspaceUsage({ workspace: w }: { workspace: c.Workspace }) {
   const { running, valueClass } = countUnits(own)
 
   return (
-    <div className="grid grid-cols-3 gap-4">
+    <div className="grid gap-4 sm:grid-cols-3">
       <Stat
         label="CPU"
         metric="cpu"

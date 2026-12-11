@@ -26,7 +26,7 @@ export function FlowPage() {
   }
 
   return (
-    <div className="-m-6 h-[calc(100svh-3.5rem-1px)]">
+    <div className="-m-4 h-[calc(100svh-5.5rem-1px)] md:-m-6 md:h-[calc(100svh-3.5rem-1px)]">
       {placed.data && (
         <ReactFlow
           // A new text size remounts the flow, so the view fits the larger or smaller cards.

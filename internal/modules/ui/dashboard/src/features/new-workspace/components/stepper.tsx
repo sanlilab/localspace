@@ -37,7 +37,12 @@ export function Stepper({ steps, current, onStep }: StepperProps) {
               >
                 {done ? <CheckIcon className="size-4" /> : i + 1}
               </span>
-              <span className={cn(i === current ? "font-medium" : "text-muted-foreground", done && "hover:underline")}>
+              <span
+                className={cn(
+                  i === current ? "font-medium" : "text-muted-foreground max-sm:sr-only",
+                  done && "hover:underline"
+                )}
+              >
                 {title}
               </span>
             </button>
