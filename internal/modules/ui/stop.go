@@ -64,7 +64,7 @@ func (d dashboard) Stop(ctx context.Context) (bool, error) {
 
 	files := filesOf(home)
 
-	port, err := serverPort(files, 0)
+	port, err := serverPort(ctx, files, 0)
 	if err != nil || port == 0 {
 		return false, err
 	}
