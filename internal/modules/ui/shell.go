@@ -103,11 +103,21 @@ func (a *api) serveTerminal(w http.ResponseWriter, r *http.Request, argv []strin
 
 	conn.SetReadLimit(shellReadLimit)
 
-	ctx, cancel := context.WithCancel(r.Context())
+	runOnSocket(r.Context(), conn, func(ctx context.Context) *exec.Cmd {
+		cmd := exec.CommandContext(ctx, self, argv...) //nolint:gosec // G204: lo runs itself, as lo ui serve does.
+		cmd.Env = append(os.Environ(), "TERM=xterm-256color")
+
+		return cmd
+	})
+}
+
+// runOnSocket runs the command that command makes on a pseudo-terminal and pumps it through conn until the page goes,
+// which ends the command, or the command ends, which closes the socket with the reason "ended".
+func runOnSocket(parent context.Context, conn *websocket.Conn, command func(context.Context) *exec.Cmd) {
+	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, self, argv...) //nolint:gosec // G204: lo runs itself, as lo ui serve does.
-	cmd.Env = append(os.Environ(), "TERM=xterm-256color")
+	cmd := command(ctx)
 
 	ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: shellCols, Rows: shellRows})
 	if err != nil {
@@ -118,16 +128,23 @@ func (a *api) serveTerminal(w http.ResponseWriter, r *http.Request, argv []strin
 
 	defer func() { _ = ptmx.Close() }()
 
+	// When the command ends, the socket closes with "ended". Cancelling the read below instead would make the
+	// WebSocket library drop the connection, which the page shows as [disconnected].
+	output := make(chan struct{})
+
 	go func() {
-		defer cancel()
+		defer close(output)
 
 		_ = copyToSocket(ctx, conn, ptmx)
+		_ = conn.Close(websocket.StatusNormalClosure, "ended")
 	}()
 
 	copyFromSocket(ctx, conn, ptmx)
 	cancel()
 	_ = cmd.Wait()
-	_ = conn.Close(websocket.StatusNormalClosure, "ended")
+	// A process the command left behind may hold the terminal open; closing it ends the copy above.
+	_ = ptmx.Close()
+	<-output
 }
 
 // copyToSocket sends what the shell writes until it ends; a pseudo-terminal reports its end as an error.
