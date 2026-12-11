@@ -61,6 +61,10 @@ func (c *Core) Snapshot(ctx context.Context, r contract.SnapshotRequest) (contra
 	defer h.release()
 
 	root := c.snapshotRoot(row.ID)
+	if r.Name == "" {
+		name = unusedName(root, name)
+	}
+
 	final := filepath.Join(root, name)
 
 	if exists(final) {
@@ -102,6 +106,17 @@ func (c *Core) Snapshot(ctx context.Context, r contract.SnapshotRequest) (contra
 	_ = c.change(ctx, nil, row.ID, contract.EventResourceSnapshot, "", msg, noop)
 
 	return snap, nil
+}
+
+// unusedName is stamp, or stamp-2, stamp-3, ... when root already holds a snapshot of that name: unnamed snapshots
+// asked for in the same second each get their own. The caller holds the workspace's lock.
+func unusedName(root, stamp string) string {
+	name := stamp
+	for n := 2; exists(filepath.Join(root, name)); n++ {
+		name = fmt.Sprintf("%s-%d", stamp, n)
+	}
+
+	return name
 }
 
 // saveResources dumps the picked resources of l (every resource when none are named) into dir, and reports each:

@@ -112,6 +112,57 @@ resources:
 	}
 }
 
+// A snapshot the user did not name is named by the time it was asked for; two asked for in the same second, as a
+// double click does, must both be kept under names of their own rather than the second failing as a duplicate.
+func TestUnnamedSnapshotsInTheSameSecondGetNamesOfTheirOwn(t *testing.T) {
+	t.Parallel()
+
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	app := newRepo(t, root, "app")
+
+	i := withProcessEngine()
+	do.ProvideNamedValue[contract.Engine](i, contract.DockerEngineService, containerEngine{})
+	do.ProvideNamedValue[contract.Resource](i, "resource.volume", savedResource{data: map[string]string{"files": "v1"}})
+
+	c := newCore(t, i, "shopping", fmt.Sprintf(`
+defaults: {ref: develop}
+repos: {app: %s}
+services:
+  app: {repo: app, run: process, command: "true", env: {FILES: "${files.name}"}}
+resources:
+  files: {kind: volume}
+`, app))
+
+	if _, err = c.New(t.Context(), contract.NewRequest{Name: "shop-a", Template: "shopping"}); err != nil {
+		t.Fatal(err)
+	}
+
+	const asked = 3
+
+	errs := make(chan error, asked)
+	for range asked {
+		go func() {
+			_, snapErr := c.Snapshot(t.Context(), contract.SnapshotRequest{Workspace: "shop-a"})
+			errs <- snapErr
+		}()
+	}
+
+	for range asked {
+		if snapErr := <-errs; snapErr != nil {
+			t.Errorf("unnamed snapshot: %v", snapErr)
+		}
+	}
+
+	listed, err := c.Snapshots(t.Context(), "shop-a")
+	if err != nil || len(listed) != asked {
+		t.Fatalf("snapshots = %+v, %v; want %d", listed, err, asked)
+	}
+}
+
 // A restore of a resource that a running service uses stops that service, puts the data back and starts the service
 // again, under the lock of the workspace; it leaves a service that does not use the resource alone.
 func TestRestoreStopsAndStartsTheServicesThatUseTheResource(t *testing.T) {
