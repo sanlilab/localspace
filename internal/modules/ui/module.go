@@ -345,7 +345,7 @@ func ensureServer(ctx context.Context, i do.Injector, flagPort int) (string, pat
 
 	files := filesOf(home)
 
-	port, err := serverPort(files, flagPort)
+	port, err := serverPort(ctx, files, flagPort)
 	if err != nil {
 		return "", files, err
 	}
@@ -368,23 +368,53 @@ func ensureServer(ctx context.Context, i do.Injector, flagPort int) (string, pat
 	return url, files, waitHealthy(ctx, url+"api/health")
 }
 
-// serverPort is the port of the running server, or 0 when none runs.
-func serverPort(files paths, flagPort int) (int, error) {
+// serverPort is the port of the running server, or 0 when none runs. A server holds its lock a moment before it
+// writes its address and a moment after it removed it, while it starts or stops; serverPort waits up to startWait
+// for such a server to settle, since one that lo ui started then would only exit on the lock.
+func serverPort(ctx context.Context, files paths, flagPort int) (int, error) {
 	if err := os.MkdirAll(filepath.Dir(files.lock), dirMode); err != nil {
 		return 0, fmt.Errorf("create %s: %w", filepath.Dir(files.lock), err)
 	}
 
+	deadline := time.Now().Add(startWait)
+
+	for {
+		port, held, err := readServer(files)
+		if err != nil || port != 0 || !held {
+			if err == nil && flagPort != 0 && port != 0 && flagPort != port {
+				return 0, contract.Errorf(contract.Conflict, "lo ui serve already runs on port %d", port)
+			}
+
+			return port, err
+		}
+
+		if time.Now().After(deadline) {
+			return 0, contract.Errorf(contract.Unavailable,
+				"lo ui serve holds %s but wrote no address within %s; see ~/.localspace/logs/ui.log",
+				files.lock, startWait)
+		}
+
+		select {
+		case <-ctx.Done():
+			return 0, fmt.Errorf("wait for the dashboard: %w", ctx.Err())
+		case <-time.After(pollStart):
+		}
+	}
+}
+
+// readServer reports the port in a server's ui.json, 0 when it wrote none, and whether a server holds the lock.
+func readServer(files paths) (int, bool, error) {
 	lock := flock.New(files.lock)
 
 	locked, err := lock.TryLock()
 	if err != nil {
-		return 0, fmt.Errorf("check %s: %w", files.lock, err)
+		return 0, false, fmt.Errorf("check %s: %w", files.lock, err)
 	}
 
 	if locked {
 		_ = lock.Unlock()
 
-		return 0, nil
+		return 0, false, nil
 	}
 
 	var info running
@@ -395,14 +425,10 @@ func serverPort(files paths, flagPort int) (int, error) {
 	}
 
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return 0, fmt.Errorf("read %s: %w", files.info, err)
+		return 0, true, fmt.Errorf("read %s: %w", files.info, err)
 	}
 
-	if flagPort != 0 && info.Port != 0 && flagPort != info.Port {
-		return 0, contract.Errorf(contract.Conflict, "lo ui serve already runs on port %d", info.Port)
-	}
-
-	return info.Port, nil
+	return info.Port, true, nil
 }
 
 // startServer runs lo ui serve detached, so it outlives this command, with its output in ui.log.
