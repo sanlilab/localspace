@@ -30,6 +30,12 @@ const (
 	sessionProtocol = "lo.session."
 	apiPrefix       = "/api/"
 	maxBody         = 1 << 20
+	// contentSecurityPolicy lets only the dashboard's own scripts run in the page, where they can read the session,
+	// and no other site frame it. Styles may be inline because the UI's components set style attributes; images may
+	// also come from GitHub, which serves the repositories' owner avatars.
+	contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+		"img-src 'self' data: https://github.com https://avatars.githubusercontent.com; connect-src 'self'; " +
+		"object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 )
 
 // Options configure the dashboard's handler.
@@ -79,7 +85,14 @@ func NewHandler(o Options) *Handler {
 	a.routes(mux)
 	mux.Handle("/", frontend(o.Dist))
 
-	return &Handler{Handler: g.guard(w.changes(mux)), work: w}
+	return &Handler{Handler: withPolicy(g.guard(w.changes(mux))), work: w}
+}
+
+func withPolicy(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", contentSecurityPolicy)
+		next.ServeHTTP(w, r)
+	})
 }
 
 // Wait returns once what the pages started has ended: the state changes and the usage samples. That work ends with

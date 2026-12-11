@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -217,5 +218,34 @@ func TestOnlyARefusalThatForceOverridesIsMarkedForceable(t *testing.T) {
 			t.Errorf("%s: status %d, forceable %v (%v), want 409 and forceable %v", name, res.StatusCode,
 				body.Forceable, decodeErr, want)
 		}
+	}
+}
+
+// The session lives in the page's localStorage, which any script running in the page can read; the policy lets only
+// the dashboard's own scripts run there and no other site frame it.
+func TestEveryResponseCarriesTheContentSecurityPolicy(t *testing.T) {
+	t.Parallel()
+
+	h := ui.NewHandler(ui.Options{
+		Core: eventsCore{}, Port: 7090, Token: token,
+		Dist: fstest.MapFS{"index.html": {Data: []byte("<html></html>")}, "assets/app.js": {Data: []byte("")}},
+	})
+
+	for _, path := range []string{"/", "/workspaces/shop", "/assets/app.js", "/api/health", "/api/workspaces"} {
+		t.Run(path, func(t *testing.T) {
+			t.Parallel()
+
+			policy := call(t, h, http.MethodGet, "127.0.0.1:7090", path, "", nil).Header.Get("Content-Security-Policy")
+			directives := strings.Split(policy, "; ")
+
+			for _, want := range []string{
+				"default-src 'self'", "script-src 'self'", "connect-src 'self'", "object-src 'none'",
+				"base-uri 'none'", "frame-ancestors 'none'",
+			} {
+				if !slices.Contains(directives, want) {
+					t.Errorf("Content-Security-Policy %q lacks %q", policy, want)
+				}
+			}
+		})
 	}
 }

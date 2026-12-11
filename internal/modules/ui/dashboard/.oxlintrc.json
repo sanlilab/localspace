@@ -238,7 +238,7 @@
     "import/no-unassigned-import": [
       "error",
       {
-        "allow": ["**/*.css"]
+        "allow": ["**/*.css", "@/lib/zod.config"]
       }
     ],
     // Files are kebab-case (bulletproof-react); route files follow the router's own names, $name and __root.
