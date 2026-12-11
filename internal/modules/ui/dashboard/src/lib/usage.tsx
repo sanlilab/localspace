@@ -18,6 +18,11 @@ export function UsageStream({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const source = openStream("/api/usage")
+    // Each connection, the first and every reconnect, starts with the samples the server kept, so the page drops what
+    // it had rather than drawing those minutes twice.
+    source.addEventListener("open", () => {
+      setSamples([])
+    })
     source.addEventListener("message", (message: MessageEvent<string>) => {
       const sample = decode<c.Usage>(message.data)
       setSamples((s) => [...s.slice(1 - kept), sample])
