@@ -44,12 +44,12 @@ export function AppLayout() {
     <LiveEvents>
       <UsageStream>
         <div className="flex min-h-svh flex-col">
-          <header className="flex h-14 items-center gap-6 px-6">
+          <header className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 md:h-14 md:flex-nowrap md:px-6 md:py-0">
             <Link to="/" className="flex items-center gap-2 font-heading font-semibold">
               <Logo busy={busy} className="size-6" />
               localspace
             </Link>
-            <nav className="flex items-center gap-1">
+            <nav className="order-last -mx-2 flex w-[calc(100%+1rem)] items-center gap-1 overflow-x-auto md:order-none md:mx-0 md:w-auto">
               {links.map((l) => (
                 <Button key={l.to} variant="ghost" size="sm" asChild>
                   <Link to={l.to} activeOptions={{ exact: l.to === "/" }} activeProps={{ "aria-current": "page" }}>
@@ -63,7 +63,7 @@ export function AppLayout() {
               <Button size="sm" asChild>
                 <Link to="/new">
                   <PlusIcon data-icon="inline-start" />
-                  New workspace
+                  <span className="max-sm:sr-only">New workspace</span>
                 </Link>
               </Button>
               <Tooltip>
@@ -80,7 +80,7 @@ export function AppLayout() {
           </header>
           <Separator />
           <SetupBanner />
-          <main className="flex w-full flex-1 flex-col gap-6 p-6">
+          <main className="flex w-full min-w-0 flex-1 flex-col gap-6 p-4 md:p-6">
             <Outlet />
           </main>
         </div>
@@ -97,7 +97,7 @@ function Connection() {
       <TooltipTrigger asChild>
         <span className="flex items-center gap-2 text-xs text-muted-foreground">
           <span className={cn("size-2 rounded-full", connected ? "bg-primary" : "bg-destructive")} />
-          {connected ? "Live" : "Reconnecting"}
+          <span className="max-sm:sr-only">{connected ? "Live" : "Reconnecting"}</span>
         </span>
       </TooltipTrigger>
       <TooltipContent>

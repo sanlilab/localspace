@@ -1,10 +1,13 @@
 import { Controller, type Control } from "react-hook-form"
 
+import { cn } from "cn"
+
 import { Segmented } from "@/components/segmented"
 import { Field, FieldContent, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import type { Form } from "@/features/settings/utils/proxy-form"
+import { useNarrow } from "@/hooks/use-narrow"
 import { toasts, type Outcome } from "@/lib/toasts"
 
 /**
@@ -59,6 +62,9 @@ export interface ChoiceProps {
 
 /** Choice is one of a few values as a row of toggles, labelled and described. */
 export function Choice({ control, name, label, options, description }: ChoiceProps) {
+  // Options that carry an example do not fit side by side on a phone, so they stack there.
+  const narrow = useNarrow()
+
   return (
     <Controller
       control={control}
@@ -68,6 +74,8 @@ export function Choice({ control, name, label, options, description }: ChoicePro
           <FieldLabel id={name}>{label}</FieldLabel>
           <Segmented
             aria-labelledby={name}
+            orientation={narrow ? "vertical" : "horizontal"}
+            className={cn(narrow && "w-full")}
             itemClassName="h-auto flex-col items-start gap-0.5 px-3 py-2 text-left"
             value={field.value}
             options={options.map((o) => ({
