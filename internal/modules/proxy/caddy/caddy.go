@@ -204,7 +204,7 @@ func (p *Proxy) Apply(ctx context.Context, routes []contract.Route, ports contra
 		return fmt.Errorf("create %s: %w", p.dir, err)
 	}
 
-	cfg, err := json.MarshalIndent(serverConfig(routes, ports), "", "  ")
+	cfg, err := json.MarshalIndent(serverConfig(routes, ports, runtime.GOOS), "", "  ")
 	if err != nil {
 		return fmt.Errorf("encode the caddy configuration: %w", err)
 	}
@@ -277,8 +277,9 @@ func (p *Proxy) reload(ctx context.Context, u contract.Unit, h contract.Handle) 
 type object = map[string]any
 
 // serverConfig is Caddy's JSON configuration for routes: an http server with every route, an https server with the
-// TLS ones, certificates from Caddy's local CA, and a 404 for any other host.
-func serverConfig(routes []contract.Route, ports contract.ProxyPorts) object {
+// TLS ones, certificates from Caddy's local CA, and a 404 for any other host. On Linux, where Caddy shares the host's
+// network, it listens on loopback only, as the ports a container engine publishes elsewhere are.
+func serverConfig(routes []contract.Route, ports contract.ProxyPorts, goos string) object {
 	var plain, secure []any
 
 	var tlsHosts []string
@@ -300,13 +301,18 @@ func serverConfig(routes []contract.Route, ports contract.ProxyPorts) object {
 
 	const listenKey = "listen"
 
+	bind := ""
+	if goos == linux {
+		bind = "127.0.0.1"
+	}
+
 	fallback := object{"handle": []any{object{
 		"handler": "static_response", "status_code": notFound, "body": "no localspace service at this address\n",
 	}}}
 
 	servers := object{
 		httpScheme: object{
-			listenKey: []string{":" + strconv.Itoa(ports.HTTP)}, "routes": append(plain, fallback),
+			listenKey: []string{net.JoinHostPort(bind, strconv.Itoa(ports.HTTP))}, "routes": append(plain, fallback),
 			"automatic_https": object{"disable": true},
 		},
 	}
@@ -316,7 +322,7 @@ func serverConfig(routes []contract.Route, ports contract.ProxyPorts) object {
 
 	if len(secure) > 0 {
 		servers["https"] = object{
-			listenKey: []string{":" + strconv.Itoa(ports.HTTPS)}, "routes": append(secure, fallback),
+			listenKey: []string{net.JoinHostPort(bind, strconv.Itoa(ports.HTTPS))}, "routes": append(secure, fallback),
 			"automatic_https": object{"disable_redirects": true},
 		}
 		apps["tls"] = object{"automation": object{"policies": []any{
