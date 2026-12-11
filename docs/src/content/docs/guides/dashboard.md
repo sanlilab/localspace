@@ -29,7 +29,9 @@ To stop the dashboard and everything else that localspace runs, run [`lo stop`](
 
 The dashboard is protected by a token. localspace creates the token on the first run and keeps it in `ui.token` in the localspace home. Only your user can read the file, and the token works only on this machine.
 
-`lo ui` opens the address with the token at the end, after `#token=`. The page exchanges the token for a session in your browser. A session stays valid for 30 days after its last use.
+`lo ui` uses the token to get a sign-in code from the server. It opens the address with the code at the end, after `#code=`. The code works one time and is valid for 5 minutes, so the token never appears in the command line of the browser. The page exchanges the code for a session and removes the code from the address bar.
+
+The browser keeps the session in the local storage of the page, not in a cookie. Only the dashboard's own address can read it, so the services of your workspaces on the other ports of `127.0.0.1` never receive it. A session stays valid for 30 days after its last use.
 
 If the page reports that it has no session, run `lo ui` again.
 

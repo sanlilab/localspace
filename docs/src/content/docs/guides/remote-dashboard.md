@@ -88,6 +88,6 @@ These rules apply when you sign in:
 - The token in `ui.token` signs in only on this machine. A request that comes through a reverse proxy cannot use it.
 - `lo ui code` prints a code that works once and is valid for 5 minutes. Only `lo` on this machine can get a code.
 - A session stays valid for 30 days after its last use.
-- When the browser reaches the proxy with HTTPS, the session cookie is `Secure`. The browser does not send it over plain HTTP.
+- The browser keeps the session in the local storage of the dashboard's address, not in a cookie. The page sends it in a request header, never in the URL, so the logs of the proxy do not contain it.
 - `lo ui sessions` lists the sessions. `lo ui sessions rm <id>` signs out one browser and closes its open terminals and log streams immediately. To sign in again, the browser needs a new code.
 - `lo ui token rotate` replaces the token and signs out all browsers.
