@@ -15,8 +15,8 @@ import (
 	"time"
 )
 
-// A browser signs in to the dashboard once and then carries a session: a random secret in a cookie, of which the
-// server keeps only a hash. The install token opens a session only for a request made on this machine, as `lo ui`
+// A browser signs in to the dashboard once and then carries a session: a random secret that the page keeps in its
+// own storage and sends with each request (sessionHeader, sessionProtocol), of which the server keeps only a hash. The install token opens a session only for a request made on this machine, as `lo ui`
 // does; another machine signs in with a one-time code from `lo ui code`. A session lasts sessionTTL from its last
 // use, is kept in a file so that it outlives a restart of the server, and ends when it is revoked, which also closes
 // its open streams and terminals.
@@ -201,7 +201,7 @@ func (s *sessions) useCode(code string) bool {
 	return ok && exp.After(s.now())
 }
 
-// create opens a session for a browser that signed in through host, and returns the secret its cookie carries.
+// create opens a session for a browser that signed in through host, and returns its secret.
 func (s *sessions) create(host, agent string) (string, error) {
 	secret, err := randomHex(secretBytes)
 	if err != nil {
