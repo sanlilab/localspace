@@ -49,6 +49,13 @@ export function Stat({ label, metric, value, detail, chart, valueClass }: StatPr
 const live = (s: string) => s === "running" || s === "ready"
 
 /**
+ * runsItself says whether a resource is a unit that starts and stops with its workspace. A volume holds data, and a
+ * resource with database isolation is a database on a server that workspaces share, so it stays ready while its
+ * workspace is down; the Running counts leave both out.
+ */
+const runsItself = (r: c.ResourceState) => r.kind !== "volume" && r.isolation !== "database"
+
+/**
  * countUnits counts the units that run and those that failed. valueClass colors the count of running units: green when
  * all run, amber when some do not, red on a failure.
  */
@@ -75,11 +82,7 @@ export function UsageOverview({ workspaces, shared }: { workspaces: c.Workspace[
   const vm = usage.latest?.engines.find((e) => e.capacity.memory > 0)
 
   const units = [
-    // Volumes hold data and run nothing, so the Running counts leave them out.
-    ...workspaces.flatMap((w) => [
-      ...w.services.filter((s) => !s.shared),
-      ...w.resources.filter((r) => r.kind !== "volume"),
-    ]),
+    ...workspaces.flatMap((w) => [...w.services.filter((s) => !s.shared), ...w.resources.filter(runsItself)]),
     ...shared.map((s) => ({
       status: s.status === "up" ? "running" : s.status,
     })),
@@ -131,7 +134,7 @@ export function WorkspaceUsage({ workspace: w }: { workspace: c.Workspace }) {
   const usage = useUsage()
   const cpu = usage.owners([w.id], "cpu")
   const memory = usage.owners([w.id], "memory")
-  const own = [...w.services.filter((s) => !s.shared), ...w.resources.filter((r) => r.kind !== "volume")]
+  const own = [...w.services.filter((s) => !s.shared), ...w.resources.filter(runsItself)]
   const shared = w.services.filter((s) => s.shared).length
   const { running, valueClass } = countUnits(own)
 
