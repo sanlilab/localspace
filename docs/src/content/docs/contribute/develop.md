@@ -11,7 +11,7 @@ Install these tools:
 
 | Tool                | Version                                               | Use                                            |
 | ------------------- | ----------------------------------------------------- | ---------------------------------------------- |
-| Go                  | 1.27.4 or newer                                       | Build and test `lo`                            |
+| Go                  | 1.27.5 or newer                                       | Build and test `lo`                            |
 | golangci-lint       | 2.15 (`brew install golangci-lint`)                   | Format and lint the Go code                    |
 | Node and pnpm       | Node 24, pnpm 12                                      | Build the dashboard and the documentation site |
 | Docker              | OrbStack, Docker Desktop, or any `docker` CLI context | Containers and integration tests               |
