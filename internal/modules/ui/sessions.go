@@ -127,6 +127,21 @@ func (s *sessions) load() {
 	}
 }
 
+// replaceFile writes b to file through a temporary file and a rename, so a reader sees the old content or the new,
+// never a part. One writer at a time: the server, under its lock.
+func replaceFile(file string, b []byte) error {
+	tmp := file + ".tmp"
+	if err := os.WriteFile(tmp, b, fileMode); err != nil {
+		return fmt.Errorf("write %s: %w", tmp, err)
+	}
+
+	if err := os.Rename(tmp, file); err != nil {
+		return fmt.Errorf("write %s: %w", file, err)
+	}
+
+	return nil
+}
+
 // save writes the sessions file. The caller holds mu.
 func (s *sessions) save() error {
 	if s.file == "" {
@@ -142,13 +157,8 @@ func (s *sessions) save() error {
 		return fmt.Errorf("encode the sessions: %w", err)
 	}
 
-	tmp := s.file + ".tmp"
-	if err = os.WriteFile(tmp, b, fileMode); err != nil {
-		return fmt.Errorf("write %s: %w", tmp, err)
-	}
-
-	if err = os.Rename(tmp, s.file); err != nil {
-		return fmt.Errorf("write %s: %w", s.file, err)
+	if err = replaceFile(s.file, b); err != nil {
+		return err
 	}
 
 	for _, st := range list {
