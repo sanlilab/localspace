@@ -21,7 +21,7 @@ func TestServerPortWaitsForAServerThatHoldsTheLockWithoutItsAddress(t *testing.T
 		want   int
 	}{
 		{"starting", func(files paths, _ *flock.Flock) error {
-			return os.WriteFile(files.info, []byte(`{"port": 7333, "pid": 1}`), fileMode)
+			return replaceFile(files.info, []byte(`{"port": 7333, "pid": 1}`))
 		}, 7333},
 		{"stopping", func(_ paths, lock *flock.Flock) error { return lock.Unlock() }, 0},
 	} {

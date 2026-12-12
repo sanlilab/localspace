@@ -200,8 +200,9 @@ func serve(cmd *cobra.Command, i do.Injector, flagPort int) error {
 		return fmt.Errorf("encode %s: %w", files.info, err)
 	}
 
-	if err = os.WriteFile(files.info, info, fileMode); err != nil {
-		return fmt.Errorf("write %s: %w", files.info, err)
+	// lo ui reads the file while this server holds the lock, so it must never see half of it.
+	if err = replaceFile(files.info, info); err != nil {
+		return err
 	}
 
 	defer func() { _ = os.Remove(files.info) }()
