@@ -53,7 +53,11 @@ export function DNSSection({ dns }: { dns: c.DNSStatus }) {
             <ul className="flex flex-col gap-2 text-sm">
               <Check
                 ok={dns.running}
-                label={`The DNS server runs on 127.0.0.1, port ${String(dns.port)}${dns.running ? "" : "; it starts with the proxy, at the next lo up"}`}
+                label={
+                  dns.running
+                    ? `The DNS server runs on 127.0.0.1, port ${String(dns.port)}`
+                    : `The DNS server is not running; it starts with the proxy, at the next lo up, on 127.0.0.1, port ${String(dns.port)}`
+                }
               />
             </ul>
             <Notes notes={dns.notes ?? []} />
