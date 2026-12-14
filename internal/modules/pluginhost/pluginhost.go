@@ -17,7 +17,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/hashicorp/go-hclog"
@@ -27,6 +26,7 @@ import (
 
 	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
+	"github.com/sanlilab/localspace/internal/hostproc"
 	"github.com/sanlilab/localspace/internal/kernel"
 	"github.com/sanlilab/localspace/internal/release"
 	"github.com/sanlilab/localspace/sdk"
@@ -43,9 +43,6 @@ const (
 	// askTimeout is how long lo waits for what it asks a plugin without a context; see [process.ask].
 	askTimeout    = 5 * time.Second
 	cacheFileMode = 0o600
-	// busyTries and busyWait bound how long a start waits out ETXTBSY; see [process.start].
-	busyTries = 10
-	busyWait  = 50 * time.Millisecond
 )
 
 // Module plugs the plugins into the kernel. It is registered after the built-in modules, so that a plugin claiming
@@ -251,9 +248,8 @@ type process struct {
 	rpc    pluginv1.PluginClient
 }
 
-// start starts the plugin's process once and returns its client. On Linux, executing a binary this process has just
-// written fails with ETXTBSY while a child forked at the same moment still holds the written file open, until that
-// child execs (golang/go#22315): an install while lo runs hits it, so start tries again for a moment.
+// start starts the plugin's process once and returns its client. An install while lo runs can find the plugin's
+// file busy for a moment; see [hostproc.RetryBusy].
 func (p *process) start() (pluginv1.PluginClient, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -262,20 +258,19 @@ func (p *process) start() (pluginv1.PluginClient, error) {
 		return p.rpc, nil
 	}
 
-	for try := 1; ; try++ {
+	err := hostproc.RetryBusy(func() error {
 		client, pc, err := p.connect()
 		if err == nil {
 			p.client, p.rpc = client, pc
-
-			return pc, nil
 		}
 
-		if !errors.Is(err, syscall.ETXTBSY) || try == busyTries {
-			return nil, err
-		}
-
-		time.Sleep(busyWait)
+		return err
+	})
+	if err != nil {
+		return nil, err
 	}
+
+	return p.rpc, nil
 }
 
 // connect starts the plugin's process and dispenses its client.
