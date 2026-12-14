@@ -17,6 +17,7 @@ import (
 
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/autostart"
+	"github.com/sanlilab/localspace/internal/hostproc"
 	"github.com/sanlilab/localspace/internal/release"
 )
 
@@ -210,7 +211,14 @@ func probe(ctx context.Context, file, tag string) error {
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
 
-	out, err := output(ctx, file, "version")
+	var out string
+
+	err := hostproc.RetryBusy(func() error {
+		var runErr error
+		out, runErr = output(ctx, file, "version")
+
+		return runErr
+	})
 	if err != nil {
 		return contract.Errorf(
 			contract.Unavailable,
