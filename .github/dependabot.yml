@@ -1,10 +1,13 @@
 # Weekly update PRs, one per ecosystem: minor and patch versions grouped, each major on its own.
+# A version is proposed once it is 14 days old, the age every pinned dependency must have.
 version: 2
 updates:
   - package-ecosystem: gomod
     directories: ["/", "/sdk"]
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 14
     groups:
       go:
         update-types: [minor, patch]
@@ -13,6 +16,8 @@ updates:
     directory: /internal/modules/ui/dashboard
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 14
     groups:
       dashboard:
         update-types: [minor, patch]
@@ -25,6 +30,8 @@ updates:
     directory: /docs
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 14
     groups:
       docs:
         update-types: [minor, patch]
@@ -33,6 +40,8 @@ updates:
     directories: ["/", "/.github/actions/setup"]
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 14
     groups:
       actions:
         update-types: [minor, patch]
