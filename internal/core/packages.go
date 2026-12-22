@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/url"
@@ -12,8 +13,11 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/discover"
 	"github.com/sanlilab/localspace/internal/core/require"
+	"github.com/sanlilab/localspace/internal/core/source"
+	"github.com/sanlilab/localspace/internal/core/state/db"
 )
 
 var pythonNameSeparators = regexp.MustCompile(`[-_.]+`)
@@ -30,7 +34,11 @@ func (c *Core) warnPackages(ctx context.Context, ru *run, started []string) {
 
 	for _, name := range slices.Sorted(maps.Keys(l.base.Packages)) {
 		p := l.base.Packages[name]
-		dir := packageDir(l, ru.paths, p)
+		dir, ok := packageDir(l, ru.paths, p)
+		if !ok {
+			continue // addPackageSources tells why
+		}
+
 		pkg := discover.Package(os.DirFS(dir))
 
 		for _, consumer := range p.Consumers {
@@ -46,6 +54,53 @@ func (c *Core) warnPackages(ctx context.Context, ru *run, started []string) {
 			}
 		}
 	}
+}
+
+// addPackageSources records a source for each repository of a package that a service here uses and the workspace has
+// none of: one made before its template had the package, or before lo resolved it. A repository that does not
+// resolve is a warning, because the services start without it.
+func (c *Core) addPackageSources(ctx context.Context, ru *run) error {
+	l := ru.l
+	if l.row.Mode == contract.ModeWorktree {
+		return nil
+	}
+
+	added := false
+
+	for _, repo := range l.base.PackageRepos(slices.Collect(maps.Keys(l.units))) {
+		if hasSource(l, repo) {
+			continue
+		}
+
+		sources, err := source.Resolve(ctx, subset(l.base, nil, nil), []string{repo}, nil, "")
+		if _, refused := errors.AsType[*contract.Error](err); refused {
+			ru.warnings = append(ru.warnings, fmt.Sprintf(
+				"the packages of repo %s are not in the workspace, so a change in them restarts nothing: %v",
+				repo,
+				err,
+			))
+
+			continue
+		}
+
+		if err != nil {
+			return err
+		}
+
+		if err = c.store.Tx(ctx, func(q *db.Queries) error {
+			return insertSources(ctx, q, l.row.ID, creation{t: l.base, mode: l.row.Mode, sources: sources})
+		}); err != nil {
+			return err
+		}
+
+		added = true
+	}
+
+	if !added {
+		return nil
+	}
+
+	return c.refresh(ctx, l)
 }
 
 // packageProblems are what is wrong with how the service in cdir, in the repository at root, uses pkg, whose code

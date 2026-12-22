@@ -158,6 +158,22 @@ func (t Template) SourceServices() []string {
 	})
 }
 
+// PackageRepos are the repositories of the packages that one of services uses, sorted.
+func (t Template) PackageRepos(services []string) []string {
+	var repos []string
+
+	for _, p := range t.Packages {
+		used := slices.ContainsFunc(p.Consumers, func(s string) bool { return slices.Contains(services, s) })
+		if p.Repo != "" && used {
+			repos = append(repos, p.Repo)
+		}
+	}
+
+	slices.Sort(repos)
+
+	return slices.Compact(repos)
+}
+
 // RunKind is the run kind the service's unit records: a workspace's effective template names it for every
 // service; a template read as written gives container when it names none.
 func (s Service) RunKind() contract.RunKind {

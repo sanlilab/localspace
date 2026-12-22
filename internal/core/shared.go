@@ -281,7 +281,7 @@ func (c *Core) ensureShared(
 
 		if insertErr := insertSources(ctx, q, id, creation{
 			t: cr.t, mode: cr.mode,
-			sources: []contract.Source{s},
+			sources: append([]contract.Source{s}, packageSources(cr, service, s.Repo)...),
 		}); insertErr != nil {
 			return insertErr
 		}
@@ -290,6 +290,22 @@ func (c *Core) ensureShared(
 	})
 
 	return id, err
+}
+
+// packageSources are the sources of cr that hold the packages service uses, other than own, the one it runs from.
+func packageSources(cr creation, service, own string) []contract.Source {
+	repos := cr.t.PackageRepos([]string{service})
+
+	var out []contract.Source
+
+	for _, s := range cr.sources {
+		if s.Repo != own && slices.Contains(repos, s.Repo) {
+			s.Services = []string{}
+			out = append(out, s)
+		}
+	}
+
+	return out
 }
 
 // sharedRow is a shared instance seen as a workspace row, so the code that runs workspaces runs it too.
@@ -380,7 +396,7 @@ func (c *Core) upOneSharedHeld(
 	shared := &run{l: l, emit: ru.emit, causes: map[string]error{}}
 
 	root := c.worktreesRoot(inst.Template, filepath.Join("shared", inst.ID))
-	if shared.paths, err = c.materialize(ctx, inst.ID, root, ru.emit); err != nil {
+	if err = c.checkOut(ctx, shared, root); err != nil {
 		return err
 	}
 

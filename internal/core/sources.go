@@ -11,6 +11,18 @@ import (
 	"github.com/sanlilab/localspace/internal/core/state/db"
 )
 
+// checkOut makes every source that the services of ru use a checkout, with the worktrees localspace makes under root.
+func (c *Core) checkOut(ctx context.Context, ru *run, root string) error {
+	if err := c.addPackageSources(ctx, ru); err != nil {
+		return err
+	}
+
+	paths, err := c.materialize(ctx, ru.l.row.ID, root, ru.emit)
+	ru.paths = paths
+
+	return err
+}
+
 // materialize makes every source of owner a checkout, with the worktrees localspace makes under root, and records
 // where it is, returning repo → path.
 func (c *Core) materialize(

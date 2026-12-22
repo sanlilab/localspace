@@ -540,6 +540,8 @@ packages:
 
 In worktree mode, the package is in the worktree, and `repo` is not valid.
 
+A repo that only packages use gets a checkout in the workspace when one of its consumers runs on your machine. Select its branch with `<repo>=<ref>`, as for any other repo. If a workspace does not have the repo yet, `lo up` adds it at the default ref. If `lo up` cannot get the repo, it shows a warning and starts the services.
+
 ### Follow a package
 
 The supervisor watches the directory of the package for each workspace that runs a consumer.

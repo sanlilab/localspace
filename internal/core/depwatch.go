@@ -252,7 +252,10 @@ func depProbes(l *loaded, paths map[string]string) []depProbe {
 			continue
 		}
 
-		dir := packageDir(l, paths, l.base.Packages[name])
+		dir, ok := packageDir(l, paths, l.base.Packages[name])
+		if !ok {
+			continue
+		}
 
 		probes = append(probes,
 			depProbe{
@@ -268,14 +271,16 @@ func depProbes(l *loaded, paths map[string]string) []depProbe {
 	return probes
 }
 
-// packageDir is the directory of package p in the checkout of its repository.
-func packageDir(l *loaded, paths map[string]string, p template.Package) string {
+// packageDir is the directory of package p in the checkout of its repository; false when paths has no checkout of it.
+func packageDir(l *loaded, paths map[string]string, p template.Package) (string, bool) {
 	repo := p.Repo
 	if l.row.Mode == contract.ModeWorktree {
 		repo = l.row.Template
 	}
 
-	return filepath.Join(paths[repo], p.Path)
+	root := paths[repo]
+
+	return filepath.Join(root, p.Path), root != ""
 }
 
 // manifestSet is the manifests and lockfiles in the top directory of a package.

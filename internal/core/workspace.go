@@ -155,7 +155,9 @@ func (c *Core) New(ctx context.Context, r contract.NewRequest) (contract.Workspa
 		return contract.Workspace{}, err
 	}
 
-	sources, err := source.Resolve(ctx, subset(t, runningHere(t, placed), nil), placed.refs, r.Match)
+	here := runningHere(t, placed)
+
+	sources, err := source.Resolve(ctx, subset(t, here, nil), t.PackageRepos(here), placed.refs, r.Match)
 	if err != nil {
 		return contract.Workspace{}, err
 	}
@@ -312,7 +314,7 @@ func (c *Core) create(ctx context.Context, cr creation) (contract.Workspace, err
 			cr.sharedIDs = append(cr.sharedIDs, id)
 		}
 
-		cr.sources = withoutServices(cr.sources, cr.shared)
+		cr.sources = withoutServices(cr.sources, cr.shared, cr.t.PackageRepos(slices.Collect(maps.Keys(own.Services))))
 	}
 
 	plan, err := c.planUnits(ctx, own, sourceFiles(ctx, cr.t, cr.sources), cr.isolation)
@@ -327,8 +329,9 @@ func (c *Core) create(ctx context.Context, cr creation) (contract.Workspace, err
 	return c.Get(ctx, cr.name)
 }
 
-// withoutServices drops services from sources, and sources left without any.
-func withoutServices(sources []contract.Source, services []string) []contract.Source {
+// withoutServices drops services from sources, and sources left without any that are not of packages, the
+// repositories whose code the other services use.
+func withoutServices(sources []contract.Source, services, packages []string) []contract.Source {
 	var out []contract.Source
 
 	for _, s := range sources {
@@ -336,7 +339,7 @@ func withoutServices(sources []contract.Source, services []string) []contract.So
 			return slices.Contains(services, svc)
 		})
 
-		if len(s.Services) > 0 {
+		if len(s.Services) > 0 || slices.Contains(packages, s.Repo) {
 			out = append(out, s)
 		}
 	}
@@ -895,8 +898,12 @@ func resourceState(t template.Template, r db.Resource) contract.ResourceState {
 	}
 }
 
-// servicesOf lists the services that run from the repository source s records.
+// servicesOf lists the services that run from the repository source s records: none for one that holds only packages.
 func servicesOf(s db.Source) []string {
+	if s.Services == "" {
+		return []string{}
+	}
+
 	return strings.Split(s.Services, servicesJoinSep)
 }
 
