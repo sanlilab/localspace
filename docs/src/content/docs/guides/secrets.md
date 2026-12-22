@@ -62,6 +62,16 @@ The default store is a directory of files. Each secret is one file in the `secre
 - `lo doctor` reports a `secrets` directory that has a different mode. To correct the mode, run `chmod 700` on the directory.
 - The files are not encrypted. Do not copy the directory to a place that other users can read.
 
+## Find the missing secrets
+
+To list the secrets that a template needs before you create a workspace, run `lo new` with `--dry-run`:
+
+```sh
+lo new --template shop --dry-run
+```
+
+Each secret shows its path, the services that read it, and `ok` or `missing`. See [Check a template before you use it](/localspace/guides/templates/#check-a-template-before-you-use-it).
+
 ## Masked values
 
 localspace masks secrets in its output. A variable is secret if its value in the template contains a `${secret:...}` reference.

@@ -10,6 +10,8 @@ agents.
 - In all other cases, call `new_workspace` from a template with your branch, then call `up`. `templates` lists the
   templates. To select the branch of each repo with one word, give `match`. `new_workspace` also takes `env`, `share`,
   `own` and `isolation`.
+- `new_workspace_plan` takes the arguments of `new_workspace` and changes nothing. If `ready` is false, `problems`
+  lists what this machine does not have. Show it to the user.
 - `up` waits until each service is ready. A unit in `failed` did not start. Read its output with `logs`. If it crashed,
   call `logs` with `runs: true` and the unit. A oneshot service that completed has the status `done`.
 - A service with `health` in its template has `health` in the JSON of the workspace: `healthy` or `unhealthy`, and

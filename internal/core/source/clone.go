@@ -29,19 +29,9 @@ func cloneOf(ctx context.Context, t template.Template, repo string) error {
 // cloneInto makes dir a clone of the repository at url, unless it is one already. It refuses a directory that holds
 // something else, such as a clone of another repository, rather than use it.
 func cloneInto(ctx context.Context, url, dir string) error {
-	_, err := os.Stat(dir)
-
-	switch {
-	case err == nil:
-		got, originErr := (repoGit{dir: dir}).run(ctx, "remote", "get-url", origin)
-		if !exists(filepath.Join(dir, ".git")) || originErr != nil || !sameRepository(got, url) {
-			return contract.Errorf(contract.Conflict,
-				"%s is not a clone of %s: move it away, or choose another directory for the clone", dir, url)
-		}
-
-		return nil
-	case !errors.Is(err, fs.ErrNotExist):
-		return fmt.Errorf("read %s: %w", dir, err)
+	cloned, err := isClone(ctx, url, dir)
+	if cloned || err != nil {
+		return err
 	}
 
 	parent := filepath.Dir(dir)
@@ -55,4 +45,22 @@ func cloneInto(ctx context.Context, url, dir string) error {
 	}
 
 	return nil
+}
+
+// isClone reports whether dir is a clone of the repository at url; false when nothing is there. It refuses a
+// directory that holds something else.
+func isClone(ctx context.Context, url, dir string) (bool, error) {
+	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	} else if err != nil {
+		return false, fmt.Errorf("read %s: %w", dir, err)
+	}
+
+	got, err := (repoGit{dir: dir}).run(ctx, "remote", "get-url", origin)
+	if !exists(filepath.Join(dir, ".git")) || err != nil || !sameRepository(got, url) {
+		return false, contract.Errorf(contract.Conflict,
+			"%s is not a clone of %s: move it away, or choose another directory for the clone", dir, url)
+	}
+
+	return true, nil
 }

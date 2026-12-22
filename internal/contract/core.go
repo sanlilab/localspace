@@ -23,6 +23,9 @@ type Core interface {
 	// New resolves a workspace's sources and resources and records it, starting nothing. Unless r.AllowDomains is
 	// set, it refuses with a [DomainsError] when the template has domains this machine has not approved.
 	New(ctx context.Context, r NewRequest) (Workspace, error)
+	// Plan is what New of r and Up of its workspace would need and do, changing nothing: it asks origin for its
+	// branches without fetching them. r.Name may be empty.
+	Plan(ctx context.Context, r NewRequest) (Plan, error)
 	// List returns every workspace.
 	List(ctx context.Context) ([]Workspace, error)
 	// Get returns the workspace called name.

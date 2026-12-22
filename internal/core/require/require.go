@@ -87,6 +87,11 @@ func Merge(explicit, implicit []Spec) []Spec {
 // Check tests each requirement at the same time, running commands in dir, and returns what is missing, one line
 // each, in the order of specs; none when this machine has all of them.
 func Check(ctx context.Context, dir string, specs []Spec) []string {
+	return slices.DeleteFunc(Each(ctx, dir, specs), func(p string) bool { return p == "" })
+}
+
+// Each is [Check] with a line for every one of specs, empty for one that this machine has.
+func Each(ctx context.Context, dir string, specs []Spec) []string {
 	problems := make([]string, len(specs))
 
 	var wg sync.WaitGroup
@@ -97,7 +102,7 @@ func Check(ctx context.Context, dir string, specs []Spec) []string {
 
 	wg.Wait()
 
-	return slices.DeleteFunc(problems, func(p string) bool { return p == "" })
+	return problems
 }
 
 // check is what is missing of s, as a line with its hint, or "".
