@@ -16,9 +16,11 @@ type Workspace struct {
 	Status   string `json:"status"`
 	// Context is the development context of the workspace, such as a ticket key: external sources pair it with the
 	// workspaces of the same context. Empty when it has none.
-	Context   string          `json:"context,omitempty"`
-	Sources   []Source        `json:"sources"`
-	Services  []ServiceState  `json:"services"`
+	Context  string         `json:"context,omitempty"`
+	Sources  []Source       `json:"sources"`
+	Services []ServiceState `json:"services"`
+	// Absent are the services of the template that the workspace does not have, because lo new selected others.
+	Absent    []string        `json:"absent,omitempty"`
 	Resources []ResourceState `json:"resources"`
 	// External are what the services use from outside the workspace, such as a third party's sandbox API.
 	External []RemoteUnit `json:"external,omitempty"`
@@ -309,6 +311,7 @@ type Event struct {
 const (
 	EventWorkspaceCreated    = "workspace.created"
 	EventRemoteChanged       = "remote.changed"
+	EventServicesAdded       = "services.added"
 	EventSourceMaterialized  = "source.materialized"
 	EventUnitBuilding        = "unit.building"
 	EventUnitStarting        = "unit.starting"

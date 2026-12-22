@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Spinner } from "@/components/ui/spinner"
 import { request, schema, type Form } from "@/features/new-workspace/utils/form"
+import { only } from "@/features/new-workspace/utils/selection"
 import { sharable } from "@/features/new-workspace/utils/sharing"
 import { Stepper } from "@/features/new-workspace/components/stepper"
 import { ResourcesStep } from "@/features/new-workspace/components/resources-step"
@@ -32,7 +33,7 @@ const steps: { title: string; description: string; fields: (keyof Form)[] }[] = 
   {
     title: "Services",
     description:
-      "Which code each service runs. Pick one of its repo's branches, read from git, or type the path of a checkout to run it as it is; services of one repo share its branch. When another workspace already runs a service the template marks shareable on the same branch, you can share it instead. A service that the template gives a remote can also run elsewhere: on that remote, or at a URL you enter. Nothing starts or stops it there. An external part reaches the first source of the template that is available, or a workspace, remote or URL you pick.",
+      "Which services the workspace gets, and which code each runs. A service that you leave out can be added later. Pick one of its repo's branches, read from git, or type the path of a checkout to run it as it is; services of one repo share its branch. When another workspace already runs a service the template marks shareable on the same branch, you can share it instead. A service that the template gives a remote can also run elsewhere: on that remote, or at a URL you enter. Nothing starts or stops it there. An external part reaches the first source of the template that is available, or a workspace, remote or URL you pick.",
     fields: [],
   },
   {
@@ -56,6 +57,7 @@ function defaults(template: string | undefined): Form {
     name: "",
     match: "",
     context: "",
+    omit: [],
     picks: {},
     isolation: {},
     shared: {},
@@ -80,8 +82,11 @@ export function NewWorkspacePage({ template: preselected }: { template?: string 
     resolver: zodResolver(schema),
     defaultValues: defaults(preselected),
   })
-  const [chosen, match, picks] = useWatch({ control: form.control, name: ["template", "match", "picks"] })
+  const [chosen, match, picks, omit] = useWatch({ control: form.control, name: ["template", "match", "picks", "omit"] })
   const template = usable.find((t) => t.name === chosen)
+  // selected is the template with only the services the workspace gets.
+  const selected = template && only(template, omit)
+  const none = selected?.services.length === 0 && template?.services.length !== 0
   const services = useServices(template, match, picks)
 
   const create = useCreateWorkspace()
@@ -156,7 +161,7 @@ export function NewWorkspacePage({ template: preselected }: { template?: string 
         <CardContent>
           {step === 0 && <WorkspaceStep control={form.control} templates={usable} loading={templates.isPending} />}
           {step === 1 && template && <ServicesStep template={template} {...services} control={form.control} />}
-          {step === 2 && template && <ResourcesStep template={template} control={form.control} />}
+          {step === 2 && selected && <ResourcesStep template={selected} control={form.control} />}
           {step === 3 && <StartStep control={form.control} />}
         </CardContent>
         <CardFooter className="justify-between border-t">
@@ -171,7 +176,7 @@ export function NewWorkspacePage({ template: preselected }: { template?: string 
             <ArrowLeftIcon data-icon="inline-start" />
             Back
           </Button>
-          <Button type="submit" disabled={create.isPending}>
+          <Button type="submit" disabled={create.isPending || (step > 0 && none)}>
             {create.isPending && <Spinner data-icon="inline-start" />}
             {last ? (create.isPending ? "Creating" : "Create workspace") : "Next"}
             {!last && <ArrowRightIcon data-icon="inline-end" />}

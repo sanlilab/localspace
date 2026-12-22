@@ -2,7 +2,6 @@ package cli
 
 import (
 	"cmp"
-	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -301,6 +300,7 @@ func newCommand(i do.Injector) *cobra.Command {
 		env       []string
 		attrs     []string
 		yes       bool
+		deps      depsFlags
 	)
 
 	cmd := &cobra.Command{
@@ -332,18 +332,22 @@ func newCommand(i do.Injector) *cobra.Command {
 
 				req.AllowDomains = yes
 
+				if req.Deps, err = deps.choice(); err != nil {
+					return contract.Workspace{}, err
+				}
+
 				ws, err := c.New(cmd.Context(), req)
-				if _, refused := errors.AsType[*contract.DomainsError](err); refused {
-					if err = askDomains(cmd, err); err != nil {
+
+				// Each answer lifts one refusal, so the loop ends after at most two.
+				for err != nil {
+					if err = lift(cmd, err, &req.AllowDomains, &req.Deps); err != nil {
 						return ws, err
 					}
 
-					req.AllowDomains = true
-
-					return c.New(cmd.Context(), req)
+					ws, err = c.New(cmd.Context(), req)
 				}
 
-				return ws, err
+				return ws, nil
 			}),
 			writeWorkspace,
 		),
@@ -351,6 +355,9 @@ func newCommand(i do.Injector) *cobra.Command {
 
 	cmd.Flags().StringVar(&req.Template, "template", "", "the template the workspace copies")
 	_ = cmd.RegisterFlagCompletionFunc("template", completeTemplates(i))
+	cmd.Flags().StringSliceVar(&req.Services, "service", nil,
+		"get only these `service`s of the template and their repos, repeatable (lo up --service adds another one later)")
+	deps.register(cmd)
 	cmd.Flags().StringVar(&req.Match, "match", "",
 		"take the one branch of each repo that has this `word` in its name, and use the word as the context")
 	cmd.Flags().StringVar(&req.Context, "context", "",
@@ -506,6 +513,10 @@ func writeWorkspace(w io.Writer, ws contract.Workspace) error {
 	for _, s := range ws.Services {
 		run, addr := serviceCells(s)
 		_, _ = fmt.Fprintf(tw, "  service %s\t%s\t%s\t%s\n", s.Name, run, statusCell(s), addr)
+	}
+
+	for _, name := range ws.Absent {
+		_, _ = fmt.Fprintf(tw, "  service %s\t-\tnot added\tlo up %s --service %s\n", name, ws.Name, name)
 	}
 
 	for _, r := range ws.Resources {

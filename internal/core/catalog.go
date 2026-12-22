@@ -148,6 +148,7 @@ func (c *Core) summarize(
 			Name: n, Repo: svc.Repo, Remote: remote, Image: svc.Image, Run: run, Framework: found.Framework,
 			Setup: setup, Port: svc.Port, Expose: svc.Expose, Shared: svc.Shared, Shareable: svc.CanShare(),
 			Remotes: templateRemotes(svc.Remotes), DefaultRemote: svc.Default,
+			Needs: t.NeedsOf(n),
 			Attrs: slices.Sorted(maps.Keys(svc.Attrs)), Restart: templateRestart(svc), Health: templateHealth(svc),
 			Requires: templateRequires(svc), Limits: limitsOf(svc), Watch: watch,
 		})

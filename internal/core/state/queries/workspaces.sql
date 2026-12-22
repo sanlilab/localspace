@@ -66,3 +66,9 @@ UPDATE workspaces SET template_dir = ?, template_file = ? WHERE id = ?;
 
 -- name: SetWorkspaceContext :exec
 UPDATE workspaces SET context = ?, updated_at = ? WHERE id = ?;
+
+-- name: AddWorkspaceService :exec
+INSERT INTO workspace_services (workspace_id, service) VALUES (?, ?) ON CONFLICT DO NOTHING;
+
+-- name: ListWorkspaceServices :many
+SELECT service FROM workspace_services WHERE workspace_id = ? ORDER BY service;

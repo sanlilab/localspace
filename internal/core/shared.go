@@ -320,7 +320,7 @@ func sharedRow(inst db.SharedInstance, consumer db.Workspace) db.Workspace {
 // loadShared loads a shared instance as the consumer workspace's template describes it.
 func (c *Core) loadShared(ctx context.Context, inst db.SharedInstance, consumer *loaded) (*loaded, error) {
 	l := &loaded{
-		row: sharedRow(inst, consumer.row), base: consumer.base, units: map[string]db.Unit{},
+		row: sharedRow(inst, consumer.row), base: consumer.base, full: consumer.full, units: map[string]db.Unit{},
 		resources: map[string]db.Resource{}, overrides: map[string]map[string]string{},
 		consumer: consumer.row.ID, shared: map[string]sharedPart{}, instance: &inst,
 	}
@@ -517,7 +517,7 @@ func (c *Core) sharedStillNeeded(ctx context.Context, ws db.Workspace) (func(ser
 		return func(string) bool { return false }, nil
 	}
 
-	wanted, known := c.sharedNeeds(ws, live)
+	wanted, known := c.sharedNeeds(ctx, ws, live)
 
 	return func(service string) bool { return !known || wanted[service] }, nil
 }
@@ -525,8 +525,8 @@ func (c *Core) sharedStillNeeded(ctx context.Context, ws db.Workspace) (func(ser
 // sharedNeeds are the services whose shared instances a start of services would need, which is what they need while
 // they run; false when the template of ws no longer loads or no longer has one of them. That is no error of a stop,
 // which must work on a workspace whose template is broken.
-func (c *Core) sharedNeeds(ws db.Workspace, services []string) (map[string]bool, bool) {
-	t, err := c.loadTemplate(ws.TemplateDir, ws.TemplateFile, modeOf(ws))
+func (c *Core) sharedNeeds(ctx context.Context, ws db.Workspace, services []string) (map[string]bool, bool) {
+	t, _, err := c.rowTemplate(ctx, ws)
 	if err != nil {
 		return nil, false
 	}
@@ -594,7 +594,7 @@ func (c *Core) sharedStates(
 		return nil, nil, err
 	}
 
-	t, _ := c.loadTemplate(row.TemplateDir, row.TemplateFile, modeOf(row))
+	t, _, _ := c.rowTemplate(ctx, row)
 	set := c.proxySettings()
 
 	var (
@@ -772,16 +772,16 @@ func forgetSharedRows(ctx context.Context, q *db.Queries, row db.Workspace) erro
 
 // sourceFor returns the resolved source of a service's repository. An image service has none: its image stands
 // in for the ref, so workspaces share one instance per image (s3@chrislusf/seaweedfs:4.55).
-func sourceFor(sources []contract.Source, t template.Template, service string) (contract.Source, bool) {
+func sourceFor(sources []contract.Source, t template.Template, service string) contract.Source {
 	if s := t.Services[service]; !s.FromSource() {
-		return contract.Source{Ref: s.Image}, true
+		return contract.Source{Ref: s.Image}
 	}
 
 	for _, s := range sources {
 		if s.Repo == t.Services[service].Repo {
-			return s, true
+			return s
 		}
 	}
 
-	return contract.Source{}, false
+	return contract.Source{}
 }

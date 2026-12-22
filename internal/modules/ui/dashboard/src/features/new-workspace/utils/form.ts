@@ -1,6 +1,8 @@
 import { z } from "zod"
 
 import type * as c from "@/types/api"
+import { DepsWithout } from "@/types/api"
+import { only } from "@/features/new-workspace/utils/selection"
 import { autoChoice, hasSources, localWhere, remoteRequest, templateChoice, type UnitChoice } from "@/utils/remote-pick"
 
 /** The template's own isolation choice, sent as no override. */
@@ -26,6 +28,8 @@ export const schema = z.object({
   context: z
     .string()
     .regex(/^([A-Za-z0-9][A-Za-z0-9._-]{0,62})?$/u, "Letters, digits, dots, dashes and underscores; up to 63"),
+  // The services of the template that the workspace does not get.
+  omit: z.array(z.string()),
   // Keyed by repo, resource and service; a field the user never touched has no entry.
   picks: z.record(z.string(), z.string().optional()),
   isolation: z.record(z.string(), z.string().optional()),
@@ -54,9 +58,12 @@ export function runsHere(form: Pick<Form, "remote">, unit: string, defaultRemote
 /**
  * request turns the form into `lo new`'s request for the chosen template: only what differs from the template is
  * sent, and choices left from another template are dropped. offered names the services the form offered to share on
- * the branches picked last; a box ticked for a branch since changed shares nothing.
+ * the branches picked last; a box ticked for a branch since changed shares nothing. When services are
+ * left out it names the others; the form showed what those need, so lo asks nothing.
  */
-export function request(form: Form, template: c.TemplateSummary, offered: string[]): c.NewRequest {
+export function request(form: Form, whole: c.TemplateSummary, offered: string[]): c.NewRequest {
+  const template = only(whole, form.omit)
+  const partial = template.services.length < whole.services.length
   const env: Record<string, Record<string, string>> = {}
   for (const line of lines(form.env)) {
     const [target, value] = [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]
@@ -118,6 +125,8 @@ export function request(form: Form, template: c.TemplateSummary, offered: string
   return {
     name: form.name,
     template: form.template,
+    services: partial ? template.services.map((s) => s.name) : undefined,
+    deps: partial ? DepsWithout : undefined,
     match: form.match.trim(),
     context: form.context.trim(),
     picks,

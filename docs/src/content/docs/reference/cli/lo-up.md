@@ -21,7 +21,9 @@ lo up [<workspace>] [flags]
 | --- | --- |
 | `--check` | Check that this machine has the programs and libraries that the services must have, and start nothing. |
 | `--env strings` | service.KEY=value for this run, repeatable. |
-| `--service service` | Start only these services, the services in their depends_on, and the resources that they use. |
+| `--no-deps` | Add the services without the ones that they need, with no prompt, and leave the variables that read those unset. |
+| `--service service` | Start only these services, the services in their depends_on, and the resources that they use. Add those that the workspace does not have. |
+| `--with-deps` | Also add the services that the added ones need, with no prompt. |
 | `-y, --yes` | Skip the prompts. Start when this machine has less free memory or disk than the workspace uses on average. Add the domains of the template that this machine does not answer. |
 
 ## See also

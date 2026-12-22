@@ -7,6 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ActivityTab } from "@/features/workspaces/components/activity-tab"
 import { LogsTab } from "@/features/workspaces/components/logs-tab"
 import { ResourcesTab } from "@/features/workspaces/components/resources-tab"
+import { AbsentServices } from "@/features/workspaces/components/absent-services"
 import { ServicesTab } from "@/features/workspaces/components/services-tab"
 import { SourcesTab } from "@/features/workspaces/components/sources-tab"
 import { WorkspaceHeader } from "@/features/workspaces/components/workspace-header"
@@ -57,6 +58,7 @@ export function WorkspacePage({ name, tab, unit, onTab }: WorkspacePageProps) {
         <TabsContent value="services">
           <TabCard flush>
             <ServicesTab workspace={w} />
+            {w.absent && w.absent.length > 0 && <AbsentServices workspace={w.name} services={w.absent} />}
           </TabCard>
         </TabsContent>
         <TabsContent value="resources">

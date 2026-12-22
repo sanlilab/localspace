@@ -10,18 +10,26 @@ export class ApiError extends Error {
   readonly code: string
   /** domains is set when the refusal is a template's domains that this machine has not approved. */
   readonly domains: c.DomainsError | undefined
+  /** needs is set when the refusal is services that an added one needs and the workspace does not have. */
+  readonly needs: c.NeedsError | undefined
   /**
    * forceable is a refusal that the same request with force overrides, such as unsaved work. Force skips every such
    * check at once, so a page offers it only after one of these, never after another conflict.
    */
   readonly forceable: boolean
 
-  constructor(status: number, code: string, message: string, domains?: c.DomainsError, forceable = false) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    { domains, needs, forceable = false }: { domains?: c.DomainsError; needs?: c.NeedsError; forceable?: boolean } = {}
+  ) {
     super(message)
     this.name = "ApiError"
     this.status = status
     this.code = code
     this.domains = domains
+    this.needs = needs
     this.forceable = forceable
   }
 }
@@ -44,19 +52,17 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   })
 
   if (!res.ok) {
-    let parsed: { error?: c.Error; domains?: c.DomainsError; forceable?: boolean } | null = null
+    let parsed: { error?: c.Error; domains?: c.DomainsError; needs?: c.NeedsError; forceable?: boolean } | null = null
     try {
       parsed = decode(await res.text())
     } catch {
       // Not the API's error body, such as a page from something else on the port; the status text says enough.
     }
-    throw new ApiError(
-      res.status,
-      parsed?.error?.code ?? "",
-      parsed?.error?.message ?? res.statusText,
-      parsed?.domains,
-      parsed?.forceable === true
-    )
+    throw new ApiError(res.status, parsed?.error?.code ?? "", parsed?.error?.message ?? res.statusText, {
+      domains: parsed?.domains,
+      needs: parsed?.needs,
+      forceable: parsed?.forceable === true,
+    })
   }
 
   return decode<T>(await res.text())
@@ -76,10 +82,11 @@ export const api = {
   remove: (name: string, force: boolean) => request<c.Removal>("DELETE", `${ws(name)}?force=${String(force)}`),
   /**
    * up starts a workspace; without anyway, a start the machine looks short of memory or disk for is refused, and
-   * without allowDomains, one whose template has domains this machine does not answer.
+   * without allowDomains, one whose template has domains this machine does not answer. deps answers for the services
+   * that one it adds to the workspace needs.
    */
-  up: (name: string, services: string[] = [], anyway = false, allowDomains = false) =>
-    request<c.UpResult>("POST", `${ws(name)}/up`, { services, anyway, allowDomains }),
+  up: (name: string, services: string[] = [], anyway = false, allowDomains = false, deps: c.Deps = "") =>
+    request<c.UpResult>("POST", `${ws(name)}/up`, { services, anyway, allowDomains, deps }),
   /** need is what starting these services, or the whole workspace, takes on average against what this machine has free. */
   need: (name: string, services: string[] = []) =>
     request<c.StartNeed>(

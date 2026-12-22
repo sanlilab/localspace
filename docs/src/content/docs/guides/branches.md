@@ -75,6 +75,50 @@ A repository that has no pair and no match takes its default ref. The default re
 
 localspace reads the default ref from `origin`, where it is always current. A repository with no `origin` remote uses the local branch. If a repository has no pair and the template gives it no default ref, `lo new` fails.
 
+## Create a workspace with some of the services
+
+A large template can have more services than you need. To get only some of them, name each one with `--service`:
+
+```sh
+lo new backend --template backend --service payment --service user
+```
+
+localspace gets the repositories of these services only. The workspace also leaves out the resources and packages that no selected service uses. Without `--service`, the workspace has all the services of the template.
+
+`lo ls backend` shows the other services as `not added`. `lo up backend` does not start them.
+
+### When a service needs another one
+
+A service needs the services in its `depends_on` and the services that its `env` references. If you select a service without one that it needs, `lo new` asks what to do:
+
+```text
+payment needs user, which the workspace does not have.
+  1  add user too
+  2  go on without user
+Choose 1 or 2, or press Enter to cancel:
+```
+
+To answer in advance, for example in a script, add one of these flags:
+
+- `--with-deps` adds the services that the selected ones need, and the services that those need.
+- `--no-deps` creates the workspace without them. The variables that reference a missing service are not set, and `lo up` shows a warning.
+
+### Add a service later
+
+To add a service and start it, name it in `lo up`:
+
+```sh
+lo up backend --service settings
+```
+
+localspace gets the repository of `settings`, creates its worktree, and starts the service. The services that are running continue to run. From then on, the service is part of the workspace. If it needs a service that the workspace does not have, `lo up` asks the same question and takes the same flags. When a running service can use the new service, `lo ls` shows that it needs a restart.
+
+To add a service on a specific branch without starting it, use `lo set`:
+
+```sh
+lo set backend settings=feature/x
+```
+
 ## Run a service on a remote
 
 A pair can also say that a service or a resource runs elsewhere, on a deployment that localspace does not manage. The value is `remote:<name>` for a remote that the template lists, or a URL. A resource also accepts `local`.

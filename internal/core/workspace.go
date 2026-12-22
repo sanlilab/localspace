@@ -129,6 +129,15 @@ func (c *Core) New(ctx context.Context, r contract.NewRequest) (contract.Workspa
 		return contract.Workspace{}, err
 	}
 
+	services, err := newSelection(t, r)
+	if err != nil {
+		return contract.Workspace{}, err
+	}
+
+	if services != nil {
+		t = t.Only(services)
+	}
+
 	if err = checkOverrides(t, r.Isolation, r.Env); err != nil {
 		return contract.Workspace{}, err
 	}
@@ -165,7 +174,7 @@ func (c *Core) New(ctx context.Context, r contract.NewRequest) (contract.Workspa
 	ws, err := c.create(ctx, creation{
 		name: r.Name, slug: slug, template: r.Template, dir: dir, file: file, mode: contract.ModeTemplate,
 		t: t, sources: sources, isolation: r.Isolation, env: r.Env, shared: shared,
-		remote: placed.remote, attrs: r.Attrs, context: devContext,
+		remote: placed.remote, attrs: r.Attrs, context: devContext, services: services,
 	})
 	if err != nil {
 		return ws, err
@@ -294,6 +303,8 @@ type creation struct {
 	attrs  map[string]map[string]string
 	// context is the development context of the workspace.
 	context string
+	// services are the services the workspace has; nil when it has all of its template.
+	services []string
 }
 
 func (c *Core) create(ctx context.Context, cr creation) (contract.Workspace, error) {
@@ -304,7 +315,7 @@ func (c *Core) create(ctx context.Context, cr creation) (contract.Workspace, err
 		own = subset(cr.t, withoutRemote(services, cr.remote), withoutRemote(resources, cr.remote))
 
 		for _, svc := range cr.shared {
-			src, _ := sourceFor(cr.sources, cr.t, svc)
+			src := sourceFor(cr.sources, cr.t, svc)
 
 			id, err := c.ensureShared(ctx, cr, svc, owned[svc], src)
 			if err != nil {
@@ -365,6 +376,12 @@ func (c *Core) record(ctx context.Context, q *db.Queries, cr creation, plan unit
 		Context: cr.context,
 	}); err != nil {
 		return fmt.Errorf("record workspace %s: %w", cr.name, err)
+	}
+
+	for _, name := range cr.services {
+		if err = q.AddWorkspaceService(ctx, db.AddWorkspaceServiceParams{WorkspaceID: id, Service: name}); err != nil {
+			return fmt.Errorf("record service %s: %w", name, err)
+		}
 	}
 
 	if err = insertSources(ctx, q, id, cr); err != nil {
@@ -799,7 +816,7 @@ func (c *Core) view(ctx context.Context, row db.Workspace) (contract.Workspace, 
 		uses map[string]remoteUse
 	)
 
-	t, terr := c.loadTemplate(row.TemplateDir, row.TemplateFile, modeOf(row))
+	t, terr := c.viewTemplate(ctx, row, &ws)
 	if terr == nil {
 		urls = c.rowAddresses(ctx, row, t, units)
 		// A workspace on a remote its template no longer lists shows without it; lo up says why it cannot run.

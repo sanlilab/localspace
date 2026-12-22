@@ -50,6 +50,7 @@ func upCommand(i do.Injector) *cobra.Command {
 		envFlags []string
 		yes      bool
 		check    bool
+		deps     depsFlags
 	)
 
 	cmd := &cobra.Command{
@@ -64,12 +65,18 @@ func upCommand(i do.Injector) *cobra.Command {
 					return contract.UpResult{}, err
 				}
 
+				choice, err := deps.choice()
+				if err != nil {
+					return contract.UpResult{}, err
+				}
+
 				name, err := workspaceArg(cmd, c, args, true)
 				if err != nil {
 					return contract.UpResult{}, err
 				}
 
 				r := contract.UpRequest{
+					Deps: choice,
 					Name: name, Services: services, Env: flags, Anyway: yes, AllowDomains: yes, Check: check,
 					Progress: func(ev contract.Event) {
 						_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s %s %s\n", ev.Type, ev.Unit, ev.Message)
@@ -78,7 +85,7 @@ func upCommand(i do.Injector) *cobra.Command {
 
 				res, err := c.Up(cmd.Context(), r)
 
-				// Each answer lifts one refusal, so the loop ends after at most two.
+				// Each answer lifts one refusal, so the loop ends after at most three.
 				for err != nil {
 					if err = proceed(cmd, err, &r); err != nil {
 						return res, err
@@ -110,7 +117,9 @@ func upCommand(i do.Injector) *cobra.Command {
 	}
 
 	cmd.Flags().StringSliceVar(&services, "service", nil,
-		"start only these `service`s, the services in their depends_on, and the resources that they use")
+		"start only these `service`s, the services in their depends_on, and the resources that they use. "+
+			"Add those that the workspace does not have")
+	deps.register(cmd)
 	cmd.Flags().StringArrayVar(&envFlags, "env", nil, "service.KEY=value for this run, repeatable")
 	cmd.Flags().BoolVar(&check, "check", false,
 		"check that this machine has the programs and libraries that the services must have, and start nothing")
@@ -122,15 +131,11 @@ func upCommand(i do.Injector) *cobra.Command {
 }
 
 // proceed answers a refusal of lo up by asking the person at the terminal, and sets the flag of r that lifts it: the
-// template has domains this machine does not answer, or the machine looks short for the start. It returns nil when
+// template has domains this machine does not answer, a service it adds needs others, or the machine looks short. It returns nil when
 // r is ready to try again, else the error to report.
 func proceed(cmd *cobra.Command, err error, r *contract.UpRequest) error {
-	if _, ok := errors.AsType[*contract.DomainsError](err); ok && !r.AllowDomains {
-		if err = askDomains(cmd, err); err == nil {
-			r.AllowDomains = true
-		}
-
-		return err
+	if _, ok := errors.AsType[*contract.ShortError](err); !ok {
+		return lift(cmd, err, &r.AllowDomains, &r.Deps)
 	}
 
 	short, ok := errors.AsType[*contract.ShortError](err)
@@ -475,6 +480,7 @@ func setCommand(i do.Injector) *cobra.Command {
 		req        contract.SetRequest
 		attrs      []string
 		devContext string
+		deps       depsFlags
 	)
 
 	cmd := &cobra.Command{
@@ -501,7 +507,20 @@ func setCommand(i do.Injector) *cobra.Command {
 					req.Context = &devContext
 				}
 
-				return c.Set(cmd.Context(), req)
+				if req.Deps, err = deps.choice(); err != nil {
+					return contract.SetResult{}, err
+				}
+
+				res, err := c.Set(cmd.Context(), req)
+				if _, refused := errors.AsType[*contract.NeedsError](err); refused {
+					if err = lift(cmd, err, new(bool), &req.Deps); err != nil {
+						return res, err
+					}
+
+					return c.Set(cmd.Context(), req)
+				}
+
+				return res, err
 			}),
 			func(w io.Writer, r contract.SetResult) error {
 				writeWarnings(w, r.Warnings)
@@ -511,6 +530,7 @@ func setCommand(i do.Injector) *cobra.Command {
 		),
 	}
 
+	deps.register(cmd)
 	cmd.Flags().BoolVar(&req.Force, "force", false, "replace owned worktrees even with uncommitted or unpushed work")
 	cmd.Flags().StringVar(&devContext, "context", "",
 		"the development `name` of the workspace, such as a ticket key, and an empty name clears it")

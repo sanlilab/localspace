@@ -283,6 +283,8 @@ type SetRequest struct {
 	// Picks map a service or repo to a branch or a checkout path, and a service or resource to its remote, as in
 	// NewRequest.
 	Picks map[string]string `json:"picks"`
+	// Deps decides about the services that one Picks adds to the workspace needs and the workspace does not have.
+	Deps Deps `json:"deps,omitempty"`
 	// Attrs map a service or resource that runs elsewhere to attributes of its remote for this workspace, which
 	// replace the template's.
 	Attrs map[string]map[string]string `json:"attrs,omitempty"`
@@ -302,6 +304,11 @@ type SetResult struct {
 type NewRequest struct {
 	Name     string `json:"name"`
 	Template string `json:"template"`
+	// Services are the services of the template that the workspace has; empty means all. One that Picks, Share or
+	// Own names is selected too.
+	Services []string `json:"services,omitempty"`
+	// Deps decides about the services that the selected ones need and that are not selected.
+	Deps Deps `json:"deps,omitempty"`
 	// Picks map a service or repo to a branch or a checkout path, and a service or resource to the remote it uses:
 	// remote:<name> for one the template lists, or a URL.
 	Picks map[string]string `json:"picks"`
@@ -327,7 +334,10 @@ type NewRequest struct {
 type UpRequest struct {
 	Name string `json:"name"`
 	// Services restricts the start to these services and what they reference; empty means all.
+	// One the workspace does not have yet is added to it.
 	Services []string `json:"services"`
+	// Deps decides about the services that an added one needs and the workspace does not have.
+	Deps Deps `json:"deps,omitempty"`
 	// Env maps a service to variables that override its env for this run.
 	Env map[string]map[string]string `json:"env"`
 	// Progress receives every event as it is recorded.
