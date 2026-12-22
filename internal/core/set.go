@@ -153,6 +153,15 @@ func (c *Core) compareSwitched(
 				restart[svc] = action
 			}
 		}
+
+		for svc, u := range l.units {
+			_, restarts := restart[svc]
+			uses := slices.Contains(l.base.PackageRepos([]string{svc}), sw.next.Repo)
+
+			if uses && !restarts && len(changed) > 0 && u.Status == contract.UnitRunning {
+				restart[svc] = template.SwitchRestart
+			}
+		}
 	}
 
 	return restart, warnings, nil
@@ -191,6 +200,15 @@ func (c *Core) resolveSwitch(
 		}
 	}
 
+	here := append(ownServices(l, slices.Collect(maps.Keys(l.base.Services))), adding...)
+	packages := l.base.PackageRepos(here)
+
+	for _, repo := range l.base.PackageRepos(adding) {
+		if !hasSource(l, repo) {
+			repos[repo] = true
+		}
+	}
+
 	if len(repos) == 0 {
 		return nil, nil
 	}
@@ -199,7 +217,10 @@ func (c *Core) resolveSwitch(
 		return name, repos[s.Repo]
 	})
 
-	resolved, err := source.Resolve(ctx, subset(l.t, services, nil), picks, "")
+	known := l.base.PackageRepos(slices.Collect(maps.Keys(l.base.Services)))
+	picked := lo.Filter(known, func(repo string, _ int) bool { return repos[repo] })
+
+	resolved, err := source.Resolve(ctx, subset(l.t, services, nil), picked, picks, "")
 	if err != nil {
 		return nil, err
 	}
@@ -211,7 +232,7 @@ func (c *Core) resolveSwitch(
 		back := servicesOfRepo(l, adding, next.Repo)
 
 		switch {
-		case idx < 0 && len(back) == 0:
+		case idx < 0 && len(back) == 0 && !slices.Contains(packages, next.Repo):
 			return nil, contract.Errorf(contract.Invalid,
 				"no service of repo %s runs here: they are shared or run on a remote; lo new a workspace with %s=<ref>",
 				next.Repo, next.Repo)

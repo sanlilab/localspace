@@ -21,17 +21,19 @@ import (
 
 const origin = "origin"
 
-// Resolve chooses a source for every repository that a service of t runs from. picks maps a service or repository
+// Resolve chooses a source for every repository that a service of t runs from, and for packages, the repositories
+// that hold only code the services use. picks maps a service or repository
 // name to a branch, or to a path of an existing checkout; match is the --match text, or "". A repository the
 // template gives by URL is cloned first when its clone is not there yet. Every repository with an origin remote is
 // fetched first, and a failed fetch stops resolution rather than falling back to the default.
 func Resolve(
 	ctx context.Context,
 	t template.Template,
+	packages []string,
 	picks map[string]string,
 	match string,
 ) ([]contract.Source, error) {
-	services := servicesByRepo(t)
+	services := servicesByRepo(t, packages)
 
 	explicit, err := pickedRefs(t, picks)
 	if err != nil {
@@ -61,9 +63,14 @@ func Resolve(
 	return sources, nil
 }
 
-// servicesByRepo groups the services that run code from a repo; image services have no source.
-func servicesByRepo(t template.Template) map[string][]string {
+// servicesByRepo groups the services that run code from a repo, with no service for one of packages that none runs
+// from; image services have no source.
+func servicesByRepo(t template.Template, packages []string) map[string][]string {
 	byRepo := map[string][]string{}
+
+	for _, repo := range packages {
+		byRepo[repo] = []string{}
+	}
 
 	for _, name := range slices.Sorted(maps.Keys(t.Services)) {
 		if s := t.Services[name]; s.FromSource() {

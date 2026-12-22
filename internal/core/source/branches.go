@@ -17,7 +17,7 @@ import (
 func Branches(ctx context.Context, t template.Template, match string) ([]contract.RepoBranches, error) {
 	r := newResolver(t, match)
 
-	services := servicesByRepo(t)
+	services := servicesByRepo(t, t.PackageRepos(slices.Collect(maps.Keys(t.Services))))
 	out := make([]contract.RepoBranches, 0, len(services))
 
 	for _, repo := range slices.Sorted(maps.Keys(services)) {

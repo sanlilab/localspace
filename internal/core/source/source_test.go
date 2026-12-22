@@ -83,7 +83,7 @@ func TestResolveChoosesEverySourceAndFindsWhereItIs(t *testing.T) {
 		"booking-service": own(booking), "payment-service": own(payment), "customer-service": own(customer),
 	})
 
-	got, err := source.Resolve(t.Context(), tmpl, map[string]string{"payment": "fix/y"}, "melih-001")
+	got, err := source.Resolve(t.Context(), tmpl, nil, map[string]string{"payment": "fix/y"}, "melih-001")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestAmbiguousMatchIsRefused(t *testing.T) {
 		Services: map[string]template.Service{"booking": {Repo: "booking-service"}},
 	}
 
-	_, err := source.Resolve(t.Context(), tmpl, nil, "ABC-1")
+	_, err := source.Resolve(t.Context(), tmpl, nil, nil, "ABC-1")
 
 	var e *contract.Error
 	if !errors.As(err, &e) || e.Code != contract.Conflict ||
@@ -162,7 +162,7 @@ func TestFailedFetchIsNeverAFallback(t *testing.T) {
 		Services: map[string]template.Service{"payment": {Repo: "payment-service"}},
 	}
 
-	_, err := source.Resolve(t.Context(), tmpl, nil, "")
+	_, err := source.Resolve(t.Context(), tmpl, nil, nil, "")
 
 	var e *contract.Error
 	if !errors.As(err, &e) || e.Code != contract.Unavailable || !strings.Contains(e.Message, "payment-service") {
@@ -187,7 +187,7 @@ func TestResolveClonesARepoGivenByURLAndRefusesAnotherClone(t *testing.T) {
 		Services: map[string]template.Service{"payment": {Repo: "payment-service"}},
 	}
 
-	if _, err := source.Resolve(t.Context(), tmpl, nil, ""); err != nil {
+	if _, err := source.Resolve(t.Context(), tmpl, nil, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -197,7 +197,7 @@ func TestResolveClonesARepoGivenByURLAndRefusesAnotherClone(t *testing.T) {
 
 	tmpl.Repos["payment-service"] = template.Repo{URL: url, Path: other}
 
-	_, err := source.Resolve(t.Context(), tmpl, nil, "")
+	_, err := source.Resolve(t.Context(), tmpl, nil, nil, "")
 
 	var e *contract.Error
 	if !errors.As(err, &e) || e.Code != contract.Conflict {
