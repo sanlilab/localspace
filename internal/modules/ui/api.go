@@ -46,7 +46,7 @@ func (a *api) routes(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("POST /api/workspaces/{ws}/up", handleBody(func(r *http.Request, req upRequest) (any, error) {
 		return core.Up(a.work.ctx, contract.UpRequest{
-			Name: r.PathValue("ws"), Services: req.Services, Env: req.Env, Anyway: req.Anyway,
+			Name: r.PathValue("ws"), Services: req.Services, Deps: req.Deps, Env: req.Env, Anyway: req.Anyway,
 			AllowDomains: req.AllowDomains,
 		})
 	}))
@@ -325,6 +325,8 @@ func flag(r *http.Request, name string) bool {
 type upRequest struct {
 	Services []string                     `json:"services"`
 	Env      map[string]map[string]string `json:"env"`
+	// Deps answers for the services that one Services adds to the workspace needs.
+	Deps contract.Deps `json:"deps"`
 	// Anyway starts although the machine looks short for it, once the user agreed.
 	Anyway bool `json:"anyway"`
 	// AllowDomains adds the template's domains that this machine does not answer yet, once the user agreed.

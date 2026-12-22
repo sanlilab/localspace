@@ -4,6 +4,7 @@ import { StrictMode, type ReactNode } from "react"
 
 import { DomainsGuard } from "@/components/domains-guard"
 import { DownGuard } from "@/components/down-guard"
+import { NeedsGuard } from "@/components/needs-guard"
 import { StartGuard } from "@/components/start-guard"
 import { Toaster } from "@/components/ui/sonner"
 import { queryClient } from "@/lib/query-client"
@@ -18,7 +19,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
           <TooltipProvider>
             <StartGuard>
               <DomainsGuard>
-                <DownGuard>{children}</DownGuard>
+                <NeedsGuard>
+                  <DownGuard>{children}</DownGuard>
+                </NeedsGuard>
               </DomainsGuard>
             </StartGuard>
             <Toaster />

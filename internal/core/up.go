@@ -95,12 +95,7 @@ func (c *Core) upHeldWith(
 ) (contract.UpResult, error) {
 	row := h.row
 
-	l, err := c.load(ctx, row)
-	if err != nil {
-		return contract.UpResult{}, err
-	}
-
-	services, resources, err := selection(l.t, r.Services)
+	l, services, resources, err := c.loadFor(ctx, row, r, restarting != nil)
 	if err != nil {
 		return contract.UpResult{}, err
 	}
@@ -164,6 +159,7 @@ func (c *Core) upHeldWith(
 	c.remoteStates(ctx, row, l.remotes, true)
 
 	c.warnPackages(ctx, ru, ownServices(l, services))
+	warnAbsent(ru, ownServices(l, services))
 
 	c.runUnits(ctx, ru, ownServices(l, services), filterOwn(resources, l.resources))
 

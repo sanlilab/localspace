@@ -9,6 +9,20 @@ import (
 	"context"
 )
 
+const addWorkspaceService = `-- name: AddWorkspaceService :exec
+INSERT INTO workspace_services (workspace_id, service) VALUES (?, ?) ON CONFLICT DO NOTHING
+`
+
+type AddWorkspaceServiceParams struct {
+	WorkspaceID string
+	Service     string
+}
+
+func (q *Queries) AddWorkspaceService(ctx context.Context, arg AddWorkspaceServiceParams) error {
+	_, err := q.db.ExecContext(ctx, addWorkspaceService, arg.WorkspaceID, arg.Service)
+	return err
+}
+
 const deleteSources = `-- name: DeleteSources :exec
 DELETE FROM sources WHERE owner = ?
 `
@@ -353,6 +367,33 @@ func (q *Queries) ListSources(ctx context.Context, owner string) ([]Source, erro
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWorkspaceServices = `-- name: ListWorkspaceServices :many
+SELECT service FROM workspace_services WHERE workspace_id = ? ORDER BY service
+`
+
+func (q *Queries) ListWorkspaceServices(ctx context.Context, workspaceID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listWorkspaceServices, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var service string
+		if err := rows.Scan(&service); err != nil {
+			return nil, err
+		}
+		items = append(items, service)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

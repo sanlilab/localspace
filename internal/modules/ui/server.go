@@ -322,6 +322,9 @@ type errorBody struct {
 	// Domains is set when the refusal is a template's domains that this machine has not approved: the page asks
 	// the user and sends the request again with allowDomains.
 	Domains *contract.DomainsError `json:"domains,omitempty"`
+	// Needs is set when the refusal is services that a selected one needs: the page asks the user and sends the
+	// request again with deps.
+	Needs *contract.NeedsError `json:"needs,omitempty"`
 	// Forceable is true when the same request with force overrides the refusal; see [contract.Forceable]. The page
 	// offers force only then.
 	Forceable bool `json:"forceable,omitempty"`
@@ -351,5 +354,6 @@ func writeError(w http.ResponseWriter, err error, status int) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	domains, _ := errors.AsType[*contract.DomainsError](err)
-	_ = json.MarshalWrite(w, errorBody{Error: e, Domains: domains, Forceable: contract.IsForceable(err)})
+	needs, _ := errors.AsType[*contract.NeedsError](err)
+	_ = json.MarshalWrite(w, errorBody{Error: e, Domains: domains, Needs: needs, Forceable: contract.IsForceable(err)})
 }

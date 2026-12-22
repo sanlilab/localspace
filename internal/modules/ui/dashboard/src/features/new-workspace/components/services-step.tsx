@@ -1,6 +1,6 @@
 import { HomeIcon, InfoIcon, SearchXIcon } from "lucide-react"
 import { useState } from "react"
-import { Controller, useWatch, type Control } from "react-hook-form"
+import { Controller, useController, useWatch, type Control } from "react-hook-form"
 import { Skeleton } from "skullet/react"
 
 import type * as c from "@/types/api"
@@ -11,14 +11,17 @@ import { Toolbar, type FacetMenu } from "@/components/data-table/toolbar"
 import { EmptyState } from "@/components/empty-state"
 import { RepoAvatar } from "@/components/repo-avatar"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { UnitCell } from "@/components/unit-cell"
 import { FieldError } from "@/components/ui/field"
 import { Switch } from "@/components/ui/switch"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { ExternalParts } from "@/features/new-workspace/components/external-parts"
+import { NeedsAlert } from "@/features/new-workspace/components/needs-alert"
 import { UnitRemote } from "@/features/new-workspace/components/unit-remote"
 import { runsHere, type Form } from "@/features/new-workspace/utils/form"
+import { only, unmet, withNeeds } from "@/features/new-workspace/utils/selection"
 import { shareNotice, shareSummary, type Sharable } from "@/features/new-workspace/utils/sharing"
 
 interface ServicesStepProps {
@@ -31,20 +34,24 @@ interface ServicesStepProps {
 }
 
 /**
- * ServicesStep picks the code each repository runs, a branch or a checkout on disk, and then, for each service,
- * whether it shares a copy another workspace runs and where it runs. Every service of a repository runs from the
- * repository's branch.
+ * ServicesStep picks the services the workspace gets, whether each shares a copy another workspace runs and where it
+ * runs, and then the code each of their repositories runs, a branch or a checkout on disk. Every service of a
+ * repository runs from the repository's branch.
  */
 export function ServicesStep({ template, branches, loading, sharable, control }: ServicesStepProps) {
+  const omit = useWatch({ control, name: "omit" })
+
   return (
     <div className="flex flex-col gap-8">
       <section className="flex flex-col gap-3">
-        <StepHeading title="Sources">The branch of each repo. Services of one repo share it.</StepHeading>
-        <Sources template={template} branches={branches} loading={loading} control={control} />
+        <StepHeading title="Services">
+          Which services the workspace gets, which share a copy, and where each runs.
+        </StepHeading>
+        <Services template={template} sharable={sharable} control={control} />
       </section>
       <section className="flex flex-col gap-3">
-        <StepHeading title="Services">Which services share a copy, and where each runs.</StepHeading>
-        <Services template={template} sharable={sharable} control={control} />
+        <StepHeading title="Sources">The branch of each repo. Services of one repo share it.</StepHeading>
+        <Sources template={only(template, omit)} branches={branches} loading={loading} control={control} />
       </section>
       <ExternalParts template={template} control={control} />
     </div>
@@ -129,6 +136,12 @@ type ServicesProps = Pick<ServicesStepProps, "template" | "sharable" | "control"
  */
 function Services({ template, sharable, control }: ServicesProps) {
   const remote = useWatch({ control, name: "remote" })
+  const { field: omit } = useController({ control, name: "omit" })
+  // A name left from another template says nothing about this one.
+  const left = template.services.map((x) => x.name).filter((name) => omit.value.includes(name))
+  const here = (s: c.TemplateService) => runsHere({ remote }, s.name, s.defaultRemote)
+  const missing = unmet(template, left, here)
+  const completed = withNeeds(template, left, here)
   const [query, setQuery] = useState("")
   const [repo, setRepo] = useState<string>()
 
@@ -173,6 +186,15 @@ function Services({ template, sharable, control }: ServicesProps) {
         <Table>
           <TableHeader>
             <TableRow>
+              <TableHead className="w-0">
+                <Checkbox
+                  aria-label="Select all services"
+                  checked={left.length === 0 ? true : left.length < template.services.length ? "indeterminate" : false}
+                  onCheckedChange={(all) => {
+                    omit.onChange(all === true ? [] : template.services.map((s) => s.name))
+                  }}
+                />
+              </TableHead>
               <TableHead>Service</TableHead>
               <TableHead>Repo</TableHead>
               <TableHead>Sharing</TableHead>
@@ -181,29 +203,77 @@ function Services({ template, sharable, control }: ServicesProps) {
           </TableHeader>
           <TableBody>
             {paged.rows.map((s) => (
-              <TableRow key={s.name} className="hover:bg-transparent">
-                <TableCell className="align-top">
-                  <UnitCell framework={s.framework} run={s.run} name={s.name} />
-                </TableCell>
-                <TableCell className="align-top text-muted-foreground">{s.repo}</TableCell>
-                <TableCell className="align-top">
-                  <ShareCell
-                    service={s}
-                    offer={sharable.find((o) => o.service.name === s.name)}
-                    control={control}
-                    elsewhere={!runsHere({ remote }, s.name, s.defaultRemote)}
-                  />
-                </TableCell>
-                <TableCell className="align-top">
-                  <Runs service={s} control={control} />
-                </TableCell>
-              </TableRow>
+              <ServiceRow
+                key={s.name}
+                service={s}
+                offer={sharable.find((o) => o.service.name === s.name)}
+                control={control}
+                elsewhere={!here(s)}
+                selected={!left.includes(s.name)}
+                onSelect={(on) => {
+                  omit.onChange(on ? left.filter((name) => name !== s.name) : [...left, s.name])
+                }}
+              />
             ))}
           </TableBody>
         </Table>
       )}
       <Pager {...paged.pager} noun="services" className="px-2" />
+      {left.length === template.services.length && left.length > 0 && (
+        <p className="text-sm text-destructive">Select at least one service.</p>
+      )}
+      {missing.length > 0 && (
+        <NeedsAlert
+          unmet={missing}
+          add={left.filter((s) => !completed.includes(s))}
+          onAdd={() => {
+            omit.onChange(completed)
+          }}
+        />
+      )}
     </>
+  )
+}
+
+interface ServiceRowProps extends ShareCellProps {
+  selected: boolean
+  onSelect: (selected: boolean) => void
+}
+
+/** ServiceRow is a service with whether the workspace gets it, and when it does, how it is shared and where it runs. */
+function ServiceRow({ selected, onSelect, ...share }: ServiceRowProps) {
+  const s = share.service
+
+  return (
+    <TableRow className="hover:bg-transparent">
+      <TableCell className="align-top">
+        <Checkbox
+          aria-label={`Select ${s.name}`}
+          checked={selected}
+          onCheckedChange={(on) => {
+            onSelect(on === true)
+          }}
+        />
+      </TableCell>
+      <TableCell className="align-top">
+        <UnitCell framework={s.framework} run={s.run} name={s.name} />
+      </TableCell>
+      <TableCell className="align-top text-muted-foreground">{s.repo}</TableCell>
+      {selected ? (
+        <>
+          <TableCell className="align-top">
+            <ShareCell {...share} />
+          </TableCell>
+          <TableCell className="align-top">
+            <Runs service={s} control={share.control} />
+          </TableCell>
+        </>
+      ) : (
+        <TableCell colSpan={2} className="align-top text-muted-foreground">
+          Not in the workspace
+        </TableCell>
+      )}
+    </TableRow>
   )
 }
 

@@ -349,12 +349,18 @@ func (c *Core) StartNeed(ctx context.Context, r contract.UpRequest) (contract.St
 		return contract.StartNeed{}, err
 	}
 
-	services, resources, err := selection(l.t, r.Services)
+	// What a service the workspace does not have yet takes is not known before it is added.
+	named := lo.Without(r.Services, absent(l.base, l.full)...)
+	if len(named) == 0 && len(r.Services) > 0 {
+		return contract.StartNeed{Workspace: l.row.Name, Template: l.row.Template}, nil
+	}
+
+	services, resources, err := selection(l.t, named)
 	if err != nil {
 		return contract.StartNeed{}, err
 	}
 
-	return c.startNeed(ctx, l, r.Services, services, resources)
+	return c.startNeed(ctx, l, named, services, resources)
 }
 
 // startNeed is what starting services and resources of l takes on average: the memory of its own units that do

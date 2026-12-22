@@ -47,6 +47,8 @@ type servicesArg struct {
 type upArg struct {
 	servicesArg
 
+	Deps contract.Deps `json:"deps,omitempty" jsonschema:"for a service that services adds to the workspace and that needs others: with adds them, without goes on without them"`
+
 	Anyway bool `json:"anyway,omitempty" jsonschema:"start although this machine has less free memory or disk than the workspace uses on average; only after the user agreed"`
 }
 
@@ -90,9 +92,11 @@ type guideArg struct {
 }
 
 type newArg struct {
-	Name     string            `json:"name"            jsonschema:"the new workspace's name"`
-	Template string            `json:"template"        jsonschema:"the template it comes from"`
-	Picks    map[string]string `json:"picks,omitempty" jsonschema:"a branch or a checkout path per service or repository, or remote:<name> or a URL for a service or resource that runs elsewhere; for an external part also workspace:<name> or auto; the template's default for the rest"`
+	Name     string            `json:"name"               jsonschema:"the new workspace's name"`
+	Template string            `json:"template"           jsonschema:"the template it comes from"`
+	Services []string          `json:"services,omitempty" jsonschema:"only these services of the template and their repositories; all when empty; up adds another one later"`
+	Deps     contract.Deps     `json:"deps,omitempty"     jsonschema:"for services that the selected ones need: with adds them, without goes on without them; omit it to be told which they are"`
+	Picks    map[string]string `json:"picks,omitempty"    jsonschema:"a branch or a checkout path per service or repository, or remote:<name> or a URL for a service or resource that runs elsewhere; for an external part also workspace:<name> or auto; the template's default for the rest"`
 	// Attrs are attributes of the remotes that picks choose, by service or resource.
 	Attrs     map[string]map[string]string  `json:"attrs,omitempty"     jsonschema:"attributes for the remote of a service or resource, by name: {booking: {api_key: ...}}; a value can be \"${secret:path}\""`
 	Match     string                        `json:"match,omitempty"     jsonschema:"take the one branch of each repository that has this word in its name, and use the word as the context"`
@@ -108,6 +112,7 @@ type setArg struct {
 	Picks     map[string]string `json:"picks,omitempty" jsonschema:"a branch or a checkout path per service or repository to switch, or remote:<name> or a URL to run a service or resource on a remote; for an external part also workspace:<name>, or auto to go back to the order of its sources"`
 	// Attrs are attributes of the remotes that picks choose, by service or resource.
 	Attrs map[string]map[string]string `json:"attrs,omitempty" jsonschema:"attributes for the remote of a service or resource, by name: {booking: {api_key: ...}}; a value can be \"${secret:path}\""`
+	Deps  contract.Deps                `json:"deps,omitempty"  jsonschema:"for services that a service picks adds to the workspace needs: with adds them, without goes on without them"`
 	// Context is the new development context; an empty string clears it.
 	Context *string `json:"context,omitempty" jsonschema:"set the development context of the workspace, such as a ticket key; an empty string clears it"`
 }
@@ -187,9 +192,11 @@ func builtins(i do.Injector) []contract.Tool {
 				"to a remote, keeping its data, and restart what ran from them. Refuses while a worktree it would "+
 				"replace holds unsaved work.",
 			func(ctx context.Context, c contract.Core, a setArg) (contract.SetResult, error) {
-				return c.Set(ctx, contract.SetRequest{
-					Name: a.Workspace, Picks: a.Picks, Attrs: a.Attrs, Context: a.Context,
+				res, err := c.Set(ctx, contract.SetRequest{
+					Name: a.Workspace, Picks: a.Picks, Attrs: a.Attrs, Context: a.Context, Deps: a.Deps,
 				})
+
+				return res, askUserDeps(err)
 			}),
 		tool(i, "remove_workspace", contract.ToolDestroys,
 			"Stop a workspace, drop its resources and worktrees and forget it. Refuses, removing nothing, while a "+
@@ -388,17 +395,17 @@ func readGuide(_ context.Context, _ contract.Core, a guideArg) (markdown, error)
 func newWorkspace(ctx context.Context, c contract.Core, a newArg) (contract.Workspace, error) {
 	ws, err := c.New(ctx, contract.NewRequest{
 		Name: a.Name, Template: a.Template, Picks: a.Picks, Attrs: a.Attrs, Match: a.Match, Context: a.Context,
-		Env:   a.Env,
+		Env: a.Env, Services: a.Services, Deps: a.Deps,
 		Share: a.Share, Own: a.Own, Isolation: a.Isolation,
 	})
 
-	return ws, askUserDomains(err)
+	return ws, askUserDeps(askUserDomains(err))
 }
 
 func up(ctx context.Context, c contract.Core, a upArg) (contract.UpResult, error) {
 	res, err := atWorkspace(ctx, c, a.findArg, true, func(ctx context.Context, name string) (contract.UpResult, error) {
 		return c.Up(ctx, contract.UpRequest{
-			Name: name, Services: a.Services, Anyway: a.Anyway, Progress: upProgress(ctx),
+			Name: name, Services: a.Services, Deps: a.Deps, Anyway: a.Anyway, Progress: upProgress(ctx),
 		})
 	})
 	if short, ok := errors.AsType[*contract.ShortError](err); ok {
@@ -407,7 +414,7 @@ func up(ctx context.Context, c contract.Core, a upArg) (contract.UpResult, error
 			short.Need.Reason)
 	}
 
-	return res, askUserDomains(err)
+	return res, askUserDeps(askUserDomains(err))
 }
 
 // askUserDomains turns the refusal of a template's unapproved domains into one that tells the agent to ask the user.
@@ -424,6 +431,19 @@ func askUserDomains(err error) error {
 		"template %s wants localspace to answer %s on this machine. Ask the user whether to add it. "+
 			"Do not add it yourself: the user adds it with lo proxy dns add %s, or in the dashboard, and then you call again",
 		d.Template, list, strings.Join(d.Domains, " "))
+}
+
+// askUserDeps turns the refusal of a selection whose services need others into one that names the two answers.
+func askUserDeps(err error) error {
+	needs, ok := errors.AsType[*contract.NeedsError](err)
+	if !ok {
+		return err
+	}
+
+	return contract.Errorf(contract.Conflict,
+		"%s, which the workspace does not have. Call again with deps: with to add %s, or deps: without to go on "+
+			"without; ask the user when the task does not say which",
+		needs.Reason(), strings.Join(needs.Add, " and "))
 }
 
 func down(ctx context.Context, c contract.Core, a downArg) (contract.Workspace, error) {

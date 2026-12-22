@@ -155,3 +155,8 @@ type Workspace struct {
 	UpdatedAt    string
 	Context      string
 }
+
+type WorkspaceService struct {
+	WorkspaceID string
+	Service     string
+}

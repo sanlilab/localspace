@@ -34,6 +34,10 @@ Each `--force` deletes or breaks something. Run it only after the user agrees.
 - To use a template, run `lo new <name> --template <t> <service>=<your-branch>`, then `lo up <name>`. To select the
   branch of each repo with one word, use `--match <word>`. `lo new` also takes `--env`, `--share`, `--own` and
   `--isolation`. See `lo new --help`.
+- To get only some services of a large template, add `--service <name>` for each to `lo new`. `lo ls <ws>` shows the
+  others as `not added`. `lo up <ws> --service <name>` adds one later and starts it, and `lo set <ws> <name>=<branch>`
+  adds it on a branch. If a service needs one that the workspace does not have, `lo` refuses with `conflict` and names
+  it. Run the command again with `--with-deps` to add it too, or with `--no-deps` to go on without it.
 - A workspace can have a development context, such as a ticket key. `lo ls --json` shows it as `context`. `lo new
 --context <name>` sets it, and `--match <word>` sets it to the word. `lo set <name> --context <name>` changes it, and
   an empty name clears it. A part with a source `context: same` reaches the workspace of the other template that has

@@ -19,9 +19,11 @@ import (
 // A shared instance is loaded the same way, with its own ID as the owner of its units.
 type loaded struct {
 	row db.Workspace
-	// base is the template as written; t is base with each service's run, command and setup as its unit records
+	// base is the template as written, with only the services that the workspace has; t is base with each service's run, command and setup as its unit records
 	// them.
-	base      template.Template
+	base template.Template
+	// full is base with the services that the workspace does not have too.
+	full      template.Template
 	t         template.Template
 	units     map[string]db.Unit
 	resources map[string]db.Resource
@@ -97,13 +99,13 @@ func (l *loaded) repoOf(s template.Service) string {
 
 // load reads a workspace and its template, refusing a template that no longer validates.
 func (c *Core) load(ctx context.Context, row db.Workspace) (*loaded, error) {
-	t, err := c.loadTemplate(row.TemplateDir, row.TemplateFile, modeOf(row))
+	t, full, err := c.rowTemplate(ctx, row)
 	if err != nil {
 		return nil, err
 	}
 
 	l := &loaded{
-		row: row, base: t, t: t, units: map[string]db.Unit{}, resources: map[string]db.Resource{},
+		row: row, base: t, t: t, full: full, units: map[string]db.Unit{}, resources: map[string]db.Resource{},
 		overrides: map[string]map[string]string{}, consumer: row.ID, shared: map[string]sharedPart{},
 	}
 

@@ -166,6 +166,17 @@ export interface PlannedPort {
   busyBy?: string;
 }
 /**
+ * Stopped is what [Core.Stop] stopped, and the dashboard that `lo stop` stopped first.
+ */
+export interface Stopped {
+  dashboard: boolean;
+  supervisor: boolean;
+  workspaces: string[];
+  checkout: Held;
+  proxy: boolean;
+  dns: boolean;
+}
+/**
  * ProxyRestart is what `lo proxy restart` left running.
  */
 export interface ProxyRestart {
@@ -190,6 +201,10 @@ export interface SetRequest {
    * NewRequest.
    */
   picks: { [key: string]: string};
+  /**
+   * Deps decides about the services that one Picks adds to the workspace needs and the workspace does not have.
+   */
+  deps?: Deps;
   /**
    * Attrs map a service or resource that runs elsewhere to attributes of its remote for this workspace, which
    * replace the template's.
@@ -217,6 +232,15 @@ export interface SetResult {
 export interface NewRequest {
   name: string;
   template: string;
+  /**
+   * Services are the services of the template that the workspace has; empty means all. One that Picks, Share or
+   * Own names is selected too.
+   */
+  services?: string[];
+  /**
+   * Deps decides about the services that the selected ones need and that are not selected.
+   */
+  deps?: Deps;
   /**
    * Picks map a service or repo to a branch or a checkout path, and a service or resource to the remote it uses:
    * remote:<name> for one the template lists, or a URL.
@@ -258,8 +282,13 @@ export interface UpRequest {
   name: string;
   /**
    * Services restricts the start to these services and what they reference; empty means all.
+   * One the workspace does not have yet is added to it.
    */
   services: string[];
+  /**
+   * Deps decides about the services that an added one needs and the workspace does not have.
+   */
+  deps?: Deps;
   /**
    * Env maps a service to variables that override its env for this run.
    */
@@ -1000,6 +1029,14 @@ export interface MCPTool {
   plugin?: string;
   effect?: ToolEffect;
 }
+/**
+ * DashboardService is the injector name of the [Dashboard] the ui module provides.
+ */
+export const DashboardService = "ui";
+/**
+ * Dashboard is the web dashboard's server, `lo ui serve`, as other modules reach it.
+ */
+export type Dashboard = any;
 
 //////////
 // source: resource.go
@@ -1131,6 +1168,44 @@ export type ProxyRemover = any;
 export interface CATrust {
   path: string;
   command: string;
+}
+
+//////////
+// source: selection.go
+
+/**
+ * Deps is what a request that selects services does about the services they need and the workspace would not have.
+ */
+export type Deps = string;
+/**
+ * DepsAsk refuses the request with a [NeedsError], for the person who made it to answer.
+ */
+export const DepsAsk: Deps = "";
+/**
+ * DepsWith adds the needed services too.
+ */
+export const DepsWith: Deps = "with";
+/**
+ * DepsWithout leaves them out: the variables that read them are not set, and nothing waits for them.
+ */
+export const DepsWithout: Deps = "without";
+/**
+ * ServiceNeeds is a selected service and the services it needs that are not selected.
+ */
+export interface ServiceNeeds {
+  service: string;
+  needs: string[];
+}
+/**
+ * NeedsError is the refusal of a selection whose services need others: [DepsWith] adds them, and [DepsWithout]
+ * goes on without them.
+ */
+export interface NeedsError {
+  services: ServiceNeeds[];
+  /**
+   * Add are all the services that [DepsWith] adds, those that the needed ones need included.
+   */
+  add: string[];
 }
 
 //////////
@@ -1637,6 +1712,10 @@ export interface TemplateService {
    */
   attrs?: string[];
   /**
+   * Needs are the other services that the service depends on or reads in its env.
+   */
+  needs?: string[];
+  /**
    * Restart and Health are the template's rules with the defaults filled in; nil when it sets none.
    */
   restart?: TemplateRestart;
@@ -2052,6 +2131,10 @@ export interface Workspace {
   context?: string;
   sources: Source[];
   services: ServiceState[];
+  /**
+   * Absent are the services of the template that the workspace does not have, because lo new selected others.
+   */
+  absent?: string[];
   resources: ResourceState[];
   /**
    * External are what the services use from outside the workspace, such as a third party's sandbox API.
@@ -2453,6 +2536,10 @@ export const EventWorkspaceCreated = "workspace.created";
  * Event types.
  */
 export const EventRemoteChanged = "remote.changed";
+/**
+ * Event types.
+ */
+export const EventServicesAdded = "services.added";
 /**
  * Event types.
  */

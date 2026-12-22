@@ -47,6 +47,19 @@ func (c *Core) Set(ctx context.Context, r contract.SetRequest) (contract.SetResu
 		return contract.SetResult{}, err
 	}
 
+	had := len(l.base.Services)
+
+	if _, err = c.include(ctx, l, slices.Collect(maps.Keys(r.Picks)), r.Picks, r.Deps); err != nil {
+		return contract.SetResult{}, err
+	}
+
+	// What joined the workspace is listed at once, stopped.
+	if len(l.base.Services) > had {
+		if err = c.syncUnits(ctx, l); err != nil {
+			return contract.SetResult{}, err
+		}
+	}
+
 	return c.switchSources(ctx, c.lifecycle(h), l, r)
 }
 

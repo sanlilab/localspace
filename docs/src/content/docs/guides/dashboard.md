@@ -89,14 +89,16 @@ The **Workspace** step has these fields:
 
 ### Select the code of the services
 
-The **Services** step decides which code each service runs and where. It has two tables, and a third table when the template has external parts.
-
-The **Sources** table has a row for each repository, with the branch that its services run from. All the services of a repository use the same branch. To change the branch, open the list in the **Branch** column. The list shows the default branch first, then the other branches of the repository that git knows. You can also type the name of another branch, or the path of a checkout to run as it is. A path starts with `/`, `~/`, `./`, or `../`.
+The **Services** step decides which services the workspace gets, which code each service runs, and where. It has two tables, and a third table when the template has external parts.
 
 The **Services** table has a row for each service. A search field and a **Repo** filter narrow the rows. Each row has these columns:
 
 - **Sharing**: a **Share** switch when another workspace already runs the service on the same branch and the template marks the service as shareable. The switch also appears when the template shares the service by default. The text below the switch says who runs the service. Other services show **Own copy**, and a service that runs on a remote shows **Runs elsewhere**. See [Shared services](/localspace/guides/shared-services/).
 - **Runs**: where the service runs. A service without a remote in the template shows **Local**. For a service with remotes, select **Local**, a remote of the template, or **Remote URL**. See [Select in the dashboard](/localspace/guides/remote-services/#select-in-the-dashboard).
+
+To leave a service out of the workspace, clear its checkbox. If a selected service needs a service that you left out, a message below the table shows it. To select the missing services, click **Add** in the message. To continue without them, click **Next**. The page of the workspace lists the services that you left out under **Not in this workspace**. To add and start one, click its name. See [Create a workspace with some of the services](/localspace/guides/branches/#create-a-workspace-with-some-of-the-services).
+
+The **Sources** table has a row for each repository, with the branch that its services run from. All the services of a repository use the same branch. To change the branch, open the list in the **Branch** column. The list shows the default branch first, then the other branches of the repository that git knows. You can also type the name of another branch, or the path of a checkout to run as it is. A path starts with `/`, `~/`, `./`, or `../`.
 
 The **External** table has a row for each external part of the template that has sources. The **Reaches** column selects what the part reaches:
 

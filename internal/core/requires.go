@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/samber/lo"
+
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/discover"
 	"github.com/sanlilab/localspace/internal/core/require"
@@ -60,6 +62,11 @@ func (c *Core) checkRestart(ctx context.Context, row db.Workspace, services []st
 	l, err := c.load(ctx, row)
 	if err != nil {
 		return err
+	}
+
+	if left := lo.Intersect(services, absent(l.base, l.full)); len(left) > 0 {
+		return contract.Errorf(contract.NotFound, "workspace %s does not have %s; lo up %s --service %s adds it",
+			row.Name, left[0], row.Name, left[0])
 	}
 
 	names, _, err := selection(l.t, services)

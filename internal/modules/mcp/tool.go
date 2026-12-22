@@ -14,12 +14,18 @@ import (
 	"github.com/sanlilab/localspace/internal/guide"
 )
 
+// typeString is the JSON schema type of the enums.
+const typeString = "string"
+
 // enums are the schemas of the string types that take only some values, which a client then offers.
 func enums() map[reflect.Type]*jsonschema.Schema {
 	return map[reflect.Type]*jsonschema.Schema{
-		reflect.TypeFor[guideTopic](): {Type: "string", Enum: []any{"", guide.TopicTemplate}},
+		reflect.TypeFor[contract.Deps](): {
+			Type: typeString, Enum: []any{"", string(contract.DepsWith), string(contract.DepsWithout)},
+		},
+		reflect.TypeFor[guideTopic](): {Type: typeString, Enum: []any{"", guide.TopicTemplate}},
 		reflect.TypeFor[contract.Isolation](): {
-			Type: "string", Enum: []any{string(contract.Instance), string(contract.Database)},
+			Type: typeString, Enum: []any{string(contract.Instance), string(contract.Database)},
 		},
 	}
 }
