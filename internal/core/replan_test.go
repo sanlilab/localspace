@@ -73,7 +73,8 @@ services:
 	}
 
 	if want := []string{
-		"booking runs with other values than its template gives it now: setup; lo restart booking applies them",
+		"booking runs with other values than its template gives it now: setup; " +
+			"lo restart shop-a --service booking applies them",
 	}; !slices.Equal(
 		up.Warnings, want) ||
 		setupOf() != "true" {
