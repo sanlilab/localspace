@@ -85,6 +85,8 @@ The status is `unknown` if the store fails. The command exits with 0 only if the
 
 To check everything else that a workspace needs too, such as programs and repositories, use `lo new --dry-run`. See [Check a template before you use it](/localspace/guides/templates/#check-a-template-before-you-use-it).
 
+A running service keeps the value of a secret that it started with. After you change a secret, run `lo restart <workspace> --changed` to restart the services that read it. See [Restart only what changed](/localspace/guides/debug/#restart-only-what-changed).
+
 ## Masked values
 
 localspace masks secrets in its output. A variable is secret if its value in the template contains a `${secret:...}` reference.

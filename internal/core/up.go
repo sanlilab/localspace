@@ -83,6 +83,8 @@ type startOptions struct {
 	installed map[string]bool
 	// rebuild names services whose images are built again without the cache.
 	rebuild map[string]bool
+	// only starts the services that the request names and not those they depend on.
+	only bool
 }
 
 // upHeldWith is [Core.upHeld] with opts.
@@ -98,6 +100,10 @@ func (c *Core) upHeldWith(
 	l, services, resources, err := c.loadFor(ctx, row, r, restarting != nil)
 	if err != nil {
 		return contract.UpResult{}, err
+	}
+
+	if opts.only {
+		services = r.Services
 	}
 
 	// A restart starts again what it stopped, which asks nothing new of this machine.
@@ -205,7 +211,7 @@ func (c *Core) restartHeldWith(
 	row := h.row
 
 	// Before anything stops: a restart that cannot start again leaves the service running.
-	if err := c.checkRestart(ctx, row, r.Services); err != nil {
+	if err := c.checkRestart(ctx, row, r.Services, opts.only); err != nil {
 		return contract.UpResult{}, err
 	}
 

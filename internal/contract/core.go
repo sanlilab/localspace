@@ -60,6 +60,10 @@ type Core interface {
 	// Restart stops and starts again r.Services of workspace r.Name, every unit when none are named, holding the
 	// workspace throughout; the units it stops read restarting until they are ready again or fail.
 	Restart(ctx context.Context, r UpRequest) (UpResult, error)
+	// RestartChanged restarts the running services of workspace name that have Changes, and no others. A stopped one
+	// stays stopped, also when a changed one depends on it. One that could not start again now keeps running, with a
+	// warning.
+	RestartChanged(ctx context.Context, name string, progress func(Event)) (UpResult, error)
 	// Logs sends the lines of units' logs to emit, all units when none are named; follow keeps reading.
 	Logs(ctx context.Context, name string, units []string, follow bool, emit func(LogLine) error) error
 	// WorkspaceAt is the worktree-mode workspace of the git worktree that dir is in, recorded first when create
@@ -368,6 +372,8 @@ type UpResult struct {
 	Workspace Workspace `json:"workspace"`
 	Failed    []string  `json:"failed"`
 	Warnings  []string  `json:"warnings,omitempty"`
+	// Restarted are the changed services that `lo restart --changed` restarted. Other starts leave it out.
+	Restarted []string `json:"restarted,omitzero"`
 }
 
 // Failure reports failed units, so `lo up` exits non-zero after printing the workspace.

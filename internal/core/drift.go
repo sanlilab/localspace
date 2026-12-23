@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -235,4 +236,68 @@ func (c *Core) markChanges(ctx context.Context, row db.Workspace, units []db.Uni
 			ws.Services[i].Changes = c.changesOf(ctx, l, u)
 		}
 	}
+}
+
+// RestartChanged implements [contract.Core].
+func (c *Core) RestartChanged(
+	ctx context.Context,
+	name string,
+	progress func(contract.Event),
+) (contract.UpResult, error) {
+	h, err := c.hold(ctx, name)
+	if err != nil {
+		return contract.UpResult{}, err
+	}
+	defer h.release()
+
+	// A view shows no changes when the template does not load, so that refuses here.
+	l, err := c.load(ctx, h.row)
+	if err != nil {
+		return contract.UpResult{}, err
+	}
+
+	ws, err := c.view(ctx, h.row)
+	if err != nil {
+		return contract.UpResult{}, err
+	}
+
+	changed, warnings := c.changedServices(ctx, l, ws)
+	if len(changed) == 0 {
+		return contract.UpResult{Workspace: ws, Failed: []string{}, Warnings: warnings, Restarted: changed}, nil
+	}
+
+	r := contract.UpRequest{Name: name, Services: changed, Progress: progress}
+
+	res, err := c.restartHeldWith(ctx, h, r, startOptions{only: true})
+	if err != nil {
+		return contract.UpResult{}, err
+	}
+
+	res.Restarted, res.Warnings = changed, append(warnings, res.Warnings...)
+
+	return res, nil
+}
+
+// changedServices are the services of ws, the view of l, that have changes and can start again now, and a warning
+// for each that cannot: its env refers to something that is gone, such as the service of a stopped workspace.
+func (c *Core) changedServices(ctx context.Context, l *loaded, ws contract.Workspace) ([]string, []string) {
+	changed := []string{}
+
+	var warnings []string
+
+	for _, s := range ws.Services {
+		if len(s.Changes) == 0 {
+			continue
+		}
+
+		if _, _, err := c.describe(ctx, &run{l: l, paths: map[string]string{}}, s.Name, nil); err != nil {
+			warnings = append(warnings, fmt.Sprintf("%s keeps running with its earlier values: %v", s.Name, err))
+
+			continue
+		}
+
+		changed = append(changed, s.Name)
+	}
+
+	return changed, warnings
 }

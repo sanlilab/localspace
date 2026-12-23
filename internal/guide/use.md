@@ -70,7 +70,7 @@ Each `--force` deletes or breaks something. Run it only after the user agrees.
   `<part>=auto`, that workspace keeps running. If no service uses it, run `lo down` on it.
 - A service with `changes` started with other values than its template gives it now. A change with the field
   `external.<part>` is a part that now resolves to a different source. Run `lo diff <ws>` to see the values. Run
-  `lo restart <ws> --service <name>` to apply them.
+  `lo restart <ws> --changed` to restart only the services with changes. A stopped service stays stopped.
 - A service with `users` is in use by services of other workspaces.
 
 ## Run, read, test

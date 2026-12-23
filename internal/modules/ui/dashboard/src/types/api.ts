@@ -316,6 +316,10 @@ export interface UpResult {
   workspace: Workspace;
   failed: string[];
   warnings?: string[];
+  /**
+   * Restarted are the changed services that `lo restart --changed` restarted. Other starts leave it out.
+   */
+  restarted?: string[];
 }
 
 //////////

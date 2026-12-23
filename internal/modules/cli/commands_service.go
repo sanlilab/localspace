@@ -85,24 +85,41 @@ func commitCommand(i do.Injector) *cobra.Command {
 
 // restartCommand is `lo restart`: down, then up, of a workspace or some of its services.
 func restartCommand(i do.Injector) *cobra.Command {
-	var services []string
+	var (
+		services []string
+		changed  bool
+	)
 
 	cmd := &cobra.Command{
 		Use:               "restart <workspace>",
 		ValidArgsFunction: completeArgs(i),
 		Short:             "Stop and start the units of a workspace, or only the named services, and make new containers",
-		Args:              cobra.ExactArgs(1),
+		Long: "Stop and start the units of a workspace, or only the named services, and make new containers.\n\n" +
+			"With --changed, restart only the running services that lo diff lists: their template, secrets or external parts " +
+			"changed after they started. A change in the code of a service does not count. A stopped service stays stopped. " +
+			"A service that cannot start again now keeps running, and a warning tells the reason.",
+		Args: cobra.ExactArgs(1),
 		RunE: kernel.Handle(
 			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (contract.UpResult, error) {
-				return c.Restart(cmd.Context(), contract.UpRequest{
-					Name: args[0], Services: services,
-					Progress: func(ev contract.Event) {
-						_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s %s %s\n", ev.Type, ev.Unit, ev.Message)
-					},
-				})
+				progress := func(ev contract.Event) {
+					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s %s %s\n", ev.Type, ev.Unit, ev.Message)
+				}
+
+				if changed {
+					return c.RestartChanged(cmd.Context(), args[0], progress)
+				}
+
+				return c.Restart(
+					cmd.Context(),
+					contract.UpRequest{Name: args[0], Services: services, Progress: progress},
+				)
 			}),
 			func(w io.Writer, r contract.UpResult) error {
 				writeWarnings(w, r.Warnings)
+
+				if changed && len(r.Restarted) == 0 && len(r.Warnings) == 0 {
+					return writeNoChanges(w, r.Workspace.Name)
+				}
 
 				return writeWorkspace(w, r.Workspace)
 			},
@@ -111,6 +128,9 @@ func restartCommand(i do.Injector) *cobra.Command {
 
 	cmd.Flags().StringSliceVar(&services, "service", nil,
 		"restart only these `service`s, and start the services in their depends_on that are stopped")
+	cmd.Flags().
+		BoolVar(&changed, "changed", false, "restart only the running services that changed, which lo diff lists")
+	cmd.MarkFlagsMutuallyExclusive("service", "changed")
 
 	return cmd
 }

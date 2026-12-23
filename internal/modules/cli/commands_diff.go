@@ -71,9 +71,7 @@ func diffOf(ws contract.Workspace, names []string) (diffReport, error) {
 
 func writeDiff(w io.Writer, r diffReport) error {
 	if len(r.Services) == 0 {
-		_, err := fmt.Fprintf(w, "No running service of %s differs from its template.\n", r.Workspace)
-
-		return err
+		return writeNoChanges(w, r.Workspace)
 	}
 
 	names := make([]string, 0, len(r.Services))
@@ -93,6 +91,12 @@ func writeDiff(w io.Writer, r diffReport) error {
 	}
 
 	_, err := fmt.Fprintf(w, "\nA restart changes: %s\n", strings.Join(names, ", "))
+
+	return err
+}
+
+func writeNoChanges(w io.Writer, workspace string) error {
+	_, err := fmt.Fprintf(w, "No running service of %s differs from its template.\n", workspace)
 
 	return err
 }
