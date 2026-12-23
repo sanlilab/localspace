@@ -1,12 +1,15 @@
 package core_test
 
 import (
+	"io"
 	"io/fs"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/samber/do/v2"
 
@@ -225,5 +228,44 @@ func TestPlanChecksTheNameWhenItHasOne(t *testing.T) {
 	r.Name = "not a name!"
 	if _, err = c.Plan(t.Context(), r); err == nil {
 		t.Error("an invalid name must be refused as lo new does")
+	}
+}
+
+// An origin that takes the connection and never answers is a problem of its repository, and nothing goes on asking it.
+func TestPlanDoesNotWaitForAnOriginThatDoesNotAnswer(t *testing.T) {
+	t.Parallel()
+
+	silent, err := net.ListenTCP("tcp", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = silent.Close() })
+
+	url := "http://" + silent.Addr().String() + "/payment.git"
+	c := newCore(t, withProcessEngine(), "shopping", `
+defaults: {ref: develop}
+repos: {payment: {url: "`+url+`"}}
+services: {payment: {repo: payment, run: process, command: "true"}}
+`)
+	c.SetOriginWait(time.Second)
+
+	p, err := c.Plan(t.Context(), contract.NewRequest{Template: "shopping"})
+	if want := []string{"repo payment: " + url + " does not answer"}; err != nil || !slices.Equal(p.Problems, want) {
+		t.Fatalf("problems %q, %v; want %q", p.Problems, err, want)
+	}
+
+	deadline := time.Now().Add(5 * time.Second)
+	_ = silent.SetDeadline(deadline)
+
+	conn, err := silent.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_ = conn.SetReadDeadline(deadline)
+
+	if _, err = io.Copy(io.Discard, conn); err != nil {
+		t.Errorf("a program of git still waits for origin: %v", err)
 	}
 }

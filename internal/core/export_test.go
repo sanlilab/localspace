@@ -9,6 +9,10 @@ import (
 // does not answer.
 func (c *Core) SetRemoteWait(d time.Duration) { c.remoteWait = d }
 
+// SetOriginWait makes a plan wait that long for the origins of its repositories, for a test that has one that does
+// not answer.
+func (c *Core) SetOriginWait(d time.Duration) { c.originWait = d }
+
 // NewSupervisor returns a function that makes the supervisor look at every workspace once and waits until each look
 // has ended, for a test that drives the supervisor by hand.
 func (c *Core) NewSupervisor() func(context.Context) {

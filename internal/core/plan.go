@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/samber/lo"
 
@@ -20,6 +21,13 @@ import (
 	"github.com/sanlilab/localspace/internal/core/template"
 )
 
+const (
+	// unnamed is what a message calls a workspace that is only planned and has no name yet.
+	unnamed = "the new workspace"
+	// originWait is how long a plan waits for the origins of the repositories to tell their branches.
+	originWait = 10 * time.Second
+)
+
 // Plan implements [contract.Core].
 func (c *Core) Plan(ctx context.Context, r contract.NewRequest) (contract.Plan, error) {
 	devContext := cmp.Or(r.Context, r.Match)
@@ -27,12 +35,7 @@ func (c *Core) Plan(ctx context.Context, r contract.NewRequest) (contract.Plan, 
 		return contract.Plan{}, err
 	}
 
-	dir, err := c.findTemplate(r.Template)
-	if err != nil {
-		return contract.Plan{}, err
-	}
-
-	full, err := c.loadTemplate(dir, filepath.Join(dir, template.FileName), template.TemplateMode)
+	dir, full, err := c.templateNamed(r.Template)
 	if err != nil {
 		return contract.Plan{}, err
 	}
@@ -50,7 +53,7 @@ func (c *Core) Plan(ctx context.Context, r contract.NewRequest) (contract.Plan, 
 	p.domains(full)
 
 	p.row = db.Workspace{
-		Name: cmp.Or(r.Name, "the new workspace"), Template: r.Template, TemplateDir: dir, Context: devContext,
+		Name: cmp.Or(r.Name, unnamed), Template: r.Template, TemplateDir: dir, Context: devContext,
 	}
 
 	if err = p.repos(ctx); err != nil {
@@ -154,7 +157,10 @@ func (p *planner) domains(t template.Template) {
 func (p *planner) repos(ctx context.Context) error {
 	t := p.d.t
 
-	planned, err := source.Plan(ctx, subset(t, p.d.here, nil), t.PackageRepos(p.d.here), p.d.placed.refs, p.r.Match)
+	asking, cancel := context.WithTimeout(ctx, p.c.originWait)
+	defer cancel()
+
+	planned, err := source.Plan(asking, subset(t, p.d.here, nil), t.PackageRepos(p.d.here), p.d.placed.refs, p.r.Match)
 	if err != nil {
 		return err
 	}

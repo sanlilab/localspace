@@ -50,14 +50,24 @@ func (e *gitError) Error() string {
 }
 
 // run returns git's trimmed standard output, or a *gitError.
+func (g repoGit) run(ctx context.Context, args ...string) (string, error) {
+	return output(g.command(ctx, args...), args)
+}
+
+// command is git with args.
 // Arguments are passed to git directly, never through a shell, and user input only reaches git inside a ref name
 // (refs/heads/<branch>) or as the -C directory, so it cannot become an option.
-func (g repoGit) run(ctx context.Context, args ...string) (string, error) {
+func (g repoGit) command(ctx context.Context, args ...string) *exec.Cmd {
 	//nolint:gosec // G204: see above; the command is always git.
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", g.dir}, args...)...)
 	// Never wait for a password prompt: lo runs unattended, often under agents.
 	cmd.Env = GitEnv("GIT_TERMINAL_PROMPT=0")
 
+	return cmd
+}
+
+// output runs cmd, which is git with args, and returns its trimmed standard output, or a *gitError.
+func output(cmd *exec.Cmd, args []string) (string, error) {
 	var stdout, stderr bytes.Buffer
 
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr

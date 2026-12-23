@@ -97,6 +97,18 @@ func (c *Core) loadTemplate(dir, file string, mode template.Mode) (template.Temp
 	return t, nil
 }
 
+// templateNamed finds and reads the template called name, and returns its directory with it.
+func (c *Core) templateNamed(name string) (string, template.Template, error) {
+	dir, err := c.findTemplate(name)
+	if err != nil {
+		return "", template.Template{}, err
+	}
+
+	t, err := c.loadTemplate(dir, filepath.Join(dir, template.FileName), template.TemplateMode)
+
+	return dir, t, err
+}
+
 // New implements [contract.Core].
 func (c *Core) New(ctx context.Context, r contract.NewRequest) (contract.Workspace, error) {
 	slug, err := checkName(r.Name)
@@ -113,14 +125,7 @@ func (c *Core) New(ctx context.Context, r contract.NewRequest) (contract.Workspa
 		return contract.Workspace{}, err
 	}
 
-	dir, err := c.findTemplate(r.Template)
-	if err != nil {
-		return contract.Workspace{}, err
-	}
-
-	file := filepath.Join(dir, template.FileName)
-
-	t, err := c.loadTemplate(dir, file, template.TemplateMode)
+	dir, t, err := c.templateNamed(r.Template)
 	if err != nil {
 		return contract.Workspace{}, err
 	}
@@ -142,8 +147,8 @@ func (c *Core) New(ctx context.Context, r contract.NewRequest) (contract.Workspa
 	}
 
 	ws, err := c.create(ctx, creation{
-		name: r.Name, slug: slug, template: r.Template, dir: dir, file: file, mode: contract.ModeTemplate,
-		t: t, sources: sources, isolation: r.Isolation, env: r.Env, shared: d.shared,
+		name: r.Name, slug: slug, template: r.Template, dir: dir, file: filepath.Join(dir, template.FileName),
+		mode: contract.ModeTemplate, t: t, sources: sources, isolation: r.Isolation, env: r.Env, shared: d.shared,
 		remote: d.placed.remote, attrs: r.Attrs, context: devContext, services: d.services,
 	})
 	if err != nil {

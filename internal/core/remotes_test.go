@@ -78,7 +78,7 @@ func (s fakeSecrets) Resolve(_ context.Context, path string) (string, error) {
 		return v, nil
 	}
 
-	return "", fmt.Errorf("no secret %s", path)
+	return "", contract.Errorf(contract.NotFound, "no secret %s", path)
 }
 
 func (fakeSecrets) Set(context.Context, string, string) error { return nil }

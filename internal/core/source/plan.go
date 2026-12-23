@@ -13,6 +13,7 @@ import (
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/remote"
 	"github.com/sanlilab/localspace/internal/core/template"
+	"github.com/sanlilab/localspace/sdk"
 )
 
 // Planned is what [Resolve] would do with one repository.
@@ -25,8 +26,9 @@ type Planned struct {
 	Err error
 }
 
-// Plan is [Resolve] as a preview: it clones and fetches nothing, and asks each origin for its branches instead. The
-// error is for picks that fit no repository; what is wrong with one repository is in its [Planned].
+// Plan is [Resolve] as a preview: it clones and fetches nothing, and asks each origin for its branches instead, all at
+// once. The error is for picks that fit no repository; what is wrong with one repository is in its [Planned], such as
+// an origin that does not answer before ctx ends.
 func Plan(
 	ctx context.Context,
 	t template.Template,
@@ -148,18 +150,27 @@ func (r resolver) filterHeads() []string {
 
 // headsOf asks from, a URL or the name of a remote of g, for its branches; it writes nothing to g.
 func headsOf(ctx context.Context, g repoGit, repo, from string) ([]string, error) {
-	lines, err := g.lines(ctx, "ls-remote", "--heads", "--", from)
+	args := []string{"ls-remote", "--heads", "--", from}
+	cmd := g.command(ctx, args...)
+	// git reaches from through a program of its own, such as ssh, which would wait on for an answer without git.
+	sdk.EndGroupOnCancel(cmd)
+
+	out, err := output(cmd, args)
 	if err != nil {
 		// git repeats the URL, which may hold a password.
 		shown := remote.Hide(from)
+
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return nil, contract.Errorf(contract.Unavailable, "repo %s: %s does not answer", repo, shown)
+		}
 
 		return nil, contract.Errorf(contract.Unavailable, "repo %s: %s does not tell its branches: %s", repo, shown,
 			strings.ReplaceAll(err.Error(), from, shown))
 	}
 
-	heads := make([]string, 0, len(lines))
+	heads := []string{}
 
-	for _, line := range lines {
+	for line := range strings.SplitSeq(out, "\n") {
 		if _, branch, ok := strings.Cut(line, "\trefs/heads/"); ok {
 			heads = append(heads, branch)
 		}

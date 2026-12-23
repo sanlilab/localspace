@@ -1012,7 +1012,7 @@ export const PlanOK: PlanStatus = "ok";
  */
 export const PlanMissing: PlanStatus = "missing";
 /**
- * PlanUnknown means that only a cloned repository can tell.
+ * PlanUnknown means that it cannot tell yet: only a cloned repository can, or the secret store fails.
  */
 export const PlanUnknown: PlanStatus = "unknown";
 /**
@@ -1034,6 +1034,22 @@ export interface PlanSecret {
    * UsedBy are the services that read it.
    */
   usedBy: string[];
+}
+/**
+ * SecretCheck is which secrets the services of a template read, and whether the secret store has them. It never holds
+ * a value of one.
+ */
+export interface SecretCheck {
+  /**
+   * Template is the name of the template, or of the repository whose .localspace.yaml was checked.
+   */
+  template: string;
+  secrets: PlanSecret[];
+  /**
+   * Problems are why the check cannot tell everything: the secret store fails, or an external part that a service
+   * reads has no source, so what it gives is not known.
+   */
+  problems: string[];
 }
 /**
  * PlanVariable is a variable of the shell that would be read.

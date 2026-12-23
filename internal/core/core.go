@@ -92,6 +92,8 @@ type Core struct {
 	reach sync.Map
 	// remoteWait is how long a start waits for a remote that a service depends on.
 	remoteWait time.Duration
+	// originWait is how long a plan waits for the origins of its repositories.
+	originWait time.Duration
 	// notifier shows a desktop notification; nil shows none, as in a core made for a test.
 	notifier func(ctx context.Context, text string)
 	// free is the memory the machine has available and what the filesystem of a path has free.
@@ -107,6 +109,7 @@ func New(settings *config.Live, home string, store *state.Store, i do.Injector) 
 	// remember.
 	return &Core{
 		settings: settings, home: home, store: store, i: i.RootScope(), free: hostFree, remoteWait: remoteWait,
+		originWait: originWait,
 	}
 }
 
@@ -138,14 +141,11 @@ func (c *Core) ValidateRepoFile(ctx context.Context, path string) (contract.Temp
 		file = filepath.Join(path, template.RepoFileName)
 
 		if !exists(file) {
-			// A directory inside the worktree: the file is at the top of the git checkout.
-			co, coErr := source.CheckoutOf(ctx, path)
-			if coErr != nil || !exists(filepath.Join(co.Top, template.RepoFileName)) {
+			var inWorktree bool
+			if _, file, inWorktree = repoFileAt(ctx, path); !inWorktree {
 				return contract.TemplateReport{}, contract.Errorf(contract.NotFound,
 					"no %s in %s or the git worktree it is in", template.RepoFileName, path)
 			}
-
-			file = filepath.Join(co.Top, template.RepoFileName)
 		}
 	}
 

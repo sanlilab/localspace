@@ -63,6 +63,38 @@ func Resolve(
 	return sources, nil
 }
 
+// Chosen are the sources that [Resolve] would choose without a match, as far as picks and t alone tell: the ref of
+// each repository, which is empty when neither gives one. It looks for no ref, and asks no origin.
+func Chosen(
+	ctx context.Context,
+	t template.Template,
+	packages []string,
+	picks map[string]string,
+) ([]contract.Source, error) {
+	services := servicesByRepo(t, packages)
+
+	explicit, err := pickedRefs(t, picks)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]contract.Source, 0, len(services))
+
+	for _, repo := range slices.Sorted(maps.Keys(services)) {
+		s := contract.Source{Repo: repo, Ref: cmp.Or(explicit[repo], t.Repos[repo].Ref, t.Defaults.Ref)}
+
+		if isPath(explicit[repo]) {
+			if s, err = checkoutAt(ctx, repo, config.ExpandHome(explicit[repo])); err != nil {
+				return nil, err
+			}
+		}
+
+		out = append(out, s)
+	}
+
+	return out, nil
+}
+
 // servicesByRepo groups the services that run code from a repo, with no service for one of packages that none runs
 // from; image services have no source.
 func servicesByRepo(t template.Template, packages []string) map[string][]string {

@@ -72,6 +72,17 @@ func selected(
 	return slices.Sorted(maps.Keys(in)), nil
 }
 
+// checkServices refuses a name that is no service of t.
+func checkServices(t template.Template, names []string) error {
+	for _, name := range names {
+		if _, ok := t.Services[name]; !ok {
+			return contract.Errorf(contract.NotFound, "the template has no service %s", name)
+		}
+	}
+
+	return nil
+}
+
 // newSelection are the services of t that a new workspace has: those r selects and those it says something else
 // about, with what they need; nil, which is all of them, when it selects none.
 func newSelection(t template.Template, r contract.NewRequest) ([]string, error) {
@@ -87,10 +98,8 @@ func newSelection(t template.Template, r contract.NewRequest) ([]string, error) 
 		}
 	}
 
-	for _, name := range names {
-		if _, ok := t.Services[name]; !ok {
-			return nil, contract.Errorf(contract.NotFound, "the template has no service %s", name)
-		}
+	if err := checkServices(t, names); err != nil {
+		return nil, err
 	}
 
 	placed, err := placeRequest(t, r.Picks, r.Own)

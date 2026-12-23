@@ -19,6 +19,7 @@ lo secret
 
 | Command | Description |
 | --- | --- |
+| [lo secret check](/localspace/reference/cli/lo-secret-check/) | Check that the store has the secrets that the services of a template read. |
 | [lo secret ls](/localspace/reference/cli/lo-secret-ls/) | List stored secrets. |
 | [lo secret set](/localspace/reference/cli/lo-secret-set/) | Store a secret read from stdin. |
 

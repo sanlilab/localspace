@@ -37,6 +37,7 @@ Each `--force` deletes or breaks something. Run it only after the user agrees.
 - To see what `lo new` and `lo up` need before you run them, add `--dry-run --json` to `lo new`. It changes nothing.
   If `ready` is false, `problems` lists what is missing, such as a program or a secret. Show the problems to the user.
   The output gives the paths of secrets and never the values.
+- To check only the secrets, run `lo secret check --template <template> --json`. It exits with 1 if one is missing.
 - To get only some services of a large template, add `--service <name>` for each to `lo new`. `lo ls <ws>` shows the
   others as `not added`. `lo up <ws> --service <name>` adds one later and starts it, and `lo set <ws> <name>=<branch>`
   adds it on a branch. If a service needs one that the workspace does not have, `lo` refuses with `conflict` and names

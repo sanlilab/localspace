@@ -147,7 +147,7 @@ The output lists:
 
 The name of the workspace is optional. If you give one, the command also checks that the name is free.
 
-A dry run does not clone, fetch, or start anything. It asks each repository for its branches over the network. If a repository is not on this machine, the dry run cannot know what localspace discovers in its code, such as the start command or the runtime version. A requirement that needs the code shows as `unknown`.
+A dry run does not clone, fetch, or start anything. It asks each repository for its branches over the network, and waits at most 10 seconds for the answers. If a repository is not on this machine, the dry run cannot know what localspace discovers in its code, such as the start command or the runtime version. A requirement that needs the code shows as `unknown`.
 
 With `--json`, `ready` is `true` when there are no problems. The command exits with 0 in both cases, so a script must read `ready`.
 

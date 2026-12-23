@@ -97,27 +97,16 @@ func (p *planner) reads(ctx context.Context) {
 		p.out.Variables = append(p.out.Variables, out)
 	}
 
-	if len(rd.secrets) == 0 {
-		return
-	}
+	secrets, problems := p.c.secretStates(ctx, rd.secrets)
+	p.out.Secrets = secrets
 
-	// The paths only: a plan reads no value.
-	stored, err := p.c.Secrets(ctx)
-	if err != nil {
-		p.problem("the secret store does not list its secrets: " + err.Error())
-	}
-
-	for _, path := range slices.Sorted(maps.Keys(rd.secrets)) {
-		out := contract.PlanSecret{Path: path, Status: contract.PlanOK, UsedBy: rd.secrets[path]}
-
-		switch {
-		case err != nil:
-			out.Status = contract.PlanUnknown
-		case !slices.Contains(stored, path):
-			out.Status = contract.PlanMissing
-			p.problem("secret " + path + " is not stored: lo secret set " + path)
+	for _, s := range secrets {
+		if s.Status == contract.PlanMissing {
+			p.problem("secret " + s.Path + " is not stored: lo secret set " + s.Path)
 		}
+	}
 
-		p.out.Secrets = append(p.out.Secrets, out)
+	for _, problem := range problems {
+		p.problem(problem)
 	}
 }

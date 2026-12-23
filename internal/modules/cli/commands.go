@@ -138,7 +138,7 @@ func secretCommand(i do.Injector) *cobra.Command {
 				return nil
 			},
 		),
-	})
+	}, secretCheckCommand(i))
 
 	return parent
 }

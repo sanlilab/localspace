@@ -1,5 +1,10 @@
 package contract
 
+import (
+	"fmt"
+	"strings"
+)
+
 // Plan is what lo new and lo up of a template would need and do on this machine, found without a clone, a fetch, a
 // worktree or a start. It names secrets and never holds a value of one.
 type Plan struct {
@@ -82,7 +87,7 @@ const (
 	PlanOK PlanStatus = "ok"
 	// PlanMissing means that it does not, or not in the version that is needed.
 	PlanMissing PlanStatus = "missing"
-	// PlanUnknown means that only a cloned repository can tell.
+	// PlanUnknown means that it cannot tell yet: only a cloned repository can, or the secret store fails.
 	PlanUnknown PlanStatus = "unknown"
 )
 
@@ -101,6 +106,41 @@ type PlanSecret struct {
 	Status PlanStatus `json:"status"`
 	// UsedBy are the services that read it.
 	UsedBy []string `json:"usedBy"`
+}
+
+// SecretCheck is which secrets the services of a template read, and whether the secret store has them. It never holds
+// a value of one.
+type SecretCheck struct {
+	// Template is the name of the template, or of the repository whose .localspace.yaml was checked.
+	Template string       `json:"template"`
+	Secrets  []PlanSecret `json:"secrets"`
+	// Problems are why the check cannot tell everything: the secret store fails, or an external part that a service
+	// reads has no source, so what it gives is not known.
+	Problems []string `json:"problems"`
+}
+
+// Failure reports a check that did not find every secret, so `lo secret check` exits non-zero after printing it.
+func (s SecretCheck) Failure() error {
+	problems := s.Problems
+	missing := 0
+
+	for _, secret := range s.Secrets {
+		if secret.Status == PlanMissing {
+			missing++
+		}
+	}
+
+	if missing > 0 {
+		problems = append([]string{
+			fmt.Sprintf("missing %d of %d secrets; store each with lo secret set <path>", missing, len(s.Secrets)),
+		}, problems...)
+	}
+
+	if len(problems) == 0 {
+		return nil
+	}
+
+	return Errorf(NotFound, "%s", strings.Join(problems, "; "))
 }
 
 // PlanVariable is a variable of the shell that would be read.

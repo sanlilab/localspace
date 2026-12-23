@@ -39,6 +39,13 @@ type Core interface {
 	SetSecret(ctx context.Context, path, value string) error
 	// Secrets lists the paths of the stored secrets.
 	Secrets(ctx context.Context) ([]string, error)
+	// CheckSecrets says which secrets a workspace that New of r makes would read, and whether the secret store has
+	// them, changing nothing. It asks no git remote and no remote of a service. r.Name may be empty.
+	CheckSecrets(ctx context.Context, r NewRequest) (SecretCheck, error)
+	// CheckRepoSecrets is CheckSecrets for the .localspace.yaml of the git worktree that dir is in, as lo up there
+	// reads it: with the choices of its workspace when it has one. services are those to check, with what they need as
+	// deps says; empty means all.
+	CheckRepoSecrets(ctx context.Context, dir string, services []string, deps Deps) (SecretCheck, error)
 	// Up materializes sources, allocates ports, provisions resources and starts services until they are ready.
 	// Units that fail are listed in the result; the others keep running. Unless r.Anyway is set, it refuses with a
 	// [ShortError], starting nothing, when StartNeed says the machine is short. Unless r.AllowDomains is set, it

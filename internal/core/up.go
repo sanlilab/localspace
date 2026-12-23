@@ -504,10 +504,8 @@ func selection(t template.Template, names []string) ([]string, []string, error) 
 		return slices.Sorted(maps.Keys(t.Services)), slices.Sorted(maps.Keys(t.Resources)), nil
 	}
 
-	for _, name := range names {
-		if _, ok := t.Services[name]; !ok {
-			return nil, nil, contract.Errorf(contract.NotFound, "the template has no service %s", name)
-		}
+	if err := checkServices(t, names); err != nil {
+		return nil, nil, err
 	}
 
 	var services []string
