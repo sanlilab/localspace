@@ -9,7 +9,7 @@ import { UnitCell } from "@/components/unit-cell"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { AverageCell } from "@/features/templates/components/average-cell"
 import { UnitTableHead } from "@/features/templates/components/unit-table-head"
-import { UsedBy } from "@/features/templates/components/used-by"
+import { UsedBy } from "@/components/used-by"
 
 /** TemplateResources lists a template's resources as the services table lists services: who uses each, its version, and how it is isolated. */
 export function TemplateResources({ template: t }: { template: c.TemplateSummary }) {
@@ -18,7 +18,7 @@ export function TemplateResources({ template: t }: { template: c.TemplateSummary
   return (
     <>
       <Table className="table-fixed">
-        <UnitTableHead name="Resource" source="Used by" detail="Version" usage={t.usage !== undefined} />
+        <UnitTableHead template={t} name="Resource" source="Used by" detail="Version" />
         <TableBody>
           {paged.rows.map((r) => (
             <TableRow key={r.name}>

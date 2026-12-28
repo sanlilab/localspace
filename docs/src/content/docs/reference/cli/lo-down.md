@@ -19,6 +19,7 @@ lo down [<workspace>] [flags]
 
 | Option | Description |
 | --- | --- |
+| `--context context` | Stop every workspace of this development context. |
 | `--force` | Stop it although a running service of a different workspace reaches it through an external part. |
 | `--service service` | Stop only these services. |
 

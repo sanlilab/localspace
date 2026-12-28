@@ -26,11 +26,12 @@ func (t Template) NeedsOf(name string) []string {
 }
 
 // Only is t with no other services than names, as a workspace that has only those reads it: the resources that they
-// use, the packages that they consume, and no wait for or variable of a service that is left out.
+// use, the external parts that they read, the packages that they consume, and no wait for or variable of a service that
+// is left out.
 func (t Template) Only(names []string) Template {
 	out := t
 	out.Services = map[string]Service{}
-	resources := map[string]bool{}
+	used := map[string]bool{}
 
 	for _, name := range names {
 		s, ok := t.Services[name]
@@ -38,8 +39,10 @@ func (t Template) Only(names []string) Template {
 			continue
 		}
 
-		for _, other := range slices.Concat(t.ResourcesOf(name), s.DependsOn) {
-			resources[other] = true
+		maps.Copy(used, s.Reaches())
+
+		for _, other := range s.DependsOn {
+			used[other] = true
 		}
 
 		out.Services[name] = s.without(func(other string) bool {
@@ -49,7 +52,8 @@ func (t Template) Only(names []string) Template {
 		})
 	}
 
-	out.Resources = lo.PickBy(t.Resources, func(name string, _ Resource) bool { return resources[name] })
+	out.Resources = lo.PickBy(t.Resources, func(name string, _ Resource) bool { return used[name] })
+	out.External = lo.PickBy(t.External, func(name string, _ External) bool { return used[name] })
 	out.Packages = map[string]Package{}
 
 	for name, p := range t.Packages {

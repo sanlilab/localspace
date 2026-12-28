@@ -28,6 +28,16 @@ export const sharedSearch = {
   sharedPer: pageNumber,
 }
 
+/** profileSearch are the params of the profiles table, which is under the one of the templates. */
+export const profileSearch = {
+  profileSort: z.string().optional(),
+  profileDir: z.string().optional(),
+  profileQ: z.string().optional(),
+  profileTemplate: z.union([z.string(), z.array(z.string())]).optional(),
+  profilePage: pageNumber,
+  profilePer: pageNumber,
+}
+
 /** paramName is the param a table keeps a field in: the field itself, or with the table's prefix as sharedSort. */
 function paramName(prefix: string, field: string) {
   return prefix === "" ? field : `${prefix}${field.slice(0, 1).toUpperCase()}${field.slice(1)}`
@@ -36,8 +46,10 @@ function paramName(prefix: string, field: string) {
 /** TableSearch reads a table's fields from the URL's search params and changes them, in place, so back is not spent. */
 export interface TableSearch {
   get: (field: string) => string | undefined
+  /** list is a field that can hold several values. */
+  list: (field: string) => string[]
   number: (field: string) => number | undefined
-  set: (changes: Record<string, string | number | undefined>) => void
+  set: (changes: Record<string, string | string[] | number | undefined>) => void
 }
 
 /** useTableSearch is the URL state of one table; the route must list its fields in its validateSearch. */
@@ -50,6 +62,11 @@ export function useTableSearch(prefix = ""): TableSearch {
       const value = search[paramName(prefix, field)]
 
       return typeof value === "string" && value !== "" ? value : undefined
+    },
+    list: (field) => {
+      const value = search[paramName(prefix, field)]
+
+      return [value].flat().filter((v): v is string => typeof v === "string" && v !== "")
     },
     number: (field) => {
       const value = search[paramName(prefix, field)]

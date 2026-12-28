@@ -19,27 +19,28 @@ import (
 	"github.com/sanlilab/localspace/internal/core/template"
 )
 
-// checkStart checks what the services among names that are not running must find on this machine before an up
-// starts anything, and settles the workspace again when that refuses it or when only is set, which starts nothing.
-// done says the up ends here, with the result and error to return. A restart, which checked before it stopped
-// anything, passes restarting.
-func (c *Core) checkStart(
-	ctx context.Context,
-	l *loaded,
-	names []string,
-	only, restarting bool,
-) (bool, contract.UpResult, error) {
-	if restarting {
+// checkStart checks what those of services that are not running must find on this machine before an up starts anything,
+// and settles the workspace again when that refuses it or when ru only checks, which starts nothing. done says the up
+// ends here, with the result and error to return. A restart did this before it stopped anything.
+func (c *Core) checkStart(ctx context.Context, ru *run, services []string) (bool, contract.UpResult, error) {
+	if ru.restarting != nil || ru.checked {
 		return false, contract.UpResult{}, nil
 	}
 
-	if !only {
+	l, names := ru.l, ownServices(ru.l, services)
+
+	// What runs has what it needs, so it does not hold up the rest of its context either.
+	if !ru.check || together(ctx, l.row.Name) {
 		names = idle(l, names)
 	}
 
 	err := c.checkRequires(ctx, l, names)
-	if err == nil && !only {
+	if err == nil && !ru.check {
 		return false, contract.UpResult{}, nil
+	}
+
+	if err == nil {
+		err = c.upShared(ctx, l, ru, services)
 	}
 
 	ws, settleErr := c.settle(ctx, l)

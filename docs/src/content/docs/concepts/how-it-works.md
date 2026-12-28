@@ -21,7 +21,7 @@ flowchart LR
 
 ## The records of lo new
 
-`lo new` records a workspace and starts nothing. It does not create a worktree, a container, or a process. The command saves these records:
+Without `--up`, `lo new` records a workspace and starts nothing. It does not create a worktree, a container, or a process. The command saves these records:
 
 1. The name of the workspace, a short random ID, and a slug of the name. The slug is the name in a form that is safe for host names and file names.
 2. The template, and the mode of the workspace: `template` for `lo new`, `worktree` for `lo up` in a git worktree.

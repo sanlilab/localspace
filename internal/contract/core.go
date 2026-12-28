@@ -23,6 +23,18 @@ type Core interface {
 	// New resolves a workspace's sources and resources and records it, starting nothing. Unless r.AllowDomains is
 	// set, it refuses with a [DomainsError] when the template has domains this machine has not approved.
 	New(ctx context.Context, r NewRequest) (Workspace, error)
+	// Profiles lists the profiles that the services of the templates are in, by name. It fails when it cannot read the
+	// profiles of a template, as each of them can have services there.
+	Profiles(ctx context.Context) ([]Profile, error)
+	// Profile is the named profile with all that NewFromProfile brings of each template: also what its services need.
+	Profile(ctx context.Context, name string) (Profile, error)
+	// NewFromProfile makes a workspace of each template of the named profile, or none of them, with the services in the
+	// profile on this machine and, unless r.Deps says to go on without, what those need. r.Name is their context, which
+	// must have no workspace of these templates yet, and the start of their names when there is more than one:
+	// shop-a-backend. What r says about a service, repository, resource or external part goes to the templates that it
+	// fits: to those whose services in the profile use it, else to all that have it. One refusal names the domains of
+	// all of them.
+	NewFromProfile(ctx context.Context, profile string, r NewRequest) ([]Workspace, error)
 	// Plan is what New of r and Up of its workspace would need and do, changing nothing: it asks origin for its
 	// branches without fetching them. r.Name may be empty.
 	Plan(ctx context.Context, r NewRequest) (Plan, error)
@@ -48,15 +60,19 @@ type Core interface {
 	CheckRepoSecrets(ctx context.Context, dir string, services []string, deps Deps) (SecretCheck, error)
 	// Up materializes sources, allocates ports, provisions resources and starts services until they are ready.
 	// Units that fail are listed in the result; the others keep running. Unless r.Anyway is set, it refuses with a
-	// [ShortError], starting nothing, when StartNeed says the machine is short. Unless r.AllowDomains is set, it
+	// [ShortError], starting nothing, when the machine is short of memory or disk. Unless r.AllowDomains is set, it
 	// refuses with a [DomainsError] when the template has domains this machine has not approved.
 	Up(ctx context.Context, r UpRequest) (UpResult, error)
-	// StartNeed is what Up of r would take on average and what the machine has free, changing nothing, for the user
-	// to confirm a start the machine looks short for.
-	StartNeed(ctx context.Context, r UpRequest) (StartNeed, error)
+	// UpContext is Up of every workspace of a development context, one after the other: each after those whose services
+	// its own read. It checks the start of each before it starts the first, and one refusal names the domains of all
+	// of them, or the memory and disk that they take together. r names no workspace, service or variable.
+	UpContext(ctx context.Context, devContext string, r UpRequest) ([]UpResult, error)
 	// Down stops a workspace's units, all or the named services, and removes nothing. It refuses while a running
 	// service of another workspace reaches one of them through an external part, unless force.
 	Down(ctx context.Context, name string, services []string, force bool) (Workspace, error)
+	// DownContext is Down of every workspace of a development context. Only the services of workspaces outside it that
+	// reach one of them refuse it.
+	DownContext(ctx context.Context, devContext string, force bool) ([]Workspace, error)
 	// Restart stops and starts again r.Services of workspace r.Name, every unit when none are named, holding the
 	// workspace throughout; the units it stops read restarting until they are ready again or fail.
 	Restart(ctx context.Context, r UpRequest) (UpResult, error)

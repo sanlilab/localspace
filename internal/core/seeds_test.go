@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -100,5 +101,67 @@ resources:
 
 	if n := seeds(); n != 2 {
 		t.Fatalf("seeded %d times after a reset, want twice", n)
+	}
+}
+
+// payment reads the files that a command in orders fills. Without orders they stay empty, which a person must hear.
+func TestAStartTellsOfASeedThatNobodyRuns(t *testing.T) {
+	t.Parallel()
+
+	c, _, _ := checkoutCore(t, nil, map[string]string{
+		"backend": "resources: {files: {kind: volume, seed: {run: \"true\", service: orders}}}\n",
+		"payment": `, env: {FILES: "${files.name}"}`,
+		"orders":  `, env: {FILES: "${files.name}"}`,
+	})
+	want := "files is not seeded, as orders runs its seed; lo up shop-a --service orders adds orders"
+
+	for services, warnings := range map[string][]string{"payment": {want}, "payment orders": nil, "booking": nil} {
+		mustNewIn(t, c, contract.NewRequest{Name: "shop-a", Template: "backend", Services: strings.Fields(services)})
+
+		res, err := c.Up(t.Context(), contract.UpRequest{Name: "shop-a"})
+		if err != nil || !slices.Equal(res.Warnings, warnings) {
+			t.Errorf("up with %s warns %q (%v), want %q", services, res.Warnings, err, warnings)
+		}
+
+		if _, err = c.Remove(t.Context(), "shop-a", true); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// Later the template fills the files from orders, which the workspace does not have. They keep what payment put there.
+func TestAStartSaysNothingOfASeedThatRanBefore(t *testing.T) {
+	t.Parallel()
+
+	files := `, env: {FILES: "${files.name}"}`
+	c, _, _ := checkoutCore(t, nil, map[string]string{
+		"backend": "resources: {files: {kind: volume, seed: {run: \"true\", service: payment}}}\n",
+		"payment": files,
+		"orders":  files,
+	})
+	mustNewIn(t, c, contract.NewRequest{Name: "shop-a", Template: "backend", Services: []string{"payment"}})
+
+	all, err := c.Templates(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	path := filepath.Join(all[0].Dir, "localspace.yaml")
+
+	text, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, by := range []string{"payment", "orders"} {
+		seed := strings.Replace(string(text), "service: payment}}", "service: "+by+"}}", 1)
+		if err = os.WriteFile(path, []byte(seed), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		res, upErr := c.Up(t.Context(), contract.UpRequest{Name: "shop-a"})
+		if upErr != nil || len(res.Warnings) > 0 {
+			t.Errorf("up with a seed by %s warns %q (%v)", by, res.Warnings, upErr)
+		}
 	}
 }

@@ -77,6 +77,11 @@ func (c *Core) switchSources(
 				"part=auto, --attr, or --context")
 	}
 
+	names := slices.Concat(slices.Sorted(maps.Keys(r.Picks)), slices.Sorted(maps.Keys(r.Attrs)))
+	if err := checkUsed(l.full, l.base, names); err != nil {
+		return contract.SetResult{}, err
+	}
+
 	placed, err := splitPicks(l.base, r.Picks)
 	if err != nil {
 		return contract.SetResult{}, err

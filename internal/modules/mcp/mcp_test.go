@@ -171,6 +171,39 @@ func TestAgentUsesGuidesValidationAndNewOptions(t *testing.T) {
 	}
 }
 
+// With a profile or a context the agent works on several workspaces with one call. A second name beside them could mean
+// two things, so the tools refuse it.
+func TestAgentWorksOnTheWorkspacesOfAProfile(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	turnOn(t, true)
+
+	session := startMCP(t, coreModule{})
+
+	for _, tc := range []struct {
+		tool string
+		args map[string]any
+		want string
+	}{
+		{"profiles", map[string]any{}, `[{"name":"checkout","templates":[{"template":"backend","services":["booking"]}]}]`},
+		{"profiles", map[string]any{"profile": "checkout"}, `"needs":[{"name":"orders","kind":"service","by":["booking"]}]`},
+		{"new_workspace", map[string]any{"name": "shop-a", "profile": "checkout"}, `[{"name":"shop-a-backend"`},
+		{"new_workspace", map[string]any{"name": "shop-a"}, `"code":"invalid","message":"give a template or a profile`},
+		{"new_workspace_plan", map[string]any{}, `"code":"invalid","message":"arguments: validating root: required`},
+		{"new_workspace_plan", map[string]any{"template": "shop", "profile": "checkout"}, `"code":"invalid"`},
+		{"up", map[string]any{"context": "shop-a", "anyway": true}, `[{"workspace":{"name":"shop-a-backend"`},
+		{"down", map[string]any{"context": "shop-a", "force": true}, `[{"name":"shop-a-backend"`},
+		{"up", map[string]any{"context": "shop-a", "workspace": "shop-b"}, `"code":"invalid"`},
+		{"up", map[string]any{"context": "shop-a", "services": []string{"booking"}}, `"code":"invalid"`},
+		{"down", map[string]any{"context": "shop-a", "dir": "/work/repo"}, `"code":"invalid"`},
+	} {
+		text, failed := call(t, session, tc.tool, tc.args)
+		if failed != strings.Contains(tc.want, "invalid") ||
+			!strings.Contains(strings.ReplaceAll(text, `"id":"",`, ""), tc.want) {
+			t.Errorf("%s %v: %s (error %v), want %s", tc.tool, tc.args, text, failed, tc.want)
+		}
+	}
+}
+
 // A template's domains change how names resolve on this machine, so only its owner approves them: the agent reads
 // the refusal as one it must pass to the user, and no argument of the tools lets it approve.
 func TestAgentCannotApproveTemplateDomains(t *testing.T) {
@@ -331,6 +364,44 @@ func (fakeCore) Up(_ context.Context, r contract.UpRequest) (contract.UpResult, 
 
 	return contract.UpResult{}, contract.Errorf(contract.Conflict, "%w",
 		&contract.DomainsError{Template: "shop", Domains: []string{"acme.com"}})
+}
+
+func (fakeCore) Profiles(context.Context) ([]contract.Profile, error) {
+	return []contract.Profile{{Name: "checkout", Templates: []contract.ProfileTemplate{
+		{Template: "backend", Services: []string{"booking"}},
+	}}}, nil
+}
+
+func (fakeCore) Profile(_ context.Context, name string) (contract.Profile, error) {
+	return contract.Profile{Name: name, Templates: []contract.ProfileTemplate{{
+		Template: "backend", Services: []string{"booking"},
+		Needs: []contract.ProfileNeed{{Name: "orders", Kind: "service", By: []string{"booking"}}},
+	}}}, nil
+}
+
+// NewFromProfile, UpContext and DownContext answer for the one workspace of the profile checkout and its context.
+func (fakeCore) NewFromProfile(_ context.Context, profile string, r contract.NewRequest) ([]contract.Workspace, error) {
+	if profile != "checkout" || r.Name != "shop-a" {
+		return nil, contract.Errorf(contract.NotFound, "no profile %q for %s", profile, r.Name)
+	}
+
+	return []contract.Workspace{{Name: "shop-a-backend"}}, nil
+}
+
+func (fakeCore) UpContext(_ context.Context, name string, r contract.UpRequest) ([]contract.UpResult, error) {
+	if name != "shop-a" || !r.Anyway {
+		return nil, contract.Errorf(contract.NotFound, "no workspace in context %q", name)
+	}
+
+	return []contract.UpResult{{Workspace: contract.Workspace{Name: "shop-a-backend"}}}, nil
+}
+
+func (fakeCore) DownContext(_ context.Context, name string, force bool) ([]contract.Workspace, error) {
+	if name != "shop-a" || !force {
+		return nil, contract.Errorf(contract.NotFound, "no workspace in context %q", name)
+	}
+
+	return []contract.Workspace{{Name: "shop-a-backend"}}, nil
 }
 
 // Checkout and CheckoutPlan answer with the port of the template and its alias; hostsOnly leaves the port out.

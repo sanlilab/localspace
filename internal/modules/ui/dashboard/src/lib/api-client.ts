@@ -4,6 +4,14 @@ import { decode } from "@/lib/decode"
 import type { Preload } from "@/lib/preload.types"
 import { sessionHeader, sessionSecret } from "@/lib/session.store"
 
+/** Refusal is what the server says about a refusal besides its message: a question that the user can answer. */
+interface Refusal {
+  domains?: c.DomainsError
+  needs?: c.NeedsError
+  short?: c.StartNeed
+  forceable?: boolean
+}
+
 /** ApiError is a refused request: the server's error code and message, as the CLI shows them. */
 export class ApiError extends Error {
   readonly status: number
@@ -12,6 +20,8 @@ export class ApiError extends Error {
   readonly domains: c.DomainsError | undefined
   /** needs is set when the refusal is services that an added one needs and the workspace does not have. */
   readonly needs: c.NeedsError | undefined
+  /** short is set when the refusal is a start that the machine looks short of memory or disk for. */
+  readonly short: c.StartNeed | undefined
   /**
    * forceable is a refusal that the same request with force overrides, such as unsaved work. Force skips every such
    * check at once, so a page offers it only after one of these, never after another conflict.
@@ -22,7 +32,7 @@ export class ApiError extends Error {
     status: number,
     code: string,
     message: string,
-    { domains, needs, forceable = false }: { domains?: c.DomainsError; needs?: c.NeedsError; forceable?: boolean } = {}
+    { domains, needs, short, forceable = false }: Refusal = {}
   ) {
     super(message)
     this.name = "ApiError"
@@ -30,6 +40,7 @@ export class ApiError extends Error {
     this.code = code
     this.domains = domains
     this.needs = needs
+    this.short = short
     this.forceable = forceable
   }
 }
@@ -52,7 +63,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   })
 
   if (!res.ok) {
-    let parsed: { error?: c.Error; domains?: c.DomainsError; needs?: c.NeedsError; forceable?: boolean } | null = null
+    let parsed: (Refusal & { error?: c.Error }) | null = null
     try {
       parsed = decode(await res.text())
     } catch {
@@ -61,6 +72,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     throw new ApiError(res.status, parsed?.error?.code ?? "", parsed?.error?.message ?? res.statusText, {
       domains: parsed?.domains,
       needs: parsed?.needs,
+      short: parsed?.short,
       forceable: parsed?.forceable === true,
     })
   }
@@ -87,12 +99,6 @@ export const api = {
    */
   up: (name: string, services: string[] = [], anyway = false, allowDomains = false, deps: c.Deps = "") =>
     request<c.UpResult>("POST", `${ws(name)}/up`, { services, anyway, allowDomains, deps }),
-  /** need is what starting these services, or the whole workspace, takes on average against what this machine has free. */
-  need: (name: string, services: string[] = []) =>
-    request<c.StartNeed>(
-      "GET",
-      `${ws(name)}/need?${new URLSearchParams(services.map((s) => ["service", s])).toString()}`
-    ),
   /** down stops a workspace's services, all when none are named; force stops them although another workspace reads them. */
   down: (name: string, services: string[] = [], force = false) =>
     request<c.Workspace>("POST", `${ws(name)}/down`, { services, force }),
@@ -179,6 +185,17 @@ export const api = {
   branches: (template: string, match: string) =>
     request<c.RepoBranches[]>("GET", `/api/templates/${enc(template)}/branches?match=${enc(match)}`),
 
+  profiles: () => request<c.Profile[]>("GET", "/api/profiles"),
+  /** createFromProfile makes a workspace of each template of a profile; the name of r is their context. */
+  createFromProfile: (profile: string, r: Omit<c.NewRequest, "template" | "services" | "deps" | "context">) =>
+    request<c.Workspace[]>("POST", `/api/profiles/${enc(profile)}/workspaces`, r),
+  /** upContext is up of every workspace of a development context. */
+  upContext: (context: string, anyway: boolean, allowDomains: boolean) =>
+    request<c.UpResult[]>("POST", `/api/contexts/${enc(context)}/up`, { anyway, allowDomains }),
+  /** downContext is down of every workspace of a development context; force stops them although others read them. */
+  downContext: (context: string, force: boolean) =>
+    request<c.Workspace[]>("POST", `/api/contexts/${enc(context)}/down`, { force }),
+
   secrets: () => request<string[]>("GET", "/api/secrets"),
   setSecret: (path: string, value: string) =>
     request<{ path: string }>(
@@ -203,11 +220,10 @@ export const keys = {
   graph: ["graph"] as const,
   // A change of the proxy settings changes every public URL: saving it invalidates workspaces too.
   settings: ["settings"] as const,
-  // Asked right before a start and never kept: free memory and disk change by the second.
-  need: (name: string, services: string[]) => ["need", name, services] as const,
   about: ["about"] as const,
   templates: ["templates"] as const,
   branches: (template: string, match: string) => ["templates", template, "branches", match] as const,
+  profiles: ["profiles"] as const,
   source: (name: string, service: string) => ["workspaces", name, "source", service] as const,
   commit: (name: string, service: string, sha: string) => ["workspaces", name, "commit", service, sha] as const,
   runs: (name: string, unit: string) => ["workspaces", name, "runs", unit] as const,

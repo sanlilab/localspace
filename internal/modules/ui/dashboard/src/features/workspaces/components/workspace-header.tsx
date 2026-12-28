@@ -1,4 +1,4 @@
-import { useNavigate } from "@tanstack/react-router"
+import { Link, useNavigate } from "@tanstack/react-router"
 import { ArrowRightLeftIcon, PlayIcon, RotateCwIcon, SquareIcon, Trash2Icon, UnplugIcon } from "lucide-react"
 import { useState } from "react"
 
@@ -26,7 +26,14 @@ export function WorkspaceHeader({ workspace: w }: { workspace: c.Workspace }) {
           </div>
           <p className="text-sm text-muted-foreground">
             {w.template} · {w.mode} mode · id {w.id}
-            {w.context !== undefined && ` · context ${w.context}`}
+            {w.context !== undefined && (
+              <>
+                {" · "}
+                <Link to="/" search={{ context: w.context }} className="hover:text-foreground hover:underline">
+                  context {w.context}
+                </Link>
+              </>
+            )}
           </p>
         </div>
         <WorkspaceActions name={w.name} status={w.status} />

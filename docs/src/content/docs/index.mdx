@@ -25,6 +25,10 @@ import { Card, CardGrid } from "@astrojs/starlight/components"
     A `localspace.yaml` file lists the repositories, services, and resources. `lo up` creates the worktrees, ports,
     databases, and environment variables, then starts all the services.
   </Card>
+  <Card title="Profiles for big systems">
+    A service lists the jobs that it is for. `lo new shop-a --profile checkout --up` starts the services of that job and
+    what they need, from one or more templates.
+  </Card>
   <Card title="Your work is safe">
     localspace removes only the worktrees that it created. It refuses to remove a worktree that has uncommitted or
     unpushed work.

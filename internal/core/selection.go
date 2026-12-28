@@ -83,6 +83,19 @@ func checkServices(t template.Template, names []string) error {
 	return nil
 }
 
+// checkUsed refuses a name of a resource or an external part of full that no service of a workspace uses: used is full
+// with only the services of that workspace.
+func checkUsed(full, used template.Template, names []string) error {
+	for _, name := range names {
+		if lo.HasKey(full.Resources, name) && !lo.HasKey(used.Resources, name) ||
+			lo.HasKey(full.External, name) && !lo.HasKey(used.External, name) {
+			return contract.Errorf(contract.Invalid, "no service of the workspace uses %s", name)
+		}
+	}
+
+	return nil
+}
+
 // newSelection are the services of t that a new workspace has: those r selects and those it says something else
 // about, with what they need; nil, which is all of them, when it selects none.
 func newSelection(t template.Template, r contract.NewRequest) ([]string, error) {
@@ -107,7 +120,7 @@ func newSelection(t template.Template, r contract.NewRequest) ([]string, error) 
 		return nil, err
 	}
 
-	return selected(t, nil, names, placed.isAway, r.Deps)
+	return selected(t, nil, lo.Uniq(names), placed.isAway, r.Deps)
 }
 
 func (p placement) isAway(name string) bool {
@@ -364,7 +377,8 @@ func recordAddedSources(
 	return nil
 }
 
-// warnAbsent tells, for each service of started that needs one the workspace does not have, what it starts without.
+// warnAbsent tells what starts without a service that the workspace does not have: each service of started that needs
+// it, and each resource that it seeds.
 func warnAbsent(ru *run, started []string) {
 	l := ru.l
 	left := absent(l.base, l.full)
@@ -389,5 +403,13 @@ func warnAbsent(ru *run, started []string) {
 
 		ru.warnings = append(ru.warnings, fmt.Sprintf("%s; lo up %s --service %s adds %s", text, l.row.Name,
 			strings.Join(missing, ","), strings.Join(missing, " and ")))
+	}
+
+	for _, name := range slices.Sorted(maps.Keys(l.resources)) {
+		by := l.full.Resources[name].Seed.Service
+		if l.resources[name].SeededAt == "" && slices.Contains(left, by) {
+			ru.warnings = append(ru.warnings, fmt.Sprintf(
+				"%s is not seeded, as %s runs its seed; lo up %s --service %[2]s adds %[2]s", name, by, l.row.Name))
+		}
 	}
 }

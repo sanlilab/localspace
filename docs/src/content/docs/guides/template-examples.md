@@ -496,6 +496,8 @@ lo up frontend-x
 
 `lo up frontend-x` starts `api` in `backend-x`, then starts `web`. If `backend-x` does not exist, it starts `api` in `backend-main`. See [connect workspaces of different templates](/localspace/guides/linked-workspaces/).
 
+To create both workspaces with one command, put their services in a [profile](/localspace/guides/profiles/).
+
 ## Custom host names
 
 A service can have a public URL in a domain that you choose. Some systems need this, for example for a cookie or an OAuth redirect. List the domain in `domains:` and give the service a `host`.

@@ -16,9 +16,10 @@ import {
 import { ArrowDownIcon, ArrowUpIcon, ChevronsUpDownIcon, SearchXIcon } from "lucide-react"
 import { Fragment, useMemo, useRef, useState, type ReactNode } from "react"
 
+import type { FacetMenu } from "@/components/data-table/facet.types"
 import { Pager } from "@/components/data-table/pager.block"
 import { defaultPageSize, pagingOf } from "@/components/data-table/paging.util"
-import { Toolbar, type FacetMenu } from "@/components/data-table/toolbar"
+import { Toolbar } from "@/components/data-table/toolbar"
 import { useTableSearch } from "@/components/data-table/search"
 import { EmptyState } from "@/components/empty-state"
 import { Button } from "@/components/ui/button"
@@ -39,19 +40,24 @@ export type SortBy<T> =
 export interface ColumnSpec<T> {
   id: string
   header: string
+  /** className sizes the column, so that tables on one page line up. */
+  className?: string
   sort?: SortBy<T>
 }
 
-/** FacetSpec lets a table be narrowed to the rows that have one value of something, chosen from a menu. */
+/** FacetSpec lets a table be narrowed to the rows that have a value of something, chosen from a menu. */
 export interface FacetSpec<T> {
   id: string
   /** label names the menu, and the filter in the message of an empty result. */
   label: string
   /** all is the menu's entry for no choice, such as "All statuses". */
   all: string
-  value: (row: T) => string | undefined
+  /** value is what a row has of it; a row with several shows for each. */
+  value: (row: T) => string | string[] | undefined
   /** status lists the choices from the worst status to the best, instead of by name. */
   status?: boolean
+  /** several lets the menu hold more than one choice; a row with any of them shows. */
+  several?: boolean
 }
 
 /** SearchSpec makes a table searchable: text is what a row is found by, which the search matches in part. */
@@ -77,6 +83,8 @@ interface DataTableProps<T> {
   noun: string
   /** prefix names this table's params in the URL when the page shows another table too. */
   prefix?: string
+  /** tools are buttons for the rows shown, at the end of the toolbar. */
+  tools?: ReactNode
 }
 
 const noFacets: never[] = []
@@ -103,16 +111,17 @@ export function DataTable<T extends RowData>({
   actions = false,
   noun,
   prefix,
+  tools,
 }: DataTableProps<T>) {
   const url = useTableSearch(prefix)
   const query = url.get("q") ?? ""
-  const chosen = facets.map((f) => url.get(f.id))
-  const filtered = query !== "" || chosen.some((v) => v !== undefined)
+  const chosen = facets.map((f) => url.list(f.id))
+  const filtered = query !== "" || chosen.some((c) => c.length > 0)
 
   const rows = data.filter(
     (row) =>
       (search === undefined || search.text(row).toLowerCase().includes(query.toLowerCase())) &&
-      facets.every((f, i) => chosen[i] === undefined || f.value(row) === chosen[i])
+      facets.every((f, i) => chosen[i].length === 0 || valuesOf(f, row).some((v) => chosen[i].includes(v)))
   )
 
   const paging = pagingOf(rows.length, url.number("page"), url.number("per"))
@@ -142,9 +151,10 @@ export function DataTable<T extends RowData>({
     label: f.label,
     all: f.all,
     options: options(f, data, chosen[i]),
-    value: chosen[i],
-    onChange: (value) => {
-      url.set({ [f.id]: value, page: undefined })
+    several: f.several,
+    chosen: chosen[i],
+    onChange: (values) => {
+      url.set({ [f.id]: values.length > 1 ? values : values[0], page: undefined })
     },
   }))
   const clear = () => {
@@ -164,7 +174,9 @@ export function DataTable<T extends RowData>({
           facets={menus}
           filtered={filtered}
           onClear={clear}
-        />
+        >
+          {tools}
+        </Toolbar>
       )}
       {rows.length === 0 && filtered ? (
         <EmptyState icon={SearchXIcon} title={`No ${noun} match`}>
@@ -178,7 +190,7 @@ export function DataTable<T extends RowData>({
           <TableHeader>
             <TableRow>
               {table.getFlatHeaders().map((h) => (
-                <SortHead key={h.id} header={h} />
+                <SortHead key={h.id} header={h} className={columns.find((c) => c.id === h.id)?.className} />
               ))}
               {actions && <TableHead className="w-0" />}
             </TableRow>
@@ -203,16 +215,22 @@ export function DataTable<T extends RowData>({
 }
 
 /** describe names the filters that hide the rows: the search, then each facet that has a choice. */
-function describe<T>(query: string, facets: FacetSpec<T>[], chosen: (string | undefined)[]) {
-  const parts = facets.flatMap((f, i) => (chosen[i] === undefined ? [] : [`${f.label.toLowerCase()} “${chosen[i]}”`]))
+function describe<T>(query: string, facets: FacetSpec<T>[], chosen: string[][]) {
+  const parts = facets.flatMap((f, i) =>
+    chosen[i].length === 0 ? [] : [`${f.label.toLowerCase()} ${chosen[i].map((v) => `“${v}”`).join(" or ")}`]
+  )
 
   return [...(query === "" ? [] : [`“${query}”`]), ...parts].join(" with ")
 }
 
-/** options are the values a facet has in the rows, and the one chosen when no row has it any more. */
-function options<T>(facet: FacetSpec<T>, data: T[], chosen: string | undefined) {
-  const values = data.flatMap((row) => facet.value(row) ?? [])
-  const all = chosen === undefined ? values : [...values, chosen]
+/** valuesOf are the values a row has of a facet. */
+function valuesOf<T>(facet: FacetSpec<T>, row: T) {
+  return [facet.value(row) ?? []].flat()
+}
+
+/** options are the values a facet has in the rows, and those chosen when no row has them any more. */
+function options<T>(facet: FacetSpec<T>, data: T[], chosen: string[]) {
+  const all = [...data.flatMap((row) => valuesOf(facet, row)), ...chosen]
 
   return facet.status === true ? statusesBySeverity(all) : [...new Set(all)].toSorted(compareNames)
 }
@@ -254,19 +272,25 @@ function columnDef<T extends RowData>({ id, header, sort }: ColumnSpec<T>): Colu
 const ariaSort = { asc: "ascending", desc: "descending" } as const
 
 /** SortHead is a column header: a button that sorts by the column, and again to reverse it, with its direction. */
-function SortHead<T extends RowData>({ header }: { header: Header<typeof features, T> }) {
+function SortHead<T extends RowData>({
+  header,
+  className,
+}: {
+  header: Header<typeof features, T>
+  className: string | undefined
+}) {
   const column = header.column
   const label = <FlexRender header={header} />
   const sorted = column.getIsSorted()
 
   if (!column.getCanSort()) {
-    return <TableHead>{label}</TableHead>
+    return <TableHead className={className}>{label}</TableHead>
   }
 
   const Arrow = sorted === "desc" ? ArrowDownIcon : sorted === "asc" ? ArrowUpIcon : ChevronsUpDownIcon
 
   return (
-    <TableHead aria-sort={sorted === false ? "none" : ariaSort[sorted]}>
+    <TableHead aria-sort={sorted === false ? "none" : ariaSort[sorted]} className={className}>
       <button
         type="button"
         className="group/sort -mx-1 inline-flex items-center gap-1 rounded-md px-1 py-0.5 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"

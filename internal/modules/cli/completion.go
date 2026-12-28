@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"context"
+
 	"github.com/samber/do/v2"
 	"github.com/samber/lo"
 	"github.com/spf13/cobra"
@@ -57,33 +59,59 @@ func unitsIn(ws contract.Workspace) []string {
 	return append(servicesIn(ws), resourcesIn(ws)...)
 }
 
-// completeTemplateArg completes a command's one positional arg, a template name.
-func completeTemplateArg(i do.Injector) cobra.CompletionFunc {
-	templates := completeTemplates(i)
-
+// completeOne completes a command's one positional arg with complete.
+func completeOne(complete cobra.CompletionFunc) cobra.CompletionFunc {
 	return func(cmd *cobra.Command, args []string, toComplete string) ([]cobra.Completion, cobra.ShellCompDirective) {
 		if len(args) > 0 {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}
 
-		return templates(cmd, args, toComplete)
+		return complete(cmd, args, toComplete)
 	}
 }
 
 // completeTemplates completes a template name, such as the --template flag's.
 func completeTemplates(i do.Injector) cobra.CompletionFunc {
+	return completeNames(i, func(ctx context.Context, c contract.Core) ([]string, error) {
+		all, err := c.Templates(ctx)
+
+		return lo.Map(all, func(t contract.TemplateSummary, _ int) string { return t.Name }), err
+	})
+}
+
+// completeProfiles completes the name of a profile.
+func completeProfiles(i do.Injector) cobra.CompletionFunc {
+	return completeNames(i, func(ctx context.Context, c contract.Core) ([]string, error) {
+		all, err := c.Profiles(ctx)
+
+		return lo.Map(all, func(p contract.Profile, _ int) string { return p.Name }), err
+	})
+}
+
+// completeContexts completes the development context of a workspace.
+func completeContexts(i do.Injector) cobra.CompletionFunc {
+	return completeNames(i, func(ctx context.Context, c contract.Core) ([]string, error) {
+		all, err := c.List(ctx)
+
+		return lo.Uniq(lo.Compact(lo.Map(all, func(ws contract.Workspace, _ int) string { return ws.Context }))), err
+	})
+}
+
+// completeNames completes a name with those that list finds.
+func completeNames(
+	i do.Injector,
+	list func(ctx context.Context, c contract.Core) ([]string, error),
+) cobra.CompletionFunc {
 	return func(cmd *cobra.Command, _ []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
 		c, err := invoke(i)
 		if err != nil {
 			return nil, cobra.ShellCompDirectiveError
 		}
 
-		all, err := c.Templates(cmd.Context())
+		names, err := list(cmd.Context(), c)
 		if err != nil {
 			return nil, cobra.ShellCompDirectiveError
 		}
-
-		names := lo.Map(all, func(t contract.TemplateSummary, _ int) cobra.Completion { return t.Name })
 
 		return names, cobra.ShellCompDirectiveNoFileComp
 	}

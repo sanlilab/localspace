@@ -46,86 +46,65 @@ func dbSizeCommand(i do.Injector) *cobra.Command {
 
 func upCommand(i do.Injector) *cobra.Command {
 	var (
-		services []string
-		envFlags []string
-		yes      bool
-		check    bool
-		deps     depsFlags
+		r          contract.UpRequest
+		envFlags   []string
+		devContext string
+		yes        bool
+		deps       depsFlags
 	)
 
 	cmd := &cobra.Command{
 		Use:               "up [<workspace>]",
 		ValidArgsFunction: completeArgs(i),
 		Short:             "Get the sources, set up the resources and start the services until they are ready",
-		Args:              cobra.MaximumNArgs(1),
+		Args:              workspaceOrContext,
 		RunE: kernel.Handle(
-			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (contract.UpResult, error) {
-				flags, err := parseDotted(envFlags, "--env", "service.KEY=value")
-				if err != nil {
-					return contract.UpResult{}, err
+			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (any, error) {
+				var err error
+				if r.Env, err = parseDotted(envFlags, "--env", "service.KEY=value"); err != nil {
+					return nil, err
 				}
 
-				choice, err := deps.choice()
-				if err != nil {
-					return contract.UpResult{}, err
+				if r.Deps, err = deps.choice(); err != nil {
+					return nil, err
 				}
 
-				name, err := workspaceArg(cmd, c, args, true)
-				if err != nil {
-					return contract.UpResult{}, err
+				r.Anyway, r.AllowDomains = yes, yes
+
+				if cmd.Flags().Changed(contextFlag) {
+					return startContext(cmd, c, devContext, r)
 				}
 
-				r := contract.UpRequest{
-					Deps: choice,
-					Name: name, Services: services, Env: flags, Anyway: yes, AllowDomains: yes, Check: check,
-					Progress: func(ev contract.Event) {
-						_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s %s %s\n", ev.Type, ev.Unit, ev.Message)
-					},
+				if r.Name, err = workspaceArg(cmd, c, args, true); err != nil {
+					return nil, err
 				}
 
-				res, err := c.Up(cmd.Context(), r)
-
-				// Each answer lifts one refusal, so the loop ends after at most three.
-				for err != nil {
-					if err = proceed(cmd, err, &r); err != nil {
-						return res, err
-					}
-
-					res, err = c.Up(cmd.Context(), r)
-				}
-
-				return res, nil
+				return start(cmd, c, r)
 			}),
-			func(w io.Writer, r contract.UpResult) error {
-				writeWarnings(w, r.Warnings)
-
-				if check {
+			func(w io.Writer, result any) error {
+				if r.Check {
 					_, _ = fmt.Fprintln(w, "this machine has what the services need; nothing started")
 				}
 
-				if err := writeWorkspace(w, r.Workspace); err != nil {
-					return err
-				}
-
-				for _, f := range r.Failed {
-					_, _ = fmt.Fprintf(w, "failed: %s (lo logs %s %s)\n", f, r.Workspace.Name, f)
-				}
-
-				return nil
+				return writeResult(w, result)
 			},
 		),
 	}
 
-	cmd.Flags().StringSliceVar(&services, "service", nil,
+	cmd.Flags().StringSliceVar(&r.Services, "service", nil,
 		"start only these `service`s, the services in their depends_on, and the resources that they use. "+
 			"Add those that the workspace does not have")
 	deps.register(cmd)
 	cmd.Flags().StringArrayVar(&envFlags, "env", nil, "service.KEY=value for this run, repeatable")
-	cmd.Flags().BoolVar(&check, "check", false,
+	cmd.Flags().BoolVar(&r.Check, "check", false,
 		"check that this machine has the programs and libraries that the services must have, and start nothing")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false,
 		"skip the prompts. Start when this machine has less free memory or disk than the workspace uses on average. "+
 			"Add the domains of the template that this machine does not answer")
+	registerContext(cmd, i, &devContext,
+		"start every workspace of this development `context`, each after those that it uses")
+	cmd.MarkFlagsMutuallyExclusive(contextFlag, "service")
+	cmd.MarkFlagsMutuallyExclusive(contextFlag, "env")
 
 	return cmd
 }
@@ -144,7 +123,7 @@ func proceed(cmd *cobra.Command, err error, r *contract.UpRequest) error {
 	}
 
 	if _, ok = terminal(cmd); !ok {
-		return contract.Errorf(contract.Conflict, "%s; lo up --yes starts it anyway", short.Need.Reason)
+		return contract.Errorf(contract.Conflict, "%s; --yes starts it anyway", short.Need.Reason)
 	}
 
 	if err = confirm(cmd, false, short.Need.Reason+". Start anyway? [y/N] "); err != nil {
@@ -199,31 +178,38 @@ func workspaceArg(cmd *cobra.Command, c contract.Core, args []string, create boo
 
 func downCommand(i do.Injector) *cobra.Command {
 	var (
-		services []string
-		force    bool
+		services   []string
+		devContext string
+		force      bool
 	)
 
 	cmd := &cobra.Command{
 		Use:               "down [<workspace>]",
 		ValidArgsFunction: completeArgs(i),
 		Short:             "Stop the processes and containers of a workspace, and keep its worktrees, data and ports",
-		Args:              cobra.MaximumNArgs(1),
+		Args:              workspaceOrContext,
 		RunE: kernel.Handle(
-			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (contract.Workspace, error) {
+			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (any, error) {
+				if cmd.Flags().Changed(contextFlag) {
+					return c.DownContext(cmd.Context(), devContext, force)
+				}
+
 				name, err := workspaceArg(cmd, c, args, false)
 				if err != nil {
-					return contract.Workspace{}, err
+					return nil, err
 				}
 
 				return c.Down(cmd.Context(), name, services, force)
 			}),
-			writeWorkspace,
+			writeResult,
 		),
 	}
 
 	cmd.Flags().StringSliceVar(&services, "service", nil, "stop only these `service`s")
 	cmd.Flags().BoolVar(&force, "force", false,
 		"stop it although a running service of a different workspace reaches it through an external part")
+	registerContext(cmd, i, &devContext, "stop every workspace of this development `context`")
+	cmd.MarkFlagsMutuallyExclusive(contextFlag, "service")
 
 	return cmd
 }

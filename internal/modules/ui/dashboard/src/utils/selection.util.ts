@@ -1,7 +1,5 @@
 import type * as c from "@/types/api"
-
-/** RunsHere says a service runs on this machine by the form, not on a remote. */
-type RunsHere = (service: c.TemplateService) => boolean
+import type { RunsHere } from "@/utils/profile-parts.types"
 
 /** Unmet is a selected service and the services it needs that the workspace would not have. */
 export interface Unmet {
@@ -26,6 +24,7 @@ export function only(template: c.TemplateSummary, omit: string[]): c.TemplateSum
     packages,
     repos: template.repos.filter((r) => repos.has(r)),
     resources: template.resources.filter((r) => r.usedBy.some((s) => has(s))),
+    external: template.external?.filter((e) => e.usedBy.some((s) => has(s))),
   }
 }
 

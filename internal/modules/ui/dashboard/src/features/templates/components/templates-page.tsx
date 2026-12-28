@@ -52,9 +52,19 @@ interface TemplateRow {
 }
 
 const columns: ColumnSpec<TemplateRow>[] = [
-  { id: "name", header: "Template", sort: { by: "name", value: (r) => r.template.name } },
-  { id: "services", header: "Services", sort: { by: "number", value: (r) => r.template.services.length } },
-  { id: "resources", header: "Resources", sort: { by: "number", value: (r) => r.template.resources.length } },
+  { id: "name", header: "Template", className: "w-[28%]", sort: { by: "name", value: (r) => r.template.name } },
+  {
+    id: "services",
+    header: "Services",
+    className: "w-[20%]",
+    sort: { by: "number", value: (r) => r.template.services.length },
+  },
+  {
+    id: "resources",
+    header: "Resources",
+    className: "w-[20%]",
+    sort: { by: "number", value: (r) => r.template.resources.length },
+  },
   { id: "workspaces", header: "Workspaces", sort: { by: "number", value: (r) => r.workspaces } },
 ]
 const averageColumn: ColumnSpec<TemplateRow> = {
@@ -104,7 +114,7 @@ function TemplateTable({ templates, workspaces }: { templates: c.TemplateSummary
                 <Link to="/templates/$name" params={{ name: t.name }} className="font-medium hover:underline">
                   {t.name}
                 </Link>
-                <div className="max-w-80 truncate text-xs text-muted-foreground" title={t.dir}>
+                <div className="max-w-64 truncate text-xs text-muted-foreground" title={t.dir}>
                   {t.dir}
                 </div>
               </div>

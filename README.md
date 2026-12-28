@@ -36,6 +36,7 @@ localspace runs on your machine, for development, review, and testing. It does n
 - **Workspaces from one template.** A `localspace.yaml` file lists the repositories, services, and resources. `lo up` creates the worktrees, ports, databases, and environment variables, then starts all services.
 - **Safe for your work.** localspace removes only the worktrees that it created. It refuses to remove a worktree that holds unsaved work.
 - **Containers and processes.** A service with a Dockerfile runs as a container. All other services run as host processes.
+- **Profiles for big systems.** A service lists the jobs that it is for. `lo new shop-a --profile checkout --up` starts the services of that job and what they need, from one or more templates.
 - **Resources for each workspace.** Postgres, Redis, MongoDB, S3, and volumes, with seeds.
 - **Wiring with references.** `${orders.internal_url}` and `${orders-db.url}` resolve for each workspace and each consumer.
 - **Public URLs with HTTPS.** Each exposed service gets a URL such as `https://storefront.shop-a.lo`.
@@ -128,7 +129,7 @@ The MCP server is off by default. To turn it on, open **Settings**, then **MCP**
 The documentation is at [localspace.sanlilab.dev/docs](https://localspace.sanlilab.dev/docs/).
 
 - [Get started](https://localspace.sanlilab.dev/docs/start/introduction/): install localspace and run a first workspace.
-- [Guides](https://localspace.sanlilab.dev/docs/guides/templates/): templates, branches, resources, public URLs, secrets, the dashboard, and coding agents.
+- [Guides](https://localspace.sanlilab.dev/docs/guides/templates/): templates, branches, profiles, resources, public URLs, secrets, the dashboard, and coding agents.
 - [Reference](https://localspace.sanlilab.dev/docs/reference/template/): the template format, references, machine settings, files, error codes, MCP tools, and all commands.
 - [Plugins](https://localspace.sanlilab.dev/docs/plugins/write/): how to write a plugin.
 - [Concepts](https://localspace.sanlilab.dev/docs/concepts/how-it-works/): how workspaces work, the safety rules, the architecture, and the glossary.

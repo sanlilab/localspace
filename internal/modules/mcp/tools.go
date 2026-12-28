@@ -44,8 +44,15 @@ type servicesArg struct {
 	Services []string `json:"services,omitempty" jsonschema:"only these services, and what they need; all when empty"`
 }
 
-type upArg struct {
+// placeArg is servicesArg, or a development context in place of a workspace.
+type placeArg struct {
 	servicesArg
+
+	Context string `json:"context,omitempty" jsonschema:"every workspace of this development context, in place of workspace, dir and services; the answer is a list"`
+}
+
+type upArg struct {
+	placeArg
 
 	Deps contract.Deps `json:"deps,omitempty" jsonschema:"for a service that services adds to the workspace and that needs others: with adds them, without goes on without them"`
 
@@ -53,7 +60,7 @@ type upArg struct {
 }
 
 type downArg struct {
-	servicesArg
+	placeArg
 
 	Force bool `json:"force,omitempty" jsonschema:"stop it although a running service of another workspace uses it; only after the user agreed"`
 }
@@ -62,6 +69,11 @@ type downArg struct {
 type validateArg struct {
 	Template string `json:"template,omitempty" jsonschema:"a template's name, to check it"`
 	Dir      string `json:"dir,omitempty"      jsonschema:"a git worktree of a repository with .localspace.yaml, or the file itself, to check it as lo up would there"`
+}
+
+// profileArg names a profile; none lists them.
+type profileArg struct {
+	Profile string `json:"profile,omitempty" jsonschema:"a profile's name, to see also what its services need"`
 }
 
 type workspacesArg struct {
@@ -95,11 +107,11 @@ type guideArg struct {
 type planArg struct {
 	Template string            `json:"template"           jsonschema:"the template it comes from"`
 	Services []string          `json:"services,omitempty" jsonschema:"only these services of the template and their repositories; all when empty; up adds another one later"`
-	Deps     contract.Deps     `json:"deps,omitempty"     jsonschema:"for services that the selected ones need: with adds them, without goes on without them; omit it to be told which they are"`
+	Deps     contract.Deps     `json:"deps,omitempty"     jsonschema:"for services that the selected ones need: with adds them, without goes on without them; omit it to be told which they are, or with a profile to add them"`
 	Picks    map[string]string `json:"picks,omitempty"    jsonschema:"a branch or a checkout path per service or repository, or remote:<name> or a URL for a service or resource that runs elsewhere; for an external part also workspace:<name> or auto; the template's default for the rest"`
 	// Attrs are attributes of the remotes that picks choose, by service or resource.
 	Attrs     map[string]map[string]string  `json:"attrs,omitempty"     jsonschema:"attributes for the remote of a service or resource, by name: {booking: {api_key: ...}}; a value can be \"${secret:path}\""`
-	Match     string                        `json:"match,omitempty"     jsonschema:"take the one branch of each repository that has this word in its name, and use the word as the context"`
+	Match     string                        `json:"match,omitempty"     jsonschema:"take the one branch of each repository that has this word in its name; without a profile, the word is also the context"`
 	Context   string                        `json:"context,omitempty"   jsonschema:"the development context of the workspace, such as a ticket key: external sources with context: same pair it with workspaces of the same context"`
 	Env       map[string]map[string]string  `json:"env,omitempty"       jsonschema:"variables per service that replace the template's: {web: {LOG_LEVEL: debug}}"`
 	Share     []string                      `json:"share,omitempty"     jsonschema:"services that use a shared instance"`
@@ -110,7 +122,10 @@ type planArg struct {
 type newArg struct {
 	planArg
 
-	Name string `json:"name" jsonschema:"the new workspace's name"`
+	Name string `json:"name" jsonschema:"the new workspace's name; with profile, the context of the workspaces and the start of their names"`
+	// Template hides the one of planArg, which has no profile in its place.
+	Template string `json:"template,omitempty" jsonschema:"the template it comes from; give it or profile"`
+	Profile  string `json:"profile,omitempty"  jsonschema:"in place of template, services and context: makes a workspace of each template that has services in this profile, with those services and what they need; the answer is a list"`
 }
 
 func (a planArg) request(name string) contract.NewRequest {
@@ -188,6 +203,11 @@ func builtins(i do.Injector) []contract.Tool {
 			"List the templates workspaces are created from. With template, or dir (a repository's "+
 				".localspace.yaml): check it without starting anything; problems are in the report.",
 			templates),
+		tool(i, "profiles", contract.ToolReads,
+			"List the profiles, which new_workspace takes in place of a template: each is a set of services for one "+
+				"job, of one or more templates. With profile: also the services and resources that those need, and "+
+				"the remote that each is on.",
+			profiles),
 		tool(i, "guide", contract.ToolReads,
 			"The guide to localspace for agents, in Markdown: read it before you use localspace, and the template "+
 				"topic before you write a template.",
@@ -342,6 +362,15 @@ func templates(ctx context.Context, c contract.Core, a validateArg) (any, error)
 	}
 }
 
+// profiles lists the profiles, or tells all that the one a names brings.
+func profiles(ctx context.Context, c contract.Core, a profileArg) (any, error) {
+	if a.Profile == "" {
+		return c.Profiles(ctx)
+	}
+
+	return c.Profile(ctx, a.Profile)
+}
+
 // serviceResult is what `service` returns.
 type serviceResult struct {
 	Env    []contract.EnvVar      `json:"env"`
@@ -373,6 +402,27 @@ func checkout(ctx context.Context, c contract.Core, a checkoutArg) (any, error) 
 			return c.Checkout(ctx, name, a.Hosts)
 		},
 	)
+}
+
+// atPlace runs every on the development context a names, or else one on its workspace, as [atWorkspace] does.
+func atPlace[R any](
+	ctx context.Context,
+	c contract.Core,
+	a placeArg,
+	create bool,
+	one func(ctx context.Context, name string) (R, error),
+	every func(ctx context.Context) ([]R, error),
+) (any, error) {
+	if a.Context == "" {
+		return atWorkspace(ctx, c, a.findArg, create, one)
+	}
+
+	if a.Workspace != "" || a.Dir != "" || len(a.Services) > 0 {
+		return nil, contract.Errorf(contract.Invalid,
+			"a context stands for all its workspaces: give no workspace, dir or services with it")
+	}
+
+	return every(ctx)
 }
 
 // atWorkspace runs call on the workspace a names, or on the one of the git worktree a.Dir is in, recorded first
@@ -411,8 +461,22 @@ func readGuide(_ context.Context, _ contract.Core, a guideArg) (markdown, error)
 	return markdown(text), err
 }
 
-func newWorkspace(ctx context.Context, c contract.Core, a newArg) (contract.Workspace, error) {
-	ws, err := c.New(ctx, a.request(a.Name))
+func newWorkspace(ctx context.Context, c contract.Core, a newArg) (any, error) {
+	r := a.request(a.Name)
+	r.Template = a.Template
+
+	if a.Profile != "" {
+		list, err := c.NewFromProfile(ctx, a.Profile, r)
+
+		return list, askUserDomains(err)
+	}
+
+	if a.Template == "" {
+		return nil, contract.Errorf(contract.Invalid,
+			"give a template or a profile; templates and profiles list them")
+	}
+
+	ws, err := c.New(ctx, r)
 
 	return ws, askUserDeps(askUserDomains(err))
 }
@@ -421,12 +485,14 @@ func newWorkspacePlan(ctx context.Context, c contract.Core, a planArg) (contract
 	return c.Plan(ctx, a.request(""))
 }
 
-func up(ctx context.Context, c contract.Core, a upArg) (contract.UpResult, error) {
-	res, err := atWorkspace(ctx, c, a.findArg, true, func(ctx context.Context, name string) (contract.UpResult, error) {
-		return c.Up(ctx, contract.UpRequest{
-			Name: name, Services: a.Services, Deps: a.Deps, Anyway: a.Anyway, Progress: upProgress(ctx),
-		})
-	})
+func up(ctx context.Context, c contract.Core, a upArg) (any, error) {
+	r := contract.UpRequest{Services: a.Services, Deps: a.Deps, Anyway: a.Anyway, Progress: upProgress(ctx)}
+
+	res, err := atPlace(ctx, c, a.placeArg, true, func(ctx context.Context, name string) (contract.UpResult, error) {
+		r.Name = name
+
+		return c.Up(ctx, r)
+	}, func(ctx context.Context) ([]contract.UpResult, error) { return c.UpContext(ctx, a.Context, r) })
 	if short, ok := errors.AsType[*contract.ShortError](err); ok {
 		return res, contract.Errorf(contract.Conflict,
 			"%s. Ask the user whether to start it anyway, and only if they agree call up again with anyway: true",
@@ -465,10 +531,10 @@ func askUserDeps(err error) error {
 		needs.Reason(), strings.Join(needs.Add, " and "))
 }
 
-func down(ctx context.Context, c contract.Core, a downArg) (contract.Workspace, error) {
-	return atWorkspace(ctx, c, a.findArg, false, func(ctx context.Context, name string) (contract.Workspace, error) {
+func down(ctx context.Context, c contract.Core, a downArg) (any, error) {
+	return atPlace(ctx, c, a.placeArg, false, func(ctx context.Context, name string) (contract.Workspace, error) {
 		return c.Down(ctx, name, a.Services, a.Force)
-	})
+	}, func(ctx context.Context) ([]contract.Workspace, error) { return c.DownContext(ctx, a.Context, a.Force) })
 }
 
 func restart(ctx context.Context, c contract.Core, a servicesArg) (contract.UpResult, error) {

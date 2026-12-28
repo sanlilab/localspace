@@ -342,27 +342,6 @@ func templateUsage(s contract.TemplateSummary, avg averages) *contract.TemplateU
 	return &u
 }
 
-// StartNeed implements [contract.Core].
-func (c *Core) StartNeed(ctx context.Context, r contract.UpRequest) (contract.StartNeed, error) {
-	l, err := c.loadWorkspace(ctx, r.Name)
-	if err != nil {
-		return contract.StartNeed{}, err
-	}
-
-	// What a service the workspace does not have yet takes is not known before it is added.
-	named := lo.Without(r.Services, absent(l.base, l.full)...)
-	if len(named) == 0 && len(r.Services) > 0 {
-		return contract.StartNeed{Workspace: l.row.Name, Template: l.row.Template}, nil
-	}
-
-	services, resources, err := selection(l.t, named)
-	if err != nil {
-		return contract.StartNeed{}, err
-	}
-
-	return c.startNeed(ctx, l, named, services, resources)
-}
-
 // startNeed is what starting services and resources of l takes on average: the memory of its own units that do
 // not run, and the disk of worktrees and volumes not made yet; named are the services the start was asked for.
 func (c *Core) startNeed(
@@ -405,14 +384,16 @@ func (c *Core) startNeed(
 		return need, err
 	}
 
-	need.Reason = shortReason(need, named)
-	need.Short = need.Reason != ""
+	what := l.row.Template
+	if len(named) > 0 {
+		what = strings.Join(named, ", ") + " of " + what
+	}
 
-	return need, nil
+	return judged(need, what), nil
 }
 
-// shortReason says what the machine is short of for need, empty when it has enough.
-func shortReason(need contract.StartNeed, named []string) string {
+// judged is need with whether the machine is short of it for the start of what, and the reason.
+func judged(need contract.StartNeed, what string) contract.StartNeed {
 	var short []string
 
 	for _, r := range []struct {
@@ -425,16 +406,11 @@ func shortReason(need contract.StartNeed, named []string) string {
 		}
 	}
 
-	if len(short) == 0 {
-		return ""
+	if need.Short = len(short) > 0; need.Short {
+		need.Reason = what + " uses " + strings.Join(short, "; it uses ")
 	}
 
-	what := need.Template
-	if len(named) > 0 {
-		what = strings.Join(named, ", ") + " of " + what
-	}
-
-	return what + " uses " + strings.Join(short, "; it uses ")
+	return need
 }
 
 func bytesSize(n uint64) string { return units.BytesSize(float64(n)) }

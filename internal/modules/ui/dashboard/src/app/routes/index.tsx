@@ -10,6 +10,7 @@ export const Route = createFileRoute("/")({
     ...tableSearch,
     status: z.string().optional(),
     template: z.string().optional(),
+    context: z.string().optional(),
     ...sharedSearch,
   }),
   component: WorkspacesPage,

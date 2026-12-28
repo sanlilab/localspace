@@ -3,6 +3,7 @@ import { EllipsisIcon, PlayIcon, SquareIcon, Trash2Icon } from "lucide-react"
 import { useState } from "react"
 
 import { DataTable, type ColumnSpec, type FacetSpec } from "@/components/data-table/data-table"
+import { useTableSearch } from "@/components/data-table/search"
 import { frameworkLabel, remoteLogo } from "@/components/framework-logo"
 import { remoteLabel } from "@/components/remote"
 import { UnitLogos } from "@/components/unit-logos"
@@ -19,6 +20,7 @@ import {
 import { TableCell, TableRow } from "@/components/ui/table"
 import { useWorkspaceActions } from "@/features/workspaces/api/workspaces"
 import { Tag } from "@/components/tone-tag"
+import { ContextActions } from "@/features/workspaces/components/context-actions.container"
 import { changedFields } from "@/features/workspaces/components/restart-mark"
 import { RemoveWorkspace } from "@/features/workspaces/components/remove-workspace-dialog"
 import { UsageCells, usageColumns, usageOf, type UsageRow } from "@/features/workspaces/components/usage-cell"
@@ -61,11 +63,24 @@ const templateFacet: FacetSpec<WorkspaceRow> = {
   value: (r) => r.workspace.template,
 }
 
+const contextFacet: FacetSpec<WorkspaceRow> = {
+  id: "context",
+  label: "Context",
+  all: "All contexts",
+  value: (r) => r.workspace.context,
+}
+
+/** The menus of every workspace, and those of the workspaces of one template. */
+const allFacets = [statusFacet, templateFacet]
+const allFacetsWithContext = [...allFacets, contextFacet]
+const templateFacets = [statusFacet]
+
 const search = { placeholder: "Search workspaces", text: (r: WorkspaceRow) => r.workspace.name }
 
 /**
  * WorkspaceTable is the table of workspaces with their services, status and usage, wherever they are listed. Where
- * all of them are from one template, showTemplate is false and there is no menu to choose one.
+ * all of them are from one template, showTemplate is false and there is no menu to choose one. Once a workspace has a
+ * context there is a menu of those too, and buttons for the one chosen.
  */
 export function WorkspaceTable({
   workspaces,
@@ -76,6 +91,9 @@ export function WorkspaceTable({
 }) {
   const usage = useUsage()
   const navigate = useNavigate()
+  const context = useTableSearch().get("context")
+  const together = workspaces.filter((w) => w.context !== undefined && w.context === context)
+  const contexts = workspaces.some((w) => w.context !== undefined)
 
   return (
     <DataTable
@@ -85,7 +103,12 @@ export function WorkspaceTable({
       }))}
       columns={columns}
       search={search}
-      facets={showTemplate ? [statusFacet, templateFacet] : [statusFacet]}
+      facets={showTemplate ? (contexts ? allFacetsWithContext : allFacets) : templateFacets}
+      tools={
+        showTemplate && context !== undefined && together.length > 0 ? (
+          <ContextActions key={context} context={context} workspaces={together} />
+        ) : undefined
+      }
       rowId={(r) => r.workspace.id}
       defaultSort={{ id: "name", desc: false }}
       noun="workspaces"

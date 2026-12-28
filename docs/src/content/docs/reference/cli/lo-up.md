@@ -20,6 +20,7 @@ lo up [<workspace>] [flags]
 | Option | Description |
 | --- | --- |
 | `--check` | Check that this machine has the programs and libraries that the services must have, and start nothing. |
+| `--context context` | Start every workspace of this development context, each after those that it uses. |
 | `--env strings` | service.KEY=value for this run, repeatable. |
 | `--no-deps` | Add the services without the ones that they need, with no prompt, and leave the variables that read those unset. |
 | `--service service` | Start only these services, the services in their depends_on, and the resources that they use. Add those that the workspace does not have. |

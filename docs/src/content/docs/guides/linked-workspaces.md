@@ -147,7 +147,7 @@ workspace-3        frontend         up
 If no source is available, the part is `unresolved`, and the services that read it do not start. The message gives the reason for each source:
 
 ```text
-external api     -  unresolved  (no source of api is available: no workspace of backend on feature-1234; no workspace of backend on main; remote:staging does not answer)
+external api     -  unresolved  (no source of api is available: no workspace of backend on feature-1234 runs api; no workspace of backend on main runs api; remote:staging does not answer)
 ```
 
 ## Restart after a change
@@ -303,6 +303,10 @@ A running service keeps the address that it started with. After you start the ba
 ### Take the context from a branch
 
 In worktree mode, `lo up` creates the workspace from the branch of the worktree. To take the context from the branch name, set the machine setting `context_pattern`. With `context_pattern: '[A-Z]+-\d+'`, the branches `feature/ABC-123-ui` and `ABC-123-api` both give the context `ABC-123`. See [context pattern](/localspace/reference/config/#context-pattern).
+
+## Open several workspaces with a profile
+
+A profile creates and starts linked workspaces with one command, such as `lo new shop-a --profile checkout --up`. Each workspace gets only the services that the work needs. See [Start the services of one job with a profile](/localspace/guides/profiles/).
 
 ## Share a part between templates
 

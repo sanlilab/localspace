@@ -56,8 +56,9 @@ func (a *api) loaders(path string) []loader {
 	switch {
 	case first == "flow":
 		ls = append(ls, loader{[]string{"graph"}, load(a.core.Graph)})
-	case first == "new" || first == "templates":
-		ls = append(ls, loader{[]string{"templates"}, load(a.core.Templates)})
+	case first == "new" || first == "templates" || first == "profiles":
+		ls = append(ls,
+			loader{[]string{"templates"}, load(a.core.Templates)}, loader{[]string{"profiles"}, load(a.core.Profiles)})
 	case first == "secrets":
 		ls = append(ls, loader{[]string{"secrets"}, load(a.core.Secrets)})
 	case first == workspacesPage && second != "":

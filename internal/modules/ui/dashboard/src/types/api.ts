@@ -1218,6 +1218,52 @@ export const DashboardService = "ui";
 export type Dashboard = any;
 
 //////////
+// source: profile.go
+
+/**
+ * Profile is a set of services for one job. The services of the templates say which profiles they are in.
+ */
+export interface Profile {
+  name: string;
+  /**
+   * Templates are those with a service in the profile, by name. Each of them gets a workspace of its own.
+   */
+  templates: ProfileTemplate[];
+}
+/**
+ * ProfileTemplate is what a profile brings of one template.
+ */
+export interface ProfileTemplate {
+  template: string;
+  /**
+   * Services are the services of the template that are in the profile. They run here.
+   */
+  services: string[];
+  /**
+   * Needs are what comes with them because a service needs it. Only [Core.Profile] tells them.
+   */
+  needs?: ProfileNeed[];
+}
+/**
+ * ProfileNeed is a service or a resource that comes with the services of a profile.
+ */
+export interface ProfileNeed {
+  name: string;
+  /**
+   * Kind is service, or the kind of a resource, such as postgres.
+   */
+  kind: string;
+  /**
+   * Remote is the remote of the template that it is on; empty when it runs here.
+   */
+  remote?: string;
+  /**
+   * By are the services that need it.
+   */
+  by: string[];
+}
+
+//////////
 // source: resource.go
 
 /**
@@ -1895,6 +1941,10 @@ export interface TemplateService {
    */
   needs?: string[];
   /**
+   * Profiles are the names of the sets of services that the service is in; see [Profile].
+   */
+  profiles?: string[];
+  /**
    * Restart and Health are the template's rules with the defaults filled in; nil when it sets none.
    */
   restart?: TemplateRestart;
@@ -1963,6 +2013,10 @@ export interface TemplateExternal {
   service?: string;
   start?: boolean;
   create?: boolean;
+  /**
+   * UsedBy are the services that read the part in their env.
+   */
+  usedBy: string[];
 }
 /**
  * TemplateSource is one source of an external part: a workspace by template and ref, or a remote, by name when it has

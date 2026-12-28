@@ -51,7 +51,7 @@ flowchart LR
   end
 ```
 
-Creating a workspace does not start anything. `lo new` only saves it. `lo up` creates the worktrees, ports, databases, and environment variables, then starts the services. `lo down` stops the workspace and keeps its data. `lo rm` stops the workspace, deletes its databases and other resources, and removes the worktrees that it created.
+Creating a workspace does not start anything. `lo new` only saves it, unless you add `--up`. `lo up` creates the worktrees, ports, databases, and environment variables, then starts the services. `lo down` stops the workspace and keeps its data. `lo rm` stops the workspace, deletes its databases and other resources, and removes the worktrees that it created.
 
 :::note
 A repository can also contain its own `.localspace.yaml` file. Then you can run `lo up` inside any worktree of that repository, without a template. See [Run one repository](/localspace/start/one-repository/).
@@ -73,7 +73,7 @@ A localspace template describes the whole system, across all its repositories, i
 
 ## Scenarios
 
-The examples use the `shop` template from the [first workspace](/localspace/start/first-workspace/) tutorial. It has a `storefront` service, an `orders` service, and an `orders-db` database.
+Most examples use the `shop` template from the [first workspace](/localspace/start/first-workspace/) tutorial. It has a `storefront` service, an `orders` service, and an `orders-db` database.
 
 ### Give each coding agent its own copy
 
@@ -119,6 +119,16 @@ The same pair of workspaces lets you test a database migration. In the tutorial 
 
 ```sh
 lo db reset after orders-db
+```
+
+### Start only the services of one job
+
+Your system has hundreds of services, in a backend template and a frontend template, and a checkout ticket needs a few of them. The services that the job needs list the profile `checkout` in their templates. One command creates a workspace of each template with only those services, and starts them. See [Profiles](/localspace/guides/profiles/).
+
+```sh
+lo profiles checkout
+lo new shop-a --profile checkout --up
+lo down --context shop-a
 ```
 
 ### Run an app that needs fixed ports

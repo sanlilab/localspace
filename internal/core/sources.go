@@ -17,6 +17,13 @@ func (c *Core) checkOut(ctx context.Context, ru *run, root string) error {
 		return err
 	}
 
+	// A workspace that was made again since the check has no checkouts yet.
+	if paths, all := ru.l.checkouts(); all && ru.checked {
+		ru.paths = paths
+
+		return nil
+	}
+
 	paths, err := c.materialize(ctx, ru.l.row.ID, root, ru.emit)
 	ru.paths = paths
 

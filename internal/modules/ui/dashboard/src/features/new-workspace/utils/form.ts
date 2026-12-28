@@ -2,7 +2,7 @@ import { z } from "zod"
 
 import type * as c from "@/types/api"
 import { DepsWithout } from "@/types/api"
-import { only } from "@/features/new-workspace/utils/selection"
+import { only } from "@/utils/selection.util"
 import { autoChoice, hasSources, localWhere, remoteRequest, templateChoice, type UnitChoice } from "@/utils/remote-pick"
 
 /** The template's own isolation choice, sent as no override. */
@@ -17,8 +17,11 @@ function lines(text: string) {
     .filter((l) => l !== "")
 }
 
-export const schema = z.object({
-  template: z.string().min(1, "Pick a template"),
+const fields = z.object({
+  // What the workspaces are made from, a template or a profile, and the one picked of each.
+  from: z.enum(["template", "profile"]),
+  template: z.string(),
+  profile: z.string(),
   // The core's workspace name rule (internal/core/workspace.go).
   name: z
     .string()
@@ -43,7 +46,18 @@ export const schema = z.object({
   start: z.boolean(),
 })
 
-export type Form = z.infer<typeof schema>
+export type Form = z.infer<typeof fields>
+
+/** always runs a check although another field is wrong too, so that both messages show. */
+const always = { when: () => true }
+
+export const schema = fields
+  .refine((f) => f.from !== "template" || f.template !== "", {
+    path: ["template"],
+    error: "Pick a template",
+    ...always,
+  })
+  .refine((f) => f.from !== "profile" || f.profile !== "", { path: ["profile"], error: "Pick a profile", ...always })
 
 /** whereOf is where a unit runs by the form: what was chosen, else what the template says. */
 export function whereOf(form: Pick<Form, "remote">, unit: string, defaultRemote: string | undefined): UnitChoice {
@@ -55,50 +69,47 @@ export function runsHere(form: Pick<Form, "remote">, unit: string, defaultRemote
   return whereOf(form, unit, defaultRemote).where === localWhere
 }
 
-/**
- * request turns the form into `lo new`'s request for the chosen template: only what differs from the template is
- * sent, and choices left from another template are dropped. offered names the services the form offered to share on
- * the branches picked last; a box ticked for a branch since changed shares nothing. When services are
- * left out it names the others; the form showed what those need, so lo asks nothing.
- */
-export function request(form: Form, whole: c.TemplateSummary, offered: string[]): c.NewRequest {
-  const template = only(whole, form.omit)
-  const partial = template.services.length < whole.services.length
-  const env: Record<string, Record<string, string>> = {}
+/** envOf is the env that the form's lines set, by service. */
+function envOf(form: Form) {
+  const env: c.NewRequest["env"] = {}
   for (const line of lines(form.env)) {
     const [target, value] = [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]
     const [service, key] = [target.slice(0, target.indexOf(".")), target.slice(target.indexOf(".") + 1)]
     env[service] = { ...env[service], [key]: value }
   }
 
+  return env
+}
+
+/** picksOf are the branches, remotes and sources that the form picks for what a workspace gets of a template. */
+function picksOf(form: Form, part: c.TemplateSummary) {
   const picks: Record<string, string> = {}
-  for (const repo of template.repos) {
+  for (const repo of part.repos) {
     const ref = form.picks[repo]?.trim()
     if (ref) {
       picks[repo] = ref
     }
   }
 
-  const defaults = Object.fromEntries(
-    [...template.services, ...template.resources].map((u) => [u.name, u.defaultRemote])
-  )
+  const defaults = Object.fromEntries([...part.services, ...part.resources].map((u) => [u.name, u.defaultRemote]))
   const remote = remoteRequest(
     Object.fromEntries(Object.entries(form.remote).filter(([unit]) => unit in defaults)),
     (unit) => templateChoice(defaults[unit])
   )
-  Object.assign(picks, remote.picks)
 
-  const parts = new Set((template.external ?? []).filter((e) => hasSources(e)).map((e) => e.name))
-  Object.assign(
-    picks,
-    remoteRequest(
-      Object.fromEntries(Object.entries(form.external).filter(([part]) => parts.has(part))),
-      () => autoChoice
-    ).picks
+  const sources = new Set((part.external ?? []).filter((e) => hasSources(e)).map((e) => e.name))
+  const external = remoteRequest(
+    Object.fromEntries(Object.entries(form.external).filter(([name]) => sources.has(name))),
+    () => autoChoice
   )
 
+  return { picks: { ...picks, ...remote.picks, ...external.picks }, attrs: remote.attrs }
+}
+
+/** isolationOf is how the resources of a workspace keep their data where the form says other than the template. */
+function isolationOf(form: Form, part: c.TemplateSummary) {
   const isolation: Record<string, c.Isolation> = {}
-  for (const r of template.resources) {
+  for (const r of part.resources) {
     const choice = form.isolation[r.name]
     // A resource that runs elsewhere has no isolation.
     if (choice !== undefined && choice !== byTemplate && runsHere(form, r.name, r.defaultRemote)) {
@@ -106,9 +117,14 @@ export function request(form: Form, whole: c.TemplateSummary, offered: string[])
     }
   }
 
+  return isolation
+}
+
+/** sharingOf are the services that the workspace shares, or keeps for itself, unlike the template. */
+function sharingOf(form: Form, part: c.TemplateSummary, offered: string[]) {
   const share: string[] = []
   const own: string[] = []
-  for (const s of template.services) {
+  for (const s of part.services) {
     // A service that runs elsewhere is neither shared nor its own copy.
     if (!runsHere(form, s.name, s.defaultRemote)) {
       continue
@@ -122,6 +138,19 @@ export function request(form: Form, whole: c.TemplateSummary, offered: string[])
     }
   }
 
+  return { share, own }
+}
+
+/**
+ * request turns the form into `lo new`'s request for the chosen template: only what differs from the template is
+ * sent, and choices left from another template are dropped. offered names the services the form offered to share on
+ * the branches picked last; a box ticked for a branch since changed shares nothing. When services are
+ * left out it names the others; the form showed what those need, so lo asks nothing.
+ */
+export function request(form: Form, whole: c.TemplateSummary, offered: string[]): c.NewRequest {
+  const template = only(whole, form.omit)
+  const partial = template.services.length < whole.services.length
+
   return {
     name: form.name,
     template: form.template,
@@ -129,12 +158,35 @@ export function request(form: Form, whole: c.TemplateSummary, offered: string[])
     deps: partial ? DepsWithout : undefined,
     match: form.match.trim(),
     context: form.context.trim(),
-    picks,
-    isolation,
-    share,
-    own,
-    env,
-    attrs: remote.attrs,
+    ...picksOf(form, template),
+    isolation: isolationOf(form, template),
+    ...sharingOf(form, template, offered),
+    env: envOf(form),
+    allowDomains: false,
+  }
+}
+
+/** merged is the entries of all the records in one. */
+function merged<T>(records: Record<string, T>[]): Record<string, T> {
+  return Object.fromEntries(records.flatMap((r) => Object.entries(r)))
+}
+
+/**
+ * profileRequest turns the form into `lo new --profile`'s request. It holds the choices for all the workspaces: lo gives
+ * each to the ones that have what it names.
+ */
+export function profileRequest(form: Form, parts: c.TemplateSummary[]) {
+  const choices = parts.map((part) => picksOf(form, part))
+
+  return {
+    name: form.name,
+    match: form.match.trim(),
+    picks: merged(choices.map((x) => x.picks)),
+    attrs: merged(choices.map((x) => x.attrs)),
+    isolation: merged(parts.map((part) => isolationOf(form, part))),
+    share: [],
+    own: [],
+    env: envOf(form),
     allowDomains: false,
   }
 }

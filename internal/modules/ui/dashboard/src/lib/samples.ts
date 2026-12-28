@@ -93,7 +93,7 @@ export const sampleTemplates: c.TemplateSummary[] = [
       shareable: false,
       remotes: s.name === "booking" ? [{ name: "staging", url: "https://booking.staging.example.com" }] : undefined,
     })),
-    external: [{ name: "stripe", url: "https://api.stripe.com" }],
+    external: [{ name: "stripe", url: "https://api.stripe.com", usedBy: ["booking"] }],
     resources: [
       {
         name: "booking-db",

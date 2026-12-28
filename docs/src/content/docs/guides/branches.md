@@ -87,6 +87,8 @@ localspace gets the repositories of these services only. The workspace also leav
 
 `lo ls backend` shows the other services as `not added`. `lo up backend` does not start them.
 
+If you select the same services again and again, or select them from more than one template, put them in a [profile](/localspace/guides/profiles/).
+
 ### When a service needs another one
 
 A service needs the services in its `depends_on` and the services that its `env` references. If you select a service without one that it needs, `lo new` asks what to do:

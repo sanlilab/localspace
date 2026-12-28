@@ -5,7 +5,7 @@ import { RepoSource } from "@/components/repo-source"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { AverageCell } from "@/features/templates/components/average-cell"
 import { UnitTableHead } from "@/features/templates/components/unit-table-head"
-import { UsedBy } from "@/features/templates/components/used-by"
+import { UsedBy } from "@/components/used-by"
 
 /**
  * TemplateRepos lists a template's repositories: the services that run from each and the average size of the
@@ -18,7 +18,7 @@ export function TemplateRepos({ template: t }: { template: c.TemplateSummary }) 
   return (
     <>
       <Table className="table-fixed">
-        <UnitTableHead name="Repo" source="Used by" detail="" usage={t.usage !== undefined} />
+        <UnitTableHead template={t} name="Repo" source="Used by" detail="" />
         <TableBody>
           {paged.rows.map((repo) => {
             const services = t.services.filter((s) => s.repo === repo)

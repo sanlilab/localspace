@@ -13,10 +13,12 @@ interface UnitRemoteProps {
   declared?: string[]
   /** labeled names the unit above its choice, where the row does not. */
   labeled?: boolean
+  /** id prefixes the ids of the controls, where the unit's name is not enough. */
+  id?: string
 }
 
 /** UnitRemote is the form's choice of where one service or resource runs; the template's default is preselected. */
-export function UnitRemote({ control, unit, declared, labeled = false }: UnitRemoteProps) {
+export function UnitRemote({ control, unit, declared, labeled = false, id = `remote-${unit.name}` }: UnitRemoteProps) {
   return (
     <Controller
       control={control}
@@ -24,12 +26,12 @@ export function UnitRemote({ control, unit, declared, labeled = false }: UnitRem
       render={({ field }) => (
         <div className="flex flex-col gap-1">
           {labeled && (
-            <label htmlFor={`remote-${unit.name}`} className="text-xs font-medium">
+            <label htmlFor={id} className="text-xs font-medium">
               {unit.name}
             </label>
           )}
           <RemoteChoice
-            id={`remote-${unit.name}`}
+            id={id}
             unit={unit.name}
             remotes={unit.remotes ?? []}
             declared={declared}

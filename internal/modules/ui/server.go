@@ -325,6 +325,9 @@ type errorBody struct {
 	// Needs is set when the refusal is services that a selected one needs: the page asks the user and sends the
 	// request again with deps.
 	Needs *contract.NeedsError `json:"needs,omitempty"`
+	// Short is set when the refusal is that the machine looks short for a start: the page asks the user and sends the
+	// request again with anyway.
+	Short *contract.StartNeed `json:"short,omitempty"`
 	// Forceable is true when the same request with force overrides the refusal; see [contract.Forceable]. The page
 	// offers force only then.
 	Forceable bool `json:"forceable,omitempty"`
@@ -346,14 +349,21 @@ func statusOf(err error) int {
 	}
 }
 
-// writeError writes {"error": {"code", "message"}}, the body the CLI prints with --json, and the domains a refusal
-// asks to approve.
+// writeError writes {"error": {"code", "message"}}, the body the CLI prints with --json, and what a refusal asks the
+// user.
 func writeError(w http.ResponseWriter, err error, status int) {
 	e := asContractError(err)
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	domains, _ := errors.AsType[*contract.DomainsError](err)
-	needs, _ := errors.AsType[*contract.NeedsError](err)
-	_ = json.MarshalWrite(w, errorBody{Error: e, Domains: domains, Needs: needs, Forceable: contract.IsForceable(err)})
+
+	body := errorBody{Error: e, Forceable: contract.IsForceable(err)}
+	body.Domains, _ = errors.AsType[*contract.DomainsError](err)
+	body.Needs, _ = errors.AsType[*contract.NeedsError](err)
+
+	if short, ok := errors.AsType[*contract.ShortError](err); ok {
+		body.Short = &short.Need
+	}
+
+	_ = json.MarshalWrite(w, body)
 }

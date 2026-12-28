@@ -107,6 +107,8 @@ type TemplateService struct {
 	Attrs []string `json:"attrs,omitempty"`
 	// Needs are the other services that the service depends on or reads in its env.
 	Needs []string `json:"needs,omitempty"`
+	// Profiles are the names of the sets of services that the service is in; see [Profile].
+	Profiles []string `json:"profiles,omitempty"`
 	// Restart and Health are the template's rules with the defaults filled in; nil when it sets none.
 	Restart *TemplateRestart `json:"restart,omitempty"`
 	Health  *TemplateHealth  `json:"health,omitempty"`
@@ -158,6 +160,8 @@ type TemplateExternal struct {
 	Service string `json:"service,omitempty"`
 	Start   bool   `json:"start,omitempty"`
 	Create  bool   `json:"create,omitempty"`
+	// UsedBy are the services that read the part in their env.
+	UsedBy []string `json:"usedBy"`
 }
 
 // TemplateSource is one source of an external part: a workspace by template and ref, or a remote, by name when it has

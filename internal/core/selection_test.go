@@ -131,8 +131,10 @@ func TestNewRefusesASelectionThatNeedsMore(t *testing.T) {
 
 	c, _, _ := backendCore(t)
 
+	// A pick names payment too, which must not tell twice what it needs.
 	_, err := c.New(t.Context(), contract.NewRequest{
 		Name: "shop-a", Template: "shopping", Services: []string{"payment"},
+		Picks: map[string]string{"payment": "develop"},
 	})
 
 	needs, ok := errors.AsType[*contract.NeedsError](err)
@@ -191,6 +193,39 @@ func TestAServiceStartsWithoutTheOneItsWorkspaceLeavesOutUntilUpAddsIt(t *testin
 	if got := contract.ChangedFields(res.Workspace.Services[i].Changes); !strings.Contains(got, "env.USER_URL") {
 		t.Errorf("changes of the running payment %q, want the variable it now gets", got)
 	}
+}
+
+// The template has api and files. A person who names one must hear that the workspace does not use it.
+func TestWhatNoServiceOfAWorkspaceUsesCannotChange(t *testing.T) {
+	t.Parallel()
+
+	c, _, _ := checkoutCore(t, nil, map[string]string{
+		"frontend": "resources: {files: {kind: volume}}\n",
+		"settings": `, env: {FILES: "${files.name}"}`,
+	})
+	staging := map[string]string{"api": "remote:staging"}
+
+	refused := func(name string, err error) {
+		if err == nil || err.Error() != "no service of the workspace uses "+name {
+			t.Errorf("a request for %s: %v", name, err)
+		}
+	}
+
+	_, err := c.New(t.Context(), contract.NewRequest{
+		Name: "shop-a", Template: "frontend", Services: []string{"settings"}, Picks: staging,
+	})
+	refused("api", err)
+
+	_, err = c.New(t.Context(), contract.NewRequest{
+		Name: "shop-a", Template: "frontend", Services: []string{"storefront"},
+		Isolation: map[string]contract.Isolation{"files": contract.Instance},
+	})
+	refused("files", err)
+
+	mustNewIn(t, c, contract.NewRequest{Name: "shop-a", Template: "frontend", Services: []string{"settings"}})
+
+	_, err = c.Set(t.Context(), contract.SetRequest{Name: "shop-a", Picks: staging})
+	refused("api", err)
 }
 
 func TestUpStartsWhatJoinsForAnAddedService(t *testing.T) {

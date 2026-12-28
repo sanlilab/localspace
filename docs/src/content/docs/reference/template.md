@@ -155,6 +155,7 @@ A service runs in one of two ways:
 | `mounts`                                                                                    | mapping of resource name to path            | none                                                            | Volumes to mount in the container. The service must run as a container. See [mounts](#mounts).                                                                                       |
 | `platform`, `entrypoint`, `args`, `working_dir`, `publish`, `volumes`, `cap_add`, `oneshot` | see [container options](#container-options) | none                                                            | Options of a service that runs as a container, written as in a compose file.                                                                                                         |
 | `depends_on`                                                                                | list of strings                             | none                                                            | The services and resources that the service needs before it can start. See [dependencies](#dependencies).                                                                            |
+| `profiles`                                                                                  | list of strings                             | none                                                            | The profiles that the service is in, for `lo new --profile`. Not valid in worktree mode. See [profiles](#profiles).                                                                  |
 | `attrs`                                                                                     | mapping of string to string                 | none                                                            | Extra attributes that references read from the service, with the values that the service has on your machine. See [attrs](#attrs).                                                   |
 | `remotes`                                                                                   | mapping of name to remote                   | none                                                            | Deployments of the service that run elsewhere. See [remotes](#remotes).                                                                                                              |
 | `default`                                                                                   | string                                      | none                                                            | The remote of `remotes` that a workspace uses when it selects nothing. It cannot be used with `shared: true`.                                                                        |
@@ -378,6 +379,22 @@ services:
 - **Failures.** If an item in the `depends_on` of a service fails to start, the service does not start. `lo up` records it as `failed`.
 
 Each item is the name of a service or a resource of the template. An item that is neither is a problem. A service that lists itself is a problem. A cycle is a problem, for example when `cms` lists `orders` and `orders` lists `cms`.
+
+### Profiles
+
+A profile is a name for a set of services, from one or more templates, that one piece of work needs. A service lists the profiles that it is in:
+
+```yaml
+services:
+  booking:
+    profiles: [checkout, returns]
+  payment:
+    profiles: [checkout]
+```
+
+`lo new --profile checkout` creates a workspace of each template that has a service in `checkout`. The workspace gets these services, which run on this machine, and what they need. A profile exists as soon as one service lists it. `lo profiles` lists the profiles of all the templates. See [start the services of one job with a profile](/localspace/guides/profiles/).
+
+The name of a profile follows the [rules for names](#names).
 
 ### Attrs
 
@@ -721,7 +738,7 @@ These rules apply:
 
 - A workspace source does not match the workspace of the consumer.
 - If more than one workspace matches, the part is unresolved. The message tells you to select one with `workspace:<name>`.
-- A workspace source is available when its service is running. It is also available when the part has `start: true`.
+- A workspace source is available when its service is running. It is also available when the part has `start: true`, or when `lo up --context` starts both workspaces.
 - With `create: true`, the first workspace source that finds no workspace creates one. localspace does not try the next sources. The workspace is named after the ref, or `<template>--<ref>` if a workspace already has that name.
 - A source with `context` finds the workspaces of the template that have this context and the `service`. It also finds a workspace that has no repository, such as one that only has infrastructure resources. See [development context](/localspace/guides/linked-workspaces/#match-by-development-context).
 - If the workspace of the consumer has no context, a source with `context: same` is not available.
@@ -803,7 +820,7 @@ The `from` list gives the default order. Each workspace can select another sourc
 - A reference to an attribute that a part with only remote sources does not provide is a problem. Each source must provide the attribute in its `attrs`, or the part must provide it.
 - The rules for a remote also apply to each remote source. See [problems in a remote](#problems-in-a-remote).
 
-At `lo up`, a part can be unresolved. This is not a problem in the file. It is the state of the workspace. The part has the status `unresolved` and a message, for example `no source of api is available: no workspace of backend on feature-1234; no workspace of backend on main`. A service that reads an unresolved part does not start.
+At `lo up`, a part can be unresolved. This is not a problem in the file. It is the state of the workspace. The part has the status `unresolved` and a message, for example `no source of api is available: no workspace of backend on feature-1234 runs api; no workspace of backend on main runs api`. A service that reads an unresolved part does not start.
 
 ## Full example
 

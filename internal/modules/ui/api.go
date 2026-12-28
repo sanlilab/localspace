@@ -50,15 +50,6 @@ func (a *api) routes(mux *http.ServeMux) {
 			AllowDomains: req.AllowDomains,
 		})
 	}))
-
-	// need is what up would take on average and what the machine has free, for the dialog that asks before a start
-	// the machine looks short for.
-	mux.HandleFunc("GET /api/workspaces/{ws}/need", handle(func(r *http.Request) (any, error) {
-		return core.StartNeed(
-			r.Context(),
-			contract.UpRequest{Name: r.PathValue("ws"), Services: r.URL.Query()["service"]},
-		)
-	}))
 	mux.HandleFunc("POST /api/workspaces/{ws}/down", handleBody(func(r *http.Request, req downRequest) (any, error) {
 		return core.Down(a.work.ctx, r.PathValue("ws"), req.Services, req.Force)
 	}))
@@ -91,6 +82,7 @@ func (a *api) routes(mux *http.ServeMux) {
 		return core.DBReset(a.work.ctx, r.PathValue("ws"), r.PathValue("res"))
 	}))
 
+	a.profileRoutes(mux)
 	a.snapshotRoutes(mux)
 
 	// data-sizes is how much data each resource holds, `lo db size`; slow enough that the page asks for it on its own.
@@ -128,6 +120,31 @@ func (a *api) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/workspaces/{ws}/logs", a.logs)
 
 	a.machineRoutes(mux)
+}
+
+// profileRoutes list the profiles and make the workspaces of one, and start and stop the workspaces of a context:
+// `lo profiles`, `lo new --profile`, `lo up --context` and `lo down --context`.
+func (a *api) profileRoutes(mux *http.ServeMux) {
+	core := a.core
+
+	mux.HandleFunc(
+		"GET /api/profiles",
+		handle(func(r *http.Request) (any, error) { return core.Profiles(r.Context()) }),
+	)
+	mux.HandleFunc(
+		"POST /api/profiles/{p}/workspaces",
+		handleBody(func(r *http.Request, req contract.NewRequest) (any, error) {
+			return core.NewFromProfile(a.work.ctx, r.PathValue("p"), req)
+		}),
+	)
+	mux.HandleFunc("POST /api/contexts/{context}/up", handleBody(func(r *http.Request, req upRequest) (any, error) {
+		return core.UpContext(a.work.ctx, r.PathValue("context"), contract.UpRequest{
+			Anyway: req.Anyway, AllowDomains: req.AllowDomains,
+		})
+	}))
+	mux.HandleFunc("POST /api/contexts/{context}/down", handleBody(func(r *http.Request, req downRequest) (any, error) {
+		return core.DownContext(a.work.ctx, r.PathValue("context"), req.Force)
+	}))
 }
 
 // snapshotRoutes are the snapshots of a workspace's resources: list, take, delete and restore (`lo snapshot`,

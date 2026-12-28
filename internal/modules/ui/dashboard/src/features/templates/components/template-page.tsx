@@ -1,4 +1,4 @@
-import { BoxesIcon, DatabaseIcon, FolderGitIcon, ServerIcon, type LucideIcon } from "lucide-react"
+import { BoxesIcon, DatabaseIcon, FolderGitIcon, ServerIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import { Skeleton } from "skullet/react"
 
@@ -11,9 +11,8 @@ import { TemplateServices } from "@/features/templates/components/template-servi
 import { sampleTemplates } from "@/lib/samples"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { BackLink } from "@/components/back-link"
+import { Count } from "@/components/count.block"
 import { EmptyState } from "@/components/empty-state"
-import { toneClass, type Tone } from "@/components/tone-tag"
-import { cn } from "cn"
 
 interface TemplatePageProps {
   name: string
@@ -93,25 +92,5 @@ export function TemplatePage({ name, children }: TemplatePageProps) {
         </div>
       </Skeleton>
     </>
-  )
-}
-
-interface CountProps {
-  icon: LucideIcon
-  tone: Exclude<Tone, "ok">
-  value: number
-  label: string
-}
-
-/** Count is one of a template's totals, in a tinted tile with its icon. */
-function Count({ icon: Icon, tone, value, label }: CountProps) {
-  return (
-    <div className={cn("flex items-center gap-2 rounded-lg border px-2.5 py-2", toneClass[tone])}>
-      <Icon className="size-4 shrink-0" />
-      <div className="flex flex-col leading-tight">
-        <span className="text-base font-semibold tabular-nums">{value}</span>
-        <span className="text-xs opacity-80">{label}</span>
-      </div>
-    </div>
   )
 }
