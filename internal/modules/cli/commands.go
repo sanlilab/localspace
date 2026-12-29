@@ -484,13 +484,59 @@ func createNew(i do.Injector, flags *newFlags, yes *bool) func(*cobra.Command, [
 }
 
 func lsCommand(i do.Injector) *cobra.Command {
-	return &cobra.Command{
+	var absent bool
+
+	writeOne := func(w io.Writer, ws contract.Workspace) error {
+		if absent {
+			return writeAbsent(w, ws)
+		}
+
+		return writeWorkspace(w, ws)
+	}
+
+	cmd := &cobra.Command{
 		Use:               "ls [<workspace>]",
 		ValidArgsFunction: completeArgs(i),
 		Short:             "List workspaces, or show the sources, services and resources of one",
 		Args:              cobra.MaximumNArgs(1),
-		RunE:              listOrOne(i, contract.Core.List, contract.Core.Get, writeList, writeWorkspace),
+		PreRunE: func(_ *cobra.Command, args []string) error {
+			if absent && len(args) == 0 {
+				return contract.Errorf(contract.Invalid, "--absent needs a workspace: lo ls <workspace> --absent")
+			}
+
+			return nil
+		},
+		RunE: listOrOne(i, contract.Core.List, contract.Core.Get, writeList, writeOne),
 	}
+
+	cmd.Flags().BoolVar(&absent, "absent", false,
+		"list only the services of the template that the workspace does not have, one on each line")
+
+	return cmd
+}
+
+// writeAbsent prints the names of the services that ws does not have, so that a pipe can read them.
+func writeAbsent(w io.Writer, ws contract.Workspace) error {
+	for _, name := range ws.Absent {
+		if _, err := fmt.Fprintln(w, name); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// maxNames is how many services a line names. A longer list is a number: a workspace can have a few of the hundreds of
+// services of its template.
+const maxNames = 10
+
+// namesOrCount is names as a line shows them: each one, or how many they are and what more says.
+func namesOrCount(names []string, more string) string {
+	if len(names) <= maxNames {
+		return strings.Join(names, ", ")
+	}
+
+	return fmt.Sprintf("%d services%s", len(names), more)
 }
 
 // writeList prints the workspaces in a table, with how many of their services run and what needs attention.
@@ -579,7 +625,7 @@ func writeWarnings(w io.Writer, warnings []string) {
 	}
 }
 
-// writeWorkspace prints a workspace's sources, services and resources.
+// writeWorkspace prints a workspace's sources, services and resources, and what it does not have of its template.
 func writeWorkspace(w io.Writer, ws contract.Workspace) error {
 	tw := kernel.Table(w)
 	_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\n", ws.Name, ws.Template, ws.Status)
@@ -600,10 +646,6 @@ func writeWorkspace(w io.Writer, ws contract.Workspace) error {
 	for _, s := range ws.Services {
 		run, addr := serviceCells(s)
 		_, _ = fmt.Fprintf(tw, "  service %s\t%s\t%s\t%s\n", s.Name, run, statusCell(s), addr)
-	}
-
-	for _, name := range ws.Absent {
-		_, _ = fmt.Fprintf(tw, "  service %s\t-\tnot added\tlo up %s --service %s\n", name, ws.Name, name)
 	}
 
 	for _, r := range ws.Resources {
@@ -634,7 +676,13 @@ func writeWorkspace(w io.Writer, ws contract.Workspace) error {
 		_, _ = fmt.Fprintf(tw, "  external %s\t%s\t%s\t%s\n", r.Name, via, r.Status, cell)
 	}
 
-	return tw.Flush()
+	if err := tw.Flush(); err != nil || len(ws.Absent) == 0 {
+		return err
+	}
+
+	_, err := fmt.Fprintf(w, "  not added: %s\n", namesOrCount(ws.Absent, " (lo ls "+ws.Name+" --absent)"))
+
+	return err
 }
 
 // statusCell is a service's status as a table cell shows it, with its health, and how often lo started it again.

@@ -12,8 +12,14 @@ List workspaces, or show the sources, services and resources of one.
 ## Usage
 
 ```sh
-lo ls [<workspace>]
+lo ls [<workspace>] [flags]
 ```
+
+## Options
+
+| Option | Description |
+| --- | --- |
+| `--absent` | List only the services of the template that the workspace does not have, one on each line. |
 
 ## See also
 

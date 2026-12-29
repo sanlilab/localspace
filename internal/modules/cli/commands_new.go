@@ -104,7 +104,7 @@ func writeNewPlan(w io.Writer, p contract.Plan) error {
 	}
 
 	if len(p.Absent) > 0 {
-		_, _ = fmt.Fprintf(w, "\nleft out: %s\n", strings.Join(p.Absent, ", "))
+		_, _ = fmt.Fprintf(w, "\nleft out: %s\n", namesOrCount(p.Absent, ""))
 	}
 
 	if p.Ready {

@@ -83,24 +83,12 @@ func writeResult(w io.Writer, result any) error {
 	case contract.UpResult:
 		return writeUp(w, r)
 	case []contract.Workspace:
-		return writeEach(w, r, func(ws contract.Workspace) error { return writeWorkspace(w, withoutAbsent(ws)) })
+		return writeEach(w, r, func(ws contract.Workspace) error { return writeWorkspace(w, ws) })
 	case started:
-		return writeEach(w, r, func(res contract.UpResult) error {
-			res.Workspace = withoutAbsent(res.Workspace)
-
-			return writeUp(w, res)
-		})
+		return writeEach(w, r, func(res contract.UpResult) error { return writeUp(w, res) })
 	default:
 		return fmt.Errorf("no text for a %T", result)
 	}
-}
-
-// withoutAbsent is ws without the services that it did not get from its template. For several workspaces they are more
-// lines than those that matter: a profile lists few services of a large template.
-func withoutAbsent(ws contract.Workspace) contract.Workspace {
-	ws.Absent = nil
-
-	return ws
 }
 
 func writeEach[T any](w io.Writer, list []T, write func(T) error) error {
