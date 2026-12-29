@@ -1222,7 +1222,8 @@ export type Dashboard = any;
 // source: profile.go
 
 /**
- * Profile is a set of services for one job. The services of the templates say which profiles they are in.
+ * Profile is a set of services for one job. The services of the templates say which profiles they are in,
+ * or a template says it for all of its services.
  */
 export interface Profile {
   name: string;
@@ -1237,9 +1238,18 @@ export interface Profile {
 export interface ProfileTemplate {
   template: string;
   /**
-   * Services are the services of the template that are in the profile. They run here.
+   * Services are the services of the template that are in the profile. They run here, unless All is set.
    */
   services: string[];
+  /**
+   * All is set when the template itself is in the profile. Its workspace is the one that the template makes without a
+   * profile: it has every service, each where the template runs it.
+   */
+  all?: boolean;
+  /**
+   * Remotes are the remotes of the template that Services are on, by service. Only [Core.Profile] tells them.
+   */
+  remotes?: { [key: string]: string};
   /**
    * Needs are what comes with them because a service needs it. Only [Core.Profile] tells them.
    */

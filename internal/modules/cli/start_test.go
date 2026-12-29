@@ -34,6 +34,8 @@ type checkoutCore struct {
 	sources []contract.Source
 	// absent are the services that the workspace of Get and of Plan does not have.
 	absent []string
+	// profiles are in place of checkout and returns, when set.
+	profiles []contract.Profile
 
 	profile, context string
 	news             []contract.NewRequest
@@ -41,6 +43,10 @@ type checkoutCore struct {
 }
 
 func (c *checkoutCore) Profiles(context.Context) ([]contract.Profile, error) {
+	if c.profiles != nil {
+		return c.profiles, nil
+	}
+
 	return []contract.Profile{
 		{Name: "checkout", Templates: []contract.ProfileTemplate{
 			{Template: "backend", Services: []string{"booking", "payment"}},
@@ -59,6 +65,10 @@ func (c *checkoutCore) Profile(ctx context.Context, name string) (contract.Profi
 	}
 
 	p := all[at]
+	if c.profiles != nil {
+		return p, nil
+	}
+
 	p.Templates[0].Needs = []contract.ProfileNeed{
 		{Name: "customer", Kind: "service", Remote: "staging", By: []string{"booking"}},
 		{Name: "shop-db", Kind: "postgres", By: []string{"booking", "payment"}},
@@ -367,6 +377,32 @@ lo new <workspace> --profile checkout --up makes and starts them
 		code, out, errOut := run(t, &checkoutCore{}, nil, strings.Fields(args)...)
 		if code != 0 || !strings.HasSuffix(out, want) {
 			t.Errorf("lo %s: exit %d, %s%s, want %q at the end", args, code, out, errOut, want)
+		}
+	}
+}
+
+// A template can have hundreds of services, so the list says how many a whole template has and not which.
+func TestTheProfileOfAWholeTemplate(t *testing.T) {
+	t.Parallel()
+
+	c := &checkoutCore{profiles: []contract.Profile{{Name: "checkout", Templates: []contract.ProfileTemplate{{
+		Template: "backend", Services: []string{"booking", "customer"}, All: true,
+		Remotes: map[string]string{"customer": "staging"},
+	}}}}}
+
+	for args, want := range map[string]string{
+		"profiles": `PROFILE   TEMPLATE  SERVICES
+checkout  backend   all (2)
+`,
+		"profiles checkout": `TEMPLATE  NAME      KIND     WHERE           NEEDED BY
+backend   booking   service  here            -
+backend   customer  service  remote:staging  -
+
+lo new <workspace> --profile checkout --up makes and starts them
+`,
+	} {
+		if code, out, errOut := run(t, c, nil, strings.Fields(args)...); code != 0 || out != want {
+			t.Errorf("lo %s: exit %d, %s%s, want %q", args, code, out, errOut, want)
 		}
 	}
 }

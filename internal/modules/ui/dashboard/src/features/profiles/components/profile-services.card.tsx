@@ -28,7 +28,7 @@ export function ProfileServicesCard({ services }: { services: PartService[] }) {
       <CardHeader>
         <CardTitle>Services</CardTitle>
         <CardDescription>
-          What the profile starts: the services that list it, and the ones that those need.
+          What the profile starts: the services that are in it, and the ones that those need.
         </CardDescription>
       </CardHeader>
       <CardContent className="card-flush">
