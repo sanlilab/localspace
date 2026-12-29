@@ -3,7 +3,15 @@ import { z } from "zod"
 import type * as c from "@/types/api"
 import { DepsWithout } from "@/types/api"
 import { only } from "@/utils/selection.util"
-import { autoChoice, hasSources, localWhere, remoteRequest, templateChoice, type UnitChoice } from "@/utils/remote-pick"
+import {
+  autoChoice,
+  hasSources,
+  localWhere,
+  remoteRequest,
+  remoteWhere,
+  templateChoice,
+  type UnitChoice,
+} from "@/utils/remote-pick"
 
 /** The template's own isolation choice, sent as no override. */
 export const byTemplate = "template"
@@ -106,6 +114,13 @@ function picksOf(form: Form, part: c.TemplateSummary) {
   return { picks: { ...picks, ...remote.picks, ...external.picks }, attrs: remote.attrs }
 }
 
+/** defaultPicks keep the services of a workspace on the default remotes that the template gives them. */
+function defaultPicks(part: c.TemplateSummary) {
+  return Object.fromEntries(
+    part.services.flatMap((s) => (s.defaultRemote ? [[s.name, remoteWhere(s.defaultRemote)]] : []))
+  )
+}
+
 /** isolationOf is how the resources of a workspace keep their data where the form says other than the template. */
 function isolationOf(form: Form, part: c.TemplateSummary) {
   const isolation: Record<string, c.Isolation> = {}
@@ -145,11 +160,13 @@ function sharingOf(form: Form, part: c.TemplateSummary, offered: string[]) {
  * request turns the form into `lo new`'s request for the chosen template: only what differs from the template is
  * sent, and choices left from another template are dropped. offered names the services the form offered to share on
  * the branches picked last; a box ticked for a branch since changed shares nothing. When services are
- * left out it names the others; the form showed what those need, so lo asks nothing.
+ * left out it names the others; the form showed what those need, so lo asks nothing. lo runs a service that a request
+ * names here, so the request also says which of them the form left on their default remote.
  */
 export function request(form: Form, whole: c.TemplateSummary, offered: string[]): c.NewRequest {
   const template = only(whole, form.omit)
   const partial = template.services.length < whole.services.length
+  const { picks, attrs } = picksOf(form, template)
 
   return {
     name: form.name,
@@ -158,7 +175,8 @@ export function request(form: Form, whole: c.TemplateSummary, offered: string[])
     deps: partial ? DepsWithout : undefined,
     match: form.match.trim(),
     context: form.context.trim(),
-    ...picksOf(form, template),
+    picks: partial ? { ...defaultPicks(template), ...picks } : picks,
+    attrs,
     isolation: isolationOf(form, template),
     ...sharingOf(form, template, offered),
     env: envOf(form),

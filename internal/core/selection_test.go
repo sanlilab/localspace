@@ -246,6 +246,86 @@ func TestUpStartsWhatJoinsForAnAddedService(t *testing.T) {
 	}
 }
 
+// geoRuns is where geo of ws runs: here, or the name of its remote.
+func geoRuns(ws contract.Workspace) string {
+	for _, s := range ws.Services {
+		if s.Name == "geo" && s.Remote != nil {
+			return s.Remote.Name
+		} else if s.Name == "geo" {
+			return "here"
+		}
+	}
+
+	return "not in the workspace"
+}
+
+// Who names a service wants to work on it. One that only comes along stays on the default remote of the template.
+func TestAServiceSelectedByNameRunsHere(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		r    contract.NewRequest
+		want string
+	}{
+		"named":                {contract.NewRequest{Services: []string{"geo"}}, "here"},
+		"named with another":   {contract.NewRequest{Services: []string{"report", "geo"}}, "here"},
+		"needed by the named":  {contract.NewRequest{Services: []string{"report"}}, "staging"},
+		"none named":           {contract.NewRequest{}, "staging"},
+		"named, with a branch": {contract.NewRequest{Services: []string{"geo"}, Match: "ABC-123"}, "here"},
+		"named, with a remote": {
+			contract.NewRequest{
+				Services: []string{"geo"},
+				Picks:    map[string]string{"geo": "remote:staging"},
+			},
+			"staging",
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			c, engine, root := backendCore(t)
+			pushBranch(t, root+"/geo", "feature/ABC-123")
+
+			res := newAndUp(t, c, tt.r)
+			if got := geoRuns(res.Workspace); got != tt.want {
+				t.Errorf("geo runs on %s, want %s", got, tt.want)
+			}
+
+			if started := engine.startsOf("geo") == 1; started != (tt.want == "here") {
+				t.Errorf("geo started: %v", started)
+			}
+
+			at := slices.IndexFunc(res.Workspace.Sources, func(s contract.Source) bool { return s.Repo == "geo" })
+			if tt.r.Match != "" && (at < 0 || res.Workspace.Sources[at].Ref != "feature/ABC-123") {
+				t.Errorf("sources %+v, want the branch of the match", res.Workspace.Sources)
+			}
+		})
+	}
+}
+
+func TestUpRunsAServiceHereThatItAddsByName(t *testing.T) {
+	t.Parallel()
+
+	c, engine, _ := backendCore(t)
+	newAndUp(t, c, contract.NewRequest{Services: []string{"settings"}})
+
+	res, err := c.Up(t.Context(), contract.UpRequest{Name: "shop-a", Services: []string{"geo"}})
+	if err != nil || geoRuns(res.Workspace) != "here" || engine.startsOf("geo") != 1 {
+		t.Errorf("geo runs on %s, %v", geoRuns(res.Workspace), err)
+	}
+
+	// The workspace has this one already, on its remote, so the name selects it for the start and does not move it.
+	c, engine, _ = backendCore(t)
+	newAndUp(t, c, contract.NewRequest{Services: []string{"report"}})
+
+	res, err = c.Up(t.Context(), contract.UpRequest{Name: "shop-a", Services: []string{"geo"}})
+	if err != nil || geoRuns(res.Workspace) != "staging" || engine.startsOf("geo") != 0 {
+		t.Errorf("geo runs on %s, %v", geoRuns(res.Workspace), err)
+	}
+}
+
 func TestSetAddsAServiceOnABranch(t *testing.T) {
 	t.Parallel()
 

@@ -106,7 +106,7 @@ type guideArg struct {
 // planArg describes a new workspace.
 type planArg struct {
 	Template string            `json:"template"           jsonschema:"the template it comes from"`
-	Services []string          `json:"services,omitempty" jsonschema:"only these services of the template and their repositories; all when empty; up adds another one later"`
+	Services []string          `json:"services,omitempty" jsonschema:"only these services of the template and their repositories, which run on this machine also when the template gives them a default remote; all when empty; up adds another one later"`
 	Deps     contract.Deps     `json:"deps,omitempty"     jsonschema:"for services that the selected ones need: with adds them, without goes on without them; omit it to be told which they are, or with a profile to add them"`
 	Picks    map[string]string `json:"picks,omitempty"    jsonschema:"a branch or a checkout path per service or repository, or remote:<name> or a URL for a service or resource that runs elsewhere; for an external part also workspace:<name> or auto; the template's default for the rest"`
 	// Attrs are attributes of the remotes that picks choose, by service or resource.

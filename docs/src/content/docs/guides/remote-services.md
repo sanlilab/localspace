@@ -121,7 +121,7 @@ A resource takes the same values: `booking-db=remote:staging`, a URL, or `bookin
 
 ### The default remote
 
-`default: staging` makes `staging` the remote of every workspace that selects nothing. To run the service on your machine, use `booking=local`, a branch for the service, or `--own booking`. A pair for the repository, such as `booking-service=develop`, does not change the choice of the services of that repository that use a remote.
+`default: staging` makes `staging` the remote of every workspace that selects nothing. To run the service on your machine, use `booking=local`, a branch for the service, `--service booking`, or `--own booking`. A pair for the repository, such as `booking-service=develop`, does not change the choice of the services of that repository that use a remote.
 
 ### Attributes for a workspace
 
@@ -146,7 +146,7 @@ A service that lists a remote in `depends_on` waits for the `ready` check of tha
 
 | Command               | Effect on a remote                                                                          |
 | --------------------- | ------------------------------------------------------------------------------------------- |
-| `lo up`, `lo restart` | Nothing starts. `lo up --service payment` does not start a remote.                          |
+| `lo up`, `lo restart` | Nothing starts. `lo up --service payment` does not start a remote that the workspace has.   |
 | `lo down`             | Nothing stops.                                                                              |
 | `lo rm`               | It does nothing to the remote.                                                              |
 | `lo ls`, `lo graph`   | They show it as `booking@remote:staging`, or with the URL that you entered, and its status. |

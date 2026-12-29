@@ -342,7 +342,8 @@ func (f *newFlags) register(cmd *cobra.Command, i do.Injector) {
 	cmd.Flags().StringVar(&f.req.Template, "template", "", "the template the workspace copies")
 	_ = cmd.RegisterFlagCompletionFunc("template", completeTemplates(i))
 	cmd.Flags().StringSliceVar(&f.req.Services, "service", nil,
-		"get only these `service`s of the template and their repos, repeatable (lo up --service adds another one later)")
+		"get only these `service`s of the template and their repos, repeatable. They run on this machine, also when "+
+			"the template gives them a default remote (lo up --service adds another one later)")
 	f.deps.register(cmd)
 	cmd.Flags().StringVar(&f.req.Match, "match", "",
 		"take the one branch of each repo that has this `word` in its name. With --template, the word is also the context")
