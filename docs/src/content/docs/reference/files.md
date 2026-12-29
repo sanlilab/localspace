@@ -61,16 +61,16 @@ The move does not happen when `LOCALSPACE_HOME` or `XDG_CONFIG_HOME` has a value
 
 ## Environment variables that lo reads
 
-| Variable                     | Meaning                                                                                                                                        |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `LOCALSPACE_HOME`            | The path of the localspace home. It moves `config.yaml`, `templates/`, and all the state. The default is `~/.localspace`.                      |
-| `XDG_CONFIG_HOME`            | Optional. When it has a value, `config.yaml` and `templates/` are in `$XDG_CONFIG_HOME/localspace`. The state stays in the home.               |
-| `HOME`                       | The home directory of the user. localspace uses it for `~/` in paths and for the default directories.                                          |
-| `NO_COLOR`                   | When it has a value, `lo` writes plain text, and localspace does not set the color variables in services.                                      |
-| `LOCALSPACE_NO_UPDATE_CHECK` | When it has a value, `lo` does not tell you about a newer release. See the machine setting [`updates`](/localspace/reference/config/#updates). |
-| `GITHUB_TOKEN`, `GH_TOKEN`   | A token that `lo plugin install` sends to GitHub. `GITHUB_TOKEN` has priority. You need it to install from a private repository.               |
-| `PM2_HOME`                   | The pm2 directory. The `pm2` plugin uses it. The default is `~/.pm2`.                                                                          |
-| `<NAME>`                     | Any variable that a template reads with `${env:<NAME>}`. See [references](/localspace/reference/references/).                                  |
+| Variable                     | Meaning                                                                                                                                                  |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LOCALSPACE_HOME`            | The path of the localspace home. It moves `config.yaml`, `templates/`, and all the state. The default is `~/.localspace`.                                |
+| `XDG_CONFIG_HOME`            | Optional. When it has a value, `config.yaml` and `templates/` are in `$XDG_CONFIG_HOME/localspace`. The state stays in the home.                         |
+| `HOME`                       | The home directory of the user. localspace uses it for `~/` in paths and for the default directories.                                                    |
+| `NO_COLOR`                   | When it has a value, `lo` writes plain text, and localspace does not set the color variables in services.                                                |
+| `LOCALSPACE_NO_UPDATE_CHECK` | When it has a value, `lo` and the dashboard do not look for a newer release. See the machine setting [`updates`](/localspace/reference/config/#updates). |
+| `GITHUB_TOKEN`, `GH_TOKEN`   | A token that `lo plugin install` sends to GitHub. `GITHUB_TOKEN` has priority. You need it to install from a private repository.                         |
+| `PM2_HOME`                   | The pm2 directory. The `pm2` plugin uses it. The default is `~/.pm2`.                                                                                    |
+| `<NAME>`                     | Any variable that a template reads with `${env:<NAME>}`. See [references](/localspace/reference/references/).                                            |
 
 Host processes that localspace starts also get the variables of the `lo` process. The `env` of a service overrides a variable of the same name.
 

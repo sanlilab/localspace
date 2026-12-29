@@ -112,8 +112,34 @@ To write a new plugin, read [write a plugin](/localspace/plugins/write/).
 
 A release has these steps:
 
-1. Check that `make check` passes on `main`.
-2. Push a tag `v<semver>`, for example `v0.2.0`.
-3. The release workflow then runs the checks, runs `make release` to build `lo` and the official plugins for all platforms, and creates the GitHub release with `checksums.txt`.
+1. Write the notes of the release in `releases/v<semver>.md`, and merge them into `main`. See [release notes](#release-notes).
+2. Check that `make check` passes on `main`.
+3. Push a tag `v<semver>`, for example `v0.2.0`.
+4. The release workflow then runs the checks, runs `make release` to build `lo` and the official plugins for all platforms, and creates the GitHub release with `checksums.txt`.
 
 The version of `lo` comes from the tag. Versions are `v0.x.y` until the first stable release.
+
+### Release notes
+
+The dashboard shows the notes of a release before the user updates to it. Write them for a person who uses localspace and does not know its code. Without the file, the release workflow stops.
+
+Each note is a list item with a bold title and one short sentence, under a heading that gives its kind:
+
+```md
+## New
+
+- **Put a whole template in a profile.** One command opens all of its services.
+
+## Fixed
+
+- **Shared code stays on the disk.** `lo rm` keeps the code that another workspace uses.
+```
+
+| Heading         | Use it for                                                           |
+| --------------- | -------------------------------------------------------------------- |
+| `## New`        | Something that the user can do now                                   |
+| `## Fixed`      | Something that did not work before                                   |
+| `## Deprecated` | Something that still works, and that a later release removes         |
+| `## Removed`    | Something that no longer works, with what the user does in its place |
+
+Leave out a heading that has no notes. GitHub adds the list of pull requests below the notes. The dashboard does not show that list.

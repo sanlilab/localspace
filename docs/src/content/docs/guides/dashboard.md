@@ -25,6 +25,20 @@ To stop the server that `lo ui` started, run `lo ui stop`. The command returns a
 
 To stop the dashboard and everything else that localspace runs, run [`lo stop`](/localspace/reference/cli/lo-stop/).
 
+## Update localspace
+
+When a newer release is out, the **Update available** button appears at the top of each page.
+
+1. Click **Update available**. A dialog lists what changed in each release since yours. Each note is **New**, **Fixed**, **Deprecated**, or **Removed**. A deprecated feature still works, and a later release removes it.
+2. Click **Update now**. The dialog shows what keeps running and what stops.
+3. Click **Update**. The dialog shows the progress in percent. It stays open until the update ends.
+
+The page loads again by itself when the new version runs. Your workspaces, with their services and data, keep running. A terminal that is open in the dashboard closes, and what you run in it stops.
+
+If the update fails, the dialog shows the reason, and the old version keeps running. If Homebrew installed `lo`, the dialog shows the command `brew upgrade localspace` in place of the button.
+
+The update does the same as [`lo self-update`](/localspace/reference/cli/lo-self-update/). To turn off the check for a newer release, see [updates](/localspace/reference/config/#updates).
+
 ## Sign in
 
 The dashboard is protected by a token. localspace creates the token on the first run and keeps it in `ui.token` in the localspace home. Only your user can read the file, and the token works only on this machine.
@@ -321,7 +335,7 @@ To open the settings, click the gear icon. The page has these sections:
 - **Context**: the **Context pattern**, a regular expression that takes the development context of a workspace from the branch of its git worktree. If the field is empty, a branch gives no context. See [context pattern](/localspace/reference/config/#context-pattern).
 - **Directories**: the directories for clones and worktrees, for all templates and for one template. See [dirs](/localspace/reference/config/#dirs).
 - **Appearance** and **Terminal**: how the dashboard looks. The browser keeps these two settings, and they are not in `config.yaml`.
-- **About**: the version of localspace, the directory of its state, and its settings file, as [`lo about`](/localspace/reference/cli/lo-about/) shows them. **Check for updates** looks for a newer release, as `lo self-update --check` does. To install a newer release, run [`lo self-update`](/localspace/reference/cli/lo-self-update/).
+- **About**: the version of localspace, the directory of its state, and its settings file, as [`lo about`](/localspace/reference/cli/lo-about/) shows them. **Check for updates** looks for a newer release, as `lo self-update --check` does. To install a newer release, see [update localspace](#update-localspace).
 
 The sections for machine settings write to `config.yaml`, the same file that you can edit by hand.
 

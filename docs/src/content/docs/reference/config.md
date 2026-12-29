@@ -183,11 +183,11 @@ The key has no effect on a workspace that `lo new` creates. `lo new` takes its c
 
 ## Updates
 
-| Key             | Type    | Default | Meaning                                                                      |
-| --------------- | ------- | ------- | ---------------------------------------------------------------------------- |
-| `updates.check` | boolean | `true`  | Let a command check for a newer release, and print a line when it finds one. |
+| Key             | Type    | Default | Meaning                                                                            |
+| --------------- | ------- | ------- | ---------------------------------------------------------------------------------- |
+| `updates.check` | boolean | `true`  | Let commands and the dashboard check for a newer release, and say when one is out. |
 
-A command checks once every 24 hours, when it ends, and waits 2 seconds at most. To turn the check off, set the variable `LOCALSPACE_NO_UPDATE_CHECK` to any value. See [update lo](/localspace/start/install/#update-lo).
+A command checks once every 24 hours, when it ends, and waits 2 seconds at most. The dashboard checks once every 24 hours while it runs. To turn the check off, set the variable `LOCALSPACE_NO_UPDATE_CHECK` to any value. See [update lo](/localspace/start/install/#update-lo).
 
 ## MCP
 

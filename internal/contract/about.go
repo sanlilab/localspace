@@ -26,4 +26,31 @@ type Release struct {
 	Version   string    `json:"version"`
 	URL       string    `json:"url"`
 	Published time.Time `json:"published"`
+	// Notes are what changes for the user, as its authors wrote them; none when they wrote none.
+	Notes []ReleaseNote `json:"notes,omitempty"`
+}
+
+// ReleaseNote is one change of a release: what it is, in a few words, and a sentence about it. Both may hold code
+// between backticks.
+type ReleaseNote struct {
+	Kind  ReleaseNoteKind `json:"kind"`
+	Title string          `json:"title"`
+	Text  string          `json:"text,omitempty"`
+}
+
+// ReleaseNoteKind says how a change of a release concerns the user.
+type ReleaseNoteKind string
+
+// The kinds of a release note.
+const (
+	NoteNew   ReleaseNoteKind = "new"
+	NoteFixed ReleaseNoteKind = "fixed"
+	// NoteDeprecated still works and goes away in a later release.
+	NoteDeprecated ReleaseNoteKind = "deprecated"
+	NoteRemoved    ReleaseNoteKind = "removed"
+)
+
+// ReleaseNoteKinds are all the kinds of a release note.
+func ReleaseNoteKinds() []ReleaseNoteKind {
+	return []ReleaseNoteKind{NoteNew, NoteFixed, NoteDeprecated, NoteRemoved}
 }

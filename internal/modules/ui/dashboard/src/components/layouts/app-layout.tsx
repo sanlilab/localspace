@@ -14,6 +14,7 @@ import { Separator } from "@/components/ui/separator"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Logo } from "@/components/logo"
 import { SetupBanner } from "@/components/layouts/setup-banner"
+import { UpdateContainer } from "@/components/updates/update.container"
 import { moving } from "@/utils/status"
 
 const links = [
@@ -59,6 +60,7 @@ export function AppLayout() {
               ))}
             </nav>
             <div className="ml-auto flex items-center gap-3">
+              <UpdateContainer />
               <Connection />
               <Button size="sm" asChild>
                 <Link to="/new">

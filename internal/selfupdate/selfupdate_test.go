@@ -11,10 +11,12 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 
+	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/release"
 	"github.com/sanlilab/localspace/internal/selfupdate"
 )
@@ -56,8 +58,9 @@ func updaterOf(t *testing.T, lo string) updater {
 	t.Cleanup(srv.Close)
 
 	mux.HandleFunc("GET /releases/latest", func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = fmt.Fprintf(w, `{"tag_name": "v0.6.0", "assets": [{"name": %q, "url": %q}, {"name": %q, "url": %q}]}`,
-			asset, srv.URL+"/assets/1", release.ChecksumsFile, srv.URL+"/assets/2")
+		_, _ = fmt.Fprintf(w,
+			`{"tag_name": "v0.6.0", "assets": [{"name": %q, "url": %q, "size": %d}, {"name": %q, "url": %q}]}`,
+			asset, srv.URL+"/assets/1", len(lo), release.ChecksumsFile, srv.URL+"/assets/2")
 	})
 	mux.HandleFunc("GET /assets/1", func(w http.ResponseWriter, _ *http.Request) { _, _ = fmt.Fprint(w, lo) })
 	mux.HandleFunc("GET /assets/2", func(w http.ResponseWriter, _ *http.Request) {
@@ -142,6 +145,43 @@ func TestSelfUpdateReplacesLoAndKeepsItsMode(t *testing.T) {
 
 	if string(got) != newLo || statErr != nil || info.Mode().Perm() != 0o700 {
 		t.Fatalf("after the update: content %q, mode %v (%v)", got, info.Mode(), statErr)
+	}
+}
+
+// The bar of the terminal and of the dashboard must only grow, tell the download as it comes, and reach the last step.
+func TestSelfUpdateTellsItsProgress(t *testing.T) {
+	t.Parallel()
+
+	u := newUpdater(t)
+	u.vouch()
+
+	var told []contract.UpdateProgress
+
+	_, err := selfupdate.Run(t.Context(), selfupdate.Options{
+		API: u.api, Version: "v0.5.0", Home: t.TempDir(), Exe: u.install("lo"),
+		Restart:   func(context.Context) []string { return nil },
+		Dashboard: func(context.Context, string) (bool, error) { return false, nil },
+		Progress:  func(p contract.UpdateProgress) { told = append(told, p) },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	grows := slices.IsSortedFunc(told, func(a, b contract.UpdateProgress) int { return a.Percent - b.Percent })
+	steps := make([]contract.UpdateStep, 0, len(told))
+
+	for _, p := range told {
+		steps = append(steps, p.Step)
+	}
+
+	want := []contract.UpdateStep{
+		contract.UpdateDownload, contract.UpdateCheck, contract.UpdateInstall, contract.UpdatePlugins,
+		contract.UpdateRestart,
+	}
+	downloaded := slices.Contains(told, contract.UpdateProgress{Step: contract.UpdateDownload, Percent: 90})
+
+	if !grows || !downloaded || !slices.Equal(slices.Compact(steps), want) {
+		t.Fatalf("told %+v, want a growing percent through %v", told, want)
 	}
 }
 

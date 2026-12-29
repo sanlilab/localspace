@@ -15,14 +15,11 @@ import (
 	"github.com/sanlilab/localspace/internal/release"
 )
 
-// noUpdateCheck is the environment variable that turns the update notice off.
-const noUpdateCheck = "LOCALSPACE_NO_UPDATE_CHECK"
-
 // noticeAfter prints to w, once a day at most, that a newer release is out. It looks at the end of a command, for
 // at most two seconds, and only when w is a terminal, the output is not JSON and the user did not turn it off.
 func noticeAfter(w io.Writer) func(context.Context, kernel.Done) {
 	return func(ctx context.Context, done kernel.Done) {
-		if done.JSON || os.Getenv(noUpdateCheck) != "" || quiet(topLevel(done.Command)) {
+		if done.JSON || quiet(topLevel(done.Command)) {
 			return
 		}
 

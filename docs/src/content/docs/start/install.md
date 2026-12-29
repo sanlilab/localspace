@@ -132,7 +132,9 @@ To replace `lo` with the newest release, run `lo self-update`:
 lo self-update
 ```
 
-The command downloads the file for your system and verifies it against the `checksums.txt` of the release. It runs the new file once, then replaces the file of `lo`. It also replaces each plugin that you installed, if the release has a build of that plugin.
+You can also update in the dashboard. See [update in the dashboard](/localspace/guides/dashboard/#update-localspace).
+
+The command shows its progress as a bar. It downloads the file for your system and verifies it against the `checksums.txt` of the release. It runs the new file once, then replaces the file of `lo`. It also replaces each plugin that you installed, if the release has a build of that plugin.
 
 If the dashboard runs, the command restarts it with the new version on the same port. Reload its page in the browser. A terminal that is open in the dashboard closes. If you started `lo ui serve` in a terminal, it ends there, and the new one runs in the background.
 
@@ -144,7 +146,9 @@ If `lo supervise` runs as a login service, the command restarts it for you. If `
 
 ### Update notices
 
-At most once every 24 hours, a command checks for a newer release when it finishes. If one is out, the command prints one line on stderr, for example:
+While the dashboard runs, it checks for a newer release once every 24 hours, and shows the **Update available** button when one is out.
+
+At most once every 24 hours, a command also checks when it finishes. If one is out, the command prints one line on stderr, for example:
 
 ```text
 lo v0.5.1 is available (you have v0.5.0): lo self-update

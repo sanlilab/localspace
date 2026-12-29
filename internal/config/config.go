@@ -190,16 +190,20 @@ func ValidateContextPattern(pattern string) error {
 	return nil
 }
 
-// UpdateSettings choose whether a command looks for a newer release of localspace, at most once a day, and says so
-// when it finds one.
+// noUpdateCheck is the environment variable that turns the look for a newer release off.
+const noUpdateCheck = "LOCALSPACE_NO_UPDATE_CHECK"
+
+// UpdateSettings choose whether a command and the dashboard look for a newer release of localspace, at most once a
+// day, and say so when they find one.
 type UpdateSettings struct {
 	// Check is on unless set to false.
 	Check *bool `yaml:"check"`
 }
 
-// Checks reports whether commands look for a newer release.
+// Checks reports whether commands and the dashboard look for a newer release: the setting, unless the environment
+// turns it off.
 func (u UpdateSettings) Checks() bool {
-	return u.Check == nil || *u.Check
+	return os.Getenv(noUpdateCheck) == "" && (u.Check == nil || *u.Check)
 }
 
 // UsageRecordEvery is how often a long-running command, such as lo ui serve or lo mcp, records what the running

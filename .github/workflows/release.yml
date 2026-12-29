@@ -1,5 +1,6 @@
 # A tag v<semver> releases lo and its official plugins: what CI checks, then `make release`, then a
-# GitHub release of that tag with dist/ as its assets.
+# GitHub release of that tag with dist/ as its assets. Its text is releases/<tag>.md, which the dashboard shows, and
+# after it the list of pull requests that GitHub makes.
 name: Release
 
 on:
@@ -25,8 +26,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
+      - name: Find the notes of the release
+        run: test -s "releases/$GITHUB_REF_NAME.md" || { echo "::error::write releases/$GITHUB_REF_NAME.md first"; exit 1; }
       - run: make release VERSION="$GITHUB_REF_NAME"
-      - run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --notes-file "releases/$GITHUB_REF_NAME.md" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
 
