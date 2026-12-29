@@ -3,6 +3,7 @@ import { Handle, Position, type Node, type NodeProps } from "@xyflow/react"
 import {
   ArrowUpRightIcon,
   BoxesIcon,
+  CloudIcon,
   DatabaseIcon,
   GlobeIcon,
   HardDriveIcon,
@@ -96,6 +97,21 @@ function ProxyCard({ data, selected }: NodeProps<Node<ProxyData>>) {
         <div className="truncate font-mono text-[11px] text-muted-foreground">{proxy.address}</div>
       </div>
       <Handle type="source" position={Position.Bottom} className="opacity-0" />
+    </div>
+  )
+}
+
+/** InternetBox is around what runs elsewhere: the remotes that the services here use. */
+function InternetBox() {
+  return (
+    <div className="size-full rounded-xl border-2 border-dashed border-pink-500/40 bg-pink-500/5">
+      <div className="flex items-center gap-2 px-4 pt-3">
+        <span className="flex size-6 items-center justify-center rounded-md bg-pink-500/15 text-pink-600 dark:text-pink-400">
+          <CloudIcon className="size-3.5" />
+        </span>
+        <span className="text-sm font-semibold whitespace-nowrap">Internet</span>
+        <span className="truncate text-xs text-muted-foreground">not on this machine</span>
+      </div>
     </div>
   )
 }
@@ -211,4 +227,11 @@ function OpenButton({ label, children }: { label: string; children: React.ReactE
 }
 
 // "box", not React Flow's built-in "group", which draws its own frame around ours.
-export const nodeTypes = { box: GroupBox, lane: LaneFrame, server: ServerFrame, unit: UnitCard, proxy: ProxyCard }
+export const nodeTypes = {
+  box: GroupBox,
+  internet: InternetBox,
+  lane: LaneFrame,
+  server: ServerFrame,
+  unit: UnitCard,
+  proxy: ProxyCard,
+}

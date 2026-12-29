@@ -1,6 +1,8 @@
 import { MarkerType, type Edge, type Node, type XYPosition } from "@xyflow/react"
 import ELK, { type ElkExtendedEdge, type ElkNode } from "elkjs/lib/elk.bundled.js"
 
+import type { Placed } from "@/features/flow/utils/flow.types"
+import { apart, internetID, isOutside } from "@/features/flow/utils/internet.util"
 import { direct, linesOf, type Line } from "@/features/flow/utils/links.util"
 import type * as c from "@/types/api"
 
@@ -40,18 +42,15 @@ export interface ServerData extends Record<string, unknown> {
 }
 
 /** UnitData is what a service's or resource's card shows, and where it belongs. */
-export interface UnitData extends Record<string, unknown> {
-  node: c.GraphNode
-  group: c.GraphGroup
-}
+export interface UnitData extends Placed, Record<string, unknown> {}
 
 /** ProxyData is what the proxy's card shows. */
 export interface ProxyData extends Record<string, unknown> {
   proxy: c.GraphProxy
 }
 
-/** Tone is what a link reaches: a public service from the proxy, another service, a resource, or a shared instance. */
-export type LinkTone = "entry" | "call" | "data" | "shared"
+/** Tone is what a link reaches: a public service from the proxy, another service, a resource, a shared instance, or a remote. */
+export type LinkTone = "entry" | "call" | "data" | "shared" | "remote"
 
 /** linkColors are the links' tones, the same colors as the cards and frames they point into. */
 export const linkColors: Record<LinkTone, string> = {
@@ -59,6 +58,7 @@ export const linkColors: Record<LinkTone, string> = {
   call: "#0ea5e9",
   data: "#8b5cf6",
   shared: "#10b981",
+  remote: "#ec4899",
 }
 
 /** LinkData is the route ELK drew for a link, in the flow's coordinates, and how to draw it. */
@@ -91,8 +91,6 @@ const spacing = {
   "elk.spacing.nodeNode": "48",
   "elk.spacing.edgeNode": "28",
   "elk.spacing.edgeEdge": "18",
-  // The links of a card leave it at one point and enter it at one, so those that go the same way are one line.
-  "elk.layered.mergeEdges": "true",
 }
 // A frame's padding leaves room for its header, whose text scales with the text size.
 const frame = (top: number, pad: number, scale: number) => ({
@@ -103,12 +101,12 @@ const partition = (row: number) => ({ layoutOptions: { "elk.partitioning.partiti
 
 /**
  * layout draws the proxy above every group, and each group as a box holding a services lane above a resources lane,
- * its resources framed by the server they live on: top to bottom in the order requests travel. ELK also routes the
- * links around the cards, so the page draws its routes rather than guessing new ones. scale is the root font size over
+ * its resources framed by the server they live on: top to bottom in the order requests travel. What runs elsewhere is in
+ * a box of its own, the internet. ELK also routes the links around the cards, so the page draws its routes rather than guessing new ones. scale is the root font size over
  * 16 px, which every card's and header's size follows.
  */
 export async function layout(whole: c.Graph, scale = 1): Promise<{ nodes: Node[]; edges: Edge[] }> {
-  const graph = direct(whole)
+  const { graph, outside } = apart(direct(whole))
   const specs = new Map<string, Spec>()
   const exposed = graph.links.some((l) => l.from === proxyID)
   const links = linesOf(graph.links)
@@ -132,6 +130,7 @@ export async function layout(whole: c.Graph, scale = 1): Promise<{ nodes: Node[]
     children: [
       ...(exposed ? [{ id: proxyID, width: proxyWidth * scale, height: unitHeight * scale }] : []),
       ...graph.groups.map((g) => groupOf(g, specs, scale)),
+      ...(outside.length > 0 ? [internetOf(outside, specs, scale)] : []),
     ],
     edges: links.map((l, i) => ({ id: `link-${String(i)}`, sources: [l.from], targets: [l.to] })),
   }
@@ -140,7 +139,22 @@ export async function layout(whole: c.Graph, scale = 1): Promise<{ nodes: Node[]
   const nodes: Node[] = []
   place(placed, undefined, specs, nodes)
 
-  return { nodes, edges: edgesOf(graph, links, placed.edges ?? []) }
+  return { nodes, edges: edgesOf(graph, outside, links, placed.edges ?? []) }
+}
+
+/** internetOf is the box of what runs elsewhere. */
+function internetOf(outside: Placed[], specs: Map<string, Spec>, scale: number): ElkNode {
+  specs.set(internetID, { type: "internet", data: {} })
+
+  return {
+    id: internetID,
+    layoutOptions: frame(56, 20, scale),
+    children: outside.map((p) => {
+      specs.set(p.node.id, { type: "unit", data: { ...p } satisfies UnitData })
+
+      return { id: p.node.id, ...card(p.node, scale) }
+    }),
+  }
 }
 
 /** groupOf is a group's box: its services lane, then its resources lane of server frames. */
@@ -226,8 +240,9 @@ function place(n: ElkNode, parentId: string | undefined, specs: Map<string, Spec
   }
 }
 
-function edgesOf(graph: c.Graph, links: Line[], routed: ElkExtendedEdge[]): Edge[] {
-  const nodes = new Map(graph.groups.flatMap((g) => g.nodes.map((n) => [n.id, { node: n, group: g }] as const)))
+function edgesOf(graph: c.Graph, outside: Placed[], links: Line[], routed: ElkExtendedEdge[]): Edge[] {
+  const inside = graph.groups.flatMap((group) => group.nodes.map((node) => ({ node, group })))
+  const nodes = new Map([...inside, ...outside].map((p) => [p.node.id, p]))
   const answers = (id: string) =>
     id === proxyID ? graph.proxy.status === "running" : live(nodes.get(id)?.node.status ?? "")
 
@@ -251,9 +266,13 @@ function edgesOf(graph: c.Graph, links: Line[], routed: ElkExtendedEdge[]): Edge
   })
 }
 
-function toneOf(l: c.GraphLink, from: c.GraphGroup | undefined, to?: { node: c.GraphNode; group: c.GraphGroup }) {
+function toneOf(l: c.GraphLink, from: c.GraphGroup | undefined, to?: Placed): LinkTone {
   if (l.from === proxyID) {
     return "entry"
+  }
+
+  if (to && isOutside(to.node)) {
+    return "remote"
   }
 
   if (to?.group.kind === "shared" && from?.id !== to.group.id) {

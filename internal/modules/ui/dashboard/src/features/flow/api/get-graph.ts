@@ -11,12 +11,13 @@ export function useGraph() {
 
 /**
  * useGraphLayout places a graph's nodes for the scale the text size sets. ELK lays out asynchronously, and the result
- * lives under the graph's key, so a change that refreshes the graph lays it out again.
+ * lives under the graph's key, so a change that refreshes the graph lays it out again. The result says which view it
+ * is of, as the one before stays until the next is ready.
  */
-export function useGraphLayout(graph: c.Graph | undefined, scale: number) {
+export function useGraphLayout(graph: c.Graph | undefined, scale: number, view: string) {
   return useQuery({
-    queryKey: [...keys.graph, "layout", graph, scale],
-    queryFn: () => (graph ? layout(graph, scale) : null),
+    queryKey: [...keys.graph, "layout", graph, scale, view],
+    queryFn: async () => (graph ? { ...(await layout(graph, scale)), view } : null),
     enabled: graph !== undefined,
     placeholderData: (previous) => previous,
   })
