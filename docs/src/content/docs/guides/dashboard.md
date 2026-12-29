@@ -266,10 +266,12 @@ To create the workspaces, click **Workspace** in the row, or **New workspace** o
 The **Flow** page draws what runs on this machine from top to bottom, in the order that requests travel:
 
 - The **Proxy** card is at the top when a service has a public URL that goes through the proxy. The card shows the name and the address of the proxy, and a green dot while the proxy runs.
-- Each workspace is a box with a solid border. Each shared instance is a box with a dashed green border, and its header names the workspaces that share it.
+- Each workspace is a box with a solid border. Each shared instance is a box with a dashed green border, and its header names its branch and the workspaces that use it.
 - In a box, the **Services** lane is above the **Resources** lane.
 - In the **Resources** lane, a frame shows the server that each resource lives on. A shared server holds a database for each of its resources and has a violet border. A resource with its own instance has a frame of its own with a dashed border.
-- A card is a service or a resource, with its address. A card that does not answer also shows its status. A service or a resource that runs elsewhere has a dashed card with a cloud icon and the name of its remote.
+- A card is a service or a resource, with its address. A card that does not answer also shows its status. An external part that reaches a service of another workspace has no card: the arrow goes to that service.
+- Each remote that the workspace uses, such as **staging**, has a pink lane in the box of the workspace. The lane holds the services and resources that run there instead of on this machine. A service that uses one of them has a pink tag with the name of the remote on its card.
+- The **External** lane is gray. It holds the external parts that no remote of the template names, such as the payment API of a third party.
 
 The color of an arrow shows what the arrow reaches:
 
@@ -279,8 +281,23 @@ The color of an arrow shows what the arrow reaches:
 | Blue   | From a service to a service that it refers to. |
 | Violet | From a service to a resource that it uses.     |
 | Green  | From a workspace to a shared instance.         |
+| Pink   | From a service to a remote.                    |
+| Gray   | From a service to an external part.            |
 
-An arrow with two heads joins two services that refer to each other. A dot that moves along an arrow shows that both ends answer. An end answers when it is a running service or proxy, a ready resource, or a remote that answers its check.
+An arrow with two heads joins two services that refer to each other, also when they are in different workspaces.
+
+To see only what one service or resource uses, and what uses it, click its card. The cards that it is connected to and the arrows between them stay clear, and the rest of the graph fades. If you click a card in the lane of a remote or in the **External** lane, the cards of other workspaces with the same address stay clear too. To see all of the graph again, press Escape or click the background.
+
+A dot that moves along an arrow shows that both ends answer. An end answers when it is a running service or proxy, a ready resource, or a remote that answers its check.
+
+The panel at the top right changes what the graph shows. To close or open it, click the button above it. The browser keeps that choice, and the choice for **Animation**.
+
+- **Animation** turns the moving dots on or off.
+- **Only running** is on by default. It leaves out each service and resource that does not run, and what only those use elsewhere. To see everything, turn it off.
+- **Resources**, **Remotes**, and **External** show or hide those cards.
+- The workspace menu draws only the workspaces that you select, with the shared instances that they use.
+
+The address of the page keeps the filters, so a bookmark or a reload opens the same graph. If nothing runs, or the page cannot draw the graph, a message says so and offers the next step.
 
 To open the page of a workspace, or of a service or a resource in it, click the arrow button on its box or card.
 
