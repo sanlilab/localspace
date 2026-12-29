@@ -86,26 +86,30 @@ func commitCommand(i do.Injector) *cobra.Command {
 // restartCommand is `lo restart`: down, then up, of a workspace or some of its services.
 func restartCommand(i do.Injector) *cobra.Command {
 	var (
-		services []string
-		changed  bool
+		services   []string
+		devContext string
+		changed    bool
 	)
 
 	cmd := &cobra.Command{
-		Use:               "restart <workspace>",
+		Use:               "restart [<workspace>]",
 		ValidArgsFunction: completeArgs(i),
 		Short:             "Stop and start the units of a workspace, or only the named services, and make new containers",
 		Long: "Stop and start the units of a workspace, or only the named services, and make new containers.\n\n" +
 			"With --changed, restart only the running services that lo diff lists: their template, secrets or external parts " +
 			"changed after they started. A change in the code of a service does not count. A stopped service stays stopped. " +
 			"A service that cannot start again now keeps running, and a warning tells the reason.",
-		Args: cobra.ExactArgs(1),
+		Args: orContext(cobra.ExactArgs(1)),
 		RunE: kernel.Handle(
-			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (contract.UpResult, error) {
-				progress := func(ev contract.Event) {
-					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s %s %s\n", ev.Type, ev.Unit, ev.Message)
-				}
+			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (any, error) {
+				progress := writeEvents(cmd.ErrOrStderr())
 
-				if changed {
+				switch {
+				case cmd.Flags().Changed(contextFlag):
+					all, err := c.RestartContext(cmd.Context(), devContext, changed, progress)
+
+					return started(all), err
+				case changed:
 					return c.RestartChanged(cmd.Context(), args[0], progress)
 				}
 
@@ -114,14 +118,18 @@ func restartCommand(i do.Injector) *cobra.Command {
 					contract.UpRequest{Name: args[0], Services: services, Progress: progress},
 				)
 			}),
-			func(w io.Writer, r contract.UpResult) error {
-				writeWarnings(w, r.Warnings)
-
-				if changed && len(r.Restarted) == 0 && len(r.Warnings) == 0 {
-					return writeNoChanges(w, r.Workspace.Name)
+			func(w io.Writer, result any) error {
+				if !changed {
+					return writeResult(w, result)
 				}
 
-				return writeWorkspace(w, r.Workspace)
+				if one, ok := result.(contract.UpResult); ok {
+					result = started{one}
+				}
+
+				all, _ := result.(started)
+
+				return writeEach(w, all, func(r contract.UpResult) error { return writeRestarted(w, r) })
 			},
 		),
 	}
@@ -131,8 +139,20 @@ func restartCommand(i do.Injector) *cobra.Command {
 	cmd.Flags().
 		BoolVar(&changed, "changed", false, "restart only the running services that changed, which lo diff lists")
 	cmd.MarkFlagsMutuallyExclusive("service", "changed")
+	registerContext(cmd, i, &devContext,
+		"restart every workspace of this development `context`, each after those that it uses")
+	cmd.MarkFlagsMutuallyExclusive(contextFlag, "service")
 
 	return cmd
+}
+
+// writeRestarted prints what lo restart --changed did with a workspace.
+func writeRestarted(w io.Writer, r contract.UpResult) error {
+	if len(r.Restarted) == 0 && len(r.Warnings) == 0 {
+		return writeNoChanges(w, r.Workspace.Name)
+	}
+
+	return writeUp(w, r)
 }
 
 // superviseCommand is `lo supervise`: the supervisor in the foreground, for a terminal or a service manager, or its

@@ -14,7 +14,7 @@ With --changed, restart only the running services that lo diff lists: their temp
 ## Usage
 
 ```sh
-lo restart <workspace> [flags]
+lo restart [<workspace>] [flags]
 ```
 
 ## Options
@@ -22,6 +22,7 @@ lo restart <workspace> [flags]
 | Option | Description |
 | --- | --- |
 | `--changed` | Restart only the running services that changed, which lo diff lists. |
+| `--context context` | Restart every workspace of this development context, each after those that it uses. |
 | `--service service` | Restart only these services, and start the services in their depends_on that are stopped. |
 
 ## See also

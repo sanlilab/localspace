@@ -32,6 +32,8 @@ type checkoutCore struct {
 	newDomain bool
 	// sources are those of the workspace that New makes.
 	sources []contract.Source
+	// list are the workspaces, in place of two in context shop-a and shop-b, when set.
+	list []contract.Workspace
 	// absent are the services that the workspace of Get and of Plan does not have.
 	absent []string
 	// profiles are in place of checkout and returns, when set.
@@ -132,7 +134,11 @@ func (c *checkoutCore) DownContext(_ context.Context, devContext string, force b
 	return []contract.Workspace{{Name: "shop-a-backend"}, {Name: "shop-a-frontend"}}, nil
 }
 
-func (*checkoutCore) List(context.Context) ([]contract.Workspace, error) {
+func (c *checkoutCore) List(context.Context) ([]contract.Workspace, error) {
+	if c.list != nil {
+		return c.list, nil
+	}
+
 	return []contract.Workspace{
 		{Name: "shop-a-backend", Context: "shop-a"},
 		{Name: "shop-a-frontend", Context: "shop-a"},

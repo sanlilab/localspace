@@ -48,7 +48,12 @@ func (c *Core) UpContext(ctx context.Context, devContext string, r contract.UpRe
 		}
 	}
 
-	// A workspace can read one that started after it, so only now is it known what it reads.
+	return c.withViews(ctx, names, out)
+}
+
+// withViews is out, what a call did with the workspaces called names one after the other, with how they are now: a
+// workspace can read one that started after it.
+func (c *Core) withViews(ctx context.Context, names []string, out []contract.UpResult) ([]contract.UpResult, error) {
 	list, err := c.getAll(ctx, names)
 	if err != nil {
 		return nil, err
@@ -59,6 +64,53 @@ func (c *Core) UpContext(ctx context.Context, devContext string, r contract.UpRe
 	}
 
 	return out, nil
+}
+
+// RestartContext implements [contract.Core].
+func (c *Core) RestartContext(
+	ctx context.Context,
+	devContext string,
+	changed bool,
+	progress func(contract.Event),
+) ([]contract.UpResult, error) {
+	rows, err := c.contextRows(ctx, devContext)
+	if err != nil {
+		return nil, err
+	}
+
+	progress = naming(rows, progress)
+	restart := func(ctx context.Context, name string) (contract.UpResult, error) {
+		return c.RestartChanged(ctx, name, progress)
+	}
+
+	// All of them start again, so one reaches another as it does in a start of the context. A restart of what changed
+	// leaves the stopped ones stopped, and a service that reads one of those must keep running.
+	if !changed {
+		ctx = withTogether(ctx, workspaceNames(rows))
+		restart = func(ctx context.Context, name string) (contract.UpResult, error) {
+			return c.Restart(ctx, contract.UpRequest{Name: name, Progress: progress})
+		}
+
+		if _, err = c.checkContextStart(ctx, rows, contract.UpRequest{Anyway: true}); err != nil {
+			return nil, err
+		}
+	}
+
+	names, err := c.startOrder(ctx, rows)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]contract.UpResult, len(names))
+
+	for i, name := range names {
+		turn := context.WithValue(ctx, laterKey{}, names[i+1:])
+		if out[i], err = restart(turn, name); err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+	}
+
+	return c.withViews(ctx, names, out)
 }
 
 // checkContextStart checks the start of each of rows, so that a refusal comes before the first one starts. It also

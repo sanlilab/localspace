@@ -102,6 +102,15 @@ lo up --context shop-a
 
 `lo up --context` starts a workspace after the workspaces that its services use. For `storefront` to use `booking` of `shop-a-backend`, the `frontend` template needs an external part with `context: same`, as in [match by development context](/localspace/guides/linked-workspaces/#match-by-development-context). A source with `ref: same` or `ref: main` looks at the branch only, so it can also find the backend of another piece of work.
 
+After you change a template or a secret, restart only the services that it changes, in all the workspaces:
+
+```sh
+lo diff --context shop-a
+lo restart --context shop-a --changed
+```
+
+See [Restart only what changed](/localspace/guides/debug/#restart-only-what-changed).
+
 ## Rules
 
 These rules apply to `lo new --profile`:

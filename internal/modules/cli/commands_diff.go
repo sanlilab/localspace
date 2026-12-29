@@ -2,6 +2,7 @@ package cli
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"io"
 	"slices"
@@ -28,26 +29,83 @@ type diffReport struct {
 
 // diffCommand is `lo diff`: how running services compare with what their template gives them now.
 func diffCommand(i do.Injector) *cobra.Command {
-	return &cobra.Command{
-		Use:               "diff <workspace> [<service>...]",
+	var devContext string
+
+	cmd := &cobra.Command{
+		Use:               "diff [<workspace> [<service>...]]",
 		ValidArgsFunction: completeArgs(i, servicesIn),
 		Short:             "Compare running services with their template",
 		Long: "A running service keeps the values it started with. Show each field that has a different value now: the command," +
 			" setup, image, env, ports, mounts and the sources of external parts. A secret shows as changed. " +
 			"The services listed are the ones that a restart changes. A service that is not running has no differences.",
-		Args: cobra.MinimumNArgs(1),
+		Args: orContext(cobra.MinimumNArgs(1)),
 		RunE: kernel.Handle(
-			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (diffReport, error) {
+			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (any, error) {
+				if cmd.Flags().Changed(contextFlag) {
+					return diffContext(cmd.Context(), c, devContext)
+				}
+
 				ws, err := c.Get(cmd.Context(), args[0])
 				if err != nil {
-					return diffReport{}, err
+					return nil, err
 				}
 
 				return diffOf(ws, args[1:])
 			}),
-			writeDiff,
+			func(w io.Writer, result any) error {
+				if all, ok := result.([]diffReport); ok {
+					return writeDiff(w, merged(all, devContext))
+				}
+
+				one, _ := result.(diffReport)
+
+				return writeDiff(w, one)
+			},
 		),
 	}
+
+	registerContext(cmd, i, &devContext, "compare the services of every workspace of this development `context`")
+
+	return cmd
+}
+
+// diffContext are the reports of the workspaces of a development context.
+func diffContext(ctx context.Context, c contract.Core, devContext string) ([]diffReport, error) {
+	all, err := c.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	out := []diffReport{}
+
+	for _, ws := range all {
+		if devContext == "" || ws.Context != devContext {
+			continue
+		}
+
+		r, _ := diffOf(ws, nil)
+		out = append(out, r)
+	}
+
+	if len(out) == 0 {
+		return nil, contract.Errorf(contract.NotFound, "no workspace in context %q", devContext)
+	}
+
+	return out, nil
+}
+
+// merged is all as one report, in which the name of a service has that of its workspace before it.
+func merged(all []diffReport, devContext string) diffReport {
+	out := diffReport{Workspace: "context " + devContext}
+
+	for _, r := range all {
+		for _, s := range r.Services {
+			s.Service = r.Workspace + "/" + s.Service
+			out.Services = append(out.Services, s)
+		}
+	}
+
+	return out
 }
 
 // diffOf is the report of workspace ws for the named services, all of them when none is named.

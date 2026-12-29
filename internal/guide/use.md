@@ -49,8 +49,8 @@ Each `--force` deletes or breaks something. Run it only after the user agrees.
   `lo profiles <profile>` shows its services and what they need. `lo new <name> --profile <profile> --up` makes and
   starts one workspace for each template: `<name>-<template>`, or `<name>` if there is only one template. All have the
   context `<name>`. A pair changes one service, for example `<service>=local` or `<service>=<your-branch>`.
-  `lo up --context <name>` and `lo down --context <name>` start and stop all of them. The JSON of `lo new --profile`,
-  `lo up --context` and `lo down --context` is a list.
+  `lo up --context <name>` and `lo down --context <name>` start and stop all of them. `lo diff` and `lo restart`
+  take `--context` too. The JSON of `lo new --profile` and of a command with `--context` is a list.
 - A workspace can have a development context, such as a ticket key. `lo ls --json` shows it as `context`. `lo new
 --context <name>` sets it, and `--match <word>` sets it to the word. `lo set <name> --context <name>` changes it, and
   an empty name clears it. A part with a source `context: same` reaches the workspace of the other template that has
@@ -79,7 +79,8 @@ Each `--force` deletes or breaks something. Run it only after the user agrees.
   `<part>=auto`, that workspace keeps running. If no service uses it, run `lo down` on it.
 - A service with `changes` started with other values than its template gives it now. A change with the field
   `external.<part>` is a part that now resolves to a different source. Run `lo diff <ws>` to see the values. Run
-  `lo restart <ws> --changed` to restart only the services with changes. A stopped service stays stopped.
+  `lo restart <ws> --changed` to restart only the services with changes. A stopped service stays stopped. For all the
+  workspaces of a context, use `--context <name>` in place of `<ws>`.
 - A service with `users` is in use by services of other workspaces.
 
 ## Run, read, test

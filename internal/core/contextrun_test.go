@@ -687,3 +687,124 @@ func TestAnEmptyContextNamesNoWorkspace(t *testing.T) {
 		t.Error("down took an empty context")
 	}
 }
+
+// inOneContext makes and starts a-frontend, which reads z-backend: their names sort against the order of their start.
+// The env of payment and of settings says old.
+func inOneContext(t *testing.T) (*core.Core, *noteEngine) {
+	t.Helper()
+
+	c, engine, _ := checkoutCore(t, nil, map[string]string{
+		"payment": ", env: {MODE: old}", "settings": ", env: {MODE: old}",
+	})
+
+	for name, template := range map[string]string{"a-frontend": "frontend", "z-backend": "backend"} {
+		r := contract.NewRequest{Name: name, Template: template, Context: "shop-a"}
+		if template == "backend" {
+			r.Picks = map[string]string{"booking": "local"}
+		}
+
+		if _, err := c.New(t.Context(), r); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	upContext(t, c)
+
+	return c, engine
+}
+
+// restartContext restarts context shop-a and returns the results with the units it started, in order.
+func restartContext(t *testing.T, c *core.Core, changed bool) ([]contract.UpResult, []string) {
+	t.Helper()
+
+	var started []string
+
+	res, err := c.RestartContext(t.Context(), "shop-a", changed, func(ev contract.Event) {
+		if ev.Type == contract.EventUnitStarting && !slices.Contains(started, ev.Unit) {
+			started = append(started, ev.Unit)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return res, started
+}
+
+func TestRestartOfAContextRestartsOnlyWhatChanged(t *testing.T) {
+	t.Parallel()
+
+	c, _ := inOneContext(t)
+
+	if _, started := restartContext(t, c, true); len(started) > 0 {
+		t.Errorf("with no change it started %v", started)
+	}
+
+	editTemplate(t, c, "backend", "MODE: old", "MODE: new")
+
+	res, started := restartContext(t, c, true)
+	if want := []string{"z-backend/payment"}; !slices.Equal(started, want) {
+		t.Errorf("a change in the backend started %v, want %v", started, want)
+	}
+
+	if len(res) != 2 || res[0].Workspace.Name != "z-backend" || len(res[1].Restarted) > 0 {
+		t.Errorf("told %+v", res)
+	}
+
+	if _, err := c.Down(t.Context(), "z-backend", []string{"payment"}, false); err != nil {
+		t.Fatal(err)
+	}
+
+	editTemplate(t, c, "backend", "MODE: new", "MODE: newer")
+	editTemplate(t, c, "frontend", "MODE: old", "MODE: new")
+
+	if _, started = restartContext(t, c, true); !slices.Equal(started, []string{"a-frontend/settings"}) {
+		t.Errorf("started %v, want settings only: the user stopped payment", started)
+	}
+}
+
+func TestRestartOfAContextGoesInTheOrderOfItsStart(t *testing.T) {
+	t.Parallel()
+
+	c, _ := inOneContext(t)
+
+	res, started := restartContext(t, c, false)
+	want := []string{
+		"z-backend/booking", "z-backend/orders", "z-backend/payment", "a-frontend/settings", "a-frontend/storefront",
+	}
+
+	if !slices.Equal(started, want) {
+		t.Errorf("started %v, want %v", started, want)
+	}
+
+	for _, r := range res {
+		if r.Workspace.Status != "up" || r.Failure() != nil {
+			t.Errorf("%s is %s: %v", r.Workspace.Name, r.Workspace.Status, r.Failure())
+		}
+	}
+
+	if _, err := c.RestartContext(t.Context(), "shop-b", true, nil); err == nil ||
+		!strings.Contains(err.Error(), `no workspace in context "shop-b"`) {
+		t.Errorf("restart of a context without workspaces: %v", err)
+	}
+}
+
+// Of two that read each other, the first one restarts while the other one still runs, and again after both stopped.
+func TestRestartOfAContextWhoseWorkspacesNeedEachOther(t *testing.T) {
+	t.Parallel()
+
+	c, _ := newCheckout(t, readsStorefront(""))
+
+	for _, state := range []string{"stopped", "running"} {
+		res, started := restartContext(t, c, false)
+		if len(started) != 3 {
+			t.Errorf("%s before: started %v, want all three", state, started)
+		}
+
+		for _, r := range res {
+			if r.Failure() != nil {
+				t.Errorf("%s before: %s: %v", state, r.Workspace.Name, r.Failure())
+			}
+		}
+	}
+}

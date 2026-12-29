@@ -12,7 +12,7 @@ import (
 	"github.com/sanlilab/localspace/internal/contract"
 )
 
-// contextFlag names a development context to lo up and lo down in place of a workspace.
+// contextFlag names a development context to a command in place of a workspace.
 const contextFlag = "context"
 
 func registerContext(cmd *cobra.Command, i do.Injector, devContext *string, usage string) {
@@ -20,13 +20,18 @@ func registerContext(cmd *cobra.Command, i do.Injector, devContext *string, usag
 	_ = cmd.RegisterFlagCompletionFunc(contextFlag, completeContexts(i))
 }
 
-// workspaceOrContext takes the name of a workspace, unless --context names several.
-func workspaceOrContext(cmd *cobra.Command, args []string) error {
-	if len(args) > 0 && cmd.Flags().Changed(contextFlag) {
-		return contract.Errorf(contract.Invalid, "name a workspace or --%s, not both", contextFlag)
-	}
+// orContext takes the arguments that named takes, or none when --context names several workspaces.
+func orContext(named cobra.PositionalArgs) cobra.PositionalArgs {
+	return func(cmd *cobra.Command, args []string) error {
+		switch several := cmd.Flags().Changed(contextFlag); {
+		case several && len(args) > 0:
+			return contract.Errorf(contract.Invalid, "name a workspace or --%s, not both", contextFlag)
+		case several:
+			return nil
+		}
 
-	return cobra.MaximumNArgs(1)(cmd, args)
+		return named(cmd, args)
+	}
 }
 
 // asking calls do until it does not refuse. lift asks the person at the terminal about a refusal, and returns nil when
@@ -53,7 +58,7 @@ func start(cmd *cobra.Command, c contract.Core, r contract.UpRequest) (contract.
 		func(err error) error { return proceed(cmd, err, &r) })
 }
 
-// started are the workspaces of a context after their start.
+// started are the workspaces of a context after their start or restart.
 type started []contract.UpResult
 
 // Failure reports the failed units of all of them.
