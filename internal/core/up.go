@@ -139,7 +139,7 @@ func (c *Core) upHeldWith(
 		}
 	}
 
-	if err = c.prepareUp(ctx, l); err != nil {
+	if err = c.prepareUp(ctx, l, slices.Concat(services, resources)); err != nil {
 		return contract.UpResult{}, err
 	}
 
@@ -348,10 +348,10 @@ func filterOwn[V any](names []string, own map[string]V) []string {
 	return out
 }
 
-// prepareUp records units the template gained since the workspace was created, marks the workspace starting and
-// allocates its ports.
-func (c *Core) prepareUp(ctx context.Context, l *loaded) error {
-	if err := c.syncUnits(ctx, l); err != nil {
+// prepareUp records units for those of names, the services and resources to start, that have none, marks the workspace
+// starting and allocates its ports.
+func (c *Core) prepareUp(ctx context.Context, l *loaded, names []string) error {
+	if err := c.syncUnits(ctx, l, names); err != nil {
 		return err
 	}
 
@@ -441,32 +441,22 @@ func (c *Core) ownPort(l *loaded, name string, u db.Unit) int {
 	return provider.DefaultPort()
 }
 
-// syncUnits records units for services and resources the template gained since the workspace was created.
-func (c *Core) syncUnits(ctx context.Context, l *loaded) error {
-	var services, resources []string
-
-	for name := range l.base.Services {
-		if _, ok := l.units[name]; !ok && !isShared(l, name) && !l.away(name) {
-			services = append(services, name)
-		}
-	}
-
-	for name := range l.base.Resources {
-		if _, ok := l.resources[name]; !ok && !isShared(l, name) && !l.away(name) {
-			resources = append(resources, name)
-		}
-	}
+// syncUnits records units for those of names, services and resources that run here, that have none.
+func (c *Core) syncUnits(ctx context.Context, l *loaded, names []string) error {
+	missing := lo.Filter(names, func(name string, _ int) bool { return l.lacks(name) })
+	services := lo.Filter(missing, func(name string, _ int) bool { return lo.HasKey(l.base.Services, name) })
+	resources := lo.Filter(missing, func(name string, _ int) bool { return lo.HasKey(l.base.Resources, name) })
 
 	if len(services) == 0 && len(resources) == 0 {
 		return nil
 	}
 
-	missing, err := c.planUnits(ctx, subset(l.base, services, resources), stateFiles(ctx, l.base, l.sources), nil)
+	plan, err := c.planUnits(ctx, subset(l.base, services, resources), stateFiles(ctx, l.base, l.sources), nil)
 	if err != nil {
 		return err
 	}
 
-	if err = c.store.Tx(ctx, func(q *db.Queries) error { return missing.insert(ctx, q, l.row.ID) }); err != nil {
+	if err = c.store.Tx(ctx, func(q *db.Queries) error { return plan.insert(ctx, q, l.row.ID) }); err != nil {
 		return err
 	}
 

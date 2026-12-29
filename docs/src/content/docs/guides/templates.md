@@ -250,6 +250,13 @@ Each time `lo up` or `lo restart` starts a service that is not running, it reads
 
 A service that is running keeps its command until it restarts, and `lo up` shows a warning. To see the difference, run `lo diff <workspace>`. To apply the change, run `lo restart <workspace> --changed`.
 
+When you add a service to the template, the next `lo up` or `lo restart` adds it to each workspace that has all the services of the template. The result is the same as with `lo new`:
+
+- If the service runs from a repository that the workspace does not have, localspace gets the repository and creates its worktree.
+- If the service has a remote as `default`, the workspace uses that remote and nothing starts on your machine. To run the service on your machine, name it: `lo up <workspace> --service payment`.
+
+`lo up --service booking` adds a new service only if `booking` needs it. A workspace that you made with `--service` does not get new services. To add one, see [Add a service later](/localspace/guides/branches/#add-a-service-later).
+
 ### Services without a command
 
 A process must have a command. If the template gives no `command`, localspace looks in the directory of the service and works out how it runs. This is called discovery.

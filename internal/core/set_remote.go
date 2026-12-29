@@ -274,12 +274,8 @@ func (c *Core) parkUnit(ctx context.Context, row db.Workspace, u db.Unit) error 
 		})
 }
 
-// prepareMoved records units for what moved back to run here, and gives the units that listen their ports.
+// prepareMoved gives the units of l that listen their ports, those of what moved back to run here too.
 func (c *Core) prepareMoved(ctx context.Context, l *loaded) error {
-	if err := c.syncUnits(ctx, l); err != nil {
-		return err
-	}
-
 	if err := c.allocatePorts(ctx, l); err != nil {
 		return err
 	}

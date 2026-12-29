@@ -195,6 +195,11 @@ func (c *Core) loadFor(
 		}
 
 		names = lo.Union(names, added)
+
+		// A restart did this before it stopped anything.
+		if err = c.placeGained(ctx, l, names, picksHere(l.full, r.Services, nil)); err != nil {
+			return nil, nil, nil, err
+		}
 	}
 
 	services, resources, err := selection(l.t, names)
@@ -286,15 +291,15 @@ func (c *Core) installServices(
 
 	own := withoutServices(sources, shared, t.PackageRepos(lo.Without(here, shared...)))
 	choices := lo.PickBy(placed.remote, func(name string, _ remoteChoice) bool {
-		_, isResource := t.Resources[name]
-		_, had := l.base.Resources[name]
-
-		return slices.Contains(added, name) || isResource && !had
+		return slices.Contains(added, name) || lo.HasKey(t.Resources, name) && l.lacks(name)
 	})
+	// A workspace that has all of its template records no services.
+	chosen := lo.Intersect(added, absent(l.base, l.full))
+	news := lo.Union(added, slices.Sorted(maps.Keys(choices)))
 
-	return c.change(ctx, nil, l.row.ID, contract.EventServicesAdded, "", "added "+strings.Join(added, ", "),
+	return c.change(ctx, nil, l.row.ID, contract.EventServicesAdded, "", "added "+strings.Join(news, ", "),
 		func(q *db.Queries) error {
-			for _, name := range added {
+			for _, name := range chosen {
 				if err = q.AddWorkspaceService(ctx, db.AddWorkspaceServiceParams{
 					WorkspaceID: l.row.ID, Service: name,
 				}); err != nil {

@@ -58,7 +58,7 @@ func idle(l *loaded, names []string) []string {
 	})
 }
 
-// checkRestart checks what the services that a restart of services starts again need: also those that they depend
+// checkRestart places what a restart of services needs and the template gained, and checks what the services that a restart of services starts again need: also those that they depend
 // on, unless only is set.
 func (c *Core) checkRestart(ctx context.Context, row db.Workspace, services []string, only bool) error {
 	l, err := c.load(ctx, row)
@@ -69,6 +69,10 @@ func (c *Core) checkRestart(ctx context.Context, row db.Workspace, services []st
 	if left := lo.Intersect(services, absent(l.base, l.full)); len(left) > 0 {
 		return contract.Errorf(contract.NotFound, "workspace %s does not have %s; lo up %s --service %s adds it",
 			row.Name, left[0], row.Name, left[0])
+	}
+
+	if err = c.placeGained(ctx, l, services, picksHere(l.full, services, nil)); err != nil {
+		return err
 	}
 
 	names, _, err := selection(l.t, services)

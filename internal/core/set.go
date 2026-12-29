@@ -47,20 +47,34 @@ func (c *Core) Set(ctx context.Context, r contract.SetRequest) (contract.SetResu
 		return contract.SetResult{}, err
 	}
 
-	had := len(l.base.Services)
-
-	if _, err = c.include(ctx, l, slices.Collect(maps.Keys(r.Picks)), r.Picks, r.Deps); err != nil {
+	added, err := c.include(ctx, l, slices.Collect(maps.Keys(r.Picks)), r.Picks, r.Deps)
+	if err != nil {
 		return contract.SetResult{}, err
 	}
 
 	// What joined the workspace is listed at once, stopped.
-	if len(l.base.Services) > had {
-		if err = c.syncUnits(ctx, l); err != nil {
+	if len(added) > 0 {
+		if err = c.syncUnits(ctx, l, l.withResources(added)); err != nil {
+			return contract.SetResult{}, err
+		}
+	}
+
+	if names := switchedOrRunning(l, r.Picks); len(names) > 0 {
+		if err = c.placeGained(ctx, l, names, r.Picks); err != nil {
 			return contract.SetResult{}, err
 		}
 	}
 
 	return c.switchSources(ctx, c.lifecycle(h), l, r)
+}
+
+// switchedOrRunning are the services of l that picks names, by service or by repository, and those that run, which a
+// switch can start again.
+func switchedOrRunning(l *loaded, picks map[string]string) []string {
+	return lo.Filter(slices.Sorted(maps.Keys(l.base.Services)), func(name string, _ int) bool {
+		return lo.HasKey(picks, name) || lo.HasKey(picks, l.base.Services[name].Repo) ||
+			l.units[name].Status == contract.UnitRunning
+	})
 }
 
 // switchSources is lo set when it switches sources, or where a service, resource or external part runs, of the
@@ -133,11 +147,10 @@ func (c *Core) switchSources(
 		return contract.SetResult{}, err
 	}
 
-	// What moved back to run here is listed at once, stopped, whether or not the workspace runs.
-	if len(moves.toLocal) > 0 {
-		if err = c.syncUnits(ctx, l); err != nil {
-			return contract.SetResult{}, err
-		}
+	// What moved back to run here is listed at once, stopped, whether or not the workspace runs. A switch that failed
+	// here is repaired by the next one, which finds nothing to move.
+	if err = c.syncUnits(ctx, l, slices.Collect(maps.Keys(placed.local))); err != nil {
+		return contract.SetResult{}, err
 	}
 
 	ws, err := c.restartSwitched(ctx, l, restart, moves.resources(l))
