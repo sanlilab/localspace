@@ -12,8 +12,14 @@ A running service keeps the values it started with. Show each field that has a d
 ## Usage
 
 ```sh
-lo diff <workspace> [<service>...]
+lo diff [<workspace> [<service>...]] [flags]
 ```
+
+## Options
+
+| Option | Description |
+| --- | --- |
+| `--context context` | Compare the services of every workspace of this development context. |
 
 ## See also
 

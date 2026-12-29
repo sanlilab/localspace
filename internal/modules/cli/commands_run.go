@@ -57,7 +57,7 @@ func upCommand(i do.Injector) *cobra.Command {
 		Use:               "up [<workspace>]",
 		ValidArgsFunction: completeArgs(i),
 		Short:             "Get the sources, set up the resources and start the services until they are ready",
-		Args:              workspaceOrContext,
+		Args:              orContext(cobra.MaximumNArgs(1)),
 		RunE: kernel.Handle(
 			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (any, error) {
 				var err error
@@ -187,7 +187,7 @@ func downCommand(i do.Injector) *cobra.Command {
 		Use:               "down [<workspace>]",
 		ValidArgsFunction: completeArgs(i),
 		Short:             "Stop the processes and containers of a workspace, and keep its worktrees, data and ports",
-		Args:              workspaceOrContext,
+		Args:              orContext(cobra.MaximumNArgs(1)),
 		RunE: kernel.Handle(
 			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (any, error) {
 				if cmd.Flags().Changed(contextFlag) {

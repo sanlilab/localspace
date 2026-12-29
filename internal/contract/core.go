@@ -80,6 +80,9 @@ type Core interface {
 	// stays stopped, also when a changed one depends on it. One that could not start again now keeps running, with a
 	// warning.
 	RestartChanged(ctx context.Context, name string, progress func(Event)) (UpResult, error)
+	// RestartContext is Restart of every workspace of a development context, or with changed RestartChanged, one after
+	// the other: each after those whose services its own read.
+	RestartContext(ctx context.Context, devContext string, changed bool, progress func(Event)) ([]UpResult, error)
 	// Logs sends the lines of units' logs to emit, all units when none are named; follow keeps reading.
 	Logs(ctx context.Context, name string, units []string, follow bool, emit func(LogLine) error) error
 	// WorkspaceAt is the worktree-mode workspace of the git worktree that dir is in, recorded first when create
