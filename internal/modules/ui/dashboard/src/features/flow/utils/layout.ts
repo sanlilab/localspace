@@ -1,6 +1,7 @@
 import { MarkerType, type Edge, type Node, type XYPosition } from "@xyflow/react"
 import ELK, { type ElkExtendedEdge, type ElkNode } from "elkjs/lib/elk.bundled.js"
 
+import { direct, linesOf, type Line } from "@/features/flow/utils/links.util"
 import type * as c from "@/types/api"
 
 /**
@@ -66,6 +67,9 @@ export interface LinkData extends Record<string, unknown> {
   tone: LinkTone
   /** flowing is a link between two units that answer; a dot runs along it. */
   flowing: boolean
+  /** While a card is picked, faded is a link that is none of its, and strong one that is. */
+  faded?: boolean
+  strong?: boolean
 }
 
 /** Spec is a node before ELK places it: everything React Flow needs but where it goes. */
@@ -87,6 +91,8 @@ const spacing = {
   "elk.spacing.nodeNode": "48",
   "elk.spacing.edgeNode": "28",
   "elk.spacing.edgeEdge": "18",
+  // The links of a card leave it at one point and enter it at one, so those that go the same way are one line.
+  "elk.layered.mergeEdges": "true",
 }
 // A frame's padding leaves room for its header, whose text scales with the text size.
 const frame = (top: number, pad: number, scale: number) => ({
@@ -101,10 +107,11 @@ const partition = (row: number) => ({ layoutOptions: { "elk.partitioning.partiti
  * links around the cards, so the page draws its routes rather than guessing new ones. scale is the root font size over
  * 16 px, which every card's and header's size follows.
  */
-export async function layout(graph: c.Graph, scale = 1): Promise<{ nodes: Node[]; edges: Edge[] }> {
+export async function layout(whole: c.Graph, scale = 1): Promise<{ nodes: Node[]; edges: Edge[] }> {
+  const graph = direct(whole)
   const specs = new Map<string, Spec>()
   const exposed = graph.links.some((l) => l.from === proxyID)
-  const links = oneWay([...graph.links, ...externalLinks(graph)])
+  const links = linesOf(graph.links)
 
   if (exposed) {
     specs.set(proxyID, { type: "proxy", data: { proxy: graph.proxy } satisfies ProxyData })
@@ -212,43 +219,14 @@ function place(n: ElkNode, parentId: string | undefined, specs: Map<string, Spec
       // open buttons on cards and boxes unclickable.
       style: { ...(framed ? { width: child.width, height: child.height } : {}), pointerEvents: "all" },
       draggable: false,
-      selectable: false,
+      // A card can be picked, to see only what it links to; a frame cannot.
+      selectable: !framed,
     })
     place(child, child.id, specs, out)
   }
 }
 
-/**
- * externalLinks joins each external part that reaches a service of another workspace to that service's card, when the
- * graph holds both. A target the graph lacks leaves the part's card to name it.
- */
-function externalLinks(graph: c.Graph): c.GraphLink[] {
-  const ids = new Set(graph.groups.flatMap((g) => g.nodes.map((n) => n.id)))
-
-  return graph.groups.flatMap((g) =>
-    g.nodes.flatMap((n) => {
-      const to = n.remote?.workspace ? `${n.remote.workspace}/${n.remote.service ?? ""}` : ""
-
-      return ids.has(to) ? [{ from: n.id, to }] : []
-    })
-  )
-}
-
-/**
- * oneWay keeps one link of each pair of services that reference each other, marked both. Two opposite links would
- * make ELK turn one around and route it back up through the box; one link with two arrowheads reads plainly.
- */
-function oneWay(links: c.GraphLink[]): (c.GraphLink & { both: boolean })[] {
-  const has = new Set(links.map((l) => `${l.from}\n${l.to}`))
-
-  return links.flatMap((l) => {
-    const both = has.has(`${l.to}\n${l.from}`)
-
-    return both && l.from > l.to ? [] : [{ ...l, both }]
-  })
-}
-
-function edgesOf(graph: c.Graph, links: (c.GraphLink & { both: boolean })[], routed: ElkExtendedEdge[]): Edge[] {
+function edgesOf(graph: c.Graph, links: Line[], routed: ElkExtendedEdge[]): Edge[] {
   const nodes = new Map(graph.groups.flatMap((g) => g.nodes.map((n) => [n.id, { node: n, group: g }] as const)))
   const answers = (id: string) =>
     id === proxyID ? graph.proxy.status === "running" : live(nodes.get(id)?.node.status ?? "")
@@ -264,6 +242,8 @@ function edgesOf(graph: c.Graph, links: (c.GraphLink & { both: boolean })[], rou
       source: l.from,
       target: l.to,
       type: "routed",
+      selectable: false,
+      focusable: false,
       markerEnd: arrow,
       markerStart: l.both ? arrow : undefined,
       data: { points, tone, flowing: answers(l.from) && answers(l.to) } satisfies LinkData,

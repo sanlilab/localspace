@@ -67,12 +67,15 @@ function ServerFrame({ data }: NodeProps<Node<ServerData>>) {
 }
 
 /** ProxyCard is where requests to public URLs enter, before the proxy hands them to a service. */
-function ProxyCard({ data }: NodeProps<Node<ProxyData>>) {
+function ProxyCard({ data, selected }: NodeProps<Node<ProxyData>>) {
   const { proxy } = data
 
   return (
     <div
-      className="flex items-center gap-2.5 rounded-lg border-2 border-amber-500/50 bg-amber-50 px-3 shadow-sm dark:bg-amber-500/10"
+      className={cn(
+        "flex items-center gap-2.5 rounded-lg border-2 border-amber-500/50 bg-amber-50 px-3 shadow-sm dark:bg-amber-500/10",
+        selected && "ring-2 ring-amber-500"
+      )}
       style={{ width: rem(proxyWidth), height: rem(unitHeight) }}
     >
       <span className="relative flex size-7 items-center justify-center rounded-md bg-amber-500/15 text-amber-600">
@@ -144,7 +147,7 @@ function GroupBox({ data }: NodeProps<Node<GroupData>>) {
  * UnitCard is a service or resource: its logo, its name and where it answers, and a button to its page. One that
  * runs elsewhere is a cloud in a dashed card, with its remote's name and URL.
  */
-function UnitCard({ data }: NodeProps<Node<UnitData>>) {
+function UnitCard({ data, selected }: NodeProps<Node<UnitData>>) {
   const { node, group } = data
   const { remote } = node
   // A part that reaches another workspace's service names it above, so its address here is only where it answers.
@@ -154,7 +157,8 @@ function UnitCard({ data }: NodeProps<Node<UnitData>>) {
     <div
       className={cn(
         "flex items-center gap-2.5 rounded-lg border bg-card pr-1 pl-3 shadow-sm",
-        remote && "border-dashed border-sky-500/60"
+        remote && "border-dashed border-sky-500/60",
+        selected && "ring-2 ring-sky-500"
       )}
       style={{ width: rem(unitWidth), height: rem(unitHeight) }}
     >

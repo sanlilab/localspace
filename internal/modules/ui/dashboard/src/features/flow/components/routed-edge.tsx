@@ -14,9 +14,14 @@ function RoutedEdge({ id, data, markerStart, markerEnd }: EdgeProps<Edge<LinkDat
         path={path}
         markerStart={markerStart}
         markerEnd={markerEnd}
-        style={{ stroke: color, strokeWidth: 1.75 }}
+        style={{
+          stroke: color,
+          strokeWidth: data?.strong === true ? 2.5 : 1.75,
+          opacity: data?.faded === true ? 0.05 : 1,
+          transition: "opacity 150ms",
+        }}
       />
-      {data?.flowing === true && (
+      {data?.flowing === true && data.faded !== true && (
         <circle r={3.5} fill={color}>
           <animateMotion dur="2.4s" repeatCount="indefinite" path={path} />
         </circle>

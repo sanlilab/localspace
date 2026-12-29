@@ -269,7 +269,7 @@ The **Flow** page draws what runs on this machine from top to bottom, in the ord
 - Each workspace is a box with a solid border. Each shared instance is a box with a dashed green border, and its header names the workspaces that share it.
 - In a box, the **Services** lane is above the **Resources** lane.
 - In the **Resources** lane, a frame shows the server that each resource lives on. A shared server holds a database for each of its resources and has a violet border. A resource with its own instance has a frame of its own with a dashed border.
-- A card is a service or a resource, with its address. A card that does not answer also shows its status. A service or a resource that runs elsewhere has a dashed card with a cloud icon and the name of its remote.
+- A card is a service or a resource, with its address. A card that does not answer also shows its status. A service or a resource that runs elsewhere has a dashed card with a cloud icon and the name of its remote. An external part that reaches a service of another workspace has no card: the arrow goes to that service.
 
 The color of an arrow shows what the arrow reaches:
 
@@ -280,7 +280,11 @@ The color of an arrow shows what the arrow reaches:
 | Violet | From a service to a resource that it uses.     |
 | Green  | From a workspace to a shared instance.         |
 
-An arrow with two heads joins two services that refer to each other. A dot that moves along an arrow shows that both ends answer. An end answers when it is a running service or proxy, a ready resource, or a remote that answers its check.
+An arrow with two heads joins two services that refer to each other, also when they are in different workspaces. Arrows that leave the same card, or go to the same card, share one line for as long as they go the same way.
+
+To see only what one service or resource uses, and what uses it, click its card. The cards that it is connected to and the arrows between them stay clear, and the rest of the graph fades. To see all of the graph again, press Escape or click the background.
+
+A dot that moves along an arrow shows that both ends answer. An end answers when it is a running service or proxy, a ready resource, or a remote that answers its check.
 
 To open the page of a workspace, or of a service or a resource in it, click the arrow button on its box or card.
 
