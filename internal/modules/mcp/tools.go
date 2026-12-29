@@ -205,8 +205,8 @@ func builtins(i do.Injector) []contract.Tool {
 			templates),
 		tool(i, "profiles", contract.ToolReads,
 			"List the profiles, which new_workspace takes in place of a template: each is a set of services for one "+
-				"job, of one or more templates. With profile: also the services and resources that those need, and "+
-				"the remote that each is on.",
+				"job, of one or more templates; all says that a whole template is in it. "+
+				"With profile: also the services and resources that those need, and the remote that each is on.",
 			profiles),
 		tool(i, "guide", contract.ToolReads,
 			"The guide to localspace for agents, in Markdown: read it before you use localspace, and the template "+

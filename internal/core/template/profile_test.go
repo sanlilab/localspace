@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/template"
 )
 
@@ -14,8 +15,9 @@ func TestProfilesTellTheServicesOfEach(t *testing.T) {
 	t.Parallel()
 
 	file := filepath.Join(writeTemplates(t, map[string]string{template.FileName: `resources: {db: {kind: no-such-kind}}
+profiles: [demo]
 services:
-  payment: {profiles: [checkout]}
+  payment: {profiles: [checkout, demo]}
   booking: {profiles: [returns, checkout, checkout], port: many}
   orders: {}
 `}), template.FileName)
@@ -25,7 +27,11 @@ services:
 		t.Fatal(err)
 	}
 
-	want := map[string][]string{"checkout": {"booking", "payment"}, "returns": {"booking"}}
+	want := map[string]contract.ProfileTemplate{
+		"checkout": {Services: []string{"booking", "payment"}},
+		"returns":  {Services: []string{"booking"}},
+		"demo":     {Services: []string{"booking", "orders", "payment"}, All: true},
+	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("profiles %v, want %v", got, want)
 	}
@@ -36,6 +42,7 @@ func TestProfilesThatCannotBeReadAreAnError(t *testing.T) {
 	t.Parallel()
 
 	for name, src := range map[string]string{
+		"a word at the top": "profiles: checkout\nservices:\n  booking: {}\n",
 		"a word for a list": "services:\n  booking:\n    profiles: checkout\n",
 		"no YAML":           "services:\n  booking: {profiles: [checkout}\n",
 	} {
@@ -60,30 +67,44 @@ func TestTheNameOfAProfileIsChecked(t *testing.T) {
     profiles: [checkout, Check Out]
 `
 
-	for file, tt := range map[string]struct {
+	const backend = "repos: {backend: /tmp/backend}\nservices:\n  booking:\n    repo: backend\n"
+
+	for name, tt := range map[string]struct {
+		file      string
 		mode      template.Mode
 		src, want string
 	}{
-		template.FileName: {
-			template.TemplateMode, "repos: {backend: /tmp/backend}\nservices:\n  booking:\n    repo: backend\n" + service,
+		"at a service": {
+			template.FileName, template.TemplateMode, backend + service,
 			`7:26: profile "Check Out" must be lowercase letters, digits and dashes`,
 		},
-		template.RepoFileName: {
-			template.WorktreeMode, "services:\n  booking:\n" + service, "5:15: profiles are not used in .localspace.yaml",
+		"at the top": {
+			template.FileName, template.TemplateMode,
+			"profiles: [Check Out]\n" + backend + "    run: process\n    command: \"true\"\n",
+			`1:12: profile "Check Out" must be lowercase letters, digits and dashes`,
+		},
+		"at a service of a repository": {
+			template.RepoFileName, template.WorktreeMode, "services:\n  booking:\n" + service,
+			"5:15: profiles are not used in .localspace.yaml",
+		},
+		"at the top of a repository": {
+			template.RepoFileName, template.WorktreeMode,
+			"profiles: [checkout]\nservices:\n  booking:\n    run: process\n    command: \"true\"\n",
+			"1:11: profiles are not used in .localspace.yaml",
 		},
 	} {
-		t.Run(file, func(t *testing.T) {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			dir := writeTemplates(t, map[string]string{file: tt.src})
+			dir := writeTemplates(t, map[string]string{tt.file: tt.src})
 
-			_, report, err := template.Load(dir, filepath.Join(dir, file), tt.mode, builtins())
+			_, report, err := template.Load(dir, filepath.Join(dir, tt.file), tt.mode, builtins())
 			if err != nil || len(report.Problems) != 1 {
 				t.Fatalf("problems %+v, %v; want one", report.Problems, err)
 			}
 
-			if p := report.Problems[0]; !strings.HasPrefix(p.At(file)+": "+p.Message, file+":"+tt.want) {
-				t.Errorf("problem %s: %s, want %s", p.At(file), p.Message, tt.want)
+			if p := report.Problems[0]; !strings.HasPrefix(p.At(tt.file)+": "+p.Message, tt.file+":"+tt.want) {
+				t.Errorf("problem %s: %s, want %s", p.At(tt.file), p.Message, tt.want)
 			}
 		})
 	}

@@ -18,7 +18,8 @@ func profilesCommand(i do.Injector) *cobra.Command {
 		Use:               "profiles [<profile>]",
 		ValidArgsFunction: completeOne(completeProfiles(i)),
 		Short:             "List the profiles, or show the services of one and what they need",
-		Long: "List the profiles that the services of the templates are in. With the name of a profile, show the " +
+		Long: "List the profiles that the services of the templates are in. A template that is in a profile itself shows as " +
+			"all, with the number of its services. With the name of a profile, show the " +
 			"services that lo new --profile brings of each template, the services and resources that they need, and " +
 			"which of them are on a remote.",
 		Args: cobra.MaximumNArgs(1),
@@ -28,7 +29,8 @@ func profilesCommand(i do.Injector) *cobra.Command {
 
 func writeProfiles(w io.Writer, list []contract.Profile) error {
 	if len(list) == 0 {
-		_, err := fmt.Fprintln(w, "no profiles: write profiles: [<profile>] at each service that is in one")
+		_, err := fmt.Fprintln(w, "no profiles: write profiles: [<profile>] at each service that is in one, "+
+			"or at the top of a template for all of its services")
 
 		return err
 	}
@@ -38,7 +40,12 @@ func writeProfiles(w io.Writer, list []contract.Profile) error {
 
 	for _, p := range list {
 		for _, t := range p.Templates {
-			_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\n", p.Name, t.Template, strings.Join(t.Services, ", "))
+			services := strings.Join(t.Services, ", ")
+			if t.All {
+				services = fmt.Sprintf("all (%d)", len(t.Services))
+			}
+
+			_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\n", p.Name, t.Template, services)
 		}
 	}
 
@@ -52,16 +59,12 @@ func writeProfile(w io.Writer, p contract.Profile) error {
 
 	for _, t := range p.Templates {
 		for _, name := range t.Services {
-			_, _ = fmt.Fprintf(tw, "%s\t%s\tservice\there\t-\n", t.Template, name)
+			_, _ = fmt.Fprintf(tw, "%s\t%s\tservice\t%s\t-\n", t.Template, name, whereCell(t.Remotes[name]))
 		}
 
 		for _, n := range t.Needs {
-			where := "here"
-			if n.Remote != "" {
-				where = contract.RemoteUnit{Name: n.Remote}.Label()
-			}
-
-			_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", t.Template, n.Name, n.Kind, where, strings.Join(n.By, ", "))
+			_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", t.Template, n.Name, n.Kind, whereCell(n.Remote),
+				strings.Join(n.By, ", "))
 		}
 	}
 
@@ -72,4 +75,13 @@ func writeProfile(w io.Writer, p contract.Profile) error {
 	_, err := fmt.Fprintf(w, "\nlo new <workspace> --profile %s --up makes and starts them\n", p.Name)
 
 	return err
+}
+
+// whereCell is the remote that a service or resource is on, or that it runs here.
+func whereCell(remote string) string {
+	if remote == "" {
+		return "here"
+	}
+
+	return contract.RemoteUnit{Name: remote}.Label()
 }

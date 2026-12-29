@@ -56,7 +56,9 @@ type Template struct {
 	HTTPS *bool `yaml:"https"`
 	// Domains are the domains the names of the services' host live under. The machine's owner approves them before
 	// a workspace of the template runs.
-	Domains   []string            `yaml:"domains"`
+	Domains []string `yaml:"domains"`
+	// Profiles are the profiles that all the services are in, as if the template were started without one.
+	Profiles  []string            `yaml:"profiles"`
 	Services  map[string]Service  `yaml:"services"`
 	Resources map[string]Resource `yaml:"resources"`
 	// Include lists files, relative to this one, whose external parts the template reuses; its own parts replace
@@ -524,6 +526,8 @@ func valueOf(n *yaml.Node, key string) *yaml.Node {
 }
 
 func (c *checker) checkServices() {
+	c.checkProfiles(func(field ...string) []string { return field }, c.t.Profiles)
+
 	for _, name := range slices.Sorted(maps.Keys(c.t.Services)) {
 		at := func(field ...string) []string { return servicePath(name, field...) }
 		s := c.t.Services[name]
@@ -544,7 +548,7 @@ func (c *checker) checkServices() {
 		c.checkMounts(at, s)
 		c.checkServiceRemotes(at, name, s)
 		c.checkDependsOn(at, name, s)
-		c.checkProfiles(at, s)
+		c.checkProfiles(at, s.Profiles)
 
 		for _, key := range slices.Sorted(maps.Keys(s.Env)) {
 			c.checkValue(at("env", key), s.Env[key])

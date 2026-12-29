@@ -25,11 +25,9 @@ func (c *Core) Profiles(context.Context) ([]contract.Profile, error) {
 			return nil, err
 		}
 
-		for profile, services := range profiles {
-			templates[profile] = append(
-				templates[profile],
-				contract.ProfileTemplate{Template: name, Services: services},
-			)
+		for profile, part := range profiles {
+			part.Template = name
+			templates[profile] = append(templates[profile], part)
 		}
 	}
 
@@ -57,6 +55,11 @@ func (c *Core) Profile(ctx context.Context, name string) (contract.Profile, erro
 		}
 
 		p.Needs = needsOf(d, p.Services)
+		if p.All {
+			p.Remotes = lo.MapValues(lo.PickByKeys(d.placed.remote, p.Services),
+				func(r remoteChoice, _ string) string { return r.name })
+		}
+
 		out.Templates = append(out.Templates, p.ProfileTemplate)
 	}
 
@@ -150,7 +153,8 @@ func (c *Core) profileParts(ctx context.Context, name string) ([]profilePart, er
 	case at >= 0:
 	case len(all) == 0:
 		return nil, contract.Errorf(contract.NotFound,
-			"no profile %q: write profiles: [%s] at each service of a template that is in it", name, name)
+			"no profile %q: write profiles: [%s] at each service that is in it, or at the top of a whole template",
+			name, name)
 	default:
 		return nil, contract.Errorf(contract.NotFound, "no profile %q; the profiles are %s", name,
 			strings.Join(lo.Map(all, func(p contract.Profile, _ int) string { return p.Name }), ", "))
@@ -211,7 +215,11 @@ func (c *Core) profileRequests(
 // request is r for the workspace of p without its settings. What the services of the profile need comes with them,
 // unless r says to go on without.
 func (p profilePart) request(r contract.NewRequest) contract.NewRequest {
-	r.Template, r.Context, r.Services = p.Template, r.Name, p.Services
+	r.Template, r.Context = p.Template, r.Name
+	if !p.All {
+		r.Services = p.Services
+	}
+
 	r.Deps = cmp.Or(r.Deps, contract.DepsWith)
 	r.Picks, r.Attrs = map[string]string{}, map[string]map[string]string{}
 	r.Env, r.Isolation = map[string]map[string]string{}, map[string]contract.Isolation{}
@@ -307,6 +315,11 @@ func (c *Core) takers(ctx context.Context, parts []profilePart, r contract.NewRe
 // uses are the names in the template of p of all that its workspace uses: the services of the profile with what they
 // need, and the repositories of those that a pair of r adds.
 func (p profilePart) uses(r contract.NewRequest) []string {
+	if p.All {
+		return slices.Concat(slices.Collect(maps.Keys(p.t.Services)), slices.Collect(maps.Keys(p.t.Resources)),
+			slices.Collect(maps.Keys(p.t.External)), slices.Collect(maps.Keys(p.t.Repos)))
+	}
+
 	added := lo.Filter(slices.Collect(maps.Keys(r.Picks)), func(name string, _ int) bool {
 		return lo.HasKey(p.t.Services, name)
 	})

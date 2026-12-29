@@ -34,6 +34,7 @@ Relative paths in the file, such as the path of a seed file, start at the templa
 | `repos`     | mapping of name to repo          | none                                                                     | The git repositories of the template. Template mode only. See [repos](#repos).                                                                                                             |
 | `https`     | boolean                          | The machine setting [`proxy.https`](/localspace/reference/config/#proxy) | Set to `true` or `false` to select the scheme of the public URLs for the workspaces of this template.                                                                                      |
 | `domains`   | list of strings                  | none                                                                     | The domains that the `host` names of the services belong to. See [domains](#domains).                                                                                                      |
+| `profiles`  | list of strings                  | none                                                                     | The profiles that all the services are in. Template mode only. See [profiles](#profiles).                                                                                                  |
 | `services`  | mapping of name to service       | none                                                                     | The processes and containers of the system. See [services](#services).                                                                                                                     |
 | `packages`  | mapping of name to package       | none                                                                     | Code in a repository that services use, and that they follow when it changes. See [packages](#packages).                                                                                   |
 | `resources` | mapping of name to resource      | none                                                                     | The stateful dependencies of the system. See [resources](#resources).                                                                                                                      |
@@ -392,7 +393,15 @@ services:
     profiles: [checkout]
 ```
 
-`lo new --profile checkout` creates a workspace of each template that has a service in `checkout`. The workspace gets these services, which run on this machine, and what they need. A profile exists as soon as one service lists it. `lo profiles` lists the profiles of all the templates. See [start the services of one job with a profile](/localspace/guides/profiles/).
+`lo new --profile checkout` creates a workspace of each template that has a service in `checkout`. The workspace gets these services, which run on this machine, and what they need. A profile exists as soon as one service or template lists it. `lo profiles` lists the profiles of all the templates. See [start the services of one job with a profile](/localspace/guides/profiles/).
+
+To put all the services of a template in a profile, write `profiles` at the top level of the template:
+
+```yaml
+profiles: [checkout]
+```
+
+The workspace is then the one that `lo new --template` creates: each service runs where the template says, so a service with a `default` stays on that remote. If a service of the template also lists `checkout`, nothing changes.
 
 The name of a profile follows the [rules for names](#names).
 

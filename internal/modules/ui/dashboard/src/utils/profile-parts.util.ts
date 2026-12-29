@@ -4,7 +4,7 @@ import { only } from "@/utils/selection.util"
 
 const byTemplate: RunsHere = (s) => s.defaultRemote === undefined
 
-/** inProfile says a service lists the profile in its template. */
+/** inProfile says a service, or its template for all of them, lists the profile. */
 function inProfile(service: c.TemplateService, profile: string) {
   return service.profiles?.includes(profile) === true
 }
@@ -17,12 +17,17 @@ export function usable(profile: c.Profile, templates: c.TemplateSummary[]) {
 /**
  * partsOf gives each template of a profile with only what its workspace gets, as the core decides it
  * (internal/core/profile.go): the services that list the profile, which run here also when the template keeps them on
- * a remote, and what those need. A service on a remote needs nothing.
+ * a remote, and what those need. A service on a remote needs nothing. A template that lists the profile itself is
+ * brought as it is.
  */
 export function partsOf(profile: c.Profile, templates: c.TemplateSummary[], here = byTemplate): c.TemplateSummary[] {
   return templates
     .filter((t) => profile.templates.some((p) => p.template === t.name))
     .map((t) => {
+      if (profile.templates.some((p) => p.template === t.name && p.all === true)) {
+        return t
+      }
+
       const services = t.services.map((s) => (inProfile(s, profile.name) ? { ...s, defaultRemote: undefined } : s))
       const brought = new Set(services.filter((s) => inProfile(s, profile.name)).map((s) => s.name))
 

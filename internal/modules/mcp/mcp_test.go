@@ -184,7 +184,7 @@ func TestAgentWorksOnTheWorkspacesOfAProfile(t *testing.T) {
 		args map[string]any
 		want string
 	}{
-		{"profiles", map[string]any{}, `[{"name":"checkout","templates":[{"template":"backend","services":["booking"]}]}]`},
+		{"profiles", map[string]any{}, `[{"name":"checkout","templates":[{"template":"backend","services":["booking"],"all":false}]}]`},
 		{"profiles", map[string]any{"profile": "checkout"}, `"needs":[{"name":"orders","kind":"service","by":["booking"]}]`},
 		{"new_workspace", map[string]any{"name": "shop-a", "profile": "checkout"}, `[{"name":"shop-a-backend"`},
 		{"new_workspace", map[string]any{"name": "shop-a"}, `"code":"invalid","message":"give a template or a profile`},

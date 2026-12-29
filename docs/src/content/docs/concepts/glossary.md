@@ -7,17 +7,17 @@ This page defines the terms that localspace uses. Each term has the same meaning
 
 ## Workspaces
 
-| Term          | Meaning                                                                                                                                                                                       |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Template      | A directory with a `localspace.yaml` file. The file lists the repositories, services, resources, references, and defaults of a system. The name of the directory is the name of the template. |
-| Workspace     | A named copy of a template. It has its own sources, ports, resources, and environment variables.                                                                                              |
-| Service       | One process or one container of a template. Its key in the template identifies it, for example `orders`.                                                                                      |
-| Resource      | A stateful dependency that localspace creates for each workspace, for example a Postgres database, a Redis server, or a volume.                                                               |
-| Unit          | A service, or the server of a resource, that an engine runs as a container or as a host process.                                                                                              |
-| Profile       | A name for the services that one piece of work needs, from one or more templates. A service lists its profiles in its template. `lo new --profile` creates their workspaces.                  |
-| Context       | The name of the piece of work that a workspace belongs to, such as a ticket key. An external part with `context: same` finds the workspace of another template that has the same context.     |
-| Template mode | The mode of a workspace that `lo new --template` creates. Its services come from many repositories and many sources.                                                                          |
-| Worktree mode | The mode of a workspace that `lo up` creates in a git worktree of a repository that has a `.localspace.yaml` file. The workspace has one source and is named after the branch.                |
+| Term          | Meaning                                                                                                                                                                                                                       |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Template      | A directory with a `localspace.yaml` file. The file lists the repositories, services, resources, references, and defaults of a system. The name of the directory is the name of the template.                                 |
+| Workspace     | A named copy of a template. It has its own sources, ports, resources, and environment variables.                                                                                                                              |
+| Service       | One process or one container of a template. Its key in the template identifies it, for example `orders`.                                                                                                                      |
+| Resource      | A stateful dependency that localspace creates for each workspace, for example a Postgres database, a Redis server, or a volume.                                                                                               |
+| Unit          | A service, or the server of a resource, that an engine runs as a container or as a host process.                                                                                                                              |
+| Profile       | A name for the services that one piece of work needs, from one or more templates. A service lists its profiles in its template, or the template lists them for all its services. `lo new --profile` creates their workspaces. |
+| Context       | The name of the piece of work that a workspace belongs to, such as a ticket key. An external part with `context: same` finds the workspace of another template that has the same context.                                     |
+| Template mode | The mode of a workspace that `lo new --template` creates. Its services come from many repositories and many sources.                                                                                                          |
+| Worktree mode | The mode of a workspace that `lo up` creates in a git worktree of a repository that has a `.localspace.yaml` file. The workspace has one source and is named after the branch.                                                |
 
 ## Sources
 

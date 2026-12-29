@@ -187,7 +187,8 @@ func TestTheProfilesAreFoundInTheTemplates(t *testing.T) {
 func TestATemplateTellsTheProfilesOfItsServices(t *testing.T) {
 	t.Parallel()
 
-	c, _, _ := checkoutCore(t, map[string]string{"booking": "returns, checkout, returns"}, nil)
+	c, _, _ := checkoutCore(t, map[string]string{"booking": "returns, checkout, returns"},
+		map[string]string{"frontend": "profiles: [demo]\n"})
 
 	all, err := c.Templates(t.Context())
 	if err != nil {
@@ -198,6 +199,12 @@ func TestATemplateTellsTheProfilesOfItsServices(t *testing.T) {
 		if s.Name == "booking" && !slices.Equal(s.Profiles, []string{"returns", "checkout"}) ||
 			s.Name == "orders" && len(s.Profiles) > 0 {
 			t.Errorf("%s is in %q", s.Name, s.Profiles)
+		}
+	}
+
+	for _, s := range all[1].Services {
+		if !slices.Equal(s.Profiles, []string{"demo"}) {
+			t.Errorf("%s of the template that is in demo is in %q", s.Name, s.Profiles)
 		}
 	}
 }
@@ -277,6 +284,77 @@ func TestAProfileBringsItsServicesAndWhatTheyNeed(t *testing.T) {
 		[]string{"booking", "orders", "payment", "storefront"},
 	) {
 		t.Errorf("started %v", engine.started)
+	}
+}
+
+// A template that is in a profile itself comes as it does without one: every service, those on staging still there, and
+// also what no service uses.
+func TestAWholeTemplateInAProfileComesAsItIs(t *testing.T) {
+	t.Parallel()
+
+	c, engine, _ := checkoutCore(t, map[string]string{"booking": "checkout", "storefront": "checkout"},
+		map[string]string{"backend": "profiles: [checkout]\nresources: {files: {kind: volume}}\n"})
+
+	got, err := c.Profile(t.Context(), "checkout")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if want := (contract.Profile{Name: "checkout", Templates: []contract.ProfileTemplate{
+		{
+			Template: "backend", Services: []string{"booking", "customer", "orders", "payment"}, All: true,
+			Remotes: map[string]string{"booking": "staging", "customer": "staging"},
+			Needs:   []contract.ProfileNeed{{Name: "files", Kind: "volume", By: []string{}}},
+		},
+		{Template: "frontend", Services: []string{"storefront"}, Needs: []contract.ProfileNeed{}},
+	}}); !reflect.DeepEqual(got, want) {
+		t.Errorf("the profile brings %+v, want %+v", got, want)
+	}
+
+	alone, err := c.New(t.Context(), contract.NewRequest{Name: "alone", Template: "backend"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	made, err := c.NewFromProfile(t.Context(), "checkout", contract.NewRequest{Name: "shop-a"})
+	if err != nil || namesOf(made) != "shop-a-backend shop-a-frontend" {
+		t.Fatalf("made %q: %v", namesOf(made), err)
+	}
+
+	if got, want := outline(made[0]), outline(alone); got != want {
+		t.Errorf("the backend has %s, want %s as without a profile", got, want)
+	}
+
+	if absent := made[1].Absent; !slices.Equal(absent, []string{"settings"}) {
+		t.Errorf("the frontend, of which one service is in the profile, leaves out %q", absent)
+	}
+
+	upContext(t, c)
+
+	if slices.Sort(engine.started); !slices.Equal(engine.started, []string{"orders", "payment", "storefront"}) {
+		t.Errorf("started %v", engine.started)
+	}
+}
+
+func TestAPairMovesAServiceOfAWholeTemplate(t *testing.T) {
+	t.Parallel()
+
+	c, _, _ := checkoutCore(t, map[string]string{"storefront": "checkout"}, map[string]string{
+		"backend": "profiles: [checkout]\nresources: {files: {kind: volume}}\n",
+	})
+
+	made, err := c.NewFromProfile(t.Context(), "checkout", contract.NewRequest{
+		Name: "shop-a", Picks: map[string]string{"customer": "local", "backend": "feature-x"},
+		Isolation: map[string]contract.Isolation{"files": contract.Instance},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := outline(
+		made[0],
+	), "booking=staging customer orders payment files=instance backend@feature-x"; got != want {
+		t.Errorf("the backend has %s, want %s", got, want)
 	}
 }
 

@@ -26,6 +26,30 @@ services:
     profiles: [checkout]
 ```
 
+### Put a whole template in a profile
+
+To put all the services of a template in a profile, write `profiles` at the top of the template:
+
+```yaml title="~/.localspace/templates/frontend/localspace.yaml"
+profiles: [checkout]
+
+services:
+  storefront:
+    repo: frontend
+  settings:
+    repo: frontend
+```
+
+The profile then creates the same workspace as `lo new --template frontend`: it has all the services, and each one runs where the template says. A service that joins the template later is in the profile too.
+
+One profile can have a whole template and a few services of another one. `lo profiles` shows `all` with the number of services:
+
+```text
+PROFILE   TEMPLATE  SERVICES
+checkout  backend   booking, payment
+checkout  frontend  all (2)
+```
+
 ## Look at the profiles
 
 To list the profiles, run `lo profiles`:
@@ -82,14 +106,14 @@ lo up --context shop-a
 
 These rules apply to `lo new --profile`:
 
-- A service in the profile runs on your machine, even if its template gives it a remote as `default`. This is the same as for a service that you name with `--service`.
+- A service in the profile runs on your machine, even if its template gives it a remote as `default`. This is the same as for a service that you name with `--service`. If the whole template is in the profile, a service with a `default` stays on that remote. To run it on your machine, add a pair such as `customer=local`.
 - The services and resources that it needs come with it, without a question. Each one runs where its template says: on its `default` remote, or on your machine if it has none. A service of another template does not come with it, so put that service in the profile too.
 - A pair changes one service or repository, as it does with `--template`. For example, `customer=local` runs `customer` on your machine, and `payment=remote:staging` moves `payment` off it. The pair applies to the workspaces that use that name. If none does, it applies to the templates that have it.
 - The external part `api` of `frontend` does not follow a pair that moves `booking` off your machine. It takes its next source. To select another source, add a pair for the part too, such as `api=https://api.qa.acme.com`.
 - `--match` selects the branches. The context is still the name that you give, as in `lo new shop-a --profile checkout --match ABC-123`.
 - If one of the workspaces cannot be created, or if the context `shop-a` already has a workspace of one of the templates, `lo new` creates none of them. With `--up`, any other workspace of the context starts too.
 - If only one template has services in the profile, its workspace gets the name `shop-a`, with nothing added to it.
-- A workspace keeps the services that it was created with. If a service joins the profile later, add it with `lo up shop-a-frontend --service settings`.
+- A workspace keeps the services that it was created with. If a service joins the profile later, add it with `lo up shop-a-frontend --service settings`. A workspace of a whole template also gets the services that join the template later.
 
 ## Related
 

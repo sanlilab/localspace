@@ -52,7 +52,7 @@ The top bar has links to four pages, a **New workspace** button, and a gear icon
 | -------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | **Workspaces** | All workspaces and shared instances of the machine, with status, CPU, and memory. Charts above the list show the total use. |
 | **Flow**       | A graph. Each workspace and shared instance is a box, and each reference between them is an arrow.                          |
-| **Templates**  | The templates, with their services, repositories, and resources, and the profiles that the services list.                   |
+| **Templates**  | The templates, with their services, repositories, and resources, and their profiles.                                        |
 | **Secrets**    | The paths of the secrets that localspace stores. You can store a new secret. The page never shows a value.                  |
 
 The usage numbers update live. localspace samples CPU and memory every 2 seconds, and the charts show the last 2 minutes.
@@ -255,9 +255,9 @@ When localspace recorded usage, the **Services**, **Resources**, and **Repos** t
 
 ## Open a profile
 
-When a service of a template lists a profile, the **Templates** page has a **Profiles** card below the templates. Each row shows a profile with the services and resources that it brings, and the templates that they come from. What the services need counts too. To see only the profiles of some templates, select one or more in the **All templates** menu.
+When a template or one of its services lists a profile, the **Templates** page has a **Profiles** card below the templates. Each row shows a profile with the services and resources that it brings, and the templates that they come from. What the services need counts too. To see only the profiles of some templates, select one or more in the **All templates** menu.
 
-To open the page of a profile, click its row. The **Services** table shows each service with its template. **Needed by** says **in the profile** when the service lists the profile, or it names the services that need it. The **Resources** table shows the resources that those services use.
+To open the page of a profile, click its row. The **Services** table shows each service with its template. **Needed by** says **in the profile** when the service or its template lists the profile, or it names the services that need it. The **Resources** table shows the resources that those services use.
 
 To create the workspaces, click **Workspace** in the row, or **New workspace** on the page. The buttons do not appear when a template of the profile has problems. See [Create the workspaces of a profile](#create-the-workspaces-of-a-profile).
 

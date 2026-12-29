@@ -24,7 +24,7 @@ export function Profile({ name }: { name: string }) {
   if (profile === undefined) {
     return (
       <EmptyState title={`No profile ${name}`}>
-        A service is in a profile when it lists it under <code>profiles</code> in its template.
+        A service is in a profile when it, or its template, lists the profile under <code>profiles</code>.
       </EmptyState>
     )
   }

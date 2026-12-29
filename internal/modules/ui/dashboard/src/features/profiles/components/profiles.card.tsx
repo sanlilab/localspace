@@ -44,7 +44,8 @@ export function ProfilesCard({ profiles }: { profiles: ProfileRow[] }) {
       <CardHeader>
         <CardTitle>Profiles</CardTitle>
         <CardDescription>
-          Services that you start together, from one template or several. A service lists its profiles in its template.
+          Services that you start together, from one template or several. A template lists the profiles of each service,
+          or of all of them at once.
         </CardDescription>
       </CardHeader>
       <CardContent className="card-flush">
