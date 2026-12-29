@@ -1,5 +1,7 @@
 import type { Edge, Node } from "@xyflow/react"
 
+import { isTitle } from "@/features/flow/utils/layout"
+
 /** Drawing is what the page draws. */
 interface Drawing {
   nodes: Node[]
@@ -25,11 +27,13 @@ export function focused({ nodes, edges }: Drawing, id: string | undefined): Draw
     }
   }
 
+  const isClear = (n: Node) => all || clear.has(isTitle(n) ? n.parentId : n.id)
+
   return {
     nodes: nodes.map((n) => ({
       ...n,
       selected: n.id === id,
-      style: { ...n.style, ...fade, ...(all || clear.has(n.id) ? {} : faded) },
+      style: { ...n.style, ...fade, ...(isClear(n) ? {} : faded) },
     })),
     edges: edges.map((e) => ({
       ...e,

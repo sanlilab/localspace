@@ -246,8 +246,35 @@ function position(n: ElkNode, parentId: string | undefined, specs: Map<string, S
       // A card can be picked, to see only what it links to; a frame cannot.
       selectable: !framed,
     })
+
+    if (framed) {
+      out.push(titleOf(child, spec))
+    }
+
     position(child, child.id, specs, out)
   }
+}
+
+const titled = "-title"
+
+/** titleOf is the title of a frame. It is a node of its own, above the links, so a link that enters runs behind it. */
+function titleOf(framed: ElkNode, { type = "", data }: Spec): Node {
+  return {
+    id: `${framed.id}#title`,
+    type: type + titled,
+    data,
+    parentId: framed.id,
+    position: { x: 0, y: 0 },
+    style: { maxWidth: framed.width, pointerEvents: "all" },
+    zIndex: 2,
+    draggable: false,
+    selectable: false,
+  }
+}
+
+/** isTitle is a node that is the title of the frame around it. */
+export function isTitle(n: Node) {
+  return n.type?.endsWith(titled) === true
 }
 
 function edgesOf(graph: c.Graph, outside: Outside[], links: Line[], routed: ElkExtendedEdge[]): Edge[] {

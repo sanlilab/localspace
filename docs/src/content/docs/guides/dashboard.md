@@ -266,7 +266,7 @@ To create the workspaces, click **Workspace** in the row, or **New workspace** o
 The **Flow** page draws what runs on this machine from top to bottom, in the order that requests travel:
 
 - The **Proxy** card is at the top when a service has a public URL that goes through the proxy. The card shows the name and the address of the proxy, and a green dot while the proxy runs.
-- Each workspace is a box with a solid border. Each shared instance is a box with a dashed green border, and its header names the workspaces that share it.
+- Each workspace is a box with a solid border. Each shared instance is a box with a dashed green border, and its header names its branch and the workspaces that use it.
 - In a box, the **Services** lane is above the **Resources** lane.
 - In the **Resources** lane, a frame shows the server that each resource lives on. A shared server holds a database for each of its resources and has a violet border. A resource with its own instance has a frame of its own with a dashed border.
 - A card is a service or a resource, with its address. A card that does not answer also shows its status. An external part that reaches a service of another workspace has no card: the arrow goes to that service.
