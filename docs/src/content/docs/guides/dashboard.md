@@ -270,7 +270,9 @@ The **Flow** page draws what runs on this machine from top to bottom, in the ord
 - In a box, the **Services** lane is above the **Resources** lane.
 - In the **Resources** lane, a frame shows the server that each resource lives on. A shared server holds a database for each of its resources and has a violet border. A resource with its own instance has a frame of its own with a dashed border.
 - A card is a service or a resource, with its address. A card that does not answer also shows its status. An external part that reaches a service of another workspace has no card: the arrow goes to that service.
-- The **Internet** box holds what does not run on this machine: each service or resource that runs elsewhere, with the name of its remote. Workspaces that use the same remote share one card.
+- Each remote that a workspace uses, such as **staging**, is a pink box. It holds the services and resources that run there instead of on this machine. A service that uses one of them has a pink tag with the name of the remote on its card.
+- The **External** box is gray. It holds the external parts that no remote of the template names, such as the payment API of a third party.
+- Workspaces that use the same address of a remote or an external part share one card.
 
 The color of an arrow shows what the arrow reaches:
 
@@ -281,6 +283,7 @@ The color of an arrow shows what the arrow reaches:
 | Violet | From a service to a resource that it uses.     |
 | Green  | From a workspace to a shared instance.         |
 | Pink   | From a service to a remote.                    |
+| Gray   | From a service to an external part.            |
 
 An arrow with two heads joins two services that refer to each other, also when they are in different workspaces.
 
@@ -292,7 +295,7 @@ To change what the graph shows, click **View** at the top right:
 
 - **Animation** turns the moving dots on or off. This browser keeps the choice.
 - **Only running** leaves out each service and resource that does not answer.
-- **Resources** and **Internet** show or hide those cards.
+- **Resources**, **Remotes**, and **External** show or hide those cards.
 - The workspace menu draws only the workspaces that you select, with the shared instances that they use.
 
 The number on the button is how many filters are on. The address of the page keeps the filters, so a bookmark or a reload opens the same graph.

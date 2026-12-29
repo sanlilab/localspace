@@ -19,9 +19,13 @@ interface FlowViewProps {
 
 /** FlowView is the button over the graph that opens how to draw it: what to leave out, and whether dots move. */
 export function FlowView({ filters, onFilters, workspaces, motion, onMotion }: FlowViewProps) {
-  const on = [filters.running, filters.resources === false, filters.remotes === false, filters.workspace].filter(
-    Boolean
-  ).length
+  const on = [
+    filters.running,
+    filters.resources === false,
+    filters.remotes === false,
+    filters.external === false,
+    filters.workspace,
+  ].filter(Boolean).length
 
   return (
     <Popover>
@@ -56,10 +60,18 @@ export function FlowView({ filters, onFilters, workspaces, motion, onMotion }: F
         />
         <Toggle
           id="flow-remotes"
-          label="Internet"
+          label="Remotes"
           checked={filters.remotes !== false}
           onChange={(v) => {
             onFilters({ ...filters, remotes: v ? undefined : false })
+          }}
+        />
+        <Toggle
+          id="flow-external"
+          label="External"
+          checked={filters.external !== false}
+          onChange={(v) => {
+            onFilters({ ...filters, external: v ? undefined : false })
           }}
         />
         {workspaces.length > 1 && (

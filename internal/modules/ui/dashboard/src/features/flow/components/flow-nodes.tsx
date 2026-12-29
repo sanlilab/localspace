@@ -25,10 +25,12 @@ import {
   unitWidth,
   type GroupData,
   type LaneData,
+  type PlaceData,
   type ProxyData,
   type ServerData,
   type UnitData,
 } from "@/features/flow/utils/layout"
+import { placeOf } from "@/features/flow/utils/outside.util"
 import { cn } from "cn"
 
 /** LaneFrame is the services or the resources half of a box, labelled. */
@@ -101,18 +103,48 @@ function ProxyCard({ data, selected }: NodeProps<Node<ProxyData>>) {
   )
 }
 
-/** InternetBox is around what runs elsewhere: the remotes that the services here use. */
-function InternetBox() {
+/** PlaceBox is around what runs on one remote, such as staging, or around the external parts. */
+function PlaceBox({ data }: NodeProps<Node<PlaceData>>) {
+  const remote = data.place.kind === "remote"
+  const Icon = remote ? CloudIcon : GlobeIcon
+
   return (
-    <div className="size-full rounded-xl border-2 border-dashed border-pink-500/40 bg-pink-500/5">
+    <div
+      className={cn(
+        "size-full rounded-xl border-2 border-dashed",
+        remote ? "border-pink-500/40 bg-pink-500/5" : "border-slate-500/40 bg-slate-500/5"
+      )}
+    >
       <div className="flex items-center gap-2 px-4 pt-3">
-        <span className="flex size-6 items-center justify-center rounded-md bg-pink-500/15 text-pink-600 dark:text-pink-400">
-          <CloudIcon className="size-3.5" />
+        <span
+          className={cn(
+            "flex size-6 shrink-0 items-center justify-center rounded-md",
+            remote
+              ? "bg-pink-500/15 text-pink-600 dark:text-pink-400"
+              : "bg-slate-500/15 text-slate-600 dark:text-slate-300"
+          )}
+        >
+          <Icon className="size-3.5" />
         </span>
-        <span className="text-sm font-semibold whitespace-nowrap">Internet</span>
-        <span className="truncate text-xs text-muted-foreground">not on this machine</span>
+        <span className="truncate text-sm font-semibold">{data.place.name}</span>
+        {remote && <span className="text-xs text-muted-foreground">remote</span>}
       </div>
     </div>
+  )
+}
+
+/** UsesRemote marks a service that uses a remote, with the names of its remotes. */
+function UsesRemote({ names }: { names: string[] }) {
+  const text = names.join(", ")
+
+  return (
+    <span
+      title={`Uses a remote: ${text}`}
+      className="flex h-4 max-w-20 shrink-0 items-center gap-1 rounded-full bg-pink-500/15 px-1.5 text-[10px] font-medium text-pink-700 dark:text-pink-300"
+    >
+      <CloudIcon className="size-2.5 shrink-0" />
+      <span className="truncate">{text}</span>
+    </span>
   )
 }
 
@@ -160,12 +192,14 @@ function GroupBox({ data }: NodeProps<Node<GroupData>>) {
 }
 
 /**
- * UnitCard is a service or resource: its logo, its name and where it answers, and a button to its page. One that
- * runs elsewhere is a cloud in a dashed card, with its remote's name and URL.
+ * UnitCard is a service or resource: its logo, its name and where it answers, the remotes that it uses, and a button
+ * to its page. One that runs elsewhere is a cloud with its URL; in the box of a workspace, its card is dashed.
  */
 function UnitCard({ data, selected }: NodeProps<Node<UnitData>>) {
-  const { node, group } = data
+  const { node, group, remotes } = data
   const { remote } = node
+  // The box of a remote says where its cards run; a card in a workspace says it itself.
+  const label = remote && !placeOf(node) ? remoteLabel(remote) : undefined
   // A part that reaches another workspace's service names it above, so its address here is only where it answers.
   const address = [remote?.workspace ? remote.url : node.address, ...(node.aliases ?? [])].filter(Boolean).join(" · ")
 
@@ -173,7 +207,7 @@ function UnitCard({ data, selected }: NodeProps<Node<UnitData>>) {
     <div
       className={cn(
         "flex items-center gap-2.5 rounded-lg border bg-card pr-1 pl-3 shadow-sm",
-        remote && "border-dashed border-sky-500/60",
+        label !== undefined && "border-dashed border-sky-500/60",
         selected && "ring-2 ring-sky-500"
       )}
       style={{ width: rem(unitWidth), height: rem(unitHeight) }}
@@ -192,12 +226,15 @@ function UnitCard({ data, selected }: NodeProps<Node<UnitData>>) {
         </div>
         {remote && (
           <div className="truncate text-[11px] text-muted-foreground">
-            {[remoteLabel(remote), remote.status === "remote" ? undefined : remote.status].filter(Boolean).join(" · ")}
+            {[label, remote.status === "remote" ? undefined : remote.status].filter(Boolean).join(" · ")}
           </div>
         )}
         {/* A unit that does not answer says so in words too, not only by its dot's color. */}
-        <div className="truncate font-mono text-[11px] text-muted-foreground" title={address}>
-          {live(node.status) || remote ? address : [node.status, address].filter(Boolean).join(" · ")}
+        <div className="flex items-center gap-1.5">
+          <span className="truncate font-mono text-[11px] text-muted-foreground" title={address}>
+            {live(node.status) || remote ? address : [node.status, address].filter(Boolean).join(" · ")}
+          </span>
+          {remotes && <UsesRemote names={remotes} />}
         </div>
       </div>
       {group.kind === "workspace" && (
@@ -229,8 +266,8 @@ function OpenButton({ label, children }: { label: string; children: React.ReactE
 // "box", not React Flow's built-in "group", which draws its own frame around ours.
 export const nodeTypes = {
   box: GroupBox,
-  internet: InternetBox,
   lane: LaneFrame,
+  place: PlaceBox,
   server: ServerFrame,
   unit: UnitCard,
   proxy: ProxyCard,

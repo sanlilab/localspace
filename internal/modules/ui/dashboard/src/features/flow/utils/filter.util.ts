@@ -1,5 +1,5 @@
 import type { Filters } from "@/features/flow/utils/filters.types"
-import { isOutside } from "@/features/flow/utils/internet.util"
+import { placeOf } from "@/features/flow/utils/outside.util"
 import { live } from "@/features/flow/utils/layout"
 import * as c from "@/types/api"
 
@@ -24,13 +24,16 @@ function chosen(g: c.GraphGroup, workspaces: string[]) {
   return workspaces.length === 0 || workspaces.some((w) => g.name === w || g.users?.includes(w) === true)
 }
 
-function shown(n: c.GraphNode, { running, resources, remotes }: Filters) {
+function shown(n: c.GraphNode, { running, resources, remotes, external }: Filters) {
   // A remote without a ready check may well answer, so it counts as running.
   const answers = live(n.status) || n.status === c.UnitRemote
+
+  const place = placeOf(n)?.kind
 
   return (
     (running !== true || answers) &&
     (resources !== false || n.kind !== "resource") &&
-    (remotes !== false || !isOutside(n))
+    (remotes !== false || place !== "remote") &&
+    (external !== false || place !== "external")
   )
 }

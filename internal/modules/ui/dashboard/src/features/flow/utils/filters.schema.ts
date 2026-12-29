@@ -14,8 +14,8 @@ export const filtersSchema = z.object({
     .optional()
     .transform((v) => (v === true ? true : undefined)),
   resources: hidden,
-  /** remotes are what runs elsewhere. */
   remotes: hidden,
+  external: hidden,
   /** workspace names the workspaces to draw, with the shared instances that they use; without it all are drawn. */
   workspace: z
     .unknown()
