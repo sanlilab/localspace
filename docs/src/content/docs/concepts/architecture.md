@@ -76,7 +76,7 @@ Modules do not import each other. A module reaches another module through the in
 
 To list the modules of your `lo` with the providers, commands, and checks of each, run [`lo module ls`](/localspace/reference/cli/lo-module-ls/).
 
-`lo self-update` is not a module. The `cli` module calls the package `internal/selfupdate`, which replaces `lo` and the installed plugins with the newest release.
+`lo self-update` is not a module. The `cli` and `ui` modules call the package `internal/selfupdate`, which replaces `lo` and the installed plugins with the newest release.
 
 ## Contract
 

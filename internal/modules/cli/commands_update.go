@@ -44,9 +44,12 @@ func selfUpdateCommand(i do.Injector) *cobra.Command {
 				return selfupdate.Result{}, err
 			}
 
+			bar := newUpdateBar(cmd)
+			defer bar.clear()
+
 			return selfupdate.Run(cmd.Context(), selfupdate.Options{
 				Version: v.Version, Home: home, Check: check, Plugins: installedPlugins(cmd, i),
-				Dashboard: dashboard.Restart,
+				Dashboard: dashboard.Restart, Progress: bar.show,
 			})
 		}, writeSelfUpdate),
 	}

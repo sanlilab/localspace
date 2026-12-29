@@ -39,7 +39,40 @@ export interface Release {
   version: string;
   url: string;
   published: string;
+  /**
+   * Notes are what changes for the user, as its authors wrote them; none when they wrote none.
+   */
+  notes?: ReleaseNote[];
 }
+/**
+ * ReleaseNote is one change of a release: what it is, in a few words, and a sentence about it. Both may hold code
+ * between backticks.
+ */
+export interface ReleaseNote {
+  kind: ReleaseNoteKind;
+  title: string;
+  text?: string;
+}
+/**
+ * ReleaseNoteKind says how a change of a release concerns the user.
+ */
+export type ReleaseNoteKind = string;
+/**
+ * The kinds of a release note.
+ */
+export const NoteNew: ReleaseNoteKind = "new";
+/**
+ * The kinds of a release note.
+ */
+export const NoteFixed: ReleaseNoteKind = "fixed";
+/**
+ * NoteDeprecated still works and goes away in a later release.
+ */
+export const NoteDeprecated: ReleaseNoteKind = "deprecated";
+/**
+ * The kinds of a release note.
+ */
+export const NoteRemoved: ReleaseNoteKind = "removed";
 
 //////////
 // source: core.go
@@ -2195,6 +2228,70 @@ export interface DraftStep {
   status: DraftStatus;
   text: string;
 }
+
+//////////
+// source: update.go
+
+/**
+ * Update is what the dashboard knows of a newer localspace, and how far the update to it is.
+ */
+export interface Update {
+  /**
+   * Current is the version of the lo that serves the dashboard.
+   */
+  current: string;
+  /**
+   * News are the releases newer than Current, the newest first; none when Current is the newest.
+   */
+  news?: Release[];
+  /**
+   * Homebrew says that Homebrew installed this lo, so only Homebrew updates it.
+   */
+  homebrew?: boolean;
+  /**
+   * Progress is the update that runs; nil when none does.
+   */
+  progress?: UpdateProgress;
+  /**
+   * Error says why the last update from the dashboard failed; Notes are what it left for the user to do.
+   */
+  error?: string;
+  notes?: string[];
+}
+/**
+ * UpdateProgress is how far an update is.
+ */
+export interface UpdateProgress {
+  step: UpdateStep;
+  /**
+   * Percent is that of the whole update, from 0 to 100.
+   */
+  percent: number /* int */;
+}
+/**
+ * UpdateStep is what an update does now.
+ */
+export type UpdateStep = string;
+/**
+ * The steps of an update, in their order.
+ */
+export const UpdateDownload: UpdateStep = "download";
+/**
+ * The steps of an update, in their order.
+ */
+export const UpdateCheck: UpdateStep = "check";
+/**
+ * The steps of an update, in their order.
+ */
+export const UpdateInstall: UpdateStep = "install";
+/**
+ * The steps of an update, in their order.
+ */
+export const UpdatePlugins: UpdateStep = "plugins";
+/**
+ * The steps of an update, in their order.
+ */
+export const UpdateRestart: UpdateStep = "restart";
 
 //////////
 // source: usage.go

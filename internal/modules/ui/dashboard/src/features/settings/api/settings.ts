@@ -82,5 +82,11 @@ export function useAbout() {
 
 /** useCheckUpdate asks whether a newer localspace is out. */
 export function useCheckUpdate() {
-  return useMutation({ mutationFn: () => api.about(true) })
+  const client = useQueryClient()
+
+  return useMutation({
+    mutationFn: () => api.about(true),
+    // What the check found also shows in the header.
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.update }),
+  })
 }

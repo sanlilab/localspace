@@ -202,6 +202,15 @@ func serve(cmd *cobra.Command, i do.Injector, flagPort int) error {
 	o.Port, o.Hosts, o.Token, o.Dist = port, set.Hosts, token, dashboardDist()
 	o.TokenFile, o.SessionsFile = files.token, files.sessions
 
+	if o.Updates, err = updatesOf(i, home, o.Plugins); err != nil {
+		return err
+	}
+
+	live, err := config.LiveOf(i)
+	if err != nil {
+		return err
+	}
+
 	var lc net.ListenConfig
 
 	ln, err := lc.Listen(cmd.Context(), "tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
@@ -221,11 +230,14 @@ func serve(cmd *cobra.Command, i do.Injector, flagPort int) error {
 
 	defer func() { _ = os.Remove(files.info) }()
 
-	return run(cmd, o, ln, files.info)
+	return run(cmd, o, ln, files.info, func(ctx context.Context) {
+		lookForUpdates(ctx, live, home, o.Updates.Version)
+	})
 }
 
 // run serves the dashboard on ln until the command's context ends, then stops it, removing info for lo ui first.
-func run(cmd *cobra.Command, o Options, ln net.Listener, info string) error {
+// Meanwhile look looks for a newer release.
+func run(cmd *cobra.Command, o Options, ln net.Listener, info string, look func(context.Context)) error {
 	// The server's context: the requests, what the pages started and the background work all end with it.
 	ctx, stop := context.WithCancel(cmd.Context())
 	o.Context, o.Stop = ctx, stop
@@ -238,7 +250,7 @@ func run(cmd *cobra.Command, o Options, ln net.Listener, info string) error {
 		BaseContext: func(net.Listener) context.Context { return ctx },
 	}
 
-	stopKeeping := keepCurrent(ctx, o.Core)
+	stopKeeping := keepCurrent(ctx, o.Core, look)
 
 	// The kernel shuts the store down once the command returns, so what the pages started and the background work
 	// end first.
@@ -293,15 +305,16 @@ func services(i do.Injector) (Options, error) {
 }
 
 // keepCurrent starts what keeps the machine and its records current while the dashboard runs: the reads that record
-// what stopped, the usage records, and the supervisor. The func it returns ends them, and returns once they have
-// ended.
-func keepCurrent(ctx context.Context, core contract.Core) func() {
+// what stopped, the usage records, the look for a newer release, and the supervisor. The func it returns ends them, and
+// returns once they have ended.
+func keepCurrent(ctx context.Context, core contract.Core, look func(context.Context)) func() {
 	ctx, cancel := context.WithCancel(ctx)
 
 	var background sync.WaitGroup
 
 	background.Go(func() { reconcile(ctx, core) })
 	background.Go(func() { recordUsage(ctx, core) })
+	background.Go(func() { look(ctx) })
 	background.Go(func() { _ = core.Supervise(ctx) })
 
 	return func() {

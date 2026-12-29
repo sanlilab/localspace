@@ -14,8 +14,11 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"time"
+
+	"golang.org/x/mod/semver"
 
 	"github.com/sanlilab/localspace/internal/contract"
 )
@@ -27,6 +30,8 @@ const (
 	ChecksumsFile   = "checksums.txt"
 	downloadTimeout = 5 * time.Minute
 	errorBodyLimit  = 512
+	// sinceLimit is how many releases [Since] looks at.
+	sinceLimit = 30
 )
 
 // PluginPrefix starts the name of a plugin's binary, lo-plugin-<name>.
@@ -52,6 +57,8 @@ func BinaryAsset(goos, goarch string) string {
 type Asset struct {
 	Name string `json:"name"`
 	URL  string `json:"url"`
+	// Size is in bytes.
+	Size int64 `json:"size"`
 }
 
 // Release is a published release of localspace.
@@ -60,37 +67,61 @@ type Release struct {
 	URL       string    `json:"html_url"`
 	Published time.Time `json:"published_at"`
 	Assets    []Asset   `json:"assets"`
+	// Body is the text of the release, from which [Notes] reads.
+	Body       string `json:"body"`
+	Draft      bool   `json:"draft"`
+	Prerelease bool   `json:"prerelease"`
 }
 
 // Latest asks api for its newest release.
 func Latest(ctx context.Context, api string) (Release, error) {
-	return get(ctx, api+"/releases/latest")
+	return get[Release](ctx, api+"/releases/latest")
+}
+
+// Since asks api for the releases newer than version, the newest first, among its last [sinceLimit].
+func Since(ctx context.Context, api, version string) ([]Release, error) {
+	all, err := get[[]Release](ctx, fmt.Sprintf("%s/releases?per_page=%d", api, sinceLimit))
+	if err != nil {
+		return nil, err
+	}
+
+	newer := slices.DeleteFunc(all, func(r Release) bool {
+		is, _ := Compare(version, r.Tag)
+
+		return r.Draft || r.Prerelease || !IsRelease(r.Tag) || !is
+	})
+
+	slices.SortFunc(newer, func(a, b Release) int { return semver.Compare(withV(b.Tag), withV(a.Tag)) })
+
+	return newer, nil
 }
 
 // Tagged asks api for the release of tag.
 func Tagged(ctx context.Context, api, tag string) (Release, error) {
-	return get(ctx, api+"/releases/tags/"+url.PathEscape(tag))
+	return get[Release](ctx, api+"/releases/tags/"+url.PathEscape(tag))
 }
 
-func get(ctx context.Context, u string) (Release, error) {
+// get asks for u and reads the JSON of its answer.
+func get[T any](ctx context.Context, u string) (T, error) {
+	var v T
+
 	body, err := Download(ctx, u, Headers())
 	if err != nil {
-		return Release{}, err
+		return v, err
 	}
 
 	defer func() { _ = body.Close() }()
 
-	var r Release
-	if err = json.NewDecoder(body).Decode(&r); err != nil {
-		return Release{}, fmt.Errorf("read the release from %s: %w", u, err)
+	if err = json.NewDecoder(body).Decode(&v); err != nil {
+		return v, fmt.Errorf("read the release from %s: %w", u, err)
 	}
 
-	return r, nil
+	return v, nil
 }
 
 // Info is the release as the contract shows it.
 func (r Release) Info() contract.Release {
-	return contract.Release{Version: r.Tag, URL: r.URL, Published: r.Published}
+	return contract.Release{Version: r.Tag, URL: r.URL, Published: r.Published, Notes: Notes(r.Body)}
 }
 
 // Has reports whether the release has an asset called name.
@@ -98,6 +129,13 @@ func (r Release) Has(name string) bool {
 	_, ok := r.asset(name)
 
 	return ok
+}
+
+// Size is the size in bytes of the asset called name, 0 when the release has none or does not say.
+func (r Release) Size(name string) int64 {
+	a, _ := r.asset(name)
+
+	return a.Size
 }
 
 func (r Release) asset(name string) (Asset, bool) {

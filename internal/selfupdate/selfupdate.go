@@ -48,6 +48,37 @@ type Options struct {
 	Restart func(context.Context) []string
 	// Dashboard has the lo at exe serve in place of the dashboard that runs, and says whether one ran.
 	Dashboard func(ctx context.Context, exe string) (ran bool, err error)
+	// Progress hears how far the update is, more than once for a step; nil when nobody listens.
+	Progress func(contract.UpdateProgress)
+}
+
+// at tells Progress that the update is at step.
+func (o Options) at(step contract.UpdateStep) {
+	o.tell(step, startOf(step))
+}
+
+func (o Options) tell(step contract.UpdateStep, percent int) {
+	if o.Progress != nil {
+		o.Progress(contract.UpdateProgress{Step: step, Percent: percent})
+	}
+}
+
+// startOf is the percent of the update at which step starts. The download takes nearly all of the time.
+func startOf(step contract.UpdateStep) int {
+	switch step {
+	case contract.UpdateDownload:
+		return 0
+	case contract.UpdateCheck:
+		return 90 //nolint:mnd // see above
+	case contract.UpdateInstall:
+		return 93 //nolint:mnd // see above
+	case contract.UpdatePlugins:
+		return 95 //nolint:mnd // see above
+	case contract.UpdateRestart:
+		return 98 //nolint:mnd // see above
+	}
+
+	return 0
 }
 
 // Result is what happened.
@@ -75,8 +106,7 @@ func Run(ctx context.Context, o Options) (Result, error) {
 		return Result{}, contract.Errorf(contract.Unavailable, "ask for the newest release: %w", err)
 	}
 
-	info := rel.Info()
-	release.Cache{Checked: time.Now(), Latest: &info}.Save(o.Home)
+	release.Found(o.Home, rel, time.Now())
 
 	newer, note := release.Compare(o.Version, rel.Tag)
 	res := Result{Current: o.Version, Latest: rel.Tag, Newer: newer}
@@ -102,12 +132,17 @@ func Run(ctx context.Context, o Options) (Result, error) {
 			"this lo was installed with Homebrew, which updates it: run brew upgrade localspace")
 	}
 
-	if err = replace(ctx, exe, rel); err != nil {
+	if err = o.replace(ctx, exe, rel); err != nil {
 		return res, err
 	}
 
 	res.Updated = true
+
+	o.at(contract.UpdatePlugins)
+
 	res.Plugins, res.Notes = updatePlugins(ctx, exe, rel, o.Plugins)
+
+	o.at(contract.UpdateRestart)
 
 	restart := o.Restart
 	if restart == nil {
@@ -141,6 +176,13 @@ func executable(given string) (string, error) {
 	return resolved, nil
 }
 
+// Homebrew reports whether Homebrew installed the running lo, which only Homebrew then updates.
+func Homebrew() bool {
+	exe, err := executable("")
+
+	return err == nil && inHomebrew(exe)
+}
+
 // inHomebrew reports whether exe is a file of a Homebrew Cellar, which brew replaces on its own.
 func inHomebrew(exe string) bool {
 	return strings.Contains(filepath.ToSlash(exe), "/Cellar/")
@@ -149,11 +191,13 @@ func inHomebrew(exe string) bool {
 // replace downloads lo of rel for this machine, checks it against the sha256 of the release, runs it once to see it
 // works here, and puts it in place of exe. The file lands by rename, so a lo that runs keeps its old file. Windows
 // cannot replace a file that runs, so the old one is renamed aside first.
-func replace(ctx context.Context, exe string, rel release.Release) error {
+func (o Options) replace(ctx context.Context, exe string, rel release.Release) error {
 	asset := release.BinaryAsset(runtime.GOOS, runtime.GOARCH)
 	if !rel.Has(asset) {
 		return contract.Errorf(contract.NotFound, "release %s has no %s", rel.Tag, asset)
 	}
+
+	o.at(contract.UpdateDownload)
 
 	body, sum, err := rel.Open(ctx, asset)
 	if err != nil {
@@ -174,15 +218,50 @@ func replace(ctx context.Context, exe string, rel release.Release) error {
 
 	defer func() { _ = os.Remove(tmp.Name()) }()
 
-	if err = fill(tmp, body, sum, mode); err != nil {
+	if err = fill(tmp, o.counted(body, rel.Size(asset)), sum, mode); err != nil {
 		return err
 	}
+
+	o.at(contract.UpdateCheck)
 
 	if err = probe(ctx, tmp.Name(), rel.Tag); err != nil {
 		return err
 	}
 
+	o.at(contract.UpdateInstall)
+
 	return swap(tmp.Name(), exe)
+}
+
+// counted is body, whose reads tell Progress how much of its size bytes came. Without a size there is nothing to tell.
+func (o Options) counted(body io.Reader, size int64) io.Reader {
+	if o.Progress == nil || size <= 0 {
+		return body
+	}
+
+	return &counter{Reader: body, size: size, tell: func(percent int) { o.tell(contract.UpdateDownload, percent) }}
+}
+
+// counter tells each percent of the update that the reads of a download of size bytes reach.
+type counter struct {
+	io.Reader
+
+	size, read int64
+	told       int
+	tell       func(percent int)
+}
+
+func (c *counter) Read(p []byte) (int, error) {
+	n, err := c.Reader.Read(p)
+	c.read += int64(n)
+
+	end := startOf(contract.UpdateCheck)
+	if percent := min(int(c.read*int64(end)/c.size), end); percent > c.told {
+		c.told = percent
+		c.tell(percent)
+	}
+
+	return n, err //nolint:wrapcheck // a reader hands on io.EOF as it is
 }
 
 // fill writes body into tmp and closes it, when body has the sha256 sum, and makes it executable.

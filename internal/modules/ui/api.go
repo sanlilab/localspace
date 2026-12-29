@@ -24,6 +24,7 @@ type api struct {
 	core    contract.Core
 	plugins contract.Plugins
 	mcp     contract.MCP
+	updates *Updates
 	work    *work
 	sampler *sampler
 }
@@ -262,6 +263,8 @@ func (a *api) machineRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/about", handle(func(r *http.Request) (any, error) {
 		return core.About(r.Context(), r.URL.Query().Get("check") == "true")
 	}))
+
+	a.updateRoutes(mux)
 
 	// Plugins: `lo plugin ls`, `install` (what it provides is usable at once) and `rm` (what it provided stops being).
 	mux.HandleFunc("GET /api/plugins", handle(func(r *http.Request) (any, error) { return plugins.List(r.Context()) }))

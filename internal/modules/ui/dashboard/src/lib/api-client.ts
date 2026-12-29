@@ -174,6 +174,8 @@ export const api = {
   setSupervisor: (s: c.SupervisorConfig) => request<c.Settings>("PUT", "/api/settings/supervisor", s),
   restartProxy: () => request<c.ProxyRestart>("POST", "/api/settings/proxy/restart"),
   about: (check: boolean) => request<c.About>("GET", `/api/about${check ? "?check=true" : ""}`),
+  update: () => request<c.Update>("GET", "/api/update"),
+  startUpdate: () => request<c.Update>("POST", "/api/update"),
   plugins: () => request<c.Plugin[]>("GET", "/api/plugins"),
   installPlugin: (r: c.PluginInstall) => request<c.Plugin>("POST", "/api/plugins", r),
   removePlugin: (name: string) => request<c.Plugin>("DELETE", `/api/plugins/${enc(name)}`),
@@ -221,6 +223,7 @@ export const keys = {
   // A change of the proxy settings changes every public URL: saving it invalidates workspaces too.
   settings: ["settings"] as const,
   about: ["about"] as const,
+  update: ["update"] as const,
   templates: ["templates"] as const,
   branches: (template: string, match: string) => ["templates", template, "branches", match] as const,
   profiles: ["profiles"] as const,

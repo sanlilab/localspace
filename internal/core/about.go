@@ -38,7 +38,7 @@ func (c *Core) About(ctx context.Context, check bool) (contract.About, error) {
 		return about, nil
 	}
 
-	latest, err := fetchLatest(ctx)
+	latest, err := lookForLatest(ctx, c.home, v.Version)
 	if err != nil {
 		// A check that cannot tell is a result to show, not a failure of about: the rest of it still holds.
 		about.Check = err.Error()
@@ -49,17 +49,15 @@ func (c *Core) About(ctx context.Context, check bool) (contract.About, error) {
 	about.Latest = latest
 	about.Update, about.Check = release.Compare(v.Version, latest.Version)
 
-	release.Cache{Checked: time.Now(), Latest: latest}.Save(c.home)
-
 	return about, nil
 }
 
-// fetchLatest asks the release host for the newest release; an error says why the check could not tell.
-func fetchLatest(ctx context.Context) (*contract.Release, error) {
+// lookForLatest asks the release host for the newest release; an error says why the check could not tell.
+func lookForLatest(ctx context.Context, home, version string) (*contract.Release, error) {
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
 
-	latest, err := release.Latest(ctx, release.API)
+	found, err := release.Look(ctx, release.API, home, version, time.Now())
 
 	switch {
 	case release.IsNotFound(err):
@@ -68,7 +66,5 @@ func fetchLatest(ctx context.Context) (*contract.Release, error) {
 		return nil, fmt.Errorf("could not read the latest release from the release host: %w", err)
 	}
 
-	info := latest.Info()
-
-	return &info, nil
+	return found.Latest, nil
 }

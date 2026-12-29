@@ -49,6 +49,8 @@ type Options struct {
 	Plugins contract.Plugins
 	// MCP is lo's MCP server, which the settings show how to register.
 	MCP contract.MCP
+	// Updates tell of a newer lo and update to it.
+	Updates *Updates
 	// Port is where the server listens on 127.0.0.1; the Host and Origin checks expect it.
 	Port int
 	// Hosts are the host names a reverse proxy in front of the server may carry, besides the loopback names.
@@ -76,7 +78,7 @@ type Handler struct {
 func NewHandler(o Options) *Handler {
 	mux := http.NewServeMux()
 	w := newWork(cmp.Or(o.Context, context.Background()))
-	a := &api{core: o.Core, plugins: o.Plugins, mcp: o.MCP, work: w, sampler: newSampler(o.Core, w)}
+	a := &api{core: o.Core, plugins: o.Plugins, mcp: o.MCP, updates: o.Updates, work: w, sampler: newSampler(o.Core, w)}
 	g := newGate(o)
 
 	mux.HandleFunc("POST /api/session", g.signIn)
