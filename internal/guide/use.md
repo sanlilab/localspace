@@ -42,6 +42,12 @@ Each `--force` deletes or breaks something. Run it only after the user agrees.
   others as `not added`. `lo up <ws> --service <name>` adds one later and starts it, and `lo set <ws> <name>=<branch>`
   adds it on a branch. If a service needs one that the workspace does not have, `lo` refuses with `conflict` and names
   it. Run the command again with `--with-deps` to add it too, or with `--no-deps` to go on without it.
+- To get the services of one job from more than one template, use a profile. `lo profiles` lists the profiles, and
+  `lo profiles <profile>` shows its services and what they need. `lo new <name> --profile <profile> --up` makes and
+  starts one workspace for each template: `<name>-<template>`, or `<name>` if there is only one template. All have the
+  context `<name>`. A pair changes one service, for example `<service>=local` or `<service>=<your-branch>`.
+  `lo up --context <name>` and `lo down --context <name>` start and stop all of them. The JSON of `lo new --profile`,
+  `lo up --context` and `lo down --context` is a list.
 - A workspace can have a development context, such as a ticket key. `lo ls --json` shows it as `context`. `lo new
 --context <name>` sets it, and `--match <word>` sets it to the word. `lo set <name> --context <name>` changes it, and
   an empty name clears it. A part with a source `context: same` reaches the workspace of the other template that has

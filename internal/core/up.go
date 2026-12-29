@@ -50,6 +50,10 @@ type run struct {
 	installed map[string]bool
 	// restarting names the units a restart stopped, which read restarting until they are ready or fail.
 	restarting map[string]bool
+	// check looks only for what the units need on this machine, those of the shared instances too, and starts none.
+	check bool
+	// checked says that a check of the same start was just done: every source is a checkout, and nothing is missing.
+	checked bool
 	// warnings are what the run tells the user besides what failed: a service that runs with other values than its template gives it now.
 	warnings []string
 	// remoteErr is why a remote that a service depends on did not answer, by remote; nil when it did.
@@ -58,13 +62,18 @@ type run struct {
 
 // Up implements [contract.Core].
 func (c *Core) Up(ctx context.Context, r contract.UpRequest) (contract.UpResult, error) {
+	return c.upWith(ctx, r, startOptions{})
+}
+
+// upWith is [Core.Up] with opts.
+func (c *Core) upWith(ctx context.Context, r contract.UpRequest, opts startOptions) (contract.UpResult, error) {
 	h, err := c.hold(ctx, r.Name)
 	if err != nil {
 		return contract.UpResult{}, err
 	}
 	defer h.release()
 
-	return c.upHeld(ctx, h, r, nil)
+	return c.upHeldWith(ctx, h, r, nil, opts)
 }
 
 // upHeld is [Core.Up] for a caller that holds the workspace; restarting names the units a restart stopped.
@@ -85,6 +94,8 @@ type startOptions struct {
 	rebuild map[string]bool
 	// only starts the services that the request names and not those they depend on.
 	only bool
+	// checked says that the same start was just checked, so that it does not fetch and look for programs again.
+	checked bool
 }
 
 // upHeldWith is [Core.upHeld] with opts.
@@ -108,7 +119,7 @@ func (c *Core) upHeldWith(
 
 	// A restart starts again what it stopped, which asks nothing new of this machine.
 	if restarting == nil {
-		if err = c.approveDomains(row.Template, l.base, r.AllowDomains); err != nil {
+		if err = c.approveDomains(map[string]template.Template{row.Template: l.base}, r.AllowDomains); err != nil {
 			return contract.UpResult{}, err
 		}
 	}
@@ -117,7 +128,7 @@ func (c *Core) upHeldWith(
 		return contract.UpResult{}, err
 	}
 
-	if restarting == nil && !r.Anyway {
+	if restarting == nil && !r.Anyway && !opts.checked {
 		need, needErr := c.startNeed(ctx, l, r.Services, services, resources)
 		if needErr != nil {
 			return contract.UpResult{}, needErr
@@ -134,7 +145,7 @@ func (c *Core) upHeldWith(
 
 	ru := &run{
 		l: l, emit: r.Progress, flags: r.Env, causes: map[string]error{}, restarting: restarting,
-		installed: opts.installed, noCache: opts.rebuild,
+		installed: opts.installed, noCache: opts.rebuild, check: r.Check, checked: opts.checked,
 	}
 
 	if err = c.checkOut(ctx, ru, c.worktreesRoot(row.Template, row.Slug)); err != nil {
@@ -145,7 +156,7 @@ func (c *Core) upHeldWith(
 		return contract.UpResult{}, err
 	}
 
-	if done, checked, checkErr := c.checkStart(ctx, l, ownServices(l, services), r.Check, restarting != nil); done {
+	if done, checked, checkErr := c.checkStart(ctx, ru, services); done {
 		return checked, checkErr
 	}
 
@@ -538,33 +549,38 @@ func selection(t template.Template, names []string) ([]string, []string, error) 
 // order sorts services so that each comes after what it depends on, or, when it names nothing in depends_on, after
 // the services it references; a cycle of references is broken by name order.
 func order(t template.Template, services []string) []string {
-	want := lo.SliceToMap(services, func(s string) (string, bool) { return s, true })
+	after := lo.SliceToMap(services, func(s string) (string, []string) {
+		return s, slices.Collect(maps.Keys(t.Services[s].After()))
+	})
 
+	return sortAfter(slices.Sorted(maps.Keys(after)), after)
+}
+
+// sortAfter sorts names so that each comes after those among them that first has for it. Of names in a circle, the one
+// that it reaches first comes last.
+func sortAfter(names []string, first map[string][]string) []string {
 	var (
 		out   []string
-		state = map[string]int{} // 1 visiting, 2 done
+		seen  = map[string]bool{}
 		visit func(string)
 	)
 
 	visit = func(name string) {
-		if state[name] != 0 {
+		if seen[name] {
 			return
 		}
 
-		state[name] = 1
+		seen[name] = true
 
-		for _, dep := range slices.Sorted(maps.Keys(t.Services[name].After())) {
-			if want[dep] {
-				visit(dep)
-			}
+		for _, other := range lo.Intersect(names, first[name]) {
+			visit(other)
 		}
 
-		state[name] = 2
 		out = append(out, name)
 	}
 
-	for _, s := range slices.Sorted(maps.Keys(want)) {
-		visit(s)
+	for _, name := range names {
+		visit(name)
 	}
 
 	return out

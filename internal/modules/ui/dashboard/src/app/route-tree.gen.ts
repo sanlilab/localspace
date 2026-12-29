@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as FlowRouteImport } from './routes/flow'
 import { Route as NewRouteImport } from './routes/new'
 import { Route as SecretsRouteImport } from './routes/secrets'
+import { Route as ProfilesNameRouteImport } from './routes/profiles/$name'
 import { Route as SettingsIndexRouteImport } from './routes/settings/index'
 import { Route as SettingsSectionRouteImport } from './routes/settings/$section'
 import { Route as TemplatesIndexRouteImport } from './routes/templates/index'
@@ -38,6 +39,11 @@ const NewRoute = NewRouteImport.update({
 const SecretsRoute = SecretsRouteImport.update({
   id: '/secrets',
   path: '/secrets',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProfilesNameRoute = ProfilesNameRouteImport.update({
+  id: '/profiles/$name',
+  path: '/profiles/$name',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsIndexRoute = SettingsIndexRouteImport.update({
@@ -76,6 +82,7 @@ export interface FileRoutesByFullPath {
   '/flow': typeof FlowRoute
   '/new': typeof NewRoute
   '/secrets': typeof SecretsRoute
+  '/profiles/$name': typeof ProfilesNameRoute
   '/settings/$section': typeof SettingsSectionRoute
   '/templates/$name': typeof TemplatesNameRoute
   '/settings/': typeof SettingsIndexRoute
@@ -88,6 +95,7 @@ export interface FileRoutesByTo {
   '/flow': typeof FlowRoute
   '/new': typeof NewRoute
   '/secrets': typeof SecretsRoute
+  '/profiles/$name': typeof ProfilesNameRoute
   '/settings/$section': typeof SettingsSectionRoute
   '/templates/$name': typeof TemplatesNameRoute
   '/settings': typeof SettingsIndexRoute
@@ -101,6 +109,7 @@ export interface FileRoutesById {
   '/flow': typeof FlowRoute
   '/new': typeof NewRoute
   '/secrets': typeof SecretsRoute
+  '/profiles/$name': typeof ProfilesNameRoute
   '/settings/$section': typeof SettingsSectionRoute
   '/templates/$name': typeof TemplatesNameRoute
   '/settings/': typeof SettingsIndexRoute
@@ -115,6 +124,7 @@ export interface FileRouteTypes {
     | '/flow'
     | '/new'
     | '/secrets'
+    | '/profiles/$name'
     | '/settings/$section'
     | '/templates/$name'
     | '/settings/'
@@ -127,6 +137,7 @@ export interface FileRouteTypes {
     | '/flow'
     | '/new'
     | '/secrets'
+    | '/profiles/$name'
     | '/settings/$section'
     | '/templates/$name'
     | '/settings'
@@ -139,6 +150,7 @@ export interface FileRouteTypes {
     | '/flow'
     | '/new'
     | '/secrets'
+    | '/profiles/$name'
     | '/settings/$section'
     | '/templates/$name'
     | '/settings/'
@@ -152,6 +164,7 @@ export interface RootRouteChildren {
   FlowRoute: typeof FlowRoute
   NewRoute: typeof NewRoute
   SecretsRoute: typeof SecretsRoute
+  ProfilesNameRoute: typeof ProfilesNameRoute
   SettingsSectionRoute: typeof SettingsSectionRoute
   TemplatesNameRoute: typeof TemplatesNameRoute
   SettingsIndexRoute: typeof SettingsIndexRoute
@@ -188,6 +201,13 @@ declare module '@tanstack/react-router' {
       path: '/secrets'
       fullPath: '/secrets'
       preLoaderRoute: typeof SecretsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/profiles/$name': {
+      id: '/profiles/$name'
+      path: '/profiles/$name'
+      fullPath: '/profiles/$name'
+      preLoaderRoute: typeof ProfilesNameRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings/': {
@@ -240,6 +260,7 @@ const rootRouteChildren: RootRouteChildren = {
   FlowRoute: FlowRoute,
   NewRoute: NewRoute,
   SecretsRoute: SecretsRoute,
+  ProfilesNameRoute: ProfilesNameRoute,
   SettingsSectionRoute: SettingsSectionRoute,
   TemplatesNameRoute: TemplatesNameRoute,
   SettingsIndexRoute: SettingsIndexRoute,

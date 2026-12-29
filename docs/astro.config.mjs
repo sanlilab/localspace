@@ -69,6 +69,7 @@ export default defineConfig({
           items: [
             { label: "Workspace lifecycle", slug: "concepts/how-it-works" },
             { label: "Branches", slug: "guides/branches" },
+            { label: "Profiles", slug: "guides/profiles" },
             { label: "Logs and debugging", slug: "guides/debug" },
             { label: "What gets removed", slug: "concepts/safety" },
           ],

@@ -13,6 +13,11 @@ func (c *Core) SetRemoteWait(d time.Duration) { c.remoteWait = d }
 // not answer.
 func (c *Core) SetOriginWait(d time.Duration) { c.originWait = d }
 
+// SetFree makes the machine have that much memory free, and more disk than any test takes.
+func (c *Core) SetFree(memory uint64) {
+	c.free = func(context.Context, string) (uint64, uint64, error) { return memory, 1 << 60, nil }
+}
+
 // NewSupervisor returns a function that makes the supervisor look at every workspace once and waits until each look
 // has ended, for a test that drives the supervisor by hand.
 func (c *Core) NewSupervisor() func(context.Context) {

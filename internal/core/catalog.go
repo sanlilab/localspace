@@ -111,7 +111,7 @@ func (c *Core) summarize(
 	s := contract.TemplateSummary{
 		Name: name, Dir: dir, DefaultRef: t.Defaults.Ref, Repos: slices.Sorted(maps.Keys(t.Repos)),
 		Services: []contract.TemplateService{}, Resources: []contract.TemplateResource{}, Problems: problems,
-		External: templateExternal(t.External), Packages: templatePackages(t.Packages),
+		External: templateExternal(t), Packages: templatePackages(t.Packages),
 	}
 
 	for _, n := range slices.Sorted(maps.Keys(t.Services)) {
@@ -148,7 +148,7 @@ func (c *Core) summarize(
 			Name: n, Repo: svc.Repo, Remote: remote, Image: svc.Image, Run: run, Framework: found.Framework,
 			Setup: setup, Port: svc.Port, Expose: svc.Expose, Shared: svc.Shared, Shareable: svc.CanShare(),
 			Remotes: templateRemotes(svc.Remotes), DefaultRemote: svc.Default,
-			Needs: t.NeedsOf(n),
+			Needs: t.NeedsOf(n), Profiles: lo.Uniq(svc.Profiles),
 			Attrs: slices.Sorted(maps.Keys(svc.Attrs)), Restart: templateRestart(svc), Health: templateHealth(svc),
 			Requires: templateRequires(svc), Limits: limitsOf(svc), Watch: watch,
 		})
@@ -206,12 +206,17 @@ func templateRemotes(remotes map[string]template.Remote) []contract.TemplateRemo
 	return out
 }
 
-func templateExternal(parts map[string]template.External) []contract.TemplateExternal {
+func templateExternal(t template.Template) []contract.TemplateExternal {
 	var out []contract.TemplateExternal
 
-	for _, name := range slices.Sorted(maps.Keys(parts)) {
-		e := parts[name]
-		te := contract.TemplateExternal{Name: name, Service: e.Service, Start: e.Start, Create: e.Create}
+	for _, name := range slices.Sorted(maps.Keys(t.External)) {
+		e := t.External[name]
+		te := contract.TemplateExternal{
+			Name: name, Service: e.Service, Start: e.Start, Create: e.Create,
+			UsedBy: lo.Filter(slices.Sorted(maps.Keys(t.Services)), func(by string, _ int) bool {
+				return t.Services[by].Reaches()[name]
+			}),
+		}
 
 		if len(e.From) == 0 {
 			te.URL = shownURL(e.URL)

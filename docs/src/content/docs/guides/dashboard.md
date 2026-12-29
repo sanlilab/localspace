@@ -48,12 +48,12 @@ These commands manage the sessions and the token:
 
 The top bar has links to four pages, a **New workspace** button, and a gear icon for the settings. A **Live** mark shows that the page receives changes from the server.
 
-| Page           | Content                                                                                                                                 |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| **Workspaces** | All workspaces and shared instances of the machine, with status, CPU, and memory. Charts above the list show the total use.             |
-| **Flow**       | A graph. Each workspace and shared instance is a box, and each reference between them is an arrow.                                      |
-| **Templates**  | The templates, with their services, repositories, and resources. Each template shows the average memory and disk use of its workspaces. |
-| **Secrets**    | The paths of the secrets that localspace stores. You can store a new secret. The page never shows a value.                              |
+| Page           | Content                                                                                                                     |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| **Workspaces** | All workspaces and shared instances of the machine, with status, CPU, and memory. Charts above the list show the total use. |
+| **Flow**       | A graph. Each workspace and shared instance is a box, and each reference between them is an arrow.                          |
+| **Templates**  | The templates, with their services, repositories, and resources, and the profiles that the services list.                   |
+| **Secrets**    | The paths of the secrets that localspace stores. You can store a new secret. The page never shows a value.                  |
 
 The usage numbers update live. localspace samples CPU and memory every 2 seconds, and the charts show the last 2 minutes.
 
@@ -125,6 +125,19 @@ The **Start** step has these fields:
 
 To finish, click **Create workspace**. The dashboard opens the page of the new workspace.
 
+### Create the workspaces of a profile
+
+A [profile](/localspace/guides/profiles/) creates one workspace for each template that has a service in it. The form has the same four steps:
+
+1. In the **Workspace** step, set **Start from** to **Profile**, and select the profile. The choice appears when a template lists a profile.
+2. Enter a **Name**. It is the context of the workspaces, and their names start with it. The text below the field shows the names. Then click **Next**.
+3. In the **Services** step, check the services. The table shows the services in the profile, and the ones that those need, with the service that needs each one in **Needed by**. The **Sources** table selects the branch of each repository, as for one workspace.
+4. In the **Resources** and **Start** steps, make the choices for all the workspaces together, and click **Create workspaces**.
+
+If two templates have a service, a repository, or a resource with the same name, a choice for one is also the choice for the other.
+
+The dashboard opens the list of workspaces, which shows only the new ones, and starts them, as `lo new --profile` does with `--up`. To create them without a start, clear **Start them after creating them**.
+
 ## Work with a workspace
 
 To open the page of a workspace, click it in the list. The header shows the name, the status, and these buttons:
@@ -144,6 +157,15 @@ The page has these tabs:
 - **Sources**: the branch and the checkout of each repository. You can switch a repository to another branch, as `lo set` does.
 - **Logs**: the live logs of all services and resources, or of one.
 - **Activity**: the events that `lo` recorded for the workspace, newest first.
+
+### Start and stop the workspaces of a context
+
+When a workspace has a [context](/localspace/guides/linked-workspaces/#match-by-development-context), the list of workspaces has a **Context** menu, which shows **All contexts** at first. Select a context to see only its workspaces. Two buttons then act on all of them, also on those that another filter hides:
+
+- **Up all**: `lo up --context`. The button appears when one of the workspaces does not run completely.
+- **Down all**: `lo down --context`. The button appears when one of the workspaces runs.
+
+The header of a workspace shows its context as a link to this list.
 
 ### Act on a service
 
@@ -224,12 +246,20 @@ If the template has problems, the header shows a button with the number of probl
 
 Below the header, the page shows the number of services, resources, repositories, and workspaces, and these tables:
 
-- **Services**: the source of each service, its port, and marks such as **public URL**, **shared**, and **shareable**.
+- **Services**: the source of each service, its port, its profiles, and marks such as **public URL**, **shared**, and **shareable**.
 - **Resources**: the services that use each resource in **Used by**, its version, and marks such as **shared server**, **seeded**, and **read-only role**.
 - **Repos**: the services that run from each repository in **Used by**.
 - **Workspaces**: the workspaces that copy the template, with what they use now.
 
 When localspace recorded usage, the **Services**, **Resources**, and **Repos** tables also show the average memory and disk use of each row in **Avg memory** and **Avg disk**. A repository shows the average size of its worktree.
+
+## Open a profile
+
+When a service of a template lists a profile, the **Templates** page has a **Profiles** card below the templates. Each row shows a profile with the services and resources that it brings, and the templates that they come from. What the services need counts too. To see only the profiles of some templates, select one or more in the **All templates** menu.
+
+To open the page of a profile, click its row. The **Services** table shows each service with its template. **Needed by** says **in the profile** when the service lists the profile, or it names the services that need it. The **Resources** table shows the resources that those services use.
+
+To create the workspaces, click **Workspace** in the row, or **New workspace** on the page. The buttons do not appear when a template of the profile has problems. See [Create the workspaces of a profile](#create-the-workspaces-of-a-profile).
 
 ## Read the flow graph
 

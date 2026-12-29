@@ -4,12 +4,13 @@ import { z } from "zod"
 import { NewWorkspacePage } from "@/features/new-workspace/components/new-workspace-page"
 
 export const Route = createFileRoute("/new")({
-  validateSearch: z.object({ template: z.string().optional() }),
+  validateSearch: z.object({ template: z.string().optional(), profile: z.string().optional() }),
   component: NewWorkspace,
 })
 
 function NewWorkspace() {
-  const { template } = Route.useSearch()
+  const { template, profile } = Route.useSearch()
 
-  return <NewWorkspacePage template={template} />
+  // Another start in the address begins the form anew.
+  return <NewWorkspacePage key={`${template ?? ""}/${profile ?? ""}`} template={template} profile={profile} />
 }

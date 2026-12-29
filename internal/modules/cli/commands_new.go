@@ -13,9 +13,14 @@ import (
 	"github.com/sanlilab/localspace/internal/kernel"
 )
 
-// newArgs takes the name of the workspace, which a dry run can go without.
-func newArgs(dryRun *bool) cobra.PositionalArgs {
+// newArgs takes the name of the workspace, which a dry run can go without, and wants a template or a profile.
+func newArgs(flags *newFlags, dryRun *bool) cobra.PositionalArgs {
 	return func(cmd *cobra.Command, args []string) error {
+		if flags.req.Template == "" && flags.profile == "" {
+			return contract.Errorf(contract.Invalid,
+				"give --template <template> or --profile <profile>; lo template ls and lo profiles list them")
+		}
+
 		if *dryRun {
 			return nil
 		}

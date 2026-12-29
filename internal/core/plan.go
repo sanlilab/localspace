@@ -147,7 +147,7 @@ func (p *planner) decide(ctx context.Context, full template.Template) error {
 }
 
 func (p *planner) domains(t template.Template) {
-	p.out.Domains = p.c.missingDomains(t)
+	p.out.Domains = p.c.missingDomains(t, p.c.dnsSettings())
 	if len(p.out.Domains) > 0 && !p.r.AllowDomains {
 		p.problem("this machine does not answer " + strings.Join(p.out.Domains, " and ") +
 			", which the template wants: lo new --yes adds them")
@@ -231,15 +231,11 @@ func (p *planner) remotes(ctx context.Context) error {
 // checkRemote adds the problem of remote name that stops a start: an external part without a source, which gives no
 // value to read, or a remote that a service waits for and that does not answer.
 func (p *planner) checkRemote(name string, state contract.RemoteUnit) {
-	waited := slices.ContainsFunc(p.d.here, func(s string) bool {
-		return slices.Contains(p.d.t.Services[s].DependsOn, name)
-	})
-
 	switch {
 	case state.Problem == "" || p.uses[name].create != nil:
 	case state.Status == contract.UnitUnresolved:
 		p.problem(state.Problem)
-	case waited:
+	case waitFor(p.d.t, p.d.here, name):
 		p.problem(name + " does not answer: " + state.Problem)
 	}
 }

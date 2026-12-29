@@ -2,6 +2,7 @@ package cli
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -26,7 +27,7 @@ func commands(i do.Injector) []*cobra.Command {
 		proxyCommand(i), sharedCommand(i), setCommand(i), checkoutCommand(i), skillCommand(), statsCommand(i),
 		runsCommand(i), commitsCommand(i), commitCommand(i), restartCommand(i), editCommand(i), editorsCommand(i),
 		graphCommand(i), superviseCommand(i), diffCommand(i), snapshotCommand(i), restoreCommand(i),
-		settingsCommand(i), aboutCommand(i), selfUpdateCommand(i), setupCmd(i), initCommand(i),
+		settingsCommand(i), aboutCommand(i), selfUpdateCommand(i), setupCmd(i), initCommand(i), profilesCommand(i),
 	}
 }
 
@@ -49,6 +50,37 @@ func withCore[T any](
 
 		return fn(cmd, c, args)
 	}
+}
+
+// listOrOne is the RunE of a command that lists all T, or prints in full the one that its argument names. The value is a
+// list in both cases.
+func listOrOne[T any](
+	i do.Injector,
+	all func(c contract.Core, ctx context.Context) ([]T, error),
+	one func(c contract.Core, ctx context.Context, name string) (T, error),
+	writeAll func(w io.Writer, list []T) error,
+	writeOne func(w io.Writer, v T) error,
+) func(*cobra.Command, []string) error {
+	var named bool
+
+	return kernel.Handle(
+		withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) ([]T, error) {
+			if named = len(args) > 0; !named {
+				return all(c, cmd.Context())
+			}
+
+			v, err := one(c, cmd.Context(), args[0])
+
+			return []T{v}, err
+		}),
+		func(w io.Writer, list []T) error {
+			if named {
+				return writeOne(w, list[0])
+			}
+
+			return writeAll(w, list)
+		},
+	)
 }
 
 // runCore is a command's RunE that gets the core invoked from i.
@@ -193,7 +225,7 @@ func templateCommand(i do.Injector) *cobra.Command {
 	})
 	parent.AddCommand(&cobra.Command{
 		Use:               "validate <template|path>",
-		ValidArgsFunction: completeTemplateArg(i),
+		ValidArgsFunction: completeOne(completeTemplates(i)),
 		Short:             "Check a template, or a repository's .localspace.yaml, without starting anything",
 		Long: "Check a template's fields, values and references without starting anything. The argument is a " +
 			"template's name, or a path: the .localspace.yaml of a repository, or a directory of its git worktree. " +
@@ -220,7 +252,7 @@ func templateBranchesCommand(i do.Injector) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:               "branches <template>",
-		ValidArgsFunction: completeTemplateArg(i),
+		ValidArgsFunction: completeOne(completeTemplates(i)),
 		Short:             "List the branches of each repo and the branch that lo new takes",
 		Args:              cobra.ExactArgs(1),
 		RunE: kernel.Handle(
@@ -298,6 +330,9 @@ type newFlags struct {
 	req                   contract.NewRequest
 	isolation, env, attrs []string
 	deps                  depsFlags
+	// profile names a profile in place of a template, and up starts what lo new makes.
+	profile string
+	up      bool
 }
 
 // newPairs is how the usage of a command writes the pairs of [newFlags].
@@ -310,7 +345,7 @@ func (f *newFlags) register(cmd *cobra.Command, i do.Injector) {
 		"get only these `service`s of the template and their repos, repeatable (lo up --service adds another one later)")
 	f.deps.register(cmd)
 	cmd.Flags().StringVar(&f.req.Match, "match", "",
-		"take the one branch of each repo that has this `word` in its name, and use the word as the context")
+		"take the one branch of each repo that has this `word` in its name. With --template, the word is also the context")
 	cmd.Flags().StringVar(&f.req.Context, "context", "",
 		"the development `name` of the workspace, such as a ticket key, for external sources that match a context")
 	cmd.Flags().StringArrayVar(&f.isolation, "isolation", nil, "resource=instance|database, repeatable")
@@ -320,7 +355,6 @@ func (f *newFlags) register(cmd *cobra.Command, i do.Injector) {
 	cmd.Flags().StringArrayVar(&f.env, "env", nil, "service.KEY=value that replaces the template's value, repeatable")
 	cmd.Flags().StringArrayVar(&f.attrs, "attr", nil,
 		"unit.attribute=value for the remote of a service or resource, repeatable")
-	_ = cmd.MarkFlagRequired("template")
 }
 
 // request is the request that the flags and pairs, the arguments service=ref, make.
@@ -358,15 +392,16 @@ func newCommand(i do.Injector) *cobra.Command {
 	create, plan := createNew(i, &flags, &yes), planNew(i, &flags, &yes)
 
 	cmd := &cobra.Command{
-		Use:   "new <workspace> --template <template> " + newPairs,
+		Use:   "new <workspace> --template <template>|--profile <profile> " + newPairs,
 		Short: "Resolve a workspace's sources and resources and record it",
-		Long: "Resolve a workspace's sources and resources and record it. With --dry-run, show what lo new and lo up would " +
-			"do with the same flags, and create nothing: the repos to clone, the services and resources that start or " +
+		Long: "Resolve a workspace's sources and resources and record it. With --profile, make a workspace of each " +
+			"template of the profile, or none of them. With --template, --dry-run shows what lo new and lo up would " +
+			"do with the same flags, and creates nothing: the repos to clone, the services and resources that start or " +
 			"run on a remote, and the programs, secrets and variables that they need. Show what is missing on this " +
 			"machine. A dry run does not need the name of the workspace. It does not clone, fetch or start anything. " +
 			"It asks each origin for its branches. It prints the paths of secrets and never their values. In its " +
 			"JSON, ready is true when there is no problem.",
-		Args:              newArgs(&dryRun),
+		Args:              newArgs(&flags, &dryRun),
 		ValidArgsFunction: cobra.NoFileCompletions,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if dryRun {
@@ -378,10 +413,19 @@ func newCommand(i do.Injector) *cobra.Command {
 	}
 
 	flags.register(cmd, i)
+	cmd.Flags().StringVar(&flags.profile, "profile", "",
+		"make a workspace of each template that has services in this `profile`, with those services and what they "+
+			"need. The name of the workspace is their context. lo profiles lists the profiles")
+	_ = cmd.RegisterFlagCompletionFunc("profile", completeProfiles(i))
+	cmd.Flags().BoolVar(&flags.up, "up", false, "start what the command makes, as lo up does")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false,
-		"add the domains of the template that this machine does not answer, with no prompt")
+		"add the domains of the template that this machine does not answer, with no prompt. With --up, also start "+
+			"when this machine has less free memory or disk than the workspace uses on average")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false,
 		"show what the workspace needs, what is missing and what would start, and create nothing")
+	cmd.MarkFlagsOneRequired("template", "profile")
+	cmd.MarkFlagsMutuallyExclusive("template", "profile")
+	cmd.MarkFlagsMutuallyExclusive("dry-run", "profile")
 
 	return cmd
 }
@@ -389,59 +433,58 @@ func newCommand(i do.Injector) *cobra.Command {
 // createNew is `lo new` without --dry-run.
 func createNew(i do.Injector, flags *newFlags, yes *bool) func(*cobra.Command, []string) error {
 	return kernel.Handle(
-		withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (contract.Workspace, error) {
+		withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (any, error) {
 			req, err := flags.request(args[1:])
 			if err != nil {
-				return contract.Workspace{}, err
+				return nil, err
 			}
 
 			req.Name, req.AllowDomains = args[0], *yes
+			ask := func(err error) error { return lift(cmd, err, &req.AllowDomains, &req.Deps) }
+			up := contract.UpRequest{Anyway: *yes, AllowDomains: *yes}
 
-			ws, err := c.New(cmd.Context(), req)
-
-			// Each answer lifts one refusal, so the loop ends after at most two.
-			for err != nil {
-				if err = lift(cmd, err, &req.AllowDomains, &req.Deps); err != nil {
-					return ws, err
+			if cmd.Flags().Changed("profile") {
+				made, newErr := asking(func() ([]contract.Workspace, error) {
+					return c.NewFromProfile(cmd.Context(), flags.profile, req)
+				}, ask)
+				if newErr != nil || !flags.up {
+					return made, newErr
 				}
 
-				ws, err = c.New(cmd.Context(), req)
+				return startNew(func() (started, error) { return startContext(cmd, c, req.Name, up) },
+					"lo up --context "+req.Name, made...)
 			}
 
-			return ws, nil
+			made, err := asking(func() (contract.Workspace, error) { return c.New(cmd.Context(), req) }, ask)
+			if err != nil || !flags.up {
+				return made, err
+			}
+
+			up.Name = req.Name
+
+			return startNew(func() (contract.UpResult, error) { return start(cmd, c, up) }, "lo up "+req.Name, made)
 		}),
-		writeWorkspace,
+		func(w io.Writer, result any) error {
+			if err := writeResult(w, result); err != nil {
+				return err
+			}
+
+			if made, ok := result.([]contract.Workspace); ok {
+				_, _ = fmt.Fprintf(w, "\nlo up --context %s starts them\n", made[0].Context)
+			}
+
+			return nil
+		},
 	)
 }
 
 func lsCommand(i do.Injector) *cobra.Command {
-	// one is set when the command names a workspace, which it prints in full.
-	var one bool
-
 	return &cobra.Command{
 		Use:               "ls [<workspace>]",
 		ValidArgsFunction: completeArgs(i),
 		Short:             "List workspaces, or show the sources, services and resources of one",
 		Args:              cobra.MaximumNArgs(1),
-		RunE: kernel.Handle(
-			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) ([]contract.Workspace, error) {
-				one = len(args) > 0
-				if !one {
-					return c.List(cmd.Context())
-				}
-
-				ws, err := c.Get(cmd.Context(), args[0])
-
-				return []contract.Workspace{ws}, err
-			}),
-			func(w io.Writer, list []contract.Workspace) error {
-				if one {
-					return writeWorkspace(w, list[0])
-				}
-
-				return writeList(w, list)
-			},
-		),
+		RunE:              listOrOne(i, contract.Core.List, contract.Core.Get, writeList, writeWorkspace),
 	}
 }
 

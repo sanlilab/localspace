@@ -156,6 +156,27 @@ func TestPlanGoesOnWithoutAServiceThatASelectedOneNeeds(t *testing.T) {
 	}
 }
 
+// A start stops at a service that waits for a remote that does not answer. A service that only reads it starts.
+func TestPlanTellsOfARemoteThatAServiceWaitsForInVain(t *testing.T) {
+	t.Parallel()
+
+	for paymentExtra, ready := range map[string]bool{"": true, "    depends_on: [booking]": false} {
+		c, _ := remoteShop(t, "    remotes: {down: {url: \"http://127.0.0.1:1\", ready: /health, attrs: {api_key: k}}}",
+			paymentExtra)
+
+		p, err := c.Plan(t.Context(), contract.NewRequest{
+			Template: "shopping", Picks: map[string]string{"booking": "remote:down"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if p.Ready != ready || !ready && !strings.HasPrefix(p.Problems[0], "booking does not answer: ") {
+			t.Errorf("payment with %q: ready %v with problems %q", paymentExtra, p.Ready, p.Problems)
+		}
+	}
+}
+
 func TestPlanIsReadyWhenNothingIsMissing(t *testing.T) {
 	t.Parallel()
 
@@ -221,7 +242,8 @@ func TestPlanChecksTheNameWhenItHasOne(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if p, err = c.Plan(t.Context(), r); err != nil || !slices.Equal(p.Problems, []string{"workspace ws-a exists"}) {
+	if p, err = c.Plan(t.Context(), r); err != nil || len(p.Problems) != 1 ||
+		!strings.HasPrefix(p.Problems[0], "workspace ws-a exists: ") {
 		t.Errorf("problems %q, %v; want the taken name", p.Problems, err)
 	}
 

@@ -34,7 +34,7 @@ function trouble(status: string | undefined) {
  * UnitLogos is the cell that lists services or resources wherever a table does: each one's logo in the same square,
  * a status dot when it runs somewhere, a tooltip naming it, and a count after them. Past a few logos the rest fold
  * into +K, whose tooltip names them; units that are not running come first, so a problem is never folded away while
- * a healthy unit shows, and +K carries the dot of the worst unit it hides.
+ * a healthy unit shows, and +K carries the dot of the worst unit it hides. A cell with nothing to list shows a dash.
  */
 export function UnitLogos({ items, count }: { items: UnitLogo[]; count: ReactNode }) {
   // A row that fits keeps its order; one that folds puts trouble first. toSorted is stable, so units keep their
@@ -45,6 +45,10 @@ export function UnitLogos({ items, count }: { items: UnitLogo[]; count: ReactNod
   const visible = folds ? ordered.slice(0, shown - 1) : ordered
   // The hidden units are in order of trouble, so the first is the worst.
   const worst = hidden[0]
+
+  if (items.length === 0) {
+    return <span className="text-muted-foreground">–</span>
+  }
 
   return (
     <div className="flex w-48 items-center gap-1">

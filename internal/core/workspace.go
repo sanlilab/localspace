@@ -46,8 +46,8 @@ var (
 // checkName validates a workspace name and returns its slug.
 func checkName(name string) (string, error) {
 	if !namePattern.MatchString(name) {
-		return "", contract.Errorf(contract.Invalid,
-			"%q is not a workspace name: use letters, digits, '.', '_' and '-', starting with a letter or digit", name)
+		return "", contract.Errorf(contract.Invalid, "%q is not a workspace name: use at most 63 letters, digits, "+
+			"'.', '_' and '-', starting with a letter or digit", name)
 	}
 
 	slug := strings.NewReplacer(".", "-", "_", "-").Replace(strings.ToLower(name))
@@ -111,61 +111,88 @@ func (c *Core) templateNamed(name string) (string, template.Template, error) {
 
 // New implements [contract.Core].
 func (c *Core) New(ctx context.Context, r contract.NewRequest) (contract.Workspace, error) {
-	slug, err := checkName(r.Name)
-	if err != nil {
+	made, err := c.newAll(ctx, r)
+	if len(made) == 0 {
 		return contract.Workspace{}, err
 	}
 
+	return made[0], err
+}
+
+// newAll makes the workspace of each of requests, or none of them. It checks what a person must fix or answer for all
+// of them before it reads a repository.
+func (c *Core) newAll(ctx context.Context, requests ...contract.NewRequest) ([]contract.Workspace, error) {
+	crs, decisions := make([]creation, len(requests)), make([]decision, len(requests))
+	templates := map[string]template.Template{}
+
+	for i, r := range requests {
+		var err error
+		if crs[i], decisions[i], err = c.requested(ctx, r); err != nil {
+			return nil, err
+		}
+
+		templates[r.Template] = crs[i].t
+	}
+
+	if err := c.approveDomains(templates, requests[0].AllowDomains); err != nil {
+		return nil, err
+	}
+
+	for i, r := range requests {
+		t, here := decisions[i].t, decisions[i].here
+
+		var err error
+		if crs[i].sources, err = source.Resolve(
+			ctx, subset(t, here, nil), t.PackageRepos(here), decisions[i].placed.refs, r.Match,
+		); err != nil {
+			return nil, err
+		}
+	}
+
+	made, err := c.create(ctx, crs...)
+	if err != nil {
+		return nil, err
+	}
+
+	// A running DNS server learns the workspaces' host names now, not at their first start.
+	if err = c.refreshDNSNames(ctx); err != nil {
+		names := lo.Map(made, func(ws contract.Workspace, _ int) string { return ws.Name })
+
+		return made, contract.Errorf(contract.Unavailable, "workspace %s is created, but its DNS names are not: %w",
+			strings.Join(names, " and "), err)
+	}
+
+	return made, nil
+}
+
+// requested checks request r and is the workspace that it makes, but for its sources, with what r decides about them.
+func (c *Core) requested(ctx context.Context, r contract.NewRequest) (creation, decision, error) {
+	slug, err := checkName(r.Name)
+	if err != nil {
+		return creation{}, decision{}, err
+	}
+
 	if err = c.checkFree(ctx, c.store.Q(), r.Name, slug, r.Template); err != nil {
-		return contract.Workspace{}, err
+		return creation{}, decision{}, err
 	}
 
 	devContext := cmp.Or(r.Context, r.Match)
 	if err = checkContext(devContext); err != nil {
-		return contract.Workspace{}, err
+		return creation{}, decision{}, err
 	}
 
 	dir, t, err := c.templateNamed(r.Template)
 	if err != nil {
-		return contract.Workspace{}, err
-	}
-
-	if err = c.approveDomains(r.Template, t, r.AllowDomains); err != nil {
-		return contract.Workspace{}, err
+		return creation{}, decision{}, err
 	}
 
 	d, err := c.decide(ctx, t, r)
-	if err != nil {
-		return contract.Workspace{}, err
-	}
 
-	t = d.t
-
-	sources, err := source.Resolve(ctx, subset(t, d.here, nil), t.PackageRepos(d.here), d.placed.refs, r.Match)
-	if err != nil {
-		return contract.Workspace{}, err
-	}
-
-	ws, err := c.create(ctx, creation{
+	return creation{
 		name: r.Name, slug: slug, template: r.Template, dir: dir, file: filepath.Join(dir, template.FileName),
-		mode: contract.ModeTemplate, t: t, sources: sources, isolation: r.Isolation, env: r.Env, shared: d.shared,
+		mode: contract.ModeTemplate, t: d.t, isolation: r.Isolation, env: r.Env, shared: d.shared,
 		remote: d.placed.remote, attrs: r.Attrs, context: devContext, services: d.services,
-	})
-	if err != nil {
-		return ws, err
-	}
-
-	// A running DNS server learns the workspace's host names now, not at its first start.
-	if err = c.refreshDNSNames(ctx); err != nil {
-		return ws, contract.Errorf(
-			contract.Unavailable,
-			"workspace %s is created, but its DNS names are not: %w",
-			ws.Name,
-			err,
-		)
-	}
-
-	return ws, nil
+	}, d, err
 }
 
 // decision is what a request for a new workspace decides before any repository is read.
@@ -188,7 +215,14 @@ func (c *Core) decide(ctx context.Context, t template.Template, r contract.NewRe
 	}
 
 	if services != nil {
-		t = t.Only(services)
+		used := t.Only(services)
+
+		err = checkUsed(t, used, lo.Map(settingsIn(r), func(s setting, _ int) string { return s.name }))
+		if err != nil {
+			return decision{}, err
+		}
+
+		t = used
 	}
 
 	if err = checkOverrides(t, r.Isolation, r.Env); err != nil {
@@ -249,7 +283,8 @@ func checkOverrides(
 // the slug left on disk. A workspace of template tmpl would share all of them, and its removal would delete them.
 func (c *Core) checkFree(ctx context.Context, q *db.Queries, name, slug, tmpl string) error {
 	if _, err := q.GetWorkspaceByName(ctx, name); err == nil {
-		return contract.Errorf(contract.Conflict, "workspace %s exists", name)
+		return contract.Errorf(contract.Conflict, "workspace %s exists: start it with lo up %s, or choose another name",
+			name, name)
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("read workspaces: %w", err)
 	}
@@ -334,7 +369,38 @@ type creation struct {
 	services []string
 }
 
-func (c *Core) create(ctx context.Context, cr creation) (contract.Workspace, error) {
+// create records the workspaces crs, all of them or none.
+func (c *Core) create(ctx context.Context, crs ...creation) ([]contract.Workspace, error) {
+	plans := make([]unitPlan, len(crs))
+
+	for i := range crs {
+		var err error
+		if plans[i], err = c.planCreation(ctx, &crs[i]); err != nil {
+			return nil, err
+		}
+	}
+
+	if err := c.store.Tx(ctx, func(q *db.Queries) error {
+		for i, cr := range crs {
+			if err := c.record(ctx, q, cr, plans[i]); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+
+	// A part of one that reaches another shows it, as a start of all of them does.
+	names := lo.Map(crs, func(cr creation, _ int) string { return cr.name })
+
+	return c.getAll(withTogether(ctx, names), names)
+}
+
+// planCreation plans the units that cr has of its own. It records the shared instances that cr uses, and takes the
+// services they run from the sources of cr.
+func (c *Core) planCreation(ctx context.Context, cr *creation) (unitPlan, error) {
 	own := cr.t
 
 	if len(cr.shared) > 0 || len(cr.remote) > 0 {
@@ -344,9 +410,9 @@ func (c *Core) create(ctx context.Context, cr creation) (contract.Workspace, err
 		for _, svc := range cr.shared {
 			src := sourceFor(cr.sources, cr.t, svc)
 
-			id, err := c.ensureShared(ctx, cr, svc, owned[svc], src)
+			id, err := c.ensureShared(ctx, *cr, svc, owned[svc], src)
 			if err != nil {
-				return contract.Workspace{}, err
+				return unitPlan{}, err
 			}
 
 			cr.sharedIDs = append(cr.sharedIDs, id)
@@ -355,16 +421,7 @@ func (c *Core) create(ctx context.Context, cr creation) (contract.Workspace, err
 		cr.sources = withoutServices(cr.sources, cr.shared, cr.t.PackageRepos(slices.Collect(maps.Keys(own.Services))))
 	}
 
-	plan, err := c.planUnits(ctx, own, sourceFiles(ctx, cr.t, cr.sources), cr.isolation)
-	if err != nil {
-		return contract.Workspace{}, err
-	}
-
-	if err = c.store.Tx(ctx, func(q *db.Queries) error { return c.record(ctx, q, cr, plan) }); err != nil {
-		return contract.Workspace{}, err
-	}
-
-	return c.Get(ctx, cr.name)
+	return c.planUnits(ctx, own, sourceFiles(ctx, cr.t, cr.sources), cr.isolation)
 }
 
 // withoutServices drops services from sources, and sources left without any that are not of packages, the
@@ -783,9 +840,34 @@ func (c *Core) Get(ctx context.Context, name string) (contract.Workspace, error)
 	return c.view(ctx, row)
 }
 
+// getAll is [Core.Get] of each of names.
+func (c *Core) getAll(ctx context.Context, names []string) ([]contract.Workspace, error) {
+	out := make([]contract.Workspace, len(names))
+
+	for i, name := range names {
+		var err error
+		if out[i], err = c.Get(ctx, name); err != nil {
+			return nil, err
+		}
+	}
+
+	return out, nil
+}
+
 func (c *Core) workspaceRow(ctx context.Context, name string) (db.Workspace, error) {
 	row, err := c.store.Q().GetWorkspaceByName(ctx, name)
 	if errors.Is(err, sql.ErrNoRows) {
+		rows, contextErr := c.inContext(ctx, name)
+
+		switch {
+		case contextErr != nil:
+			return row, contextErr
+		case len(rows) > 0:
+			return row, contract.Errorf(contract.NotFound,
+				"no workspace %s, but context %[1]s has %s; lo up and lo down take all of them with --context %[1]s",
+				name, strings.Join(workspaceNames(rows), " and "))
+		}
+
 		return row, contract.Errorf(contract.NotFound, "no workspace %s", name)
 	}
 

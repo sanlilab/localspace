@@ -5,8 +5,8 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Textarea } from "@/components/ui/textarea"
 import type { Form } from "@/features/new-workspace/utils/form"
 
-/** StartStep holds the env overrides and whether to start the workspace right away. */
-export function StartStep({ control }: { control: Control<Form> }) {
+/** StartStep holds the env overrides and whether to start the workspace, or the several of a profile, right away. */
+export function StartStep({ control, several }: { control: Control<Form>; several: boolean }) {
   return (
     <FieldGroup className="max-w-2xl">
       <Controller
@@ -39,7 +39,9 @@ export function StartStep({ control }: { control: Control<Form> }) {
                 field.onChange(v === true)
               }}
             />
-            <FieldLabel htmlFor="start">Start it after creating it</FieldLabel>
+            <FieldLabel htmlFor="start">
+              Start {several ? "them after creating them" : "it after creating it"}
+            </FieldLabel>
           </Field>
         )}
       />

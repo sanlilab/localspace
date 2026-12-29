@@ -9,14 +9,16 @@ import type * as c from "@/types/api"
 import { autoChoice, hasSources } from "@/utils/remote-pick"
 
 /**
- * ExternalParts is the form's choice of what each external part of the template with sources reaches: the order of its
- * sources by default, or a workspace on this machine, a remote of the template, or a URL.
+ * ExternalParts is the form's choice of what each external part with sources reaches, of the templates in parts: the
+ * order of its sources by default, or a workspace on this machine, a remote of the template, or a URL.
  */
-export function ExternalParts({ template, control }: { template: c.TemplateSummary; control: Control<Form> }) {
-  const parts = (template.external ?? []).filter((e) => hasSources(e))
-  const paged = usePaged(parts)
+export function ExternalParts({ parts, control }: { parts: c.TemplateSummary[]; control: Control<Form> }) {
+  const externals = parts.flatMap((t) =>
+    (t.external ?? []).filter((e) => hasSources(e)).map((external) => ({ template: t.name, external }))
+  )
+  const paged = usePaged(externals)
 
-  if (parts.length === 0) {
+  if (externals.length === 0) {
     return null
   }
 
@@ -31,25 +33,27 @@ export function ExternalParts({ template, control }: { template: c.TemplateSumma
         <TableHeader>
           <TableRow>
             <TableHead>Part</TableHead>
+            {parts.length > 1 && <TableHead>Template</TableHead>}
             <TableHead>Reaches</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {paged.rows.map((e) => (
-            <TableRow key={e.name} className="hover:bg-transparent">
+          {paged.rows.map(({ template, external: e }) => (
+            <TableRow key={`${template}/${e.name}`} className="hover:bg-transparent">
               <TableCell className="pr-10 align-top">
-                <label htmlFor={`external-${e.name}`} className="text-sm font-medium">
+                <label htmlFor={`external-${template}-${e.name}`} className="text-sm font-medium">
                   {e.name}
                 </label>
                 {e.service && <div className="text-xs text-muted-foreground">service {e.service}</div>}
               </TableCell>
+              {parts.length > 1 && <TableCell className="align-top text-muted-foreground">{template}</TableCell>}
               <TableCell className="align-top">
                 <Controller
                   control={control}
                   name={`external.${e.name}`}
                   render={({ field }) => (
                     <ExternalChoice
-                      id={`external-${e.name}`}
+                      id={`external-${template}-${e.name}`}
                       part={e.name}
                       sources={e.sources ?? []}
                       value={field.value ?? autoChoice}

@@ -25,7 +25,7 @@ There are two modes. The mode decides the file name.
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `defaults.ref` | The branch that a repo uses when nothing else selects one.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `repos`        | Template mode only. The git repositories. A value is a path on this machine, a git URL that localspace clones (`https://...` or `git@host:owner/repo.git`), or a mapping with `path`, `url` and `ref`. The machine setting `dirs` sets the clone directory.                                                                                                                                                                                                                                                                                     |
-| `services`     | The processes and containers. Fields include `repo`, `port`, `expose`, `host`, `aliases` (fixed host names that `lo checkout` points to one workspace), `command`, `install`, `setup`, `ready`, `restart`, `health`, `watch`, `requires`, `limits`, `env`, `depends_on`, `image`, `attrs`, `remotes` and `default`. A container also takes `platform`, `entrypoint`, `args`, `working_dir`, `publish`, `volumes`, `cap_add` and `oneshot` (a job such as a migration that runs to completion before the services that list it in `depends_on`). |
+| `services`     | The processes and containers. Fields include `repo`, `port`, `expose`, `host`, `aliases` (fixed host names that `lo checkout` points to one workspace), `command`, `install`, `setup`, `ready`, `restart`, `health`, `watch`, `requires`, `limits`, `env`, `depends_on`, `image`, `attrs`, `remotes`, `default` and `profiles`. A container also takes `platform`, `entrypoint`, `args`, `working_dir`, `publish`, `volumes`, `cap_add` and `oneshot` (a job such as a migration that runs to completion before the services that list it in `depends_on`). |
 | `packages`     | Code of a repository that services use. A mapping of name to `repo`, `path` (the directory of the package in the repo) and `consumers` (the services that use it). A change in a source file starts the consumers again. A change in a manifest or a lockfile also installs their dependencies again.                                                                                                                                                                                                                                           |
 | `resources`    | The stateful dependencies. `kind` is `postgres`, `mongo`, `redis`, `s3` or `volume`. Fields include `version`, `seed`, `image` (for example `pgvector/pgvector:pg16`) and `remotes`.                                                                                                                                                                                                                                                                                                                                                            |
 | `external`     | The parts that the services use and that are external to the workspace. A part is one remote, with a `url` and `attrs`. It can also have a list of sources in `from`, with `service`, `start` and `create`. A source is a service of a different workspace on this machine, or a remote.                                                                                                                                                                                                                                                        |
@@ -280,6 +280,27 @@ services:
 - Some templates can share one `external` part. Put it in `_shared/backend.yaml` in the directory of templates, and write `include: [../_shared/backend.yaml]` in each template. A part of the template with the same name replaces the included fields one by one, for example `external: { api: { start: false } }`.
 - `create: true` makes the workspace of the first workspace source that finds none, and starts it. Do not set it unless the user wants new workspaces.
 - A reference gives the host and the host port of the linked service. `${api.public_url}` gives its public URL.
+
+### Services for one job
+
+One job often needs a few services of more than one template. Put them in the same profile, so that one command makes and starts all of them. A service can be in several profiles.
+
+```yaml title="localspace.yaml"
+defaults:
+  ref: main
+
+repos:
+  backend: ~/code/backend
+
+services:
+  booking:
+    repo: backend
+    profiles: [checkout, returns]
+```
+
+- `lo new shop-a --profile checkout --up` makes a workspace of each template that has a service in `checkout`, all in the context `shop-a`, and starts them. A part with a source `context: same` then reaches the workspace of the other template.
+- Put only the services in the profile that must run on this machine. What they need comes with them: a service or a resource on its `default` remote if it has one, or on this machine. A service of another template does not come with them. Put it in the profile too.
+- `lo profiles checkout` shows all that the profile brings. Run it after you change a profile.
 
 ### A public name in a domain that you select
 

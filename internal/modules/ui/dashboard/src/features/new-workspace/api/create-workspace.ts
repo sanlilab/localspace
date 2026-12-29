@@ -1,19 +1,26 @@
-import { useQuery } from "@tanstack/react-query"
+import { useQueries, type UseQueryResult } from "@tanstack/react-query"
 
 import { useWorkspaceChange } from "@/api/workspaces"
 import { StartDeclined, useApproval, useGuardedUp } from "@/hooks/use-guarded-start"
 import { api, keys } from "@/lib/api-client"
 import type * as c from "@/types/api"
 
-/** useBranches lists each repo's branches of a template and what lo new takes for the match word. */
-export function useBranches(template: string | undefined, match: string) {
-  return useQuery({
-    queryKey: keys.branches(template ?? "", match),
-    queryFn: () => api.branches(template ?? "", match),
-    enabled: template !== undefined,
-    // The list follows the word as it is typed; the last one stays until the next arrives.
-    placeholderData: (previous) => previous,
+/** useBranches lists the branches of each repo of the templates and what lo new takes for the match word. */
+export function useBranches(templates: string[], match: string) {
+  return useQueries({
+    queries: templates.map((template) => ({
+      queryKey: keys.branches(template, match),
+      queryFn: () => api.branches(template, match),
+    })),
+    combine: ofAllRepos,
   })
+}
+
+/** ofAllRepos puts the repos of the templates in one list. A repo that several of them have is in it once. */
+function ofAllRepos(results: UseQueryResult<c.RepoBranches[]>[]) {
+  const repos = new Map(results.flatMap((r) => (r.data ?? []).map((b) => [b.repo, b] as const)))
+
+  return { data: [...repos.values()], isPending: results.some((r) => r.isPending) }
 }
 
 /** Created is what lo new made, and whether lo up started it. */

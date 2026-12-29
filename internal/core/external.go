@@ -33,6 +33,42 @@ type noLinksKey struct{}
 // lead back to a workspace already starting does not start it again.
 type upChainKey struct{}
 
+// togetherKey holds the names of the workspaces that one call makes, starts or stops.
+type togetherKey struct{}
+
+// withTogether is ctx for a call that makes, starts or stops the workspaces called names, one after the other.
+func withTogether(ctx context.Context, names []string) context.Context {
+	return context.WithValue(ctx, togetherKey{}, names)
+}
+
+// together reports whether the workspace called name is one of them. An external part that can reach it reaches it,
+// although it does not run yet or fails.
+func together(ctx context.Context, name string) bool {
+	names, _ := ctx.Value(togetherKey{}).([]string)
+
+	return slices.Contains(names, name)
+}
+
+// laterKey holds the names of those workspaces that start after the one that starts now.
+type laterKey struct{}
+
+// startsFirst reports whether a start of services of l first starts what part reaches in workspace other: the part has
+// start: true. One that starts in the same call has a turn of its own. Only services that wait for it bring it forward.
+func startsFirst(ctx context.Context, l *loaded, services []string, part, other string) bool {
+	if !together(ctx, other) {
+		return l.base.External[part].Start
+	}
+
+	later, _ := ctx.Value(laterKey{}).([]string)
+
+	return slices.Contains(later, other) && waitFor(l.t, services, part)
+}
+
+// waitFor reports whether one of services has name in its depends_on.
+func waitFor(t template.Template, services []string, name string) bool {
+	return slices.ContainsFunc(services, func(s string) bool { return slices.Contains(t.Services[s].DependsOn, name) })
+}
+
 // wanted is a workspace that a source looks for: its template, and either the ref its service runs from or its
 // development context.
 type wanted struct {
@@ -238,7 +274,7 @@ func (c *Core) tryWorkspace(
 	switch len(found) {
 	case 0:
 		if !e.Create || w.context != "" {
-			return u, fmt.Sprintf("no workspace of %s %s", w.template, w.describe()), false
+			return u, fmt.Sprintf("no workspace of %s %s runs %s", w.template, w.describe(), e.Service), false
 		}
 
 		u.create = &w
@@ -248,7 +284,7 @@ func (c *Core) tryWorkspace(
 		return u, "", true
 	case 1:
 		lu := c.withLink(ctx, u, e, found[0])
-		if lu.problem == "" && (lu.link.available() || e.Start) {
+		if lu.problem == "" && (lu.link.available() || e.Start || together(ctx, found[0].Name)) {
 			return lu, "", true
 		}
 
@@ -341,7 +377,12 @@ func (c *Core) matches(ctx context.Context, row db.Workspace, w wanted, service 
 
 		_, err := q.GetUnit(ctx, db.GetUnitParams{Owner: row.ID, Name: service})
 		if errors.Is(err, sql.ErrNoRows) {
-			return false, nil
+			// A workspace has no unit of a service that a shared instance runs for it.
+			shared, sharedErr := q.ListSharedOf(ctx, row.ID)
+
+			return slices.ContainsFunc(shared, func(inst db.SharedInstance) bool {
+				return inst.Service == service
+			}), sharedErr
 		}
 
 		if err != nil {
@@ -504,7 +545,8 @@ func (c *Core) upLinks(ctx context.Context, l *loaded, ru *run, services []strin
 		switch {
 		case u.create != nil:
 			err = c.makeLinked(ctx, l, *u.create, e.Service, r)
-		case u.link != nil && !u.link.available() && e.Start && !slices.Contains(chain, u.link.row.ID):
+		case u.link != nil && !u.link.available() && !slices.Contains(chain, u.link.row.ID) &&
+			startsFirst(ctx, l, services, name, u.link.row.Name):
 			err = c.upLinked(ctx, u.link.row.Name, e.Service, r)
 		default:
 			continue
@@ -527,7 +569,9 @@ func (c *Core) upLinks(ctx context.Context, l *loaded, ru *run, services []strin
 // upLinked starts service of workspace name, and what it needs, for a consumer's start r.
 func (c *Core) upLinked(ctx context.Context, name, service string, r contract.UpRequest) error {
 	res, err := c.Up(ctx, contract.UpRequest{
-		Name: name, Services: []string{service}, Progress: r.Progress, Anyway: r.Anyway,
+		Name: name, Services: []string{service}, Progress: r.Progress,
+		// The start of a context asked about the memory of all of them.
+		Anyway: r.Anyway || together(ctx, name),
 	})
 	if err != nil {
 		return fmt.Errorf("start workspace %s: %w", name, err)
@@ -585,7 +629,7 @@ func (c *Core) recordUses(ctx context.Context, l *loaded, name string) error {
 }
 
 // checkUsers refuses to stop services of workspace row, all of them when services is empty, while a running service
-// of another workspace reaches one of them through an external part.
+// of another workspace reaches one of them through an external part. One that stops together with row does not count.
 func (c *Core) checkUsers(ctx context.Context, row db.Workspace, services []string) error {
 	users, err := c.store.Q().ListExternalUsers(ctx, row.ID)
 	if err != nil {
@@ -595,7 +639,8 @@ func (c *Core) checkUsers(ctx context.Context, row db.Workspace, services []stri
 	var names []string
 
 	for _, u := range users {
-		if u.Status != contract.UnitRunning || (len(services) > 0 && !slices.Contains(services, u.TargetService)) {
+		if u.Status != contract.UnitRunning || together(ctx, u.Workspace) ||
+			(len(services) > 0 && !slices.Contains(services, u.TargetService)) {
 			continue
 		}
 

@@ -139,6 +139,9 @@ type Service struct {
 	// running the service; Default names the one a workspace uses when it chooses none.
 	Remotes map[string]Remote `yaml:"remotes"`
 	Default string            `yaml:"default"`
+	// Profiles are the names of the sets of services that s is in, one for each job. A set can have services of more
+	// than one template.
+	Profiles []string `yaml:"profiles"`
 }
 
 // CanShare reports whether workspaces may share the service: only when its template says so.
@@ -541,6 +544,7 @@ func (c *checker) checkServices() {
 		c.checkMounts(at, s)
 		c.checkServiceRemotes(at, name, s)
 		c.checkDependsOn(at, name, s)
+		c.checkProfiles(at, s)
 
 		for _, key := range slices.Sorted(maps.Keys(s.Env)) {
 			c.checkValue(at("env", key), s.Env[key])

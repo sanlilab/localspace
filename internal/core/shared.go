@@ -329,6 +329,7 @@ func (c *Core) loadShared(ctx context.Context, inst db.SharedInstance, consumer 
 }
 
 // upShared starts the shared instances that a start of services needs, in dependency order, each under its own lock.
+// When ru only checks, it checks them.
 func (c *Core) upShared(ctx context.Context, consumer *loaded, ru *run, services []string) error {
 	instances, err := c.store.Q().ListSharedOf(ctx, consumer.row.ID)
 	if err != nil {
@@ -393,7 +394,7 @@ func (c *Core) upOneSharedHeld(
 		return err
 	}
 
-	shared := &run{l: l, emit: ru.emit, causes: map[string]error{}}
+	shared := &run{l: l, emit: ru.emit, causes: map[string]error{}, checked: ru.checked}
 
 	root := c.worktreesRoot(inst.Template, filepath.Join("shared", inst.ID))
 	if err = c.checkOut(ctx, shared, root); err != nil {
@@ -417,7 +418,7 @@ func (c *Core) upOneSharedHeld(
 		return err
 	}
 
-	if err = c.checkRequires(ctx, l, idle(l, services)); err != nil {
+	if err = c.checkRequires(ctx, l, idle(l, services)); err != nil || ru.check {
 		return err
 	}
 

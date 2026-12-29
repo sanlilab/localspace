@@ -2,7 +2,7 @@ import { TriangleAlertIcon } from "lucide-react"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import type { Unmet } from "@/features/new-workspace/utils/selection"
+import type { Unmet } from "@/utils/selection.util"
 
 interface NeedsAlertProps {
   unmet: Unmet[]

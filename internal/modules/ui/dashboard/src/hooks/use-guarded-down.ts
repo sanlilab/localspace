@@ -8,26 +8,36 @@ function inUse(error: unknown): error is ApiError {
 }
 
 /**
- * useGuardedDown gives lo down for services of a workspace (all of them when none are named). When a running service
- * of another workspace reads what it stops, it shows the server's message and throws StartDeclined on "Cancel"; on
- * "Stop anyway" it repeats the stop with force.
+ * useGuardedStop runs a stop of what is called name. When a running service of another workspace reads what it stops,
+ * it shows the server's message and throws StartDeclined on "Cancel"; on "Stop anyway" it repeats the stop with force.
  */
-export function useGuardedDown() {
+export function useGuardedStop() {
   const ask = useAskToStop()
 
-  return async (workspace: string, services: string[] = []) => {
+  return async <T>(name: string, stop: (force: boolean) => Promise<T>) => {
     try {
-      return await api.down(workspace, services)
+      return await stop(false)
     } catch (error) {
       if (!inUse(error)) {
         throw error
       }
 
-      if (!(await ask({ workspace, message: error.message }))) {
+      if (!(await ask({ workspace: name, message: error.message }))) {
         throw new StartDeclined()
       }
 
-      return api.down(workspace, services, true)
+      return stop(true)
     }
   }
+}
+
+/**
+ * useGuardedDown gives lo down for services of a workspace (all of them when none are named), with the question of
+ * useGuardedStop.
+ */
+export function useGuardedDown() {
+  const guarded = useGuardedStop()
+
+  return (workspace: string, services: string[] = []) =>
+    guarded(workspace, (force) => api.down(workspace, services, force))
 }

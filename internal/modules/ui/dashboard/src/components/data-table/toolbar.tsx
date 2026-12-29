@@ -1,23 +1,11 @@
 import { SearchIcon, XIcon } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 
+import { FacetChecks } from "@/components/data-table/facet-checks.block"
+import { FacetSelect } from "@/components/data-table/facet-select.block"
+import type { FacetMenu } from "@/components/data-table/facet.types"
 import { Button } from "@/components/ui/button"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-
-/** all stands for no choice in a facet's menu, which cannot hold an empty value. */
-const all = "all"
-
-export interface FacetMenu {
-  id: string
-  /** label names the menu to a screen reader. */
-  label: string
-  /** all is the menu's entry that lets every row through, such as "All statuses". */
-  all: string
-  options: string[]
-  value: string | undefined
-  onChange: (value: string | undefined) => void
-}
 
 interface ToolbarProps {
   placeholder?: string
@@ -26,40 +14,25 @@ interface ToolbarProps {
   facets: FacetMenu[]
   filtered: boolean
   onClear: () => void
+  /** children are the buttons at the end of the toolbar. */
+  children?: ReactNode
 }
 
 /** Toolbar is what sits above a table: a search field, a menu for each facet, and Clear while a filter is on. */
-export function Toolbar({ placeholder, query, onQuery, facets, filtered, onClear }: ToolbarProps) {
+export function Toolbar({ placeholder, query, onQuery, facets, filtered, onClear, children }: ToolbarProps) {
   return (
     <div className="flex flex-wrap items-center gap-2 px-(--card-spacing)">
       {placeholder !== undefined && <SearchField placeholder={placeholder} value={query} onChange={onQuery} />}
-      {facets.map((f) => (
-        <Select
-          key={f.id}
-          value={f.value ?? all}
-          onValueChange={(v) => {
-            f.onChange(v === all ? undefined : v)
-          }}
-        >
-          <SelectTrigger size="sm" aria-label={f.label}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={all}>{f.all}</SelectItem>
-            {f.options.map((o) => (
-              <SelectItem key={o} value={o}>
-                {o}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      ))}
+      {facets.map((f) =>
+        f.several === true ? <FacetChecks key={f.id} menu={f} /> : <FacetSelect key={f.id} menu={f} />
+      )}
       {filtered && (
         <Button variant="ghost" size="sm" onClick={onClear}>
           <XIcon data-icon="inline-start" />
           Clear
         </Button>
       )}
+      {children}
     </div>
   )
 }

@@ -3,41 +3,55 @@ package core
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
+	"strings"
 
 	"github.com/sanlilab/localspace/internal/config"
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/template"
 )
 
-// approveDomains checks the domains of a template, called templateName, against those this machine answers. A domain
-// the machine does not answer yet is added with the template recorded when allow is set; otherwise nothing is
-// added and the refusal is a [contract.DomainsError], for the person who owns the machine to answer.
-func (c *Core) approveDomains(templateName string, t template.Template, allow bool) error {
-	missing := c.missingDomains(t)
-	if len(missing) == 0 {
-		return nil
-	}
-
-	if !allow {
-		return contract.Errorf(
-			contract.Conflict,
-			"%w",
-			&contract.DomainsError{Template: templateName, Domains: missing},
-		)
-	}
-
+// approveDomains checks the domains of templates, by name, against those this machine answers. The domains the machine
+// does not answer yet are added, each with its template recorded, when allow is set; otherwise nothing is added and the
+// refusal is a [contract.DomainsError] about all of them, for the person who owns the machine to answer.
+func (c *Core) approveDomains(templates map[string]template.Template, allow bool) error {
 	dns := c.dnsSettings()
-	for _, d := range missing {
-		dns.Domains = append(dns.Domains, config.DNSDomain{Name: d, Template: templateName})
+	dns.Domains = slices.Clone(dns.Domains)
+
+	var ask contract.DomainsError
+
+	var askers []string
+
+	for _, name := range slices.Sorted(maps.Keys(templates)) {
+		missing := c.missingDomains(templates[name], dns)
+		if len(missing) == 0 {
+			continue
+		}
+
+		askers = append(askers, name)
+		ask.Domains = append(ask.Domains, missing...)
+
+		for _, d := range missing {
+			dns.Domains = append(dns.Domains, config.DNSDomain{Name: d, Template: name})
+		}
+	}
+
+	switch {
+	case len(askers) == 0:
+		return nil
+	case !allow:
+		ask.Template = strings.Join(askers, " and ")
+
+		return contract.Errorf(contract.Conflict, "%w", &ask)
 	}
 
 	return c.saveDNS(dns)
 }
 
-// missingDomains are the domains of t that this machine does not answer.
-func (c *Core) missingDomains(t template.Template) []string {
-	set, dns := c.proxySettings(), c.dnsSettings()
+// missingDomains are the domains of t that a machine with the domains of dns does not answer.
+func (c *Core) missingDomains(t template.Template, dns config.DNSSettings) []string {
+	set := c.proxySettings()
 
 	var missing []string
 
