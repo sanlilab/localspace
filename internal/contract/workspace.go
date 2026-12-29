@@ -1,6 +1,7 @@
 package contract
 
 import (
+	"fmt"
 	"strings"
 	"time"
 )
@@ -245,10 +246,27 @@ type DataSize struct {
 type Removal struct {
 	Workspace        string   `json:"workspace"`
 	RemovedWorktrees []string `json:"removedWorktrees"`
-	DroppedResources []string `json:"droppedResources"`
+	// KeptWorktrees are the worktrees that stay because others run from them, on the same branch.
+	KeptWorktrees    []KeptWorktree `json:"keptWorktrees,omitempty"`
+	DroppedResources []string       `json:"droppedResources"`
 	// Leftovers are what lo could not clean up once the workspace was forgotten, each with what holds it, such as a
 	// keeper that could not forget it. The workspace is gone all the same.
 	Leftovers []string `json:"leftovers,omitempty"`
+}
+
+// KeptWorktree is a worktree that its workspace left to the ones that use it. The last of them removes it.
+type KeptWorktree struct {
+	Path string `json:"path"`
+	// Repo is the repository in the template, and Ref the branch that the worktree has.
+	Repo string `json:"repo"`
+	Ref  string `json:"ref"`
+	// UsedBy are the workspaces, and the shared instances as <service>@<ref>, that run from it.
+	UsedBy []string `json:"usedBy"`
+}
+
+// String says that the worktree stays, and for whom.
+func (k KeptWorktree) String() string {
+	return fmt.Sprintf("kept worktree %s: used by %s", k.Path, strings.Join(k.UsedBy, ", "))
 }
 
 // Failure reports the leftovers, so `lo rm` exits non-zero after printing what it removed. It is no conflict: the

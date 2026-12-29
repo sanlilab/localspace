@@ -2709,12 +2709,31 @@ export interface DataSize {
 export interface Removal {
   workspace: string;
   removedWorktrees: string[];
+  /**
+   * KeptWorktrees are the worktrees that stay because others run from them, on the same branch.
+   */
+  keptWorktrees?: KeptWorktree[];
   droppedResources: string[];
   /**
    * Leftovers are what lo could not clean up once the workspace was forgotten, each with what holds it, such as a
    * keeper that could not forget it. The workspace is gone all the same.
    */
   leftovers?: string[];
+}
+/**
+ * KeptWorktree is a worktree that its workspace left to the ones that use it. The last of them removes it.
+ */
+export interface KeptWorktree {
+  path: string;
+  /**
+   * Repo is the repository in the template, and Ref the branch that the worktree has.
+   */
+  repo: string;
+  ref: string;
+  /**
+   * UsedBy are the workspaces, and the shared instances as <service>@<ref>, that run from it.
+   */
+  usedBy: string[];
 }
 /**
  * SharedInstance is one instance of a service that several workspaces use.

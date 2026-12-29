@@ -26,7 +26,7 @@ This page defines the terms that localspace uses. Each term has the same meaning
 | Source         | The place where the code of a service comes from in a workspace. It is a ref, a worktree of the user, or a path.                                                            |
 | Ref            | The git branch, tag, or commit that a source uses. A branch is the most common ref.                                                                                         |
 | Default ref    | The ref that a service uses when nobody selects one. The `ref` of the repository in the template sets it. Without that, the `defaults.ref` key sets it, for example `main`. |
-| Owned worktree | A git worktree that localspace created for a workspace. It is the only kind of worktree that localspace removes.                                                            |
+| Owned worktree | A git worktree that localspace created for a workspace. It is the only kind of worktree that localspace removes, and only when nothing else uses it.                        |
 
 ## Wiring
 

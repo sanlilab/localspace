@@ -120,8 +120,13 @@ func (c *Core) switchSources(
 		return contract.SetResult{}, err
 	}
 
-	if err = c.replaceSources(ctx, life, l, switched, restart, replans, r.Force); err != nil {
+	kept, err := c.replaceSources(ctx, life, l, switched, restart, replans, r.Force)
+	if err != nil {
 		return contract.SetResult{}, err
+	}
+
+	for _, k := range kept {
+		result.Warnings = append(result.Warnings, k.String())
 	}
 
 	if err = c.applyMoves(ctx, life, l, moves); err != nil {
@@ -321,8 +326,8 @@ func (c *Core) replan(
 }
 
 // replaceSources stops the services that will restart, once life told the keepers, removes the old owned worktrees,
-// and records the new sources and how their services now run, refusing first when an owned worktree holds unsaved
-// work.
+// and records the new sources and how their services now run, refusing first when an owned worktree that goes holds
+// unsaved work. It returns the old worktrees that stay because others use them.
 func (c *Core) replaceSources(
 	ctx context.Context,
 	life lifecycle,
@@ -331,30 +336,33 @@ func (c *Core) replaceSources(
 	restart map[string]string,
 	replans map[string]db.InsertUnitParams,
 	force bool,
-) error {
+) ([]contract.KeptWorktree, error) {
+	leaving := func(s db.Source) bool {
+		return s.Owner == l.row.ID &&
+			slices.ContainsFunc(switched, func(sw repoSwitch) bool { return sw.old.Repo == s.Repo })
+	}
+
 	if !force {
-		if err := refuseUnsaved(ctx, switched); err != nil {
-			return err
+		if err := c.refuseUnsaved(ctx, switched, leaving); err != nil {
+			return nil, err
 		}
 	}
 
-	stopping := make([]db.Unit, 0, len(restart))
-	for _, svc := range slices.Sorted(maps.Keys(restart)) {
-		stopping = append(stopping, l.units[svc])
+	if err := c.stopSwitched(ctx, life, l, slices.Sorted(maps.Keys(restart))); err != nil {
+		return nil, err
 	}
 
-	life.stopping(ctx, stopping)
-
-	for _, u := range stopping {
-		if err := c.stopUnit(ctx, l.row, u); err != nil {
-			return err
-		}
-	}
+	var kept []contract.KeptWorktree
 
 	for _, sw := range switched {
 		if sw.old.Owned != 0 && sw.old.Path != "" {
-			if err := source.RemoveWorktree(ctx, sw.old.RepoDir, sw.old.Path, force); err != nil {
-				return err
+			users, err := c.leaveWorktree(ctx, sw.old, leaving, force)
+			if err != nil {
+				return nil, err
+			}
+
+			if len(users) > 0 {
+				kept = append(kept, keptWorktree(sw.old, users))
 			}
 		}
 
@@ -367,6 +375,20 @@ func (c *Core) replaceSources(
 
 				return setRuns(ctx, q, l.row.ID, sw.services, replans)
 			}); err != nil {
+			return nil, err
+		}
+	}
+
+	return kept, nil
+}
+
+// stopSwitched stops the services, once life told the keepers.
+func (c *Core) stopSwitched(ctx context.Context, life lifecycle, l *loaded, services []string) error {
+	units := lo.Map(services, func(name string, _ int) db.Unit { return l.units[name] })
+	life.stopping(ctx, units)
+
+	for _, u := range units {
+		if err := c.stopUnit(ctx, l.row, u); err != nil {
 			return err
 		}
 	}
@@ -415,9 +437,9 @@ func union(a, b []string) []string {
 }
 
 // refuseUnsaved refuses a switch while an owned worktree it would remove holds unsaved work.
-func refuseUnsaved(ctx context.Context, switched []repoSwitch) error {
+func (c *Core) refuseUnsaved(ctx context.Context, switched []repoSwitch, leaving func(db.Source) bool) error {
 	for _, sw := range switched {
-		unsaved, err := unsavedOf(ctx, sw.old)
+		unsaved, err := c.unsavedOf(ctx, sw.old, leaving)
 		if err != nil {
 			return err
 		}

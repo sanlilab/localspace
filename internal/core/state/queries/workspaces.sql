@@ -33,6 +33,10 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 SELECT owner, repo, services, ref, chosen_by, location, worktree, commit_sha, path, owned, repo_dir
 FROM sources WHERE owner = ? ORDER BY repo;
 
+-- name: ListAllSources :many
+SELECT owner, repo, services, ref, chosen_by, location, worktree, commit_sha, path, owned, repo_dir
+FROM sources ORDER BY owner, repo;
+
 -- name: SetSourcePath :exec
 UPDATE sources SET path = ?, owned = ? WHERE owner = ? AND repo = ?;
 

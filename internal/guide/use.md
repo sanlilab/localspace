@@ -120,6 +120,8 @@ Each `--force` deletes or breaks something. Run it only after the user agrees.
 - `lo rm <ws>` stops the workspace if it runs. It refuses if a worktree that lo made holds uncommitted or unpushed
   work, and it lists that work. Commit and push, then run `lo rm` again. If the repository has no remote, you cannot
   push: tell the user, and run `lo rm --force` only if the user agrees.
+- Two workspaces on the same branch of a repository run from one worktree. If a different workspace uses the worktree,
+  `lo rm` and `lo set` keep it and print a warning that names the users. Do not delete that directory.
 - These flags skip a refusal. Use them only after the user agrees:
   - `lo rm --force` deletes unsaved work.
   - `lo set --force` replaces a worktree that holds unsaved work.

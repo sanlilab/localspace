@@ -17,6 +17,20 @@ A source is the place where the code of a service comes from in a workspace. For
 
 `lo rm` and `lo set` leave these directories as they are. If such a directory no longer exists, the workspace gets the status `broken`. `lo set` or `lo rm` then repairs the workspace, and nothing is deleted.
 
+## A worktree that others use stays
+
+Git checks out a branch in one worktree at a time. So when two workspaces run the same branch of a repository, they run from one worktree. The workspace that created it owns it.
+
+`lo rm`, `lo set`, and `lo shared rm` do not remove a worktree that another workspace or shared instance uses. The worktree stays where it is, with its unsaved work, and one of the others becomes its owner. The last one that you remove deletes it. `--force` does not change this.
+
+The command names each worktree that stays, and what uses it:
+
+```text
+$ lo rm shop-a
+removed shop-a
+warning: kept worktree ~/.localspace/worktrees/shop-a/booking: used by shop-b
+```
+
 ## Unsaved work stops the removal
 
 An owned worktree holds unsaved work if it contains either of these:
@@ -24,7 +38,7 @@ An owned worktree holds unsaved work if it contains either of these:
 - Uncommitted changes, or files that git does not track.
 - Commits that no branch, tag, or remote holds. These are commits on a detached HEAD.
 
-These commands refuse to remove an owned worktree that holds unsaved work:
+These commands refuse to remove an owned worktree that holds unsaved work, if nothing else uses the worktree:
 
 | Command        | Worktrees that it removes                  |
 | -------------- | ------------------------------------------ |
