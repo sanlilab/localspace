@@ -1,8 +1,8 @@
 import { MarkerType, type Edge, type Node, type XYPosition } from "@xyflow/react"
 import ELK, { type ElkExtendedEdge, type ElkNode } from "elkjs/lib/elk.bundled.js"
 
-import type { Outside, Place, Placed } from "@/features/flow/utils/flow.types"
-import { apart, placeOf, remotesOf } from "@/features/flow/utils/outside.util"
+import type { Place, Placed } from "@/features/flow/utils/flow.types"
+import { outsideOf, placeOf, remotesOf } from "@/features/flow/utils/outside.util"
 import { direct, linesOf, type Line } from "@/features/flow/utils/links.util"
 import type * as c from "@/types/api"
 
@@ -47,7 +47,7 @@ export interface UnitData extends Placed, Record<string, unknown> {
   remotes?: string[]
 }
 
-/** PlaceData is what the box of a remote, or of the external parts, shows. */
+/** PlaceData is what the lane of a remote, or of the external parts, shows. */
 export interface PlaceData extends Record<string, unknown> {
   place: Place
 }
@@ -110,16 +110,16 @@ const partition = (row: number) => ({ layoutOptions: { "elk.partitioning.partiti
 
 /**
  * layout draws the proxy above every group, and each group as a box holding a services lane above a resources lane,
- * its resources framed by the server they live on: top to bottom in the order requests travel. What runs elsewhere is in
- * a box for each remote, and one for the external parts. ELK also routes the links around the cards, so the page draws its routes rather than guessing new ones. scale is the root font size over
+ * its resources framed by the server they live on: top to bottom in the order requests travel. What a group uses
+ * elsewhere is in its box too, in a lane for each remote and one for the external parts. ELK also routes the links around the cards, so the page draws its routes rather than guessing new ones. scale is the root font size over
  * 16 px, which every card's and header's size follows.
  */
 export async function layout(whole: c.Graph, scale = 1): Promise<{ nodes: Node[]; edges: Edge[] }> {
-  const { graph, outside } = apart(direct(whole))
+  const graph = direct(whole)
   const specs = new Map<string, Spec>()
   const exposed = graph.links.some((l) => l.from === proxyID)
   const links = linesOf(graph.links)
-  const remotes = remotesOf(graph.links, outside)
+  const remotes = remotesOf(graph)
 
   if (exposed) {
     specs.set(proxyID, { type: "proxy", data: { proxy: graph.proxy } satisfies ProxyData })
@@ -140,7 +140,6 @@ export async function layout(whole: c.Graph, scale = 1): Promise<{ nodes: Node[]
     children: [
       ...(exposed ? [{ id: proxyID, width: proxyWidth * scale, height: unitHeight * scale }] : []),
       ...graph.groups.map((g) => groupOf(g, specs, scale, remotes)),
-      ...outside.map((o) => outsideOf(o, specs, scale)),
     ],
     edges: links.map((l, i) => ({ id: `link-${String(i)}`, sources: [l.from], targets: [l.to] })),
   }
@@ -149,30 +148,16 @@ export async function layout(whole: c.Graph, scale = 1): Promise<{ nodes: Node[]
   const nodes: Node[] = []
   position(placed, undefined, specs, nodes)
 
-  return { nodes, edges: edgesOf(graph, outside, links, placed.edges ?? []) }
+  return { nodes, edges: edgesOf(graph, links, placed.edges ?? []) }
 }
 
-/** outsideOf is the box of a remote, or of the external parts. */
-function outsideOf({ id, place, units }: Outside, specs: Map<string, Spec>, scale: number): ElkNode {
-  specs.set(id, { type: "place", data: { place } satisfies PlaceData })
-
-  return {
-    id,
-    layoutOptions: frame(56, 20, scale),
-    children: units.map((u) => {
-      specs.set(u.node.id, { type: "unit", data: { ...u } satisfies UnitData })
-
-      return { id: u.node.id, ...card(u.node, scale) }
-    }),
-  }
-}
-
-/** groupOf is a group's box: its services lane, then its resources lane of server frames. */
+/** groupOf is a group's box: its services lane, its resources lane of server frames, and a lane for each place elsewhere. */
 function groupOf(g: c.GraphGroup, specs: Map<string, Spec>, scale: number, remotes: Map<string, string[]>): ElkNode {
   specs.set(g.id, { type: "box", data: { group: g } satisfies GroupData })
 
-  const services = g.nodes.filter((n) => n.kind !== "resource")
-  const resources = g.nodes.filter((n) => n.kind === "resource")
+  const here = g.nodes.filter((n) => !placeOf(n))
+  const services = here.filter((n) => n.kind !== "resource")
+  const resources = here.filter((n) => n.kind === "resource")
   const lanes: ElkNode[] = []
   const unit = (n: c.GraphNode) => {
     specs.set(n.id, { type: "unit", data: { node: n, group: g, remotes: remotes.get(n.id) } satisfies UnitData })
@@ -194,6 +179,12 @@ function groupOf(g: c.GraphGroup, specs: Map<string, Spec>, scale: number, remot
     const id = `${g.id}#resources`
     specs.set(id, { type: "lane", data: { lane: "resources" } satisfies LaneData })
     lanes.push({ id, layoutOptions: frame(40, 12, scale), children: serversOf(id, resources, specs, unit, scale) })
+  }
+
+  for (const { id: at, place, units } of outsideOf(g.nodes)) {
+    const id = `${g.id}#${at}`
+    specs.set(id, { type: "place", data: { place } satisfies PlaceData })
+    lanes.push({ id, layoutOptions: frame(40, 12, scale), children: units.map((n) => unit(n)) })
   }
 
   // A shared instance's box has a second header line, the workspaces it serves.
@@ -272,14 +263,18 @@ function titleOf(framed: ElkNode, { type = "", data }: Spec): Node {
   }
 }
 
+/** isUnit is a node that is the card of a service or resource. */
+export function isUnit(n: Node): n is Node<UnitData> {
+  return n.type === "unit"
+}
+
 /** isTitle is a node that is the title of the frame around it. */
 export function isTitle(n: Node) {
   return n.type?.endsWith(titled) === true
 }
 
-function edgesOf(graph: c.Graph, outside: Outside[], links: Line[], routed: ElkExtendedEdge[]): Edge[] {
-  const inside = graph.groups.flatMap((group) => group.nodes.map((node) => ({ node, group })))
-  const nodes = new Map([...inside, ...outside.flatMap((o) => o.units)].map((p) => [p.node.id, p]))
+function edgesOf(graph: c.Graph, links: Line[], routed: ElkExtendedEdge[]): Edge[] {
+  const nodes = new Map(graph.groups.flatMap((group) => group.nodes.map((node) => [node.id, { node, group }] as const)))
   const answers = (id: string) =>
     id === proxyID ? graph.proxy.status === "running" : live(nodes.get(id)?.node.status ?? "")
 

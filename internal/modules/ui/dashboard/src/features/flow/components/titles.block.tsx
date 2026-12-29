@@ -20,21 +20,54 @@ import { sharedParts } from "@/features/flow/utils/shared-parts.util"
 import type { GroupData, LaneData, PlaceData, ServerData } from "@/features/flow/utils/layout"
 import { cn } from "cn"
 
-/** LaneTitle names a lane. */
-function LaneTitle({ data }: NodeProps<Node<LaneData>>) {
-  const services = data.lane === "services"
-  const Icon = services ? ServerIcon : DatabaseIcon
+interface LaneLabelProps {
+  icon: LucideIcon
+  /** color is the color of the text and the icon. */
+  color: string
+  children: ReactNode
+}
 
+/** LaneLabel is the title of a lane. */
+function LaneLabel({ icon: Icon, color, children }: LaneLabelProps) {
   return (
     <div
       className={cn(
         "mt-2 ml-2 flex items-center gap-1.5 rounded-md bg-background px-1.5 py-0.5 text-xs font-medium",
-        services ? "text-sky-600 dark:text-sky-400" : "text-violet-600 dark:text-violet-400"
+        color
       )}
     >
-      <Icon className="size-3.5" />
-      {services ? "Services" : "Resources"}
+      <Icon className="size-3.5 shrink-0" />
+      {children}
     </div>
+  )
+}
+
+/** LaneTitle names a lane of services or resources. */
+function LaneTitle({ data }: NodeProps<Node<LaneData>>) {
+  return data.lane === "services" ? (
+    <LaneLabel icon={ServerIcon} color="text-sky-600 dark:text-sky-400">
+      Services
+    </LaneLabel>
+  ) : (
+    <LaneLabel icon={DatabaseIcon} color="text-violet-600 dark:text-violet-400">
+      Resources
+    </LaneLabel>
+  )
+}
+
+/** PlaceTitle names the lane of a remote, or of the external parts. */
+function PlaceTitle({ data }: NodeProps<Node<PlaceData>>) {
+  const { kind, name } = data.place
+
+  return kind === "remote" ? (
+    <LaneLabel icon={CloudIcon} color="text-pink-600 dark:text-pink-400">
+      <span className="truncate">{name}</span>
+      <span className="font-normal text-muted-foreground">remote</span>
+    </LaneLabel>
+  ) : (
+    <LaneLabel icon={GlobeIcon} color="text-slate-600 dark:text-slate-300">
+      {name}
+    </LaneLabel>
   )
 }
 
@@ -51,8 +84,6 @@ function ServerTitle({ data }: NodeProps<Node<ServerData>>) {
 const iconColors = {
   workspace: "bg-indigo-500/15 text-indigo-600",
   shared: "bg-emerald-500/15 text-emerald-600",
-  remote: "bg-pink-500/15 text-pink-600 dark:text-pink-400",
-  external: "bg-slate-500/15 text-slate-600 dark:text-slate-300",
 }
 
 interface TitleProps {
@@ -74,7 +105,7 @@ function Title({ icon: Icon, kind, name, children, below }: TitleProps) {
           <Icon className="size-3.5" />
         </span>
         <span className="truncate text-sm font-semibold">{name}</span>
-        {kind !== "external" && <span className="text-xs text-muted-foreground">{kind}</span>}
+        <span className="text-xs text-muted-foreground">{kind}</span>
         {children}
       </div>
       {below}
@@ -118,13 +149,6 @@ function GroupTitle({ data }: NodeProps<Node<GroupData>>) {
       </OpenButton>
     </Title>
   )
-}
-
-/** PlaceTitle names a remote, or the external parts. */
-function PlaceTitle({ data }: NodeProps<Node<PlaceData>>) {
-  const { kind, name } = data.place
-
-  return <Title icon={kind === "remote" ? CloudIcon : GlobeIcon} kind={kind} name={name} />
 }
 
 // Each is the type of its frame with -title, as the layout names them.

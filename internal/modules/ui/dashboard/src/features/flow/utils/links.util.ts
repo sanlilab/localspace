@@ -20,7 +20,10 @@ export function direct(graph: c.Graph): c.Graph {
 
   return {
     ...graph,
-    groups: graph.groups.map((g) => ({ ...g, nodes: g.nodes.filter((n) => !reached.has(n.id)) })),
+    // A box with nothing left in it has no size to draw.
+    groups: graph.groups
+      .map((g) => ({ ...g, nodes: g.nodes.filter((n) => !reached.has(n.id)) }))
+      .filter((g) => g.nodes.length > 0),
     links: graph.links.map((l) => ({ from: l.from, to: reached.get(l.to) ?? l.to })),
   }
 }

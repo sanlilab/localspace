@@ -270,9 +270,8 @@ The **Flow** page draws what runs on this machine from top to bottom, in the ord
 - In a box, the **Services** lane is above the **Resources** lane.
 - In the **Resources** lane, a frame shows the server that each resource lives on. A shared server holds a database for each of its resources and has a violet border. A resource with its own instance has a frame of its own with a dashed border.
 - A card is a service or a resource, with its address. A card that does not answer also shows its status. An external part that reaches a service of another workspace has no card: the arrow goes to that service.
-- Each remote that a workspace uses, such as **staging**, is a pink box. It holds the services and resources that run there instead of on this machine. A service that uses one of them has a pink tag with the name of the remote on its card.
-- The **External** box is gray. It holds the external parts that no remote of the template names, such as the payment API of a third party.
-- Workspaces that use the same address of a remote or an external part share one card.
+- Each remote that the workspace uses, such as **staging**, has a pink lane in the box of the workspace. The lane holds the services and resources that run there instead of on this machine. A service that uses one of them has a pink tag with the name of the remote on its card.
+- The **External** lane is gray. It holds the external parts that no remote of the template names, such as the payment API of a third party.
 
 The color of an arrow shows what the arrow reaches:
 
@@ -287,7 +286,7 @@ The color of an arrow shows what the arrow reaches:
 
 An arrow with two heads joins two services that refer to each other, also when they are in different workspaces.
 
-To see only what one service or resource uses, and what uses it, click its card. The cards that it is connected to and the arrows between them stay clear, and the rest of the graph fades. To see all of the graph again, press Escape or click the background.
+To see only what one service or resource uses, and what uses it, click its card. The cards that it is connected to and the arrows between them stay clear, and the rest of the graph fades. If you click a card in the lane of a remote or in the **External** lane, the cards of other workspaces with the same address stay clear too. To see all of the graph again, press Escape or click the background.
 
 A dot that moves along an arrow shows that both ends answer. An end answers when it is a running service or proxy, a ready resource, or a remote that answers its check.
 

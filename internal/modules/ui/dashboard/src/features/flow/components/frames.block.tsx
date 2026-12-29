@@ -34,12 +34,12 @@ function GroupBox({ data }: NodeProps<Node<GroupData>>) {
   )
 }
 
-/** PlaceBox is around what runs on one remote, such as staging, or around the external parts. */
-function PlaceBox({ data }: NodeProps<Node<PlaceData>>) {
+/** PlaceFrame is the lane around what runs on one remote, such as staging, or around the external parts. */
+function PlaceFrame({ data }: NodeProps<Node<PlaceData>>) {
   return (
     <div
       className={cn(
-        "size-full rounded-xl border-2 border-dashed",
+        "size-full rounded-lg border border-dashed",
         data.place.kind === "remote" ? "border-pink-500/40 bg-pink-500/5" : "border-slate-500/40 bg-slate-500/5"
       )}
     />
@@ -47,4 +47,4 @@ function PlaceBox({ data }: NodeProps<Node<PlaceData>>) {
 }
 
 // "box", not React Flow's built-in "group", which draws its own frame around ours.
-export const frameTypes = { box: GroupBox, lane: LaneFrame, place: PlaceBox, server: ServerFrame }
+export const frameTypes = { box: GroupBox, lane: LaneFrame, place: PlaceFrame, server: ServerFrame }

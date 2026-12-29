@@ -1,4 +1,4 @@
-import type { Outside, Place, Placed } from "@/features/flow/utils/flow.types"
+import type { Outside, Place } from "@/features/flow/utils/flow.types"
 import * as c from "@/types/api"
 
 /** fromRemote is how the source of an external part starts when it is one of the template's remotes. */
@@ -26,53 +26,31 @@ export function placeOf({ kind, remote }: c.GraphNode): Place | undefined {
     : { kind: "external", name: "External" }
 }
 
-/**
- * apart takes what runs elsewhere out of the boxes of graph, and gathers it by place. Workspaces that use the same
- * address have one card for it. A box with nothing left in it goes too.
- */
-export function apart(graph: c.Graph): { graph: c.Graph; outside: Outside[] } {
+/** outsideOf gathers the units of a workspace that run elsewhere by place, the remotes before the external parts. */
+export function outsideOf(nodes: c.GraphNode[]): Outside[] {
   const places = new Map<string, Outside>()
-  const moved = new Map<string, string>()
 
-  for (const group of graph.groups) {
-    for (const node of group.nodes) {
-      const place = placeOf(node)
-      if (!place) {
-        continue
-      }
-
-      const at = `${place.kind}:${place.name}`
-      const id = `${at}#${node.name}#${node.remote?.url ?? ""}`
-      const { units } = places.get(at) ?? { units: [] as Placed[] }
-      moved.set(node.id, id)
-      places.set(at, {
-        id: at,
-        place,
-        units: units.some((u) => u.node.id === id) ? units : [...units, { node: { ...node, id }, group }],
-      })
+  for (const node of nodes) {
+    const place = placeOf(node)
+    if (place) {
+      const id = `${place.kind}:${place.name}`
+      places.set(id, { id, place, units: [...(places.get(id)?.units ?? []), node] })
     }
   }
 
-  const groups = graph.groups
-    .map((g) => ({ ...g, nodes: g.nodes.filter((n) => !moved.has(n.id)) }))
-    .filter((g) => g.nodes.length > 0)
-  const links = graph.links.map((l) => ({ from: l.from, to: moved.get(l.to) ?? l.to }))
-
-  return { graph: { ...graph, groups, links }, outside: [...places.values()] }
+  return [...places.values()].toSorted((a, b) => b.place.kind.localeCompare(a.place.kind))
 }
 
 /** remotesOf are the names of the remotes that each unit links to, by the unit's ID. */
-export function remotesOf(links: c.GraphLink[], outside: Outside[]): Map<string, string[]> {
-  const names = new Map(
-    outside.flatMap((o) => (o.place.kind === "remote" ? o.units.map((u) => [u.node.id, o.place.name] as const) : []))
-  )
+export function remotesOf(graph: c.Graph): Map<string, string[]> {
+  const places = new Map(graph.groups.flatMap((g) => g.nodes.map((n) => [n.id, placeOf(n)])))
   const out = new Map<string, string[]>()
 
-  for (const l of links) {
-    const name = names.get(l.to)
+  for (const l of graph.links) {
+    const place = places.get(l.to)
     const known = out.get(l.from) ?? []
-    if (name !== undefined && !known.includes(name)) {
-      out.set(l.from, [...known, name])
+    if (place?.kind === "remote" && !known.includes(place.name)) {
+      out.set(l.from, [...known, place.name])
     }
   }
 

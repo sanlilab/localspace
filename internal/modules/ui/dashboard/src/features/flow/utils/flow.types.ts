@@ -12,9 +12,9 @@ export interface Place {
   name: string
 }
 
-/** Outside is a place and the units there. */
+/** Outside is a place and the units of one workspace there. */
 export interface Outside {
   id: string
   place: Place
-  units: Placed[]
+  units: c.GraphNode[]
 }
