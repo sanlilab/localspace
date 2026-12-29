@@ -447,6 +447,8 @@ func createNew(i do.Injector, flags *newFlags, yes *bool) func(*cobra.Command, [
 				made, newErr := asking(func() ([]contract.Workspace, error) {
 					return c.NewFromProfile(cmd.Context(), flags.profile, req)
 				}, ask)
+				writeWarnings(cmd.ErrOrStderr(), withoutMatch(req.Match, sourcesOf(made)))
+
 				if newErr != nil || !flags.up {
 					return made, newErr
 				}
@@ -456,6 +458,8 @@ func createNew(i do.Injector, flags *newFlags, yes *bool) func(*cobra.Command, [
 			}
 
 			made, err := asking(func() (contract.Workspace, error) { return c.New(cmd.Context(), req) }, ask)
+			writeWarnings(cmd.ErrOrStderr(), withoutMatch(req.Match, made.Sources))
+
 			if err != nil || !flags.up {
 				return made, err
 			}

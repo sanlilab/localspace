@@ -24,7 +24,7 @@ import (
 const (
 	// unnamed is what a message calls a workspace that is only planned and has no name yet.
 	unnamed = "the new workspace"
-	// originWait is how long a plan waits for the origins of the repositories to tell their branches.
+	// originWait is how long a plan or a list of branches waits for an origin to tell its branches.
 	originWait = 10 * time.Second
 )
 

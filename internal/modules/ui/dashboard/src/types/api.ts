@@ -2055,7 +2055,7 @@ export interface RepoBranches {
    */
   remote?: Remote;
   /**
-   * Branches are the local branches and origin's, by name, without fetching first.
+   * Branches are the local branches and those that origin has now, by name.
    */
   branches: string[];
   /**
@@ -2063,7 +2063,12 @@ export interface RepoBranches {
    */
   default: string;
   /**
-   * Problem says why there is no default, such as a match that finds several branches; empty when there is one.
+   * Matched says that Default is a branch that the match found.
+   */
+  matched: boolean;
+  /**
+   * Problem says why there is no default, such as a match that finds several branches, or that origin did not
+   * answer, so the branches can be old.
    */
   problem?: string;
 }

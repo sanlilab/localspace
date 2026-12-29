@@ -84,7 +84,7 @@ The **Workspace** step has these fields:
 
 - **Template**: the template that the workspace copies. The list shows only the templates without problems.
 - **Name**: the name of the workspace. localspace uses it in URLs and container names. The name starts with a letter or a digit, and it has up to 63 letters, digits, dots, dashes, and underscores.
-- **Match branches**: one word for a feature that spans repositories. Each repository takes its only branch that has the word in its name, and the other repositories stay on the default branch. See [Select branches with a word](/localspace/guides/branches/#select-branches-with-a-word).
+- **Match branches**: one word for a feature that spans repositories. Each repository takes its only branch that has the word in its name, and the other repositories stay on the default branch. The **Services** step names those repositories above the **Sources** table. See [Select branches with a word](/localspace/guides/branches/#select-branches-with-a-word).
 - **Context**: a ticket key or another name that pairs the workspace with the workspaces of related repositories. If the field is empty, the workspace takes the match word. See [Match by development context](/localspace/guides/linked-workspaces/#match-by-development-context).
 
 ### Select the code of the services
@@ -98,7 +98,7 @@ The **Services** table has a row for each service. A search field and a **Repo**
 
 To leave a service out of the workspace, clear its checkbox. If a selected service needs a service that you left out, a message below the table shows it. To select the missing services, click **Add** in the message. To continue without them, click **Next**. The page of the workspace lists the services that you left out under **Not in this workspace**. To add and start one, click its name. See [Create a workspace with some of the services](/localspace/guides/branches/#create-a-workspace-with-some-of-the-services).
 
-The **Sources** table has a row for each repository, with the branch that its services run from. All the services of a repository use the same branch. To change the branch, open the list in the **Branch** column. The list shows the default branch first, then the other branches of the repository that git knows. You can also type the name of another branch, or the path of a checkout to run as it is. A path starts with `/`, `~/`, `./`, or `../`.
+The **Sources** table has a row for each repository, with the branch that its services run from. All the services of a repository use the same branch. To change the branch, open the list in the **Branch** column. The list shows the branch that the repository takes first, then its other branches. The dashboard asks `origin` for them, so the list has the branches that your teammates pushed. If `origin` does not answer, a message says so, and the list shows the branches of the last fetch. You can also type the name of another branch, or the path of a checkout to run as it is. A path starts with `/`, `~/`, `./`, or `../`.
 
 The **External** table has a row for each external part of the template that has sources. The **Reaches** column selects what the part reaches:
 

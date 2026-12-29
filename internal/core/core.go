@@ -92,7 +92,9 @@ type Core struct {
 	reach sync.Map
 	// remoteWait is how long a start waits for a remote that a service depends on.
 	remoteWait time.Duration
-	// originWait is how long a plan waits for the origins of its repositories.
+	// origins asks the origins of repositories for their branches, for the lists that a form shows.
+	origins *source.Origins
+	// originWait is how long a plan or a list of branches waits for an origin.
 	originWait time.Duration
 	// notifier shows a desktop notification; nil shows none, as in a core made for a test.
 	notifier func(ctx context.Context, text string)
@@ -109,7 +111,7 @@ func New(settings *config.Live, home string, store *state.Store, i do.Injector) 
 	// remember.
 	return &Core{
 		settings: settings, home: home, store: store, i: i.RootScope(), free: hostFree, remoteWait: remoteWait,
-		originWait: originWait,
+		originWait: originWait, origins: source.NewOrigins(),
 	}
 }
 
@@ -166,7 +168,7 @@ func (c *Core) TemplateBranches(ctx context.Context, name, match string) ([]cont
 		return nil, err
 	}
 
-	return source.Branches(ctx, t, match)
+	return c.origins.Branches(ctx, t, match, c.originWait)
 }
 
 // findTemplate returns the directory of the template called name, refusing a name found in more than one template
