@@ -1,5 +1,5 @@
 import { MarkerType, type Edge, type Node, type XYPosition } from "@xyflow/react"
-import ELK, { type ElkExtendedEdge, type ElkNode } from "elkjs/lib/elk.bundled.js"
+import type { ElkExtendedEdge, ElkNode } from "elkjs/lib/elk-api.js"
 
 import type { Place, Placed } from "@/features/flow/utils/flow.types"
 import { outsideOf, placeOf, remotesOf } from "@/features/flow/utils/outside.util"
@@ -84,8 +84,6 @@ export interface LinkData extends Record<string, unknown> {
 /** Spec is a node before ELK places it: everything React Flow needs but where it goes. */
 type Spec = Omit<Node, "id" | "position" | "parentId">
 
-const elk = new ELK()
-
 const card = (n: c.GraphNode, scale: number) => ({
   width: unitWidth * scale,
   height: unitHeight * scale,
@@ -108,13 +106,22 @@ const frame = (top: number, pad: number, scale: number) => ({
 })
 const partition = (row: number) => ({ layoutOptions: { "elk.partitioning.partition": String(row) } })
 
+/** Plan is a graph before ELK places it: the boxes and links it gets, and what each of them shows. */
+export interface Plan {
+  graph: c.Graph
+  links: Line[]
+  specs: Map<string, Spec>
+  /** root has only what the places depend on, so a change of a status alone leaves it as it is. */
+  root: ElkNode
+}
+
 /**
- * layout draws the proxy above every group, and each group as a box holding a services lane above a resources lane,
+ * planOf puts the proxy above every group, and makes each group a box that holds a services lane above a resources lane,
  * its resources framed by the server they live on: top to bottom in the order requests travel. What a group uses
- * elsewhere is in its box too, in a lane for each remote and one for the external parts. ELK also routes the links around the cards, so the page draws its routes rather than guessing new ones. scale is the root font size over
- * 16 px, which every card's and header's size follows.
+ * elsewhere is in its box too, in a lane for each remote and one for the external parts. scale is the root font size
+ * over 16 px, which every card's and header's size follows.
  */
-export async function layout(whole: c.Graph, scale = 1): Promise<{ nodes: Node[]; edges: Edge[] }> {
+export function planOf(whole: c.Graph, scale = 1): Plan {
   const graph = direct(whole)
   const specs = new Map<string, Spec>()
   const exposed = graph.links.some((l) => l.from === proxyID)
@@ -141,10 +148,20 @@ export async function layout(whole: c.Graph, scale = 1): Promise<{ nodes: Node[]
       ...(exposed ? [{ id: proxyID, width: proxyWidth * scale, height: unitHeight * scale }] : []),
       ...graph.groups.map((g) => groupOf(g, specs, scale, remotes)),
     ],
-    edges: links.map((l, i) => ({ id: `link-${String(i)}`, sources: [l.from], targets: [l.to] })),
+    edges: links.map((l) => ({ id: linkID(l), sources: [l.from], targets: [l.to] })),
   }
 
-  const placed = await elk.layout(root)
+  return { graph, links, specs, root }
+}
+
+/** linkID names a link by its ends, so its route is found again after others come or go. */
+const linkID = (l: c.GraphLink) => `${l.from}\n${l.to}`
+
+/**
+ * draw is plan at the places that ELK found, with ELK's routes around the cards rather than guessed ones. The places may
+ * be those of the plan before: what they do not have yet is left out.
+ */
+export function draw({ graph, links, specs }: Plan, placed: ElkNode): { nodes: Node[]; edges: Edge[] } {
   const nodes: Node[] = []
   position(placed, undefined, specs, nodes)
 
@@ -278,14 +295,20 @@ function edgesOf(graph: c.Graph, links: Line[], routed: ElkExtendedEdge[]): Edge
   const answers = (id: string) =>
     id === proxyID ? graph.proxy.status === "running" : live(nodes.get(id)?.node.status ?? "")
 
-  return links.map((l, i) => {
-    const section = routed.find((e) => e.id === `link-${String(i)}`)?.sections?.[0]
-    const points = section ? [section.startPoint, ...(section.bendPoints ?? []), section.endPoint] : []
+  const routes = new Map(routed.map((e) => [e.id, e.sections?.[0]]))
+
+  return links.flatMap((l) => {
+    const section = routes.get(linkID(l))
+    if (!section) {
+      return []
+    }
+
+    const points = [section.startPoint, ...(section.bendPoints ?? []), section.endPoint]
     const tone = toneOf(l, nodes.get(l.from)?.group, nodes.get(l.to))
     const arrow = { type: MarkerType.ArrowClosed, color: linkColors[tone], width: 16, height: 16 }
 
     return {
-      id: `link-${String(i)}`,
+      id: linkID(l),
       source: l.from,
       target: l.to,
       type: "routed",

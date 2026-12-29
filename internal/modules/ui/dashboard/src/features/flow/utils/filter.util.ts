@@ -5,14 +5,26 @@ import * as c from "@/types/api"
 
 /** filtered is graph with only what filters let through, and only the links between those. */
 export function filtered(graph: c.Graph, filters: Filters): c.Graph {
+  const running = filters.running === false ? undefined : runningOf(graph)
   const groups = graph.groups
     .flatMap((g) =>
-      chosen(g, filters.workspace ?? []) ? [{ ...g, nodes: g.nodes.filter((n) => shown(n, filters)) }] : []
+      chosen(g, filters.workspace ?? [])
+        ? [{ ...g, nodes: g.nodes.filter((n) => shown(n, filters) && running?.has(n.id) !== false) }]
+        : []
     )
     .filter((g) => g.nodes.length > 0)
   const ids = new Set([c.GraphProxyID, ...groups.flatMap((g) => g.nodes.map((n) => n.id))])
 
   return { ...graph, groups, links: graph.links.filter((l) => ids.has(l.from) && ids.has(l.to)) }
+}
+
+/** runningOf are the units of graph that run here, and what runs elsewhere that one of them uses. */
+function runningOf(graph: c.Graph): Set<string> {
+  const nodes = graph.groups.flatMap((g) => g.nodes)
+  const here = new Set(nodes.flatMap((n) => (!n.remote && live(n.status) ? [n.id] : [])))
+  const used = new Set(graph.links.flatMap((l) => (here.has(l.from) ? [l.to] : [])))
+
+  return new Set([...here, ...nodes.flatMap((n) => (n.remote && used.has(n.id) ? [n.id] : []))])
 }
 
 /** workspacesOf are the names that the workspace filter offers. */
@@ -24,14 +36,10 @@ function chosen(g: c.GraphGroup, workspaces: string[]) {
   return workspaces.length === 0 || workspaces.some((w) => g.name === w || g.users?.includes(w) === true)
 }
 
-function shown(n: c.GraphNode, { running, resources, remotes, external }: Filters) {
-  // A remote without a ready check may well answer, so it counts as running.
-  const answers = live(n.status) || n.status === c.UnitRemote
-
+function shown(n: c.GraphNode, { resources, remotes, external }: Filters) {
   const place = placeOf(n)?.kind
 
   return (
-    (running !== true || answers) &&
     (resources !== false || n.kind !== "resource") &&
     (remotes !== false || place !== "remote") &&
     (external !== false || place !== "external")

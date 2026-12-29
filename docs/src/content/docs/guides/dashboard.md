@@ -290,14 +290,14 @@ To see only what one service or resource uses, and what uses it, click its card.
 
 A dot that moves along an arrow shows that both ends answer. An end answers when it is a running service or proxy, a ready resource, or a remote that answers its check.
 
-To change what the graph shows, click **View** at the top right:
+The panel at the top right changes what the graph shows. To close or open it, click the button above it. The browser keeps that choice, and the choice for **Animation**.
 
-- **Animation** turns the moving dots on or off. This browser keeps the choice.
-- **Only running** leaves out each service and resource that does not answer.
+- **Animation** turns the moving dots on or off.
+- **Only running** is on by default. It leaves out each service and resource that does not run, and what only those use elsewhere. To see everything, turn it off.
 - **Resources**, **Remotes**, and **External** show or hide those cards.
 - The workspace menu draws only the workspaces that you select, with the shared instances that they use.
 
-The number on the button is how many filters are on. The address of the page keeps the filters, so a bookmark or a reload opens the same graph.
+The address of the page keeps the filters, so a bookmark or a reload opens the same graph. If nothing runs, or the page cannot draw the graph, a message says so and offers the next step.
 
 To open the page of a workspace, or of a service or a resource in it, click the arrow button on its box or card.
 
