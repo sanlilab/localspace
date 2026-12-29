@@ -1,6 +1,6 @@
 ---
 title: Template examples
-description: Complete templates to copy for a web app with a database, a monorepo, containers, shared services, remotes, external parts, custom hosts, and branches.
+description: Complete templates to copy for a web app with a database, a database that templates share, a monorepo, containers, shared services, remotes, external parts, custom hosts, and branches.
 ---
 
 This page has complete templates for common systems. Each example is valid, and you can copy it. Change the paths, the names, and the commands to match your code.
@@ -497,6 +497,113 @@ lo up frontend-x
 `lo up frontend-x` starts `api` in `backend-x`, then starts `web`. If `backend-x` does not exist, it starts `api` in `backend-main`. See [connect workspaces of different templates](/localspace/guides/linked-workspaces/).
 
 To create both workspaces with one command, put their services in a [profile](/localspace/guides/profiles/).
+
+## One database for several templates
+
+By default, each workspace gets its own copy of each resource. That is safe, because a change in one workspace never reaches another one. Sometimes the services of two templates must read the same data. You can do this in two ways.
+
+### A database on this machine
+
+Give the database a template of its own, and run it as a service from an image:
+
+```yaml title="~/.localspace/templates/databases/localspace.yaml"
+services:
+  postgres:
+    image: postgres:17
+    port: 5432
+    env:
+      POSTGRES_PASSWORD: dev
+      POSTGRES_DB: shop
+    mounts:
+      postgres-data: /var/lib/postgresql/data
+    attrs:
+      user: postgres
+      password: dev
+      database: shop
+
+resources:
+  postgres-data:
+    kind: volume
+```
+
+Write the external part once, in a file that both templates include:
+
+```yaml title="~/.localspace/templates/_shared/shop-db.yaml"
+external:
+  shop-db:
+    from:
+      - workspace: { template: databases, context: shared }
+    service: postgres
+    start: true
+```
+
+```yaml title="~/.localspace/templates/shopping/localspace.yaml"
+include: [../_shared/shop-db.yaml]
+
+defaults:
+  ref: main
+
+repos:
+  orders: ~/code/orders
+
+services:
+  orders:
+    repo: orders
+    port: 8080
+    env:
+      DATABASE_URL: postgres://${shop-db.user}:${shop-db.password}@${shop-db.host}:${shop-db.port}/${shop-db.database}
+```
+
+```yaml title="~/.localspace/templates/backend/localspace.yaml"
+include: [../_shared/shop-db.yaml]
+
+defaults:
+  ref: main
+
+repos:
+  booking: ~/code/booking
+
+services:
+  booking:
+    repo: booking
+    port: 8080
+    env:
+      DATABASE_URL: postgres://${shop-db.user}:${shop-db.password}@${shop-db.host}:${shop-db.port}/${shop-db.database}
+```
+
+```sh
+lo new databases --template databases --context shared
+lo new shop-a --template shopping
+lo new api-a --template backend
+lo up shop-a
+lo up api-a
+```
+
+`orders` and `booking` get the same `DATABASE_URL`. `lo up` starts `postgres` in the workspace `databases` when it does not run. The part finds that workspace by its [context](/localspace/guides/linked-workspaces/#match-by-development-context), so you create it once and every later workspace uses it.
+
+`postgres` is a service here, not a resource, because an external part reaches only a service. A `seed` and the commands for `postgres` resources do not work for it. Its data stays in the volume `postgres-data`.
+
+### A database on a remote
+
+If the database runs on staging, list it as a resource with the same remote in both templates:
+
+```yaml title="localspace.yaml"
+resources:
+  customer-db:
+    kind: postgres
+    default: staging
+    remotes:
+      staging:
+        url: ${secret:customer-db/staging_url}
+```
+
+Each workspace of both templates then uses that database. See [a database on a remote](#a-database-on-a-remote).
+
+:::caution
+In both ways, all the workspaces read and write the same data. A migration in one workspace changes the tables for all of them.
+:::
+
+A server is not a database. With [`database` isolation](/localspace/guides/resources/#select-the-isolation), the workspaces share one server, but each has a database of its own.
 
 ## Custom host names
 
