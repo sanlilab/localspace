@@ -2,6 +2,7 @@ package core
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -291,7 +292,7 @@ func (c *Core) settleRestarting(ctx context.Context, row db.Workspace) {
 }
 
 // runUnits starts resources, then services in dependency order; a service whose depends_on names one that failed
-// does not start. A remote is never started: a service that depends on one waits for its ready check, and does not
+// does not start. One that runs already keeps running, whatever became of what it needs. A remote is never started: a service that depends on one waits for its ready check, and does not
 // start when the remote does not answer.
 func (c *Core) runUnits(ctx context.Context, ru *run, services, resources []string) {
 	for _, name := range resources {
@@ -299,6 +300,10 @@ func (c *Core) runUnits(ctx context.Context, ru *run, services, resources []stri
 	}
 
 	for _, name := range order(ru.l.t, services) {
+		if c.keepsRunning(ctx, ru, name) {
+			continue
+		}
+
 		deps := ru.l.t.Services[name].DependsOn
 		if i := slices.IndexFunc(deps, func(d string) bool { return slices.Contains(ru.failed, d) }); i >= 0 {
 			c.fail(ctx, ru, name, false, fmt.Errorf("%s depends on %s, which did not start", name, deps[i]))
@@ -320,6 +325,31 @@ func (c *Core) runUnits(ctx context.Context, ru *run, services, resources []stri
 
 		c.startService(ctx, ru, name)
 	}
+}
+
+// keepsRunning reports whether service name of ru runs already, so that a start leaves it as it is. It warns when the
+// service could not start now, because its env refers to something that has no value or a part it uses does not answer.
+func (c *Core) keepsRunning(ctx context.Context, ru *run, name string) bool {
+	u := ru.l.units[name]
+	if u.Status != contract.UnitRunning || !c.unitRuns(ctx, ru.l.row, u) {
+		return false
+	}
+
+	_, _, err := c.describe(ctx, ru, name, ru.flags[name])
+	for _, part := range partsRead(ru.l.t, []string{name}) {
+		err = cmp.Or(err, linkedReady(ru.l.remotes[part]))
+	}
+
+	if err != nil {
+		ru.warnings = append(ru.warnings, keptWarning(name, err))
+	}
+
+	return true
+}
+
+// keptWarning says that a service that runs stays as it is, because it could not start now.
+func keptWarning(name string, why error) string {
+	return fmt.Sprintf("%s keeps running with its earlier values: %v", name, why)
 }
 
 // ownServices are the services among names, or all when names is nil, that l runs itself rather than shares.

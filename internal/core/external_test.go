@@ -17,12 +17,22 @@ import (
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core"
 	"github.com/sanlilab/localspace/internal/core/state"
+	"github.com/sanlilab/localspace/internal/core/state/db"
 )
 
 // linkedCore is a core with two templates: backend runs api, frontend runs web, which reaches api of a backend
 // workspace through the external part api, whose sources frontendExternal gives. Both repositories have the branch
 // feature-x.
 func linkedCore(t *testing.T, frontendExternal string) *core.Core {
+	t.Helper()
+
+	c, _ := linkedCoreAt(t, frontendExternal)
+
+	return c
+}
+
+// linkedCoreAt is [linkedCore] that also returns the state of the core.
+func linkedCoreAt(t *testing.T, frontendExternal string) (*core.Core, *state.Store) {
 	t.Helper()
 
 	root := t.TempDir()
@@ -79,7 +89,7 @@ services:
 
 	t.Cleanup(func() { _ = store.Shutdown(context.WithoutCancel(t.Context())) })
 
-	return core.New(config.Fixed(config.Settings{Templates: []string{dir}}), home, store, i)
+	return core.New(config.Fixed(config.Settings{Templates: []string{dir}}), home, store, i), store
 }
 
 func mustNew(t *testing.T, c *core.Core, name, tmpl string, picks map[string]string) {
@@ -300,5 +310,92 @@ func mustNewIn(t *testing.T, c *core.Core, r contract.NewRequest) {
 
 	if _, err := c.New(t.Context(), r); err != nil {
 		t.Fatal(err)
+	}
+}
+
+const backendOfContext = `
+    from: [{workspace: {template: backend, context: same}}]
+    service: api
+`
+
+// pairedCore has shop-a, whose web runs and reaches api of api-a, the one backend in its context.
+func pairedCore(t *testing.T) (*core.Core, *state.Store) {
+	t.Helper()
+
+	c, store := linkedCoreAt(t, backendOfContext)
+	mustNewIn(t, c, contract.NewRequest{Name: "api-a", Template: "backend", Context: "ABC-123"})
+	mustNewIn(t, c, contract.NewRequest{Name: "shop-a", Template: "frontend", Context: "ABC-123"})
+
+	for _, name := range []string{"api-a", "shop-a"} {
+		if res, err := c.Up(t.Context(), contract.UpRequest{Name: name}); err != nil || len(res.Failed) > 0 {
+			t.Fatalf("up %s: %+v, %v", name, res, err)
+		}
+	}
+
+	return c, store
+}
+
+func TestAServiceKeepsRunningWhenItsPartBecomesAmbiguous(t *testing.T) {
+	t.Parallel()
+
+	c, _ := pairedCore(t)
+	mustNewIn(t, c, contract.NewRequest{Name: "api-b", Template: "backend", Context: "ABC-123"})
+
+	res, err := c.Up(t.Context(), contract.UpRequest{Name: "shop-a"})
+	if err != nil || len(res.Failed) > 0 || res.Workspace.Status != contract.StatusUp {
+		t.Fatalf("shop-a is %s, failed %q, %v", res.Workspace.Status, res.Failed, err)
+	}
+
+	if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "web keeps running") ||
+		!strings.Contains(res.Warnings[0], "api-a, api-b") {
+		t.Errorf("warnings %q, want one that names both backends", res.Warnings)
+	}
+
+	if web := service(t, c, "shop-a", "web"); web.Status != contract.UnitRunning {
+		t.Errorf("web is %s", web.Status)
+	}
+
+	wantInUse(t, c, "api-a")
+
+	// One that does not run cannot choose between the two, so it fails as before.
+	if _, err = c.Down(t.Context(), "shop-a", nil, false); err != nil {
+		t.Fatal(err)
+	}
+
+	if res, err = c.Up(t.Context(), contract.UpRequest{Name: "shop-a"}); err != nil || len(res.Failed) != 1 {
+		t.Errorf("failed %q, %v, want web", res.Failed, err)
+	}
+}
+
+func TestAFailedServiceWhoseProcessRunsStillUsesTheBackend(t *testing.T) {
+	t.Parallel()
+
+	c, store := pairedCore(t)
+
+	row, err := store.Q().GetWorkspaceByName(t.Context(), "shop-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err = store.Q().SetUnitStatus(t.Context(), db.SetUnitStatusParams{
+		Status: contract.UnitFailed, Owner: row.ID, Name: "web",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	wantInUse(t, c, "api-a")
+}
+
+// wantInUse checks that workspace name neither stops nor goes without force, because shop-a uses it.
+func wantInUse(t *testing.T, c *core.Core, name string) {
+	t.Helper()
+
+	_, down := c.Down(t.Context(), name, nil, false)
+	_, remove := c.Remove(t.Context(), name, false)
+
+	for _, err := range []error{down, remove} {
+		if err == nil || !strings.Contains(err.Error(), "shop-a/web reads api") {
+			t.Errorf("error %v, want one that names shop-a", err)
+		}
 	}
 }

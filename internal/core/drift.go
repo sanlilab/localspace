@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -291,7 +290,7 @@ func (c *Core) changedServices(ctx context.Context, l *loaded, ws contract.Works
 		}
 
 		if _, _, err := c.describe(ctx, &run{l: l, paths: map[string]string{}}, s.Name, nil); err != nil {
-			warnings = append(warnings, fmt.Sprintf("%s keeps running with its earlier values: %v", s.Name, err))
+			warnings = append(warnings, keptWarning(s.Name, err))
 
 			continue
 		}
