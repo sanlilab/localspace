@@ -91,8 +91,8 @@ type guideArg struct {
 	Topic guideTopic `json:"topic,omitempty" jsonschema:"template: how to write a template; omit it for how to use localspace"`
 }
 
-type newArg struct {
-	Name     string            `json:"name"               jsonschema:"the new workspace's name"`
+// planArg describes a new workspace.
+type planArg struct {
 	Template string            `json:"template"           jsonschema:"the template it comes from"`
 	Services []string          `json:"services,omitempty" jsonschema:"only these services of the template and their repositories; all when empty; up adds another one later"`
 	Deps     contract.Deps     `json:"deps,omitempty"     jsonschema:"for services that the selected ones need: with adds them, without goes on without them; omit it to be told which they are"`
@@ -105,6 +105,19 @@ type newArg struct {
 	Share     []string                      `json:"share,omitempty"     jsonschema:"services that use a shared instance"`
 	Own       []string                      `json:"own,omitempty"       jsonschema:"services that the template shares but this workspace runs itself"`
 	Isolation map[string]contract.Isolation `json:"isolation,omitempty" jsonschema:"per resource: instance (its own server) or database (its own database on a shared server)"`
+}
+
+type newArg struct {
+	planArg
+
+	Name string `json:"name" jsonschema:"the new workspace's name"`
+}
+
+func (a planArg) request(name string) contract.NewRequest {
+	return contract.NewRequest{
+		Name: name, Template: a.Template, Picks: a.Picks, Attrs: a.Attrs, Match: a.Match, Context: a.Context,
+		Env: a.Env, Services: a.Services, Deps: a.Deps, Share: a.Share, Own: a.Own, Isolation: a.Isolation,
+	}
 }
 
 type setArg struct {
@@ -157,6 +170,11 @@ type snapshotArg struct {
 	Resources []string `json:"resources,omitempty" jsonschema:"only these resources; all when empty"`
 }
 
+const newPlanDescription = "What new_workspace and up would need and do with the same arguments, changing nothing: the repositories to " +
+	"clone, the services and resources that would start or run elsewhere, and the programs, secret paths " +
+	"and variables they need, each ok or missing. ready says whether problems is empty. Show problems to the " +
+	"user before new_workspace."
+
 // builtins are lo's own tools: what the agent skill (`lo skill`) does with the CLI. Reads that return the same kind of
 // answer share a tool; a read never shares one with a change, so a client can let reads through unasked.
 func builtins(i do.Injector) []contract.Tool {
@@ -174,6 +192,7 @@ func builtins(i do.Injector) []contract.Tool {
 			"The guide to localspace for agents, in Markdown: read it before you use localspace, and the template "+
 				"topic before you write a template.",
 			readGuide),
+		tool(i, "new_workspace_plan", contract.ToolReads, newPlanDescription, newWorkspacePlan),
 		tool(i, "new_workspace", contract.ToolChanges,
 			"Create a workspace from a template, with a branch or checkout per service, or a remote for a service or "+
 				"resource that runs elsewhere; starts nothing (call up).",
@@ -393,13 +412,13 @@ func readGuide(_ context.Context, _ contract.Core, a guideArg) (markdown, error)
 }
 
 func newWorkspace(ctx context.Context, c contract.Core, a newArg) (contract.Workspace, error) {
-	ws, err := c.New(ctx, contract.NewRequest{
-		Name: a.Name, Template: a.Template, Picks: a.Picks, Attrs: a.Attrs, Match: a.Match, Context: a.Context,
-		Env: a.Env, Services: a.Services, Deps: a.Deps,
-		Share: a.Share, Own: a.Own, Isolation: a.Isolation,
-	})
+	ws, err := c.New(ctx, a.request(a.Name))
 
 	return ws, askUserDeps(askUserDomains(err))
+}
+
+func newWorkspacePlan(ctx context.Context, c contract.Core, a planArg) (contract.Plan, error) {
+	return c.Plan(ctx, a.request(""))
 }
 
 func up(ctx context.Context, c contract.Core, a upArg) (contract.UpResult, error) {

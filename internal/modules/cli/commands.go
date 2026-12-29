@@ -138,7 +138,7 @@ func secretCommand(i do.Injector) *cobra.Command {
 				return nil
 			},
 		),
-	})
+	}, secretCheckCommand(i))
 
 	return parent
 }
@@ -293,86 +293,125 @@ func writeTemplateReport(w io.Writer, r contract.TemplateReport) error {
 	return nil
 }
 
-func newCommand(i do.Injector) *cobra.Command {
-	var (
-		req       contract.NewRequest
-		isolation []string
-		env       []string
-		attrs     []string
-		yes       bool
-		deps      depsFlags
-	)
+// newFlags are the flags and pairs that describe a new workspace.
+type newFlags struct {
+	req                   contract.NewRequest
+	isolation, env, attrs []string
+	deps                  depsFlags
+}
 
-	cmd := &cobra.Command{
-		Use: "new <workspace> --template <template> " +
-			"[service=ref|repo=ref|service=<path>|service=remote:<name>|service=<url>|part=workspace:<name> ...]",
-		Short:             "Resolve a workspace's sources and resources and record it",
-		Args:              cobra.MinimumNArgs(1),
-		ValidArgsFunction: cobra.NoFileCompletions,
-		RunE: kernel.Handle(
-			withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (contract.Workspace, error) {
-				req.Name = args[0]
+// newPairs is how the usage of a command writes the pairs of [newFlags].
+const newPairs = "[service=ref|repo=ref|service=<path>|service=remote:<name>|service=<url>|part=workspace:<name> ...]"
 
-				var err error
-				if req.Picks, err = parsePairs(args[1:], "service=ref"); err != nil {
-					return contract.Workspace{}, err
-				}
+func (f *newFlags) register(cmd *cobra.Command, i do.Injector) {
+	cmd.Flags().StringVar(&f.req.Template, "template", "", "the template the workspace copies")
+	_ = cmd.RegisterFlagCompletionFunc("template", completeTemplates(i))
+	cmd.Flags().StringSliceVar(&f.req.Services, "service", nil,
+		"get only these `service`s of the template and their repos, repeatable (lo up --service adds another one later)")
+	f.deps.register(cmd)
+	cmd.Flags().StringVar(&f.req.Match, "match", "",
+		"take the one branch of each repo that has this `word` in its name, and use the word as the context")
+	cmd.Flags().StringVar(&f.req.Context, "context", "",
+		"the development `name` of the workspace, such as a ticket key, for external sources that match a context")
+	cmd.Flags().StringArrayVar(&f.isolation, "isolation", nil, "resource=instance|database, repeatable")
+	cmd.Flags().StringSliceVar(&f.req.Share, "share", nil, "services that use a shared instance")
+	cmd.Flags().StringSliceVar(&f.req.Own, "own", nil,
+		"services that the template shares but this workspace runs itself")
+	cmd.Flags().StringArrayVar(&f.env, "env", nil, "service.KEY=value that replaces the template's value, repeatable")
+	cmd.Flags().StringArrayVar(&f.attrs, "attr", nil,
+		"unit.attribute=value for the remote of a service or resource, repeatable")
+	_ = cmd.MarkFlagRequired("template")
+}
 
-				if req.Isolation, err = parseIsolation(isolation); err != nil {
-					return contract.Workspace{}, err
-				}
+// request is the request that the flags and pairs, the arguments service=ref, make.
+func (f *newFlags) request(pairs []string) (contract.NewRequest, error) {
+	req := f.req
 
-				if req.Env, err = parseDotted(env, "--env", "service.KEY=value"); err != nil {
-					return contract.Workspace{}, err
-				}
-
-				if req.Attrs, err = parseDotted(attrs, "--attr", "unit.attribute=value"); err != nil {
-					return contract.Workspace{}, err
-				}
-
-				req.AllowDomains = yes
-
-				if req.Deps, err = deps.choice(); err != nil {
-					return contract.Workspace{}, err
-				}
-
-				ws, err := c.New(cmd.Context(), req)
-
-				// Each answer lifts one refusal, so the loop ends after at most two.
-				for err != nil {
-					if err = lift(cmd, err, &req.AllowDomains, &req.Deps); err != nil {
-						return ws, err
-					}
-
-					ws, err = c.New(cmd.Context(), req)
-				}
-
-				return ws, nil
-			}),
-			writeWorkspace,
-		),
+	var err error
+	if req.Picks, err = parsePairs(pairs, "service=ref"); err != nil {
+		return req, err
 	}
 
-	cmd.Flags().StringVar(&req.Template, "template", "", "the template the workspace copies")
-	_ = cmd.RegisterFlagCompletionFunc("template", completeTemplates(i))
-	cmd.Flags().StringSliceVar(&req.Services, "service", nil,
-		"get only these `service`s of the template and their repos, repeatable (lo up --service adds another one later)")
-	deps.register(cmd)
-	cmd.Flags().StringVar(&req.Match, "match", "",
-		"take the one branch of each repo that has this `word` in its name, and use the word as the context")
-	cmd.Flags().StringVar(&req.Context, "context", "",
-		"the development `name` of the workspace, such as a ticket key, for external sources that match a context")
-	cmd.Flags().StringArrayVar(&isolation, "isolation", nil, "resource=instance|database, repeatable")
-	cmd.Flags().StringSliceVar(&req.Share, "share", nil, "services that use a shared instance")
-	cmd.Flags().StringSliceVar(&req.Own, "own", nil, "services that the template shares but this workspace runs itself")
-	cmd.Flags().StringArrayVar(&env, "env", nil, "service.KEY=value that replaces the template's value, repeatable")
-	cmd.Flags().StringArrayVar(&attrs, "attr", nil,
-		"unit.attribute=value for the remote of a service or resource, repeatable")
+	if req.Isolation, err = parseIsolation(f.isolation); err != nil {
+		return req, err
+	}
+
+	if req.Env, err = parseDotted(f.env, "--env", "service.KEY=value"); err != nil {
+		return req, err
+	}
+
+	if req.Attrs, err = parseDotted(f.attrs, "--attr", "unit.attribute=value"); err != nil {
+		return req, err
+	}
+
+	req.Deps, err = f.deps.choice()
+
+	return req, err
+}
+
+func newCommand(i do.Injector) *cobra.Command {
+	var (
+		flags       newFlags
+		yes, dryRun bool
+	)
+
+	create, plan := createNew(i, &flags, &yes), planNew(i, &flags, &yes)
+
+	cmd := &cobra.Command{
+		Use:   "new <workspace> --template <template> " + newPairs,
+		Short: "Resolve a workspace's sources and resources and record it",
+		Long: "Resolve a workspace's sources and resources and record it. With --dry-run, show what lo new and lo up would " +
+			"do with the same flags, and create nothing: the repos to clone, the services and resources that start or " +
+			"run on a remote, and the programs, secrets and variables that they need. Show what is missing on this " +
+			"machine. A dry run does not need the name of the workspace. It does not clone, fetch or start anything. " +
+			"It asks each origin for its branches. It prints the paths of secrets and never their values. In its " +
+			"JSON, ready is true when there is no problem.",
+		Args:              newArgs(&dryRun),
+		ValidArgsFunction: cobra.NoFileCompletions,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if dryRun {
+				return plan(cmd, args)
+			}
+
+			return create(cmd, args)
+		},
+	}
+
+	flags.register(cmd, i)
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false,
 		"add the domains of the template that this machine does not answer, with no prompt")
-	_ = cmd.MarkFlagRequired("template")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false,
+		"show what the workspace needs, what is missing and what would start, and create nothing")
 
 	return cmd
+}
+
+// createNew is `lo new` without --dry-run.
+func createNew(i do.Injector, flags *newFlags, yes *bool) func(*cobra.Command, []string) error {
+	return kernel.Handle(
+		withCore(i, func(cmd *cobra.Command, c contract.Core, args []string) (contract.Workspace, error) {
+			req, err := flags.request(args[1:])
+			if err != nil {
+				return contract.Workspace{}, err
+			}
+
+			req.Name, req.AllowDomains = args[0], *yes
+
+			ws, err := c.New(cmd.Context(), req)
+
+			// Each answer lifts one refusal, so the loop ends after at most two.
+			for err != nil {
+				if err = lift(cmd, err, &req.AllowDomains, &req.Deps); err != nil {
+					return ws, err
+				}
+
+				ws, err = c.New(cmd.Context(), req)
+			}
+
+			return ws, nil
+		}),
+		writeWorkspace,
+	)
 }
 
 func lsCommand(i do.Injector) *cobra.Command {

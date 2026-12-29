@@ -674,8 +674,16 @@ func (c *Core) remoteUnit(
 	return out
 }
 
+// noProbeKey marks a context in which every remote counts as one that answers, for a caller that asks what a start
+// reads and not whether it would work now.
+type noProbeKey struct{}
+
 // reachable asks the ready check of remote u, or repeats the answer it gave not long ago.
 func (c *Core) reachable(ctx context.Context, row db.Workspace, unit string, u remoteUse, fresh bool) error {
+	if ctx.Value(noProbeKey{}) != nil {
+		return nil
+	}
+
 	key, check := row.ID+"/"+unit, u.name+"\x00"+u.url+"\x00"+u.ready
 
 	if v, ok := c.reach.Load(key); ok && !fresh {

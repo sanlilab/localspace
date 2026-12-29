@@ -7,7 +7,7 @@ sidebar:
 
 <!-- Generated from lo's commands by `make docs-cli`. Change the command, not this file. -->
 
-Resolve a workspace's sources and resources and record it.
+Resolve a workspace's sources and resources and record it. With --dry-run, show what lo new and lo up would do with the same flags, and create nothing: the repos to clone, the services and resources that start or run on a remote, and the programs, secrets and variables that they need. Show what is missing on this machine. A dry run does not need the name of the workspace. It does not clone, fetch or start anything. It asks each origin for its branches. It prints the paths of secrets and never their values. In its JSON, ready is true when there is no problem.
 
 ## Usage
 
@@ -21,6 +21,7 @@ lo new <workspace> --template <template> [service=ref|repo=ref|service=<path>|se
 | --- | --- |
 | `--attr strings` | unit.attribute=value for the remote of a service or resource, repeatable. |
 | `--context name` | The development name of the workspace, such as a ticket key, for external sources that match a context. |
+| `--dry-run` | Show what the workspace needs, what is missing and what would start, and create nothing. |
 | `--env strings` | service.KEY=value that replaces the template's value, repeatable. |
 | `--isolation strings` | resource=instance\|database, repeatable. |
 | `--match word` | Take the one branch of each repo that has this word in its name, and use the word as the context. |

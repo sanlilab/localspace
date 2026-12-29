@@ -14,17 +14,7 @@ import (
 // the machine does not answer yet is added with the template recorded when allow is set; otherwise nothing is
 // added and the refusal is a [contract.DomainsError], for the person who owns the machine to answer.
 func (c *Core) approveDomains(templateName string, t template.Template, allow bool) error {
-	set, dns := c.proxySettings(), c.dnsSettings()
-
-	var missing []string
-
-	for _, d := range t.Domains {
-		covered := config.Covers(dns.Names(), d) || (set.NeedsDNS() && config.Under(d, set.Domain))
-		if !covered && !slices.Contains(missing, d) {
-			missing = append(missing, d)
-		}
-	}
-
+	missing := c.missingDomains(t)
 	if len(missing) == 0 {
 		return nil
 	}
@@ -37,11 +27,28 @@ func (c *Core) approveDomains(templateName string, t template.Template, allow bo
 		)
 	}
 
+	dns := c.dnsSettings()
 	for _, d := range missing {
 		dns.Domains = append(dns.Domains, config.DNSDomain{Name: d, Template: templateName})
 	}
 
 	return c.saveDNS(dns)
+}
+
+// missingDomains are the domains of t that this machine does not answer.
+func (c *Core) missingDomains(t template.Template) []string {
+	set, dns := c.proxySettings(), c.dnsSettings()
+
+	var missing []string
+
+	for _, d := range t.Domains {
+		covered := config.Covers(dns.Names(), d) || (set.NeedsDNS() && config.Under(d, set.Domain))
+		if !covered && !slices.Contains(missing, d) {
+			missing = append(missing, d)
+		}
+	}
+
+	return missing
 }
 
 // saveDNS validates and saves the domains the DNS server answers, and uses them from now on.

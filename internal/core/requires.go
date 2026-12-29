@@ -57,8 +57,9 @@ func idle(l *loaded, names []string) []string {
 	})
 }
 
-// checkRestart checks what the services that a restart of services starts again need.
-func (c *Core) checkRestart(ctx context.Context, row db.Workspace, services []string) error {
+// checkRestart checks what the services that a restart of services starts again need: also those that they depend
+// on, unless only is set.
+func (c *Core) checkRestart(ctx context.Context, row db.Workspace, services []string, only bool) error {
 	l, err := c.load(ctx, row)
 	if err != nil {
 		return err
@@ -72,6 +73,10 @@ func (c *Core) checkRestart(ctx context.Context, row db.Workspace, services []st
 	names, _, err := selection(l.t, services)
 	if err != nil {
 		return err
+	}
+
+	if only {
+		names = services
 	}
 
 	return c.checkRequires(ctx, l, ownServices(l, names))

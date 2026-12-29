@@ -181,6 +181,12 @@ type VolumeSizer interface {
 	VolumeSizes(ctx context.Context, endpoint string) (map[string]int64, error)
 }
 
+// Pinger is an engine that can tell whether it answers. It is optional: an engine that is not one always does.
+type Pinger interface {
+	// Ping returns why the engine at endpoint cannot run units now, or nil.
+	Ping(ctx context.Context, endpoint string) error
+}
+
 // Limiter is an engine that tells how it holds units to their limits. An engine that is not one holds them to none.
 type Limiter interface {
 	// Limits is what the engine does with the limits of units that run as kind.

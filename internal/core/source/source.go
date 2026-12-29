@@ -63,6 +63,38 @@ func Resolve(
 	return sources, nil
 }
 
+// Chosen are the sources that [Resolve] would choose without a match, as far as picks and t alone tell: the ref of
+// each repository, which is empty when neither gives one. It looks for no ref, and asks no origin.
+func Chosen(
+	ctx context.Context,
+	t template.Template,
+	packages []string,
+	picks map[string]string,
+) ([]contract.Source, error) {
+	services := servicesByRepo(t, packages)
+
+	explicit, err := pickedRefs(t, picks)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]contract.Source, 0, len(services))
+
+	for _, repo := range slices.Sorted(maps.Keys(services)) {
+		s := contract.Source{Repo: repo, Ref: cmp.Or(explicit[repo], t.Repos[repo].Ref, t.Defaults.Ref)}
+
+		if isPath(explicit[repo]) {
+			if s, err = checkoutAt(ctx, repo, config.ExpandHome(explicit[repo])); err != nil {
+				return nil, err
+			}
+		}
+
+		out = append(out, s)
+	}
+
+	return out, nil
+}
+
 // servicesByRepo groups the services that run code from a repo, with no service for one of packages that none runs
 // from; image services have no source.
 func servicesByRepo(t template.Template, packages []string) map[string][]string {
@@ -117,6 +149,8 @@ type resolver struct {
 	repos   map[string]template.Repo
 	match   string
 	matcher *regexp.Regexp
+	// heads are the branches of origin as origin tells them, when it was asked; nil reads them as last fetched.
+	heads []string
 }
 
 // newResolver picks refs for t's repositories: the branch that matches match, when one does, else the default.
@@ -155,6 +189,16 @@ func (r resolver) resolve(ctx context.Context, repo, dir, explicit string) (cont
 		}
 	}
 
+	return r.locate(ctx, g, repo, explicit, hasOrigin)
+}
+
+// locate chooses the ref of repo and finds it in g, as g is.
+func (r resolver) locate(
+	ctx context.Context,
+	g repoGit,
+	repo, explicit string,
+	hasOrigin bool,
+) (contract.Source, error) {
 	ref, chosenBy, err := r.choose(ctx, g, repo, explicit, hasOrigin)
 	if err != nil {
 		return contract.Source{}, err
@@ -177,25 +221,29 @@ func (r resolver) choose(
 	repo, explicit string,
 	hasOrigin bool,
 ) (string, contract.ChosenBy, error) {
-	if explicit != "" {
-		return explicit, contract.ChosenExplicitly, nil
-	}
+	var found []string
 
-	if r.matcher != nil {
-		found, err := r.matching(ctx, g, hasOrigin)
-		if err != nil {
+	if explicit == "" && r.matcher != nil {
+		var err error
+		if found, err = r.matching(ctx, g, hasOrigin); err != nil {
 			return "", "", fmt.Errorf("repo %s: %w", repo, err)
 		}
+	}
 
-		switch len(found) {
-		case 0:
-		case 1:
-			return found[0], contract.ChosenByMatch, nil
-		default:
-			return "", "", contract.Errorf(contract.Conflict,
-				"repo %s: --match %s finds %s; choose one with %s=<branch>",
-				repo, r.match, strings.Join(found, ", "), repo)
-		}
+	return r.pick(repo, explicit, found)
+}
+
+// pick is [resolver.choose] once the branches that match are found.
+func (r resolver) pick(repo, explicit string, found []string) (string, contract.ChosenBy, error) {
+	switch {
+	case explicit != "":
+		return explicit, contract.ChosenExplicitly, nil
+	case len(found) == 1:
+		return found[0], contract.ChosenByMatch, nil
+	case len(found) > 1:
+		return "", "", contract.Errorf(contract.Conflict,
+			"repo %s: --match %s finds %s; choose one with %s=<branch>",
+			repo, r.match, strings.Join(found, ", "), repo)
 	}
 
 	ref := cmp.Or(r.repos[repo].Ref, r.defaultRef)
@@ -216,6 +264,10 @@ func (r resolver) matching(ctx context.Context, g repoGit, hasOrigin bool) ([]st
 
 	if found := r.filter(local); len(found) > 0 || !hasOrigin {
 		return found, nil
+	}
+
+	if r.heads != nil {
+		return r.filter(r.heads), nil
 	}
 
 	remote, err := g.lines(ctx, "for-each-ref", "--format=%(refname:lstrip=3)", "refs/remotes/"+origin)

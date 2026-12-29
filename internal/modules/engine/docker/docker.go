@@ -78,6 +78,13 @@ func (e Engine) Endpoint(ctx context.Context) (string, error) {
 	return e.run(ctx, "", nil, nil, "context", "show")
 }
 
+// Ping implements [contract.Pinger].
+func (e Engine) Ping(ctx context.Context, endpoint string) error {
+	_, err := e.run(ctx, endpoint, nil, nil, "version", "--format", "{{.Server.Version}}")
+
+	return err
+}
+
 // HostAlias implements [contract.Engine].
 func (Engine) HostAlias() string { return hostAlias }
 

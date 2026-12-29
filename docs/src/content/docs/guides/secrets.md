@@ -62,6 +62,31 @@ The default store is a directory of files. Each secret is one file in the `secre
 - `lo doctor` reports a `secrets` directory that has a different mode. To correct the mode, run `chmod 700` on the directory.
 - The files are not encrypted. Do not copy the directory to a place that other users can read.
 
+## Find the missing secrets
+
+To see which secrets a template needs and which ones are not in the store, run `lo secret check`:
+
+```sh
+lo secret check --template shop --service booking
+```
+
+```text
+SECRET          SERVICES  STATUS
+maps/key        booking   ok
+stripe/key      payment   missing
+stripe/webhook  payment   missing
+```
+
+- Without `--service`, the command checks all the services of the template. With `--service`, it also checks the services that the selected ones need. To leave those out, add `--no-deps`.
+- A service on a remote needs other secrets than one that runs on your machine. To check the secrets for a remote, name it as you do for `lo new`, for example `payment=remote:staging`.
+- Without `--template`, the command checks the `.localspace.yaml` of the repository that you are in.
+
+The status is `unknown` if the store fails. The command exits with 0 only if the store has every secret, so you can use it in a script. The output never shows a value.
+
+To check everything else that a workspace needs too, such as programs and repositories, use `lo new --dry-run`. See [Check a template before you use it](/localspace/guides/templates/#check-a-template-before-you-use-it).
+
+A running service keeps the value of a secret that it started with. After you change a secret, run `lo restart <workspace> --changed` to restart the services that read it. See [Restart only what changed](/localspace/guides/debug/#restart-only-what-changed).
+
 ## Masked values
 
 localspace masks secrets in its output. A variable is secret if its value in the template contains a `${secret:...}` reference.
@@ -102,5 +127,5 @@ A plugin store can be read-only, in which case `lo secret set` fails.
 
 - [Write a template](/localspace/guides/templates/) shows the other references in `env`.
 - [References](/localspace/reference/references/) lists each `${...}` form.
-- [`lo secret set`](/localspace/reference/cli/lo-secret-set/), [`lo secret ls`](/localspace/reference/cli/lo-secret-ls/), and [`lo env`](/localspace/reference/cli/lo-env/) list all the flags.
+- [`lo secret set`](/localspace/reference/cli/lo-secret-set/), [`lo secret ls`](/localspace/reference/cli/lo-secret-ls/), [`lo secret check`](/localspace/reference/cli/lo-secret-check/), and [`lo env`](/localspace/reference/cli/lo-env/) list all the flags.
 - [Machine settings](/localspace/reference/config/) describes the `secrets:` setting.

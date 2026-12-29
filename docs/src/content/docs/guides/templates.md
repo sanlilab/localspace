@@ -98,7 +98,15 @@ To list the templates in all the directories, run `lo template ls`. For each tem
 
    The command starts nothing. It prints each problem as `file:line:column: message`, which is the form that editors use to jump to the line. If the template has no problems, the command reports that the template is valid.
 
-7. Create a workspace from the template:
+7. See what a workspace needs on this machine:
+
+   ```sh
+   lo new --template shop --dry-run
+   ```
+
+   The command changes nothing. See [Check a template before you use it](#check-a-template-before-you-use-it).
+
+8. Create a workspace from the template:
 
    ```sh
    lo new shop-a --template shop
@@ -108,6 +116,40 @@ To list the templates in all the directories, run `lo template ls`. For each tem
 :::note
 Service names and resource names become host names. Use only lowercase letters, digits, and dashes. A service and a resource cannot have the same name.
 :::
+
+## Check a template before you use it
+
+With `--dry-run`, `lo new` creates nothing. It shows what `lo new` and `lo up` would do with the same flags, and what is missing on this machine:
+
+```sh
+lo new --template shop --service booking --dry-run
+```
+
+```text
+repo     booking       main     to clone from git@github.com:acme/booking.git
+service  booking       process  starts
+program  node >=22     booking  ok
+secret   stripe/key    booking  missing
+
+left out: customer, storefront
+
+problems:
+  secret stripe/key is not stored: lo secret set stripe/key
+```
+
+The output lists:
+
+- The repositories, with the branch that each one uses, and the ones that localspace must clone.
+- The services and resources that start here, and the ones that run on a remote.
+- The external parts, and the workspace or the URL that each one uses.
+- The programs and libraries in `requires`, with the versions.
+- The paths of the secrets and the names of the variables that the services read. The output never shows the value of a secret.
+
+The name of the workspace is optional. If you give one, the command also checks that the name is free.
+
+A dry run does not clone, fetch, or start anything. It asks each repository for its branches over the network, and waits at most 10 seconds for the answers. If a repository is not on this machine, the dry run cannot know what localspace discovers in its code, such as the start command or the runtime version. A requirement that needs the code shows as `unknown`.
+
+With `--json`, `ready` is `true` when there are no problems. The command exits with 0 in both cases, so a script must read `ready`.
 
 ## Fields of a service
 
@@ -204,7 +246,7 @@ services:
 
 Each time `lo up` or `lo restart` starts a service that is not running, it reads `run`, `command`, `install`, and `setup` from the template again. When you change one of these fields, the next start of the service uses the new value. The workspace keeps its worktrees and its data, so you do not need `lo rm` and `lo new`.
 
-A service that is running keeps its command until it restarts, and `lo up` shows a warning. To see the difference, run `lo diff <workspace>`. To apply the change, run `lo restart <workspace> --service <service>`.
+A service that is running keeps its command until it restarts, and `lo up` shows a warning. To see the difference, run `lo diff <workspace>`. To apply the change, run `lo restart <workspace> --changed`.
 
 ### Services without a command
 

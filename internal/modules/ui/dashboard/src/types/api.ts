@@ -316,6 +316,10 @@ export interface UpResult {
   workspace: Workspace;
   failed: string[];
   warnings?: string[];
+  /**
+   * Restarted are the changed services that `lo restart --changed` restarted. Other starts leave it out.
+   */
+  restarted?: string[];
 }
 
 //////////
@@ -559,6 +563,10 @@ export type Engine = any;
  * that cannot measure them, leaves resource data sizes unknown.
  */
 export type VolumeSizer = any;
+/**
+ * Pinger is an engine that can tell whether it answers. It is optional: an engine that is not one always does.
+ */
+export type Pinger = any;
 /**
  * Limiter is an engine that tells how it holds units to their limits. An engine that is not one holds them to none.
  */
@@ -884,6 +892,177 @@ export const ServerOwner = "server";
  * ServerNetwork is the network every shared resource server is on, so that workspaces reach it by name.
  */
 export const ServerNetwork = "localspace-servers";
+
+//////////
+// source: plan.go
+
+/**
+ * Plan is what lo new and lo up of a template would need and do on this machine, found without a clone, a fetch, a
+ * worktree or a start. It names secrets and never holds a value of one.
+ */
+export interface Plan {
+  template: string;
+  /**
+   * Ready means that nothing in Problems is in the way.
+   */
+  ready: boolean;
+  /**
+   * Problems are what would make lo new or lo up refuse or fail, each with how to fix it when there is a fix.
+   */
+  problems: string[];
+  repos: PlanRepo[];
+  services: PlanService[];
+  resources: PlanResource[];
+  external: RemoteUnit[];
+  engines: PlanEngine[];
+  requires: PlanRequirement[];
+  secrets: PlanSecret[];
+  /**
+   * Variables are the variables of the shell that ${env:NAME} reads.
+   */
+  variables: PlanVariable[];
+  /**
+   * Needs are the services that selected ones need and that are not selected; the plan goes on without them.
+   */
+  needs?: ServiceNeeds[];
+  /**
+   * Absent are the services of the template that the workspace would not have.
+   */
+  absent?: string[];
+  /**
+   * Domains are those of the template that this machine does not answer yet.
+   */
+  domains?: string[];
+}
+/**
+ * PlanRepo is a repository the workspace would run code from.
+ */
+export interface PlanRepo {
+  repo: string;
+  /**
+   * Services run from it; none for a repository that only holds a package.
+   */
+  services: string[];
+  /**
+   * URL is what lo clones it from; empty for a checkout the template gives by path.
+   */
+  url?: string;
+  /**
+   * Dir is its checkout or clone on this machine.
+   */
+  dir: string;
+  /**
+   * Clone means that it is not on this machine yet and lo new clones it.
+   */
+  clone: boolean;
+  /**
+   * Ref is the branch the workspace would take, and Location where it is.
+   */
+  ref?: string;
+  chosenBy?: ChosenBy;
+  location?: Location;
+  problem?: string;
+}
+/**
+ * PlanService is a service the workspace would have.
+ */
+export interface PlanService {
+  name: string;
+  repo?: string;
+  /**
+   * Run, Command, Framework and Engine are how it would run here; empty for a remote, and Run is empty too when
+   * that is known only once its repository is cloned.
+   */
+  run?: RunKind;
+  command?: string;
+  framework?: string;
+  engine?: string;
+  /**
+   * Shared means that it uses an instance that workspaces share.
+   */
+  shared?: boolean;
+  /**
+   * Remote is where it runs when it does not run here.
+   */
+  remote?: RemoteUnit;
+}
+/**
+ * PlanResource is a resource the workspace would have.
+ */
+export interface PlanResource {
+  name: string;
+  kind: string;
+  version?: number /* int */;
+  isolation?: Isolation;
+  remote?: RemoteUnit;
+}
+/**
+ * PlanEngine is an engine that would run units.
+ */
+export interface PlanEngine {
+  name: string;
+  problem?: string;
+}
+/**
+ * PlanStatus says whether this machine has something a plan needs.
+ */
+export type PlanStatus = string;
+/**
+ * PlanOK means that this machine has it.
+ */
+export const PlanOK: PlanStatus = "ok";
+/**
+ * PlanMissing means that it does not, or not in the version that is needed.
+ */
+export const PlanMissing: PlanStatus = "missing";
+/**
+ * PlanUnknown means that it cannot tell yet: only a cloned repository can, or the secret store fails.
+ */
+export const PlanUnknown: PlanStatus = "unknown";
+/**
+ * PlanRequirement is a program, a library or a check that a service needs to run as a process.
+ */
+export interface PlanRequirement {
+  TemplateRequirement: TemplateRequirement;
+  service: string;
+  status: PlanStatus;
+  problem?: string;
+}
+/**
+ * PlanSecret is a secret that would be read.
+ */
+export interface PlanSecret {
+  path: string;
+  status: PlanStatus;
+  /**
+   * UsedBy are the services that read it.
+   */
+  usedBy: string[];
+}
+/**
+ * SecretCheck is which secrets the services of a template read, and whether the secret store has them. It never holds
+ * a value of one.
+ */
+export interface SecretCheck {
+  /**
+   * Template is the name of the template, or of the repository whose .localspace.yaml was checked.
+   */
+  template: string;
+  secrets: PlanSecret[];
+  /**
+   * Problems are why the check cannot tell everything: the secret store fails, or an external part that a service
+   * reads has no source, so what it gives is not known.
+   */
+  problems: string[];
+}
+/**
+ * PlanVariable is a variable of the shell that would be read.
+ */
+export interface PlanVariable {
+  name: string;
+  status: PlanStatus;
+  usedBy: string[];
+}
 
 //////////
 // source: plugin.go

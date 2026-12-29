@@ -3,6 +3,7 @@ package core_test
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -77,11 +78,13 @@ func (s fakeSecrets) Resolve(_ context.Context, path string) (string, error) {
 		return v, nil
 	}
 
-	return "", fmt.Errorf("no secret %s", path)
+	return "", contract.Errorf(contract.NotFound, "no secret %s", path)
 }
 
 func (fakeSecrets) Set(context.Context, string, string) error { return nil }
-func (s fakeSecrets) List(context.Context) ([]string, error)  { return nil, nil }
+func (s fakeSecrets) List(context.Context) ([]string, error) {
+	return slices.Sorted(maps.Keys(s)), nil
+}
 
 // remoteShop is a core for the shopping template of the tests below: booking runs here or on a remote, payment reads
 // it. extra is the booking remotes' ready and the rest of the template.

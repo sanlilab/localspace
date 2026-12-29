@@ -39,7 +39,7 @@ With `--json`, it also writes this object to standard output:
 | `error.code`    | string | A stable code for scripts. It is one of the four codes in the next section. The field is absent when the failure has no code, such as a failure to read a file. |
 | `error.message` | string | The text for people. The text can change between versions, so a script must not parse it.                                                                       |
 
-Some commands print a result that shows a failure, and then exit with the code 1. Examples are `lo up` with units that failed, `lo template validate` with problems, `lo doctor` with failed checks, and `lo rm` when it removed the workspace but could not delete everything. In this case, standard output contains only the result: one JSON document and no error object. The result holds the details, which are the list `failed` for `lo up`, the list `problems` for `lo template validate`, and the list `leftovers` for `lo rm`. The error is on standard error.
+Some commands print a result that shows a failure, and then exit with the code 1. Examples are `lo up` with units that failed, `lo template validate` with problems, `lo doctor` with failed checks, `lo secret check` with missing secrets, and `lo rm` when it removed the workspace but could not delete everything. In this case, standard output contains only the result: one JSON document and no error object. The result holds the details, which are the list `failed` for `lo up`, the list `problems` for `lo template validate`, the lists `secrets` and `problems` for `lo secret check`, and the list `leftovers` for `lo rm`. The error is on standard error.
 
 ## Error codes
 

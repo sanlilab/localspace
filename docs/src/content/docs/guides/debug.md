@@ -117,9 +117,24 @@ A restart changes: booking
 
 Each line shows a field, the value that the service started with, and the value that it would get now. A secret shows only as changed, added, or removed. To see only some services, name them after the workspace. `lo diff` always exits with 0. With `--json`, it prints the same differences as JSON.
 
-To apply the differences, run `lo restart <workspace> --service <service>`. The dashboard shows the same differences in the Changes tab of the service. A stopped service has no differences, because it reads the template when it starts.
+To apply the differences, run `lo restart <workspace> --changed`. See [Restart only what changed](#restart-only-what-changed). The dashboard shows the same differences in the Changes tab of the service. A stopped service has no differences, because it reads the template when it starts.
 
 `lo diff` compares the fields that come from the template, the secrets, and the external parts: the command, the setup, the env, the ports, and the mounts. An external part is something that the services use but that lives outside the workspace. A command that localspace discovers in the code of the service is not one of these fields.
+
+## Restart only what changed
+
+To restart the services that `lo diff` lists, and no others, run `lo restart` with `--changed`:
+
+```sh
+lo restart shop-a --changed
+```
+
+- A stopped service stays stopped, even if a service that restarts depends on it.
+- A change in the code of a service does not count. To restart a service after you change its code, name it with `--service`.
+- A service that cannot start again now keeps running with its earlier values. For example, a service that uses an external part cannot start while that part does not run. A warning tells the reason.
+- Shared instances do not restart.
+
+If nothing changed, the command restarts nothing.
 
 ## Run a command in a service
 

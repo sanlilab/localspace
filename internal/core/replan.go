@@ -106,8 +106,9 @@ func staleWarning(l *loaded, name string, changes []contract.Change) string {
 		return fmt.Sprintf("%s/%s runs with other values than its template gives it now: %s", l.row.Name, name, fields)
 	}
 
-	return fmt.Sprintf("%s runs with other values than its template gives it now: %s; lo restart %s applies them",
-		name, fields, name)
+	return fmt.Sprintf(
+		"%s runs with other values than its template gives it now: %s; lo restart %s --service %s applies them",
+		name, fields, l.row.Name, name)
 }
 
 // applyPlan records plan p as how the stopped unit u runs. A framework that changed alone is recorded quietly. When

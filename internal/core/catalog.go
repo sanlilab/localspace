@@ -292,9 +292,11 @@ func templatePackages(packages map[string]template.Package) []contract.TemplateP
 
 // templateRequires are the requirements of svc as a view shows them.
 func templateRequires(svc template.Service) []contract.TemplateRequirement {
-	return lo.Map(svc.Requires, func(r require.Spec, _ int) contract.TemplateRequirement {
-		return contract.TemplateRequirement{Bin: r.Bin, Lib: r.Lib, Check: r.Check, Version: r.Version, Hint: r.Hint}
-	})
+	return lo.Map(svc.Requires, func(r require.Spec, _ int) contract.TemplateRequirement { return requirementView(r) })
+}
+
+func requirementView(r require.Spec) contract.TemplateRequirement {
+	return contract.TemplateRequirement{Bin: r.Bin, Lib: r.Lib, Check: r.Check, Version: r.Version, Hint: r.Hint}
 }
 
 // limitsOf is the limits of svc as a view shows them; nil when the template sets none.

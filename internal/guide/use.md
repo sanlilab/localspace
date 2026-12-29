@@ -34,6 +34,10 @@ Each `--force` deletes or breaks something. Run it only after the user agrees.
 - To use a template, run `lo new <name> --template <t> <service>=<your-branch>`, then `lo up <name>`. To select the
   branch of each repo with one word, use `--match <word>`. `lo new` also takes `--env`, `--share`, `--own` and
   `--isolation`. See `lo new --help`.
+- To see what `lo new` and `lo up` need before you run them, add `--dry-run --json` to `lo new`. It changes nothing.
+  If `ready` is false, `problems` lists what is missing, such as a program or a secret. Show the problems to the user.
+  The output gives the paths of secrets and never the values.
+- To check only the secrets, run `lo secret check --template <template> --json`. It exits with 1 if one is missing.
 - To get only some services of a large template, add `--service <name>` for each to `lo new`. `lo ls <ws>` shows the
   others as `not added`. `lo up <ws> --service <name>` adds one later and starts it, and `lo set <ws> <name>=<branch>`
   adds it on a branch. If a service needs one that the workspace does not have, `lo` refuses with `conflict` and names
@@ -66,7 +70,7 @@ Each `--force` deletes or breaks something. Run it only after the user agrees.
   `<part>=auto`, that workspace keeps running. If no service uses it, run `lo down` on it.
 - A service with `changes` started with other values than its template gives it now. A change with the field
   `external.<part>` is a part that now resolves to a different source. Run `lo diff <ws>` to see the values. Run
-  `lo restart <ws> --service <name>` to apply them.
+  `lo restart <ws> --changed` to restart only the services with changes. A stopped service stays stopped.
 - A service with `users` is in use by services of other workspaces.
 
 ## Run, read, test

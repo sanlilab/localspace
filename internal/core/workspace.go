@@ -97,6 +97,18 @@ func (c *Core) loadTemplate(dir, file string, mode template.Mode) (template.Temp
 	return t, nil
 }
 
+// templateNamed finds and reads the template called name, and returns its directory with it.
+func (c *Core) templateNamed(name string) (string, template.Template, error) {
+	dir, err := c.findTemplate(name)
+	if err != nil {
+		return "", template.Template{}, err
+	}
+
+	t, err := c.loadTemplate(dir, filepath.Join(dir, template.FileName), template.TemplateMode)
+
+	return dir, t, err
+}
+
 // New implements [contract.Core].
 func (c *Core) New(ctx context.Context, r contract.NewRequest) (contract.Workspace, error) {
 	slug, err := checkName(r.Name)
@@ -113,14 +125,7 @@ func (c *Core) New(ctx context.Context, r contract.NewRequest) (contract.Workspa
 		return contract.Workspace{}, err
 	}
 
-	dir, err := c.findTemplate(r.Template)
-	if err != nil {
-		return contract.Workspace{}, err
-	}
-
-	file := filepath.Join(dir, template.FileName)
-
-	t, err := c.loadTemplate(dir, file, template.TemplateMode)
+	dir, t, err := c.templateNamed(r.Template)
 	if err != nil {
 		return contract.Workspace{}, err
 	}
@@ -129,52 +134,22 @@ func (c *Core) New(ctx context.Context, r contract.NewRequest) (contract.Workspa
 		return contract.Workspace{}, err
 	}
 
-	services, err := newSelection(t, r)
+	d, err := c.decide(ctx, t, r)
 	if err != nil {
 		return contract.Workspace{}, err
 	}
 
-	if services != nil {
-		t = t.Only(services)
-	}
+	t = d.t
 
-	if err = checkOverrides(t, r.Isolation, r.Env); err != nil {
-		return contract.Workspace{}, err
-	}
-
-	placed, err := placeRequest(t, r.Picks, r.Own)
-	if err != nil {
-		return contract.Workspace{}, err
-	}
-
-	shared, err := sharingSet(t, r)
-	if err != nil {
-		return contract.Workspace{}, err
-	}
-
-	if err = checkPlacement(t, placed, r.Attrs, shared); err != nil {
-		return contract.Workspace{}, err
-	}
-
-	if err = c.checkPins(ctx, r.Name, placed); err != nil {
-		return contract.Workspace{}, err
-	}
-
-	if err = checkIgnored(placed, r.Env, r.Isolation); err != nil {
-		return contract.Workspace{}, err
-	}
-
-	here := runningHere(t, placed)
-
-	sources, err := source.Resolve(ctx, subset(t, here, nil), t.PackageRepos(here), placed.refs, r.Match)
+	sources, err := source.Resolve(ctx, subset(t, d.here, nil), t.PackageRepos(d.here), d.placed.refs, r.Match)
 	if err != nil {
 		return contract.Workspace{}, err
 	}
 
 	ws, err := c.create(ctx, creation{
-		name: r.Name, slug: slug, template: r.Template, dir: dir, file: file, mode: contract.ModeTemplate,
-		t: t, sources: sources, isolation: r.Isolation, env: r.Env, shared: shared,
-		remote: placed.remote, attrs: r.Attrs, context: devContext, services: services,
+		name: r.Name, slug: slug, template: r.Template, dir: dir, file: filepath.Join(dir, template.FileName),
+		mode: contract.ModeTemplate, t: t, sources: sources, isolation: r.Isolation, env: r.Env, shared: d.shared,
+		remote: d.placed.remote, attrs: r.Attrs, context: devContext, services: d.services,
 	})
 	if err != nil {
 		return ws, err
@@ -191,6 +166,58 @@ func (c *Core) New(ctx context.Context, r contract.NewRequest) (contract.Workspa
 	}
 
 	return ws, nil
+}
+
+// decision is what a request for a new workspace decides before any repository is read.
+type decision struct {
+	// t is the template with only the services the workspace has.
+	t template.Template
+	// services are those services; nil when they are all of the template's.
+	services []string
+	placed   placement
+	shared   []string
+	// here are the services that run on this machine, shared or not.
+	here []string
+}
+
+// decide checks request r against template t and returns what it decides.
+func (c *Core) decide(ctx context.Context, t template.Template, r contract.NewRequest) (decision, error) {
+	services, err := newSelection(t, r)
+	if err != nil {
+		return decision{}, err
+	}
+
+	if services != nil {
+		t = t.Only(services)
+	}
+
+	if err = checkOverrides(t, r.Isolation, r.Env); err != nil {
+		return decision{}, err
+	}
+
+	placed, err := placeRequest(t, r.Picks, r.Own)
+	if err != nil {
+		return decision{}, err
+	}
+
+	shared, err := sharingSet(t, r)
+	if err != nil {
+		return decision{}, err
+	}
+
+	if err = checkPlacement(t, placed, r.Attrs, shared); err != nil {
+		return decision{}, err
+	}
+
+	if err = c.checkPins(ctx, r.Name, placed); err != nil {
+		return decision{}, err
+	}
+
+	if err = checkIgnored(placed, r.Env, r.Isolation); err != nil {
+		return decision{}, err
+	}
+
+	return decision{t: t, services: services, placed: placed, shared: shared, here: runningHere(t, placed)}, nil
 }
 
 func checkOverrides(

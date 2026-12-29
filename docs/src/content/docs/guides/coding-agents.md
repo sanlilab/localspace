@@ -87,18 +87,20 @@ If the repository has no `.localspace.yaml`, the agent creates a workspace from 
 
 In a work cycle, the agent uses these commands and tools:
 
-| Task                        | Command        | Tool                       |
-| --------------------------- | -------------- | -------------------------- |
-| Read the guide              | `lo skill`     | `guide`                    |
-| Find the workspace          | `lo ls --json` | `workspaces`               |
-| Start it                    | `lo up`        | `up`                       |
-| Read the logs               | `lo logs`      | `logs`                     |
-| Find the reason for a crash | `lo runs`      | `logs` with `runs`         |
-| Run the tests               | `lo exec`      | `exec`                     |
-| Reset a database            | `lo db reset`  | `db_reset`                 |
-| Save the data               | `lo snapshot`  | `snapshot`                 |
-| Restore the data            | `lo restore`   | `db_reset` with `snapshot` |
-| Stop it                     | `lo down`      | `down`                     |
+| Task                        | Command                | Tool                       |
+| --------------------------- | ---------------------- | -------------------------- |
+| Read the guide              | `lo skill`             | `guide`                    |
+| Find the workspace          | `lo ls --json`         | `workspaces`               |
+| See what a new one needs    | `lo new --dry-run`     | `new_workspace_plan`       |
+| Start it                    | `lo up`                | `up`                       |
+| Read the logs               | `lo logs`              | `logs`                     |
+| Find the reason for a crash | `lo runs`              | `logs` with `runs`         |
+| Apply a changed template    | `lo restart --changed` | `restart`                  |
+| Run the tests               | `lo exec`              | `exec`                     |
+| Reset a database            | `lo db reset`          | `db_reset`                 |
+| Save the data               | `lo snapshot`          | `snapshot`                 |
+| Restore the data            | `lo restore`           | `db_reset` with `snapshot` |
+| Stop it                     | `lo down`              | `down`                     |
 
 `up` waits until each service is ready. In the result, `failed` lists the units that did not start. A unit is a service or a resource server. For all tools, see [MCP tools](/localspace/reference/mcp/).
 

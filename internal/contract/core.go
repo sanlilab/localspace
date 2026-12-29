@@ -23,6 +23,9 @@ type Core interface {
 	// New resolves a workspace's sources and resources and records it, starting nothing. Unless r.AllowDomains is
 	// set, it refuses with a [DomainsError] when the template has domains this machine has not approved.
 	New(ctx context.Context, r NewRequest) (Workspace, error)
+	// Plan is what New of r and Up of its workspace would need and do, changing nothing: it asks origin for its
+	// branches without fetching them. r.Name may be empty.
+	Plan(ctx context.Context, r NewRequest) (Plan, error)
 	// List returns every workspace.
 	List(ctx context.Context) ([]Workspace, error)
 	// Get returns the workspace called name.
@@ -36,6 +39,13 @@ type Core interface {
 	SetSecret(ctx context.Context, path, value string) error
 	// Secrets lists the paths of the stored secrets.
 	Secrets(ctx context.Context) ([]string, error)
+	// CheckSecrets says which secrets a workspace that New of r makes would read, and whether the secret store has
+	// them, changing nothing. It asks no git remote and no remote of a service. r.Name may be empty.
+	CheckSecrets(ctx context.Context, r NewRequest) (SecretCheck, error)
+	// CheckRepoSecrets is CheckSecrets for the .localspace.yaml of the git worktree that dir is in, as lo up there
+	// reads it: with the choices of its workspace when it has one. services are those to check, with what they need as
+	// deps says; empty means all.
+	CheckRepoSecrets(ctx context.Context, dir string, services []string, deps Deps) (SecretCheck, error)
 	// Up materializes sources, allocates ports, provisions resources and starts services until they are ready.
 	// Units that fail are listed in the result; the others keep running. Unless r.Anyway is set, it refuses with a
 	// [ShortError], starting nothing, when StartNeed says the machine is short. Unless r.AllowDomains is set, it
@@ -50,6 +60,10 @@ type Core interface {
 	// Restart stops and starts again r.Services of workspace r.Name, every unit when none are named, holding the
 	// workspace throughout; the units it stops read restarting until they are ready again or fail.
 	Restart(ctx context.Context, r UpRequest) (UpResult, error)
+	// RestartChanged restarts the running services of workspace name that have Changes, and no others. A stopped one
+	// stays stopped, also when a changed one depends on it. One that could not start again now keeps running, with a
+	// warning.
+	RestartChanged(ctx context.Context, name string, progress func(Event)) (UpResult, error)
 	// Logs sends the lines of units' logs to emit, all units when none are named; follow keeps reading.
 	Logs(ctx context.Context, name string, units []string, follow bool, emit func(LogLine) error) error
 	// WorkspaceAt is the worktree-mode workspace of the git worktree that dir is in, recorded first when create
@@ -358,6 +372,8 @@ type UpResult struct {
 	Workspace Workspace `json:"workspace"`
 	Failed    []string  `json:"failed"`
 	Warnings  []string  `json:"warnings,omitempty"`
+	// Restarted are the changed services that `lo restart --changed` restarted. Other starts leave it out.
+	Restarted []string `json:"restarted,omitzero"`
 }
 
 // Failure reports failed units, so `lo up` exits non-zero after printing the workspace.
