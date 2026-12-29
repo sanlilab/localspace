@@ -133,4 +133,7 @@ const DashboardService = "ui"
 type Dashboard interface {
 	// Stop ends the server of this home and returns once it has ended; ran says whether one ran.
 	Stop(ctx context.Context) (ran bool, err error)
+	// Restart has the lo at exe serve in place of the server of this home, on the same port, and returns once it
+	// answers; ran says whether a server ran. Without one it starts none.
+	Restart(ctx context.Context, exe string) (ran bool, err error)
 }

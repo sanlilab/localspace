@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -93,9 +94,18 @@ func (u updater) install(dir ...string) string {
 func (u updater) run(exe string) (selfupdate.Result, error) {
 	u.t.Helper()
 
+	return u.runWith(exe, func(context.Context, string) (bool, error) { return false, nil })
+}
+
+// runWith is run with dashboard as what restarts the dashboard.
+func (u updater) runWith(
+	exe string, dashboard func(context.Context, string) (bool, error),
+) (selfupdate.Result, error) {
+	u.t.Helper()
+
 	return selfupdate.Run(u.t.Context(), selfupdate.Options{
 		API: u.api, Version: "v0.5.0", Home: u.t.TempDir(), Exe: exe,
-		Restart: func(context.Context) []string { return nil },
+		Restart: func(context.Context) []string { return nil }, Dashboard: dashboard,
 	})
 }
 
@@ -132,6 +142,51 @@ func TestSelfUpdateReplacesLoAndKeepsItsMode(t *testing.T) {
 
 	if string(got) != newLo || statErr != nil || info.Mode().Perm() != 0o700 {
 		t.Fatalf("after the update: content %q, mode %v (%v)", got, info.Mode(), statErr)
+	}
+}
+
+// A dashboard that runs keeps the old lo until it restarts, so its pages stay the old ones. The update has the new lo
+// serve them, and says so. A dashboard that does not restart does not undo the update.
+func TestSelfUpdateRestartsTheDashboardWithTheNewLo(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name string
+		ran  bool
+		err  error
+		want string
+	}{
+		{"running", true, nil, "the dashboard runs the new version now"},
+		{"not running", false, nil, ""},
+		{"stuck", true, errors.New("it holds its lock"), "it holds its lock"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			u := newUpdater(t)
+			u.vouch()
+
+			var served string
+
+			res, err := u.runWith(u.install("lo"), func(_ context.Context, exe string) (bool, error) {
+				b, readErr := os.ReadFile(exe)
+				served = string(b)
+
+				return tc.ran, errors.Join(tc.err, readErr)
+			})
+			if err != nil || !res.Updated {
+				t.Fatalf("update: %+v, %v", res, err)
+			}
+
+			if served != newLo {
+				t.Errorf("the dashboard restarted with %q, want the new lo", served)
+			}
+
+			notes := strings.Join(res.Notes, "\n")
+			if !strings.Contains(notes, tc.want) || (tc.want == "") != (notes == "") {
+				t.Errorf("notes %q, want %q", notes, tc.want)
+			}
+		})
 	}
 }
 

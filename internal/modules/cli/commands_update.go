@@ -24,6 +24,7 @@ func selfUpdateCommand(i do.Injector) *cobra.Command {
 		Long: "Download the newest release of localspace from GitHub and replace this lo with it. " +
 			"lo checks the download against checksums.txt of the release and runs it one time before it takes its place. " +
 			"It replaces each plugin that you installed when the release has a build of it. " +
+			"If the dashboard runs, it restarts with the new version. " +
 			"If you set GITHUB_TOKEN or GH_TOKEN, lo sends it with each request. " +
 			"A lo that Homebrew installed is not replaced: run brew upgrade localspace.",
 		Args: cobra.NoArgs,
@@ -38,8 +39,14 @@ func selfUpdateCommand(i do.Injector) *cobra.Command {
 				return selfupdate.Result{}, err
 			}
 
+			dashboard, err := do.InvokeNamed[contract.Dashboard](i, contract.DashboardService)
+			if err != nil {
+				return selfupdate.Result{}, err
+			}
+
 			return selfupdate.Run(cmd.Context(), selfupdate.Options{
 				Version: v.Version, Home: home, Check: check, Plugins: installedPlugins(cmd, i),
+				Dashboard: dashboard.Restart,
 			})
 		}, writeSelfUpdate),
 	}

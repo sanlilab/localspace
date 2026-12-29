@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -22,6 +23,41 @@ import (
 	lomcp "github.com/sanlilab/localspace/internal/modules/mcp"
 	"github.com/sanlilab/localspace/internal/modules/ui"
 )
+
+// actAsLo is the environment variable that has the test binary run as lo with its arguments, for a test that needs a
+// dashboard in a process of its own.
+const actAsLo = "LO_TEST_ACT_AS_LO"
+
+func TestMain(m *testing.M) {
+	if os.Getenv(actAsLo) == "" {
+		os.Exit(m.Run())
+	}
+
+	k, err := kernel.New(kernel.Options{Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr}, loModules()...)
+	if err != nil {
+		panic(err)
+	}
+
+	os.Exit(k.Run(context.Background(), os.Args[1:]))
+}
+
+// loModules are a lo with a dashboard and a core that does nothing.
+func loModules(more ...kernel.Module) []kernel.Module {
+	return append([]kernel.Module{
+		config.Module{}, ui.Module{}, lomcp.Module{}, lingeringModule{ended: &atomic.Int32{}},
+	}, more...)
+}
+
+// injectorModule gives a test the injector of its kernel.
+type injectorModule struct{ injector *do.Injector }
+
+func (injectorModule) Name() string { return "injector" }
+
+func (m injectorModule) Register(r *kernel.Registrar) error {
+	*m.injector = r.Injector()
+
+	return nil
+}
 
 // lo ui serve records usage and supervises in the background while the dashboard runs. When it stops, the command
 // returns, and the kernel then shuts down what the command built, the store among them. A record or a supervisor's
@@ -252,6 +288,72 @@ func TestLoUIStopEndsTheServerAndStartsNone(t *testing.T) {
 
 	if _, err := os.Stat(filepath.Join(home, "ui.json")); err == nil {
 		t.Error("lo ui stop started a dashboard")
+	}
+}
+
+// lo self-update has the new lo serve in place of the dashboard that runs, on the port that its pages know. The new
+// server is a process of its own: the command that asked for it can end with the old one, as in a terminal of the
+// dashboard.
+func TestTheDashboardRestartsWithAnotherLoOnTheSamePort(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("LOCALSPACE_HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(actAsLo, "1")
+
+	var injector do.Injector
+
+	if _, err := kernel.New(kernel.Options{Stdin: strings.NewReader(""), Stdout: io.Discard, Stderr: io.Discard},
+		loModules(injectorModule{injector: &injector})...); err != nil {
+		t.Fatal(err)
+	}
+
+	dashboard := do.MustInvokeNamed[contract.Dashboard](injector, contract.DashboardService)
+
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if ran, restartErr := dashboard.Restart(t.Context(), self); ran || restartErr != nil {
+		t.Fatalf("Restart with none running = %v, %v; want none, and none started", ran, restartErr)
+	}
+
+	old := exec.Command(self, "ui", "serve", "--port", strconv.Itoa(freePort(t)))
+	if err = old.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	info := filepath.Join(home, "ui.json")
+	waitForFile(t, info)
+
+	before, err := os.ReadFile(info)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ran, err := dashboard.Restart(t.Context(), self)
+	if !ran || err != nil {
+		t.Fatalf("Restart = %v, %v", ran, err)
+	}
+
+	t.Cleanup(func() {
+		if _, stopErr := dashboard.Stop(context.WithoutCancel(t.Context())); stopErr != nil {
+			t.Error(stopErr)
+		}
+	})
+
+	if err = old.Wait(); err != nil {
+		t.Errorf("the server before ended with %v", err)
+	}
+
+	after, err := os.ReadFile(info)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	port, _, _ := strings.Cut(string(before), ",")
+	if string(before) == string(after) || !strings.HasPrefix(string(after), port) {
+		t.Errorf("ui.json was %s and is %s, want another process on the same port", before, after)
 	}
 }
 

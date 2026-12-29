@@ -51,7 +51,8 @@ type Module struct{}
 // Name implements [kernel.Module].
 func (Module) Name() string { return ServiceName }
 
-// Register adds `lo ui` and its subcommands, and provides the [contract.Dashboard] that `lo stop` stops.
+// Register adds `lo ui` and its subcommands, and provides the [contract.Dashboard] that `lo stop` stops and
+// `lo self-update` restarts.
 func (Module) Register(r *kernel.Registrar) error {
 	do.ProvideNamedValue[contract.Dashboard](r.Injector(), contract.DashboardService, dashboard{i: r.Injector()})
 	r.Command(uiCommand(r.Injector()))
@@ -71,7 +72,10 @@ type opened struct {
 }
 
 func uiCommand(i do.Injector) *cobra.Command {
-	var port int
+	var (
+		port    int
+		replace bool
+	)
 
 	cmd := &cobra.Command{
 		Use:   "ui",
@@ -91,8 +95,18 @@ func uiCommand(i do.Injector) *cobra.Command {
 		Use:   "serve",
 		Short: "Serve the web dashboard and its API on 127.0.0.1 until stopped",
 		Args:  cobra.NoArgs,
-		RunE:  func(cmd *cobra.Command, _ []string) error { return serve(cmd, i, port) },
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if replace {
+				if _, err := (dashboard{i: i}).Stop(cmd.Context()); err != nil {
+					return err
+				}
+			}
+
+			return serve(cmd, i, port)
+		},
 	}
+	serve.Flags().BoolVar(&replace, replaceFlag, false, "first stop the lo ui serve that runs")
+	_ = serve.Flags().MarkHidden(replaceFlag)
 
 	cmd.PersistentFlags().IntVar(&port, "port", 0, "the port on 127.0.0.1 (default: ui.port of config.yaml, or 7090)")
 	cmd.AddCommand(serve, stopCommand(i), codeCommand(i, &port), sessionsCommand(i, &port), tokenCommand(i, &port))
@@ -359,7 +373,12 @@ func ensureServer(ctx context.Context, i do.Injector, flagPort int) (string, pat
 
 		port = set.Port
 
-		if err = startServer(files, port); err != nil {
+		self, exeErr := os.Executable()
+		if exeErr != nil {
+			return "", files, fmt.Errorf("find lo: %w", exeErr)
+		}
+
+		if err = startServer(self, files, port); err != nil {
 			return "", files, err
 		}
 	}
@@ -380,7 +399,9 @@ func serverPort(ctx context.Context, files paths, flagPort int) (int, error) {
 	deadline := time.Now().Add(startWait)
 
 	for {
-		port, held, err := readServer(files)
+		info, held, err := readServer(files)
+		port := info.Port
+
 		if err != nil || port != 0 || !held {
 			if err == nil && flagPort != 0 && port != 0 && flagPort != port {
 				return 0, contract.Errorf(contract.Conflict, "lo ui serve already runs on port %d", port)
@@ -403,19 +424,19 @@ func serverPort(ctx context.Context, files paths, flagPort int) (int, error) {
 	}
 }
 
-// readServer reports the port in a server's ui.json, 0 when it wrote none, and whether a server holds the lock.
-func readServer(files paths) (int, bool, error) {
+// readServer reports a server's ui.json, zero when it wrote none, and whether a server holds the lock.
+func readServer(files paths) (running, bool, error) {
 	lock := flock.New(files.lock)
 
 	locked, err := lock.TryLock()
 	if err != nil {
-		return 0, false, fmt.Errorf("check %s: %w", files.lock, err)
+		return running{}, false, fmt.Errorf("check %s: %w", files.lock, err)
 	}
 
 	if locked {
 		_ = lock.Unlock()
 
-		return 0, false, nil
+		return running{}, false, nil
 	}
 
 	var info running
@@ -426,19 +447,14 @@ func readServer(files paths) (int, bool, error) {
 	}
 
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return 0, true, fmt.Errorf("read %s: %w", files.info, err)
+		return running{}, true, fmt.Errorf("read %s: %w", files.info, err)
 	}
 
-	return info.Port, true, nil
+	return info, true, nil
 }
 
-// startServer runs lo ui serve detached, so it outlives this command, with its output in ui.log.
-func startServer(files paths, port int) error {
-	self, err := os.Executable()
-	if err != nil {
-		return fmt.Errorf("find lo: %w", err)
-	}
-
+// startServer runs ui serve of the lo at exe detached, so it outlives this command, with its output in ui.log.
+func startServer(exe string, files paths, port int, flags ...string) error {
 	log, err := hostproc.OpenLog(files.log)
 	if err != nil {
 		return err
@@ -447,7 +463,8 @@ func startServer(files paths, port int) error {
 	defer func() { _ = log.Close() }()
 
 	// It outlives this command, so it must not be tied to its context.
-	cmd := exec.Command(self, "ui", "serve", "--port", strconv.Itoa(port)) //nolint:noctx // see above
+	args := append([]string{"ui", "serve", "--port", strconv.Itoa(port)}, flags...)
+	cmd := exec.Command(exe, args...) //nolint:noctx // see above
 	cmd.Stdout, cmd.Stderr = log, log
 
 	if err = procgroup.Start(cmd); err != nil {
