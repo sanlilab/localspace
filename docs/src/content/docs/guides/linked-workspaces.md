@@ -76,6 +76,8 @@ A workspace source finds a workspace by its template and its ref, not by its nam
 
 :::note
 If more than one workspace matches a source, the part is unresolved, and the message names the workspaces. To select one of them, use a pin, as shown in [pin a workspace](#pin-a-workspace).
+
+A service that already runs keeps its backend, and `lo up` shows a warning. If you restart it before you select a workspace, it does not start.
 :::
 
 ## Start the frontend
@@ -144,7 +146,7 @@ workspace-3        frontend         up
   external api     workspace-1/api  running  http://127.0.0.1:20002
 ```
 
-If no source is available, the part is `unresolved`, and the services that read it do not start. The message gives the reason for each source:
+If no source is available, the part is `unresolved`, and the services that read it do not start. A service that already runs keeps running with its earlier values. The message gives the reason for each source:
 
 ```text
 external api     -  unresolved  (no source of api is available: no workspace of backend on feature-1234 runs api; no workspace of backend on main runs api; remote:staging does not answer)

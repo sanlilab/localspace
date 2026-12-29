@@ -639,8 +639,11 @@ func (c *Core) checkUsers(ctx context.Context, row db.Workspace, services []stri
 	var names []string
 
 	for _, u := range users {
-		if u.Status != contract.UnitRunning || together(ctx, u.Workspace) ||
-			(len(services) > 0 && !slices.Contains(services, u.TargetService)) {
+		if together(ctx, u.Workspace) || len(services) > 0 && !slices.Contains(services, u.TargetService) {
+			continue
+		}
+
+		if u.Status != contract.UnitRunning && !c.failedButRuns(ctx, u) {
 			continue
 		}
 
@@ -654,6 +657,23 @@ func (c *Core) checkUsers(ctx context.Context, row db.Workspace, services []stri
 	return contract.Forceable(contract.Errorf(contract.Conflict,
 		"%s is in use: %s; stop those first; --force stops it anyway, and they lose it", row.Name,
 		strings.Join(names, ", ")))
+}
+
+// failedButRuns reports whether user is recorded as failed while its process still runs, as one does that never
+// became ready.
+func (c *Core) failedButRuns(ctx context.Context, user db.ListExternalUsersRow) bool {
+	if user.Status != contract.UnitFailed {
+		return false
+	}
+
+	row, err := c.workspaceRow(ctx, user.Workspace)
+	if err != nil {
+		return false
+	}
+
+	u, err := c.store.Q().GetUnit(ctx, db.GetUnitParams{Owner: row.ID, Name: user.Service})
+
+	return err == nil && c.unitRuns(ctx, row, u)
 }
 
 // addUsers sets Users on the services of ws that services of other workspaces reached when they last started.

@@ -5,6 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"strings"
+
+	"github.com/samber/lo"
 
 	"github.com/sanlilab/localspace/internal/contract"
 	"github.com/sanlilab/localspace/internal/core/state/db"
@@ -48,8 +51,14 @@ func (c *Core) syncPlans(ctx context.Context, ru *run, names []string) error {
 // syncPlan plans unit u again from its service s and the files of its source, and reports whether it recorded a
 // new plan. A unit that runs keeps its plan, with a warning when it started with other values than the template gives.
 func (c *Core) syncPlan(ctx context.Context, ru *run, u db.Unit, s template.Service, fsys fs.FS) (bool, error) {
-	if c.unitRuns(ctx, ru.l, u) {
-		if changes := c.changesOf(ctx, ru.l, u); len(changes) > 0 {
+	if c.unitRuns(ctx, ru.l.row, u) {
+		// A restart cannot apply a part that has no source now, and keepsRunning warns about it.
+		changes := lo.Reject(c.changesOf(ctx, ru.l, u), func(ch contract.Change, _ int) bool {
+			part, external := strings.CutPrefix(ch.Field, "external.")
+
+			return external && ru.l.remotes[part].problem != ""
+		})
+		if len(changes) > 0 {
 			ru.warnings = append(ru.warnings, staleWarning(ru.l, u.Name, changes))
 		}
 
@@ -91,11 +100,11 @@ func samePlan(u db.Unit, p db.InsertUnitParams, withFramework bool) bool {
 		(!withFramework || u.Framework == p.Framework)
 }
 
-// unitRuns reports whether unit u runs now, by its engine.
-func (c *Core) unitRuns(ctx context.Context, l *loaded, u db.Unit) bool {
+// unitRuns reports whether unit u of row runs now, by its engine.
+func (c *Core) unitRuns(ctx context.Context, row db.Workspace, u db.Unit) bool {
 	engine, err := c.engine(u.Engine)
 
-	return err == nil && running(ctx, engine, c.engineUnit(l.row, u), handleOf(u))
+	return err == nil && running(ctx, engine, c.engineUnit(row, u), handleOf(u))
 }
 
 // staleWarning says a service that runs started with other values than its template gives it now, by field.
