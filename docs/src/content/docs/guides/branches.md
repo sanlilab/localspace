@@ -178,6 +178,7 @@ A pair for a repository does not change a service that runs on a remote. A pair 
 - **A branch that no worktree has checked out.** localspace creates a git worktree in `worktrees/<workspace>/<repository>` in the localspace home, or in the directory of the machine setting [`dirs`](/localspace/reference/config/#dirs). This is an owned worktree. If the branch exists only on `origin`, the worktree gets a new local branch that tracks it.
 - **The default ref.** The owned worktree has a detached HEAD at the commit of `origin`. Each `lo up` moves it to the new commit of `origin`, if it holds no unsaved work.
 - **A branch that is checked out in a worktree of your repository.** localspace uses that worktree unchanged. It is not an owned worktree.
+- **A branch that another workspace runs.** Both workspaces run from the same worktree, because git checks out a branch in one worktree at a time. A change to the code is then in both.
 - **A path.** localspace uses that checkout unchanged, with its current branch. If HEAD is detached, it uses HEAD.
 
 localspace removes only the worktrees that it created. It does not change or remove a checkout that you created. See [Safety](/localspace/concepts/safety/).
@@ -204,7 +205,7 @@ To move a workspace to other sources, use `lo set`. The resources keep their dat
 1. It fetches and finds the new sources.
 2. It compares the previous commit and the new commit of each repository.
 3. It finds how each service of the repository runs from the new source.
-4. It stops each running service that must restart, and removes the previous owned worktree.
+4. It stops each running service that must restart, and removes the previous owned worktree. If another workspace uses that worktree, `lo set` keeps it and prints a warning.
 5. It creates the new worktree and starts the services again.
 
 The template decides which services restart. Set `on_switch` on a service to `restart`, `rebuild`, or `none`. The default is `restart`. A service rebuilds when a changed file matches one of its `rebuild_on` patterns. A pattern that ends in `/` matches a directory.
@@ -235,6 +236,6 @@ Do not use `lo set --force` on a workspace that has work you did not push. The f
 
 - [`lo new`](/localspace/reference/cli/lo-new/), [`lo set`](/localspace/reference/cli/lo-set/), and [`lo template branches`](/localspace/reference/cli/lo-template-branches/) list all the flags.
 - [`lo commits`](/localspace/reference/cli/lo-commits/) shows the branch, the checkout, and the unsaved work of a service.
-- [`lo rm`](/localspace/reference/cli/lo-rm/) removes the owned worktrees of a workspace. It refuses while one holds unsaved work.
+- [`lo rm`](/localspace/reference/cli/lo-rm/) removes the owned worktrees of a workspace that no other workspace uses. It refuses while one holds unsaved work.
 - [Write a template](/localspace/guides/templates/) shows `defaults.ref` and `repos:`.
 - [Use services that run elsewhere](/localspace/guides/remote-services/) explains how to use a remote.

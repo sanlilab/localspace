@@ -239,7 +239,8 @@ func builtins(i do.Injector) []contract.Tool {
 			}),
 		tool(i, "remove_workspace", contract.ToolDestroys,
 			"Stop a workspace, drop its resources and worktrees and forget it. Refuses, removing nothing, while a "+
-				"worktree it created holds uncommitted or unpushed work: commit and push, then call it again.",
+				"worktree it created holds uncommitted or unpushed work: commit and push, then call it again. "+
+				"A worktree that others use stays: keptWorktrees lists it.",
 			func(ctx context.Context, c contract.Core, a workspaceArg) (contract.Removal, error) {
 				return c.Remove(ctx, a.Workspace, false)
 			}),

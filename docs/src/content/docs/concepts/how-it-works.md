@@ -70,6 +70,7 @@ For each source, `lo up` creates a git worktree in the localspace home, in `work
 A worktree that localspace created is an owned worktree, and localspace removes only owned worktrees. In these cases, the worktree is different:
 
 - If one of your own worktrees already has the branch, `lo up` does not create a copy. The service runs from your worktree, which localspace did not create.
+- If another workspace runs the same branch, both use the worktree of the first one. It stays until the last of them is removed.
 - A source that uses the default ref is a snapshot with no branch. `lo up` moves the snapshot to the current commit of `origin`, but only if the snapshot has no unsaved work.
 - In worktree mode, the service runs from the worktree where you ran `lo up`. localspace did not create that worktree.
 
@@ -154,12 +155,12 @@ Only one supervisor runs on a machine. It holds the lock file `locks/supervisor.
 
 `lo rm` removes a workspace and everything that localspace created for it. It takes these steps in order:
 
-1. Refuse if an owned worktree has unsaved work, or if a running service of another workspace uses the workspace. `--force` skips these two checks. See [safety](/localspace/concepts/safety/).
+1. Refuse if an owned worktree that goes has unsaved work, or if a running service of another workspace uses the workspace. `--force` skips these two checks. See [safety](/localspace/concepts/safety/).
 2. Release the ports that `lo checkout` bound to the workspace.
 3. Stop and remove all units, and drop all resources. The provider of a resource removes the database, bucket, or volume of the workspace.
 4. Remove the networks and volumes that carry the owner label of the workspace.
 5. Stop the shared instances that no other running workspace uses.
-6. Remove the owned worktrees, and the workspace directory in `worktrees/` when it is empty.
+6. Remove the owned worktrees, and the workspace directory in `worktrees/` when it is empty. A worktree that another workspace uses [stays](/localspace/concepts/safety/#a-worktree-that-others-use-stays).
 7. Delete the logs of the workspace, with the logs of earlier runs, and its snapshots.
 8. Delete the records and the lock file of the workspace. The events stay as a log.
 

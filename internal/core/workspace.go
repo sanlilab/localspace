@@ -312,7 +312,19 @@ func (c *Core) checkFree(ctx context.Context, q *db.Queries, name, slug, tmpl st
 		}
 	}
 
-	for _, dir := range []string{filepath.Join(c.logsRoot(), slug), c.worktreesRoot(tmpl, slug)} {
+	worktrees := c.worktreesRoot(tmpl, slug)
+
+	// What is there can be in use: an earlier workspace of the name left it to others on its branch.
+	kept, err := onlyKeptWorktrees(ctx, q, worktrees)
+	if err != nil {
+		return err
+	}
+
+	for _, dir := range []string{filepath.Join(c.logsRoot(), slug), worktrees} {
+		if dir == worktrees && kept {
+			continue
+		}
+
 		if _, err = os.Stat(dir); err == nil {
 			return contract.Errorf(contract.Conflict,
 				"%s is still on disk from an earlier workspace named %s; delete it to use the name", dir, slug)
@@ -1102,7 +1114,7 @@ func (c *Core) removeHeld(
 		return removal, err
 	}
 
-	if removal.RemovedWorktrees, err = c.removeWorktrees(ctx, h.row.ID, force); err != nil {
+	if err = c.removeWorktrees(ctx, h.row.ID, force, &removal); err != nil {
 		return removal, err
 	}
 

@@ -608,6 +608,8 @@ func rmCommand(i do.Injector) *cobra.Command {
 					_, _ = fmt.Fprintf(w, "  resource %s\n", res)
 				}
 
+				writeKept(w, r.KeptWorktrees)
+
 				return err
 			},
 		),
@@ -616,6 +618,11 @@ func rmCommand(i do.Injector) *cobra.Command {
 	cmd.Flags().BoolVar(&force, "force", false, "remove owned worktrees even with uncommitted or unpushed work")
 
 	return cmd
+}
+
+// writeKept says of each worktree that a removal left on the disk who uses it.
+func writeKept(w io.Writer, kept []contract.KeptWorktree) {
+	writeWarnings(w, lo.Map(kept, func(k contract.KeptWorktree, _ int) string { return k.String() }))
 }
 
 // writeWarnings prints each warning of a result on its own line.

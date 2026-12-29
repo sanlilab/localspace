@@ -231,6 +231,46 @@ func (q *Queries) InsertWorkspace(ctx context.Context, arg InsertWorkspaceParams
 	return err
 }
 
+const listAllSources = `-- name: ListAllSources :many
+SELECT owner, repo, services, ref, chosen_by, location, worktree, commit_sha, path, owned, repo_dir
+FROM sources ORDER BY owner, repo
+`
+
+func (q *Queries) ListAllSources(ctx context.Context) ([]Source, error) {
+	rows, err := q.db.QueryContext(ctx, listAllSources)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Source
+	for rows.Next() {
+		var i Source
+		if err := rows.Scan(
+			&i.Owner,
+			&i.Repo,
+			&i.Services,
+			&i.Ref,
+			&i.ChosenBy,
+			&i.Location,
+			&i.Worktree,
+			&i.CommitSha,
+			&i.Path,
+			&i.Owned,
+			&i.RepoDir,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEnvOverrides = `-- name: ListEnvOverrides :many
 SELECT service, key, value FROM env_overrides WHERE workspace_id = ? ORDER BY service, key
 `

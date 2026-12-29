@@ -4,6 +4,7 @@ import { Trash2Icon } from "lucide-react"
 import { sharedName } from "@/api/workspaces"
 import { DataTable, type ColumnSpec } from "@/components/data-table/data-table"
 import { Confirm } from "@/components/confirm-dialog"
+import { useTellKept } from "@/components/kept-worktrees.provider"
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -37,6 +38,7 @@ const search = { placeholder: "Search instances", text: (r: SharedRow) => r.name
 export function SharedCard({ instances }: { instances: c.SharedInstance[] }) {
   const usage = useUsage()
   const navigate = useNavigate()
+  const tellKept = useTellKept()
 
   return (
     <Card>
@@ -85,10 +87,13 @@ export function SharedCard({ instances }: { instances: c.SharedInstance[] }) {
                 <TableCell onClick={stopRowClick}>
                   <Confirm
                     title={`Remove ${r.name}?`}
-                    description="It stops the instance, drops its resources and removes the worktrees it owns."
+                    description="It stops the instance, drops its resources and removes the worktrees that only it uses."
                     action="Remove"
                     run={async (force) => {
-                      return removedMessage(await removeSharedInstance(r.name, force))
+                      const removal = await removeSharedInstance(r.name, force)
+                      tellKept(removal)
+
+                      return removedMessage(removal)
                     }}
                     trigger={
                       <Button variant="ghost" size="icon-sm" aria-label={`Remove ${r.name}`}>

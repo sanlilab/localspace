@@ -22,15 +22,21 @@ const (
 // Materialize returns the checkout a source runs from, creating a worktree under root/<repo> when no
 // existing one has the ref, and reports whether localspace owns it. Calling it again reuses the worktree it made,
 // also one under an earlier root; a default-ref snapshot is moved to origin's current commit only while it holds no
-// unsaved work.
-func Materialize(ctx context.Context, s contract.Source, repoDir, root string) (string, bool, error) {
+// unsaved work. taken says which directories under root another source has.
+func Materialize(
+	ctx context.Context,
+	s contract.Source,
+	repoDir, root string,
+	taken func(path string) (bool, error),
+) (string, bool, error) {
+	// A source can own a worktree that it found: the workspace that made it is gone, and left it to this one.
 	if s.Location == contract.InWorktree && exists(s.Worktree) {
-		return s.Worktree, false, nil
+		return s.Worktree, s.Owned && SameDir(s.Path, s.Worktree), nil
 	}
 
 	g := repoGit{dir: repoDir}
 
-	target, err := targetOf(ctx, g, s, root)
+	target, err := targetOf(ctx, g, s, root, taken)
 	if err != nil {
 		return "", false, err
 	}
@@ -65,36 +71,55 @@ func Materialize(ctx context.Context, s contract.Source, repoDir, root string) (
 		return "", false, contract.Errorf(contract.NotFound, "repo %s: worktree %s is gone", s.Repo, s.Worktree)
 	}
 
-	if err = os.MkdirAll(root, worktreeDirMode); err != nil {
-		return "", false, fmt.Errorf("create %s: %w", root, err)
-	}
-
-	args, err := addArgs(ctx, g, s, target)
-	if err != nil {
+	if err = addWorktree(ctx, g, s, target); err != nil {
 		return "", false, err
-	}
-
-	if _, err = g.run(ctx, args...); err != nil {
-		return "", false, fmt.Errorf("repo %s: %w", s.Repo, err)
 	}
 
 	return target, true, nil
 }
 
-// targetOf is where the worktree of s goes: root/<repo>, or the worktree localspace made for s before the worktrees
-// directory changed, which stays where it is.
-func targetOf(ctx context.Context, g repoGit, s contract.Source, root string) (string, error) {
+// addWorktree creates the worktree of s at target.
+func addWorktree(ctx context.Context, g repoGit, s contract.Source, target string) error {
+	if err := os.MkdirAll(filepath.Dir(target), worktreeDirMode); err != nil {
+		return fmt.Errorf("create %s: %w", filepath.Dir(target), err)
+	}
+
+	args, err := addArgs(ctx, g, s, target)
+	if err != nil {
+		return err
+	}
+
+	if _, err = g.run(ctx, args...); err != nil {
+		return fmt.Errorf("repo %s: %w", s.Repo, err)
+	}
+
+	return nil
+}
+
+// targetOf is where the worktree of s goes: the one localspace made for s before, which stays where it is when the
+// worktrees directory changes, or root/<repo>, with a number when another source has that directory.
+func targetOf(
+	ctx context.Context,
+	g repoGit,
+	s contract.Source,
+	root string,
+	taken func(path string) (bool, error),
+) (string, error) {
+	if s.Owned && s.Path != "" {
+		if made, err := isWorktreeOf(ctx, g, s.Path); err != nil || made {
+			return s.Path, err
+		}
+	}
+
 	target := filepath.Join(root, s.Repo)
-	if !s.Owned || s.Path == "" || s.Path == target {
-		return target, nil
-	}
 
-	earlier, err := isWorktreeOf(ctx, g, s.Path)
-	if err != nil || !earlier {
-		return target, err
-	}
+	for n := 2; ; n++ {
+		if used, err := taken(target); err != nil || !used {
+			return target, err
+		}
 
-	return s.Path, nil
+		target = filepath.Join(root, fmt.Sprintf("%s-%d", s.Repo, n))
+	}
 }
 
 // addArgs are the git worktree add arguments for a source that no worktree has.
@@ -209,6 +234,22 @@ func RemoveWorktree(ctx context.Context, repoDir, path string, force bool) error
 	}
 
 	return nil
+}
+
+// SameDir reports whether a and b are one directory that exists, also when a link leads to it.
+func SameDir(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+
+	ai, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+
+	bi, err := os.Stat(b)
+
+	return err == nil && os.SameFile(ai, bi)
 }
 
 // exists reports whether path is set and exists.

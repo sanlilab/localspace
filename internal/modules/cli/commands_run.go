@@ -428,6 +428,7 @@ func sharedCommand(i do.Injector) *cobra.Command {
 			}),
 			func(w io.Writer, r contract.Removal) error {
 				_, err := fmt.Fprintf(w, "removed shared %s\n", r.Workspace)
+				writeKept(w, r.KeptWorktrees)
 
 				return err
 			},

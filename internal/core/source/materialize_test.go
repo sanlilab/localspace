@@ -26,7 +26,8 @@ func TestUnsavedSeesUncommittedAndUnreachableWork(t *testing.T) {
 		Repo: "payment-service", Ref: "fix/y", ChosenBy: contract.ChosenExplicitly, Location: contract.OnOrigin,
 	}
 
-	path, owned, err := source.Materialize(t.Context(), s, payment, filepath.Join(root, "worktrees", "shop-b"))
+	path, owned, err := source.Materialize(t.Context(), s, payment, filepath.Join(root, "worktrees", "shop-b"),
+		func(string) (bool, error) { return false, nil })
 	if err != nil || !owned {
 		t.Fatalf("materialize: %v (owned %v)", err, owned)
 	}
