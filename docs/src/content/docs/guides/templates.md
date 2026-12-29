@@ -145,6 +145,8 @@ The output lists:
 - The programs and libraries in `requires`, with the versions.
 - The paths of the secrets and the names of the variables that the services read. The output never shows the value of a secret.
 
+After `left out`, the output names the services that the workspace would not have. If there are more than 10, it gives their number instead. `--json` has all the names in `absent`.
+
 The name of the workspace is optional. If you give one, the command also checks that the name is free.
 
 A dry run does not clone, fetch, or start anything. It asks each repository for its branches over the network, and waits at most 10 seconds for the answers. If a repository is not on this machine, the dry run cannot know what localspace discovers in its code, such as the start command or the runtime version. A requirement that needs the code shows as `unknown`.

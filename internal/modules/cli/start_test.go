@@ -32,6 +32,8 @@ type checkoutCore struct {
 	newDomain bool
 	// sources are those of the workspace that New makes.
 	sources []contract.Source
+	// absent are the services that the workspace of Get and of Plan does not have.
+	absent []string
 
 	profile, context string
 	news             []contract.NewRequest
@@ -215,8 +217,8 @@ func TestNewAsksForAllTheWorkspacesOfAProfileAndStartsThem(t *testing.T) {
 		t.Errorf("printed %q", out)
 	}
 
-	if strings.Contains(out, "settings") {
-		t.Errorf("printed a service that the profile leaves out: %q", out)
+	if strings.Count(out, "settings") != 1 || !strings.Contains(out, "\n  not added: settings\n") {
+		t.Errorf("the service that the profile leaves out is not on one line: %q", out)
 	}
 }
 
@@ -363,7 +365,7 @@ lo new <workspace> --profile checkout --up makes and starts them
 		"new shop-a --profile checkout --yes": "\nlo up --context shop-a starts them\n",
 	} {
 		code, out, errOut := run(t, &checkoutCore{}, nil, strings.Fields(args)...)
-		if code != 0 || !strings.HasSuffix(out, want) || strings.Contains(out, "settings") {
+		if code != 0 || !strings.HasSuffix(out, want) {
 			t.Errorf("lo %s: exit %d, %s%s, want %q at the end", args, code, out, errOut, want)
 		}
 	}

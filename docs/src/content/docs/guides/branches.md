@@ -103,7 +103,23 @@ A service that you name runs on your machine, even if the template gives it a re
 
 In the last command, you do not name `customer`. It comes with `booking`, so it stays where the template puts it. See [the default remote](/localspace/guides/remote-services/#the-default-remote).
 
-`lo ls backend` shows the other services as `not added`. `lo up backend` does not start them.
+`lo up backend` does not start the other services. `lo new`, `lo up`, and `lo ls backend` show them on one line:
+
+```text
+not added: booking, customer
+```
+
+If there are more than 10, the line gives their number instead:
+
+```text
+not added: 299 services (lo ls backend --absent)
+```
+
+To list their names, one on each line, add `--absent` to `lo ls`:
+
+```sh
+lo ls backend --absent
+```
 
 If you select the same services again and again, or select them from more than one template, put them in a [profile](/localspace/guides/profiles/).
 

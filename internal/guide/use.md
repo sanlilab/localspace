@@ -41,8 +41,8 @@ Each `--force` deletes or breaks something. Run it only after the user agrees.
 - To check only the secrets, run `lo secret check --template <template> --json`. It exits with 1 if one is missing.
 - To get only some services of a large template, add `--service <name>` for each to `lo new`. A service that
   you name runs on this machine, also when its template has a default remote. To keep it on the remote,
-  add the pair `<service>=remote:<remote>`. A service that only comes along stays on its default remote. `lo ls <ws>` shows the
-  others as `not added`. `lo up <ws> --service <name>` adds one later and starts it, and `lo set <ws> <name>=<branch>`
+  add the pair `<service>=remote:<remote>`. A service that only comes along stays on its default remote. `lo ls <ws> --absent`
+  lists the others, one on each line. `lo up <ws> --service <name>` adds one later and starts it, and `lo set <ws> <name>=<branch>`
   adds it on a branch. If a service needs one that the workspace does not have, `lo` refuses with `conflict` and names
   it. Run the command again with `--with-deps` to add it too, or with `--no-deps` to go on without it.
 - To get the services of one job from more than one template, use a profile. `lo profiles` lists the profiles, and
