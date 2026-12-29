@@ -46,6 +46,8 @@ type Options struct {
 	Plugins []string
 	// Restart makes the services that run lo use the new one, and says what it did; empty means [restartService].
 	Restart func(context.Context) []string
+	// Dashboard has the lo at exe serve in place of the dashboard that runs, and says whether one ran.
+	Dashboard func(ctx context.Context, exe string) (ran bool, err error)
 }
 
 // Result is what happened.
@@ -113,6 +115,8 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	}
 
 	res.Notes = append(res.Notes, restart(ctx)...)
+	// The dashboard goes last: a terminal of it, where this update may run, ends with it.
+	res.Notes = append(res.Notes, restartDashboard(ctx, exe, o.Dashboard)...)
 
 	return res, nil
 }
@@ -293,14 +297,28 @@ func updatePlugins(ctx context.Context, exe string, rel release.Release, plugins
 	return done, notes
 }
 
+// restartDashboard makes the dashboard that runs use the new lo at exe. It is a best effort.
+func restartDashboard(
+	ctx context.Context, exe string, restart func(context.Context, string) (bool, error),
+) []string {
+	ran, err := restart(ctx, exe)
+
+	switch {
+	case err != nil:
+		return []string{fmt.Sprintf("the dashboard was not restarted (%v): run lo ui stop, then lo ui", err)}
+	case ran:
+		return []string{"the dashboard runs the new version now; reload its page in the browser"}
+	default:
+		return nil
+	}
+}
+
 // restartService makes the supervisor's login service run the new lo, when this machine has one, and says what to do
 // by hand otherwise. The restart is a best effort.
 func restartService(ctx context.Context) []string {
-	notes := []string{"restart lo ui serve, if it runs, to use the new version"}
-
 	svc := serviceHere()
 	if !svc.Installed {
-		return append(notes, "restart lo supervise, if it runs in a terminal")
+		return []string{"restart lo supervise, if it runs in a terminal"}
 	}
 
 	var err error
@@ -313,10 +331,10 @@ func restartService(ctx context.Context) []string {
 	}
 
 	if err != nil {
-		return append(notes, fmt.Sprintf("restart the supervisor service %s: %v", svc.Name, err))
+		return []string{fmt.Sprintf("restart the supervisor service %s: %v", svc.Name, err)}
 	}
 
-	return append(notes, "the supervisor service "+svc.Name+" runs the new version now")
+	return []string{"the supervisor service " + svc.Name + " runs the new version now"}
 }
 
 // output runs a program of the update, the new lo or the service manager, and returns what it printed.

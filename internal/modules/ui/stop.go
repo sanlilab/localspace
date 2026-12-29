@@ -57,14 +57,7 @@ type dashboard struct {
 // Stop implements [contract.Dashboard]: it asks the server to end through its admin route, which only lo on this
 // machine reaches, and waits until the server lets go of its lock.
 func (d dashboard) Stop(ctx context.Context) (bool, error) {
-	home, err := config.EnsureHomeOf(d.i)
-	if err != nil {
-		return false, err
-	}
-
-	files := filesOf(home)
-
-	port, err := serverPort(ctx, files, 0)
+	files, port, err := d.running(ctx)
 	if err != nil || port == 0 {
 		return false, err
 	}
@@ -77,6 +70,19 @@ func (d dashboard) Stop(ctx context.Context) (bool, error) {
 	}
 
 	return true, waitUnlocked(ctx, files.lock)
+}
+
+// running are the files of this home's server and its port, 0 when none runs.
+func (d dashboard) running(ctx context.Context) (paths, int, error) {
+	home, err := config.EnsureHomeOf(d.i)
+	if err != nil {
+		return paths{}, 0, err
+	}
+
+	files := filesOf(home)
+	port, err := serverPort(ctx, files, 0)
+
+	return files, port, err
 }
 
 // waitUnlocked polls the lock file until no server holds it.

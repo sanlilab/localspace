@@ -134,10 +134,12 @@ lo self-update
 
 The command downloads the file for your system and verifies it against the `checksums.txt` of the release. It runs the new file once, then replaces the file of `lo`. It also replaces each plugin that you installed, if the release has a build of that plugin.
 
-After the update, restart `lo ui serve`. If `lo supervise` runs as a login service, the command restarts it for you. If `lo supervise` runs in a terminal, restart it there.
+If the dashboard runs, the command restarts it with the new version on the same port. Reload its page in the browser. A terminal that is open in the dashboard closes. If you started `lo ui serve` in a terminal, it ends there, and the new one runs in the background.
+
+If `lo supervise` runs as a login service, the command restarts it for you. If `lo supervise` runs in a terminal, restart it there.
 
 - To see whether a newer release is out without changing anything, run `lo self-update --check`.
-- If Homebrew installed `lo`, `lo self-update` does not replace it. Run `brew upgrade localspace`.
+- If Homebrew installed `lo`, `lo self-update` does not replace it. Run `brew upgrade localspace`, then `lo ui stop` and `lo ui` to restart the dashboard.
 - To see the version of `lo` and the directories that it uses, run `lo about`. With `--check`, the command also asks GitHub for the newest release.
 
 ### Update notices
