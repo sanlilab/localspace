@@ -266,16 +266,20 @@ func (r resolver) matching(ctx context.Context, g repoGit, hasOrigin bool) ([]st
 		return found, nil
 	}
 
+	remote, err := r.onOrigin(ctx, g)
+
+	return r.filter(remote), err
+}
+
+// onOrigin are the branches of origin: as origin told them, or without that as last fetched.
+func (r resolver) onOrigin(ctx context.Context, g repoGit) ([]string, error) {
 	if r.heads != nil {
-		return r.filter(r.heads), nil
+		return r.heads, nil
 	}
 
-	remote, err := g.lines(ctx, "for-each-ref", "--format=%(refname:lstrip=3)", "refs/remotes/"+origin)
-	if err != nil {
-		return nil, err
-	}
+	fetched, err := g.lines(ctx, "for-each-ref", "--format=%(refname:lstrip=3)", "refs/remotes/"+origin)
 
-	return r.filter(slices.DeleteFunc(remote, func(b string) bool { return b == "HEAD" })), nil
+	return slices.DeleteFunc(fetched, func(b string) bool { return b == "HEAD" }), err
 }
 
 func (r resolver) filter(branches []string) []string {

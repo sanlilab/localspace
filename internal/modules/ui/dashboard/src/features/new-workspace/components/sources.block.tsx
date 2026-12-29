@@ -1,13 +1,16 @@
-import { Controller, type Control } from "react-hook-form"
+import { TriangleAlertIcon } from "lucide-react"
+import { Controller, useWatch, type Control } from "react-hook-form"
 import { Skeleton } from "skullet/react"
 
 import { usePaged } from "@/components/data-table/paged.hook"
 import { Pager } from "@/components/data-table/pager.block"
 import { RepoAvatar } from "@/components/repo-avatar"
+import { Alert, AlertDescription } from "@/components/ui/alert"
 import { FieldError } from "@/components/ui/field"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { BranchPicker } from "@/features/new-workspace/components/branch-picker"
 import type { Form } from "@/features/new-workspace/utils/form"
+import { withoutMatch } from "@/features/new-workspace/utils/without-match.util"
 import type * as c from "@/types/api"
 
 interface SourcesProps {
@@ -22,10 +25,23 @@ interface SourcesProps {
 /** Sources is a row for each repository of the workspaces: the branch their services run from. */
 export function Sources({ parts, branches, loading, control }: SourcesProps) {
   // Templates can share a repository, which then has one branch for all of them.
-  const paged = usePaged([...new Set(parts.flatMap((t) => t.repos))])
+  const repos = [...new Set(parts.flatMap((t) => t.repos))]
+  const paged = usePaged(repos)
+  const [match, picks] = useWatch({ control, name: ["match", "picks"] })
+  // A picked branch does not follow the word.
+  const missing = withoutMatch(
+    match.trim(),
+    branches.filter((b) => repos.includes(b.repo) && (picks[b.repo] ?? "") === "")
+  )
 
   return (
     <>
+      {!loading && missing !== null && (
+        <Alert>
+          <TriangleAlertIcon />
+          <AlertDescription>{missing}</AlertDescription>
+        </Alert>
+      )}
       <Table>
         <TableHeader>
           <TableRow>
@@ -61,6 +77,7 @@ export function Sources({ parts, branches, loading, control }: SourcesProps) {
                           onChange={field.onChange}
                           branches={repo?.branches ?? []}
                           fallback={repo === undefined || repo.default === "" ? users[0].defaultRef : repo.default}
+                          matched={repo?.matched ?? false}
                         />
                       )}
                     />

@@ -65,9 +65,16 @@ The result depends on how many branches match:
 
 - If the repository has one matching branch, `lo new` takes it.
 - If the repository has more than one matching branch, `lo new` fails and lists them. Name the branch that you want in a pair.
-- If the repository has no matching branch, the repository takes the default ref.
+- If the repository has no matching branch, `lo new` takes the default ref of the template and prints a warning.
 
-localspace looks at the local branches first, and looks at the branches of `origin` only if no local branch matches. To see the result before you create a workspace, run `lo template branches shop --match TICKET-12`.
+The warning names the repositories. If no repository has a matching branch, check the word:
+
+```text
+warning: no branch with TICKET-12 in web: it takes main, as the template says
+warning: no branch with TICKET-21 in any repo: they take the branch that the template says
+```
+
+localspace looks at the local branches first, and looks at the branches of `origin` only if no local branch matches. To see the result before you create a workspace, run `lo template branches shop --match TICKET-12`. This command asks each `origin` for its branches, so the list has the branches that your teammates pushed. If an `origin` does not answer, the command shows the branches of the last fetch and tells you.
 
 ### The default ref
 

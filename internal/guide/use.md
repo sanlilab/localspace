@@ -32,8 +32,9 @@ Each `--force` deletes or breaks something. Run it only after the user agrees.
 - `lo template ls --json` lists the templates. If `lo template ls` finds none, it prints the directories that it searched. A template
   is the file `<directory>/<name>/localspace.yaml`. The directory is `templates` in the localspace home: `~/.localspace/templates`, or `$LOCALSPACE_HOME/templates` if that variable is set. `lo template ls` prints it.
 - To use a template, run `lo new <name> --template <t> <service>=<your-branch>`, then `lo up <name>`. To select the
-  branch of each repo with one word, use `--match <word>`. `lo new` also takes `--env`, `--share`, `--own` and
-  `--isolation`. See `lo new --help`.
+  branch of each repo with one word, use `--match <word>`. A repo that has no such branch takes the branch of the
+  template, and `lo new` prints a warning that names it. If the warning says `any repo`, check the word.
+  `lo new` also takes `--env`, `--share`, `--own` and `--isolation`. See `lo new --help`.
 - To see what `lo new` and `lo up` need before you run them, add `--dry-run --json` to `lo new`. It changes nothing.
   If `ready` is false, `problems` lists what is missing, such as a program or a secret. Show the problems to the user.
   The output gives the paths of secrets and never the values.

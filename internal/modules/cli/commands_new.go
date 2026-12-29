@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/samber/do/v2"
+	"github.com/samber/lo"
 	"github.com/spf13/cobra"
 
 	"github.com/sanlilab/localspace/internal/contract"
@@ -45,7 +46,13 @@ func planNew(i do.Injector, flags *newFlags, yes *bool) func(*cobra.Command, []s
 
 			req.Name, req.AllowDomains = name, *yes
 
-			return c.Plan(cmd.Context(), req)
+			p, err := c.Plan(cmd.Context(), req)
+			writeWarnings(cmd.ErrOrStderr(), withoutMatch(req.Match, lo.Map(p.Repos,
+				func(r contract.PlanRepo, _ int) contract.Source {
+					return contract.Source{Repo: r.Repo, Ref: r.Ref, ChosenBy: r.ChosenBy}
+				})))
+
+			return p, err
 		}),
 		writeNewPlan,
 	)

@@ -14,6 +14,8 @@ interface BranchPickerProps {
   branches: string[]
   /** fallback is what an empty value takes, shown in its place. */
   fallback: string
+  /** matched says that the match word found the fallback, which is else the default of the template. */
+  matched: boolean
 }
 
 /** isPath tells a checkout path from a branch name, as the core does: paths start with /, ~/, ./ or ../. */
@@ -25,7 +27,7 @@ function isPath(ref: string) {
  * BranchPicker picks one of a repo's branches, read from git, or takes what is typed: another branch, or the path of a
  * checkout to use as it is.
  */
-export function BranchPicker({ id, value, onChange, branches, fallback }: BranchPickerProps) {
+export function BranchPicker({ id, value, onChange, branches, fallback, matched }: BranchPickerProps) {
   const [open, setOpen] = useState(false)
   const [typed, setTyped] = useState("")
   const pick = (v: string) => {
@@ -34,6 +36,7 @@ export function BranchPicker({ id, value, onChange, branches, fallback }: Branch
     setOpen(false)
   }
   const custom = typed.trim()
+  const why = matched ? "match" : "default"
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -41,7 +44,7 @@ export function BranchPicker({ id, value, onChange, branches, fallback }: Branch
         <Button id={id} variant="outline" className="w-full justify-between">
           <span className={cn("flex min-w-0 items-center gap-2 truncate", value === "" && "text-muted-foreground")}>
             {isPath(value) ? <FolderIcon /> : <GitBranchIcon />}
-            {value === "" ? `${fallback} (default)` : value}
+            {value === "" ? `${fallback} (${why})` : value}
           </span>
           <ChevronsUpDownIcon className="opacity-50" />
         </Button>
@@ -59,7 +62,7 @@ export function BranchPicker({ id, value, onChange, branches, fallback }: Branch
                 }}
               >
                 <CheckIcon className={cn(value !== "" && "opacity-0")} />
-                {fallback} <span className="text-muted-foreground">default</span>
+                {fallback} <span className="text-muted-foreground">{why}</span>
               </CommandItem>
               {branches
                 .filter((b) => b !== fallback)

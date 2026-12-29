@@ -30,6 +30,8 @@ type checkoutCore struct {
 	refused error
 	// newDomain is set when the backend got a domain after lo new, so that the start asks for it first.
 	newDomain bool
+	// sources are those of the workspace that New makes.
+	sources []contract.Source
 
 	profile, context string
 	news             []contract.NewRequest
@@ -127,7 +129,7 @@ func (*checkoutCore) List(context.Context) ([]contract.Workspace, error) {
 }
 
 func (c *checkoutCore) New(_ context.Context, r contract.NewRequest) (contract.Workspace, error) {
-	return contract.Workspace{Name: r.Name}, nil
+	return contract.Workspace{Name: r.Name, Sources: c.sources}, nil
 }
 
 func (c *checkoutCore) Up(_ context.Context, r contract.UpRequest) (contract.UpResult, error) {

@@ -190,11 +190,14 @@ type RepoBranches struct {
 	Services []string `json:"services"`
 	// Remote is where origin points, for the repo's avatar and links.
 	Remote Remote `json:"remote,omitzero"`
-	// Branches are the local branches and origin's, by name, without fetching first.
+	// Branches are the local branches and those that origin has now, by name.
 	Branches []string `json:"branches"`
 	// Default is what an empty choice takes: the only branch the match finds, else the template's default ref.
 	Default string `json:"default"`
-	// Problem says why there is no default, such as a match that finds several branches; empty when there is one.
+	// Matched says that Default is a branch that the match found.
+	Matched bool `json:"matched"`
+	// Problem says why there is no default, such as a match that finds several branches, or that origin did not
+	// answer, so the branches can be old.
 	Problem string `json:"problem,omitempty"`
 }
 
