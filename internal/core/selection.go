@@ -123,6 +123,22 @@ func newSelection(t template.Template, r contract.NewRequest) ([]string, error) 
 	return selected(t, nil, lo.Uniq(names), placed.isAway, r.Deps)
 }
 
+// picksHere is picks for a request that selects names by name: such a service runs here, also when t gives it a default
+// remote, unless picks says where it runs.
+func picksHere(t template.Template, names []string, picks map[string]string) map[string]string {
+	out := map[string]string{}
+
+	for _, name := range names {
+		if t.Services[name].Default != "" {
+			out[name] = localPick
+		}
+	}
+
+	maps.Copy(out, picks)
+
+	return out
+}
+
 func (p placement) isAway(name string) bool {
 	_, away := p.remote[name]
 
@@ -174,7 +190,7 @@ func (c *Core) loadFor(
 
 	if !restarts {
 		var added []string
-		if added, err = c.include(ctx, l, names, nil, r.Deps); err != nil {
+		if added, err = c.include(ctx, l, names, picksHere(l.full, names, nil), r.Deps); err != nil {
 			return nil, nil, nil, err
 		}
 

@@ -92,6 +92,17 @@ lo new backend --template backend --service payment --service user
 
 localspace gets the repositories of these services only. The workspace also leaves out the resources and packages that no selected service uses. Without `--service`, the workspace has all the services of the template.
 
+A service that you name runs on your machine, even if the template gives it a remote as `default`. For example, the template can have `default: staging` for `customer`:
+
+| Command                                                                                | Where `customer` runs |
+| -------------------------------------------------------------------------------------- | --------------------- |
+| `lo new backend --template backend`                                                    | On `staging`.         |
+| `lo new backend --template backend --service customer`                                 | On your machine.      |
+| `lo new backend --template backend --service customer customer=remote:staging`         | On `staging`.         |
+| `lo new backend --template backend --service booking`, where `booking` uses `customer` | On `staging`.         |
+
+In the last command, you do not name `customer`. It comes with `booking`, so it stays where the template puts it. See [the default remote](/localspace/guides/remote-services/#the-default-remote).
+
 `lo ls backend` shows the other services as `not added`. `lo up backend` does not start them.
 
 If you select the same services again and again, or select them from more than one template, put them in a [profile](/localspace/guides/profiles/).
@@ -121,6 +132,8 @@ lo up backend --service settings
 ```
 
 localspace gets the repository of `settings`, creates its worktree, and starts the service. The services that are running continue to run. From then on, the service is part of the workspace. If it needs a service that the workspace does not have, `lo up` asks the same question and takes the same flags. When a running service can use the new service, `lo ls` shows that it needs a restart.
+
+The service that you add runs on your machine, even if the template gives it a remote as `default`. To add it on the remote, use `lo set backend customer=remote:staging`. If the workspace already has the service on a remote, `lo up --service` does not move it. To move it to your machine, use `lo set backend customer=local`.
 
 To add a service on a specific branch without starting it, use `lo set`:
 

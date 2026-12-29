@@ -28,7 +28,7 @@ lo new <workspace> --template <template>|--profile <profile> [service=ref|repo=r
 | `--no-deps` | Add the services without the ones that they need, with no prompt, and leave the variables that read those unset. |
 | `--own strings` | Services that the template shares but this workspace runs itself. |
 | `--profile profile` | Make a workspace of each template that has services in this profile, with those services and what they need. The name of the workspace is their context. lo profiles lists the profiles. |
-| `--service service` | Get only these services of the template and their repos, repeatable (lo up --service adds another one later). |
+| `--service service` | Get only these services of the template and their repos, repeatable. They run on this machine, also when the template gives them a default remote (lo up --service adds another one later). |
 | `--share strings` | Services that use a shared instance. |
 | `--template string` | The template the workspace copies. |
 | `--up` | Start what the command makes, as lo up does. |

@@ -233,8 +233,9 @@ export interface NewRequest {
   name: string;
   template: string;
   /**
-   * Services are the services of the template that the workspace has; empty means all. One that Picks, Share or
-   * Own names is selected too.
+   * Services are the services of the template that the workspace has; empty means all. Each runs here, also when the
+   * template gives it a default remote, unless Picks says where it runs. One that Picks, Share or Own names is
+   * selected too.
    */
   services?: string[];
   /**
@@ -282,7 +283,7 @@ export interface UpRequest {
   name: string;
   /**
    * Services restricts the start to these services and what they reference; empty means all.
-   * One the workspace does not have yet is added to it.
+   * One the workspace does not have yet is added to it, to run here also when the template gives it a default remote.
    */
   services: string[];
   /**

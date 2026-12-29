@@ -334,8 +334,9 @@ type SetResult struct {
 type NewRequest struct {
 	Name     string `json:"name"`
 	Template string `json:"template"`
-	// Services are the services of the template that the workspace has; empty means all. One that Picks, Share or
-	// Own names is selected too.
+	// Services are the services of the template that the workspace has; empty means all. Each runs here, also when the
+	// template gives it a default remote, unless Picks says where it runs. One that Picks, Share or Own names is
+	// selected too.
 	Services []string `json:"services,omitempty"`
 	// Deps decides about the services that the selected ones need and that are not selected.
 	Deps Deps `json:"deps,omitempty"`
@@ -364,7 +365,7 @@ type NewRequest struct {
 type UpRequest struct {
 	Name string `json:"name"`
 	// Services restricts the start to these services and what they reference; empty means all.
-	// One the workspace does not have yet is added to it.
+	// One the workspace does not have yet is added to it, to run here also when the template gives it a default remote.
 	Services []string `json:"services"`
 	// Deps decides about the services that an added one needs and the workspace does not have.
 	Deps Deps `json:"deps,omitempty"`

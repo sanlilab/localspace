@@ -82,7 +82,7 @@ lo up --context shop-a
 
 These rules apply to `lo new --profile`:
 
-- A service in the profile runs on your machine, even if its template gives it a remote as `default`.
+- A service in the profile runs on your machine, even if its template gives it a remote as `default`. This is the same as for a service that you name with `--service`.
 - The services and resources that it needs come with it, without a question. Each one runs where its template says: on its `default` remote, or on your machine if it has none. A service of another template does not come with it, so put that service in the profile too.
 - A pair changes one service or repository, as it does with `--template`. For example, `customer=local` runs `customer` on your machine, and `payment=remote:staging` moves `payment` off it. The pair applies to the workspaces that use that name. If none does, it applies to the templates that have it.
 - The external part `api` of `frontend` does not follow a pair that moves `booking` off your machine. It takes its next source. To select another source, add a pair for the part too, such as `api=https://api.qa.acme.com`.

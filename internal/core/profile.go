@@ -208,20 +208,14 @@ func (c *Core) profileRequests(
 	return requests, nil
 }
 
-// request is r for the workspace of p without its settings. A service of the profile runs here, also when its template
-// keeps it on a remote, and what it needs comes with it unless r says to go on without.
+// request is r for the workspace of p without its settings. What the services of the profile need comes with them,
+// unless r says to go on without.
 func (p profilePart) request(r contract.NewRequest) contract.NewRequest {
 	r.Template, r.Context, r.Services = p.Template, r.Name, p.Services
 	r.Deps = cmp.Or(r.Deps, contract.DepsWith)
 	r.Picks, r.Attrs = map[string]string{}, map[string]map[string]string{}
 	r.Env, r.Isolation = map[string]map[string]string{}, map[string]contract.Isolation{}
 	r.Share, r.Own = nil, nil
-
-	for _, name := range p.Services {
-		if p.t.Services[name].Default != "" {
-			r.Picks[name] = localPick
-		}
-	}
 
 	return r
 }

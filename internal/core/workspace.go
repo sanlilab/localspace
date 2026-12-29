@@ -209,6 +209,8 @@ type decision struct {
 
 // decide checks request r against template t and returns what it decides.
 func (c *Core) decide(ctx context.Context, t template.Template, r contract.NewRequest) (decision, error) {
+	r.Picks = picksHere(t, r.Services, r.Picks)
+
 	services, err := newSelection(t, r)
 	if err != nil {
 		return decision{}, err
